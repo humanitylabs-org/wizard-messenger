@@ -917,7 +917,17 @@
     };
     return fn => new Promise((resolve, reject) => { waiting.push({fn, resolve, reject}); next(); });
   }
-  if (typeof module !== 'undefined') module.exports = {draftShows, limiter, matchedTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 511 (switch spam-block): what a one-to-one chat's menu offers to block it. The same rule as the box
+  // (spam_block.offer): every network of the chat must block, and the label says Report only where each one also
+  // takes a spam report. LINE and the other bridges can't block, so nothing is offered there.
+  const BLOCK_NETWORKS = {telegram: true, signal: true, whatsapp: false, instagram: false, facebook: false};
+  function blockOffer(networks) {
+    const list = (networks || []).filter(Boolean);
+    if (!list.length || list.some(n => !Object.hasOwn(BLOCK_NETWORKS, n))) return null;
+    const report = list.every(n => BLOCK_NETWORKS[n]);
+    return {label: report ? 'Report spam & block' : 'Block & delete', report};
+  }
+  if (typeof module !== 'undefined') module.exports = {blockOffer, draftShows, limiter, matchedTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -959,6 +969,7 @@
   // Line icons are built as SVG nodes: no markup strings reach the DOM.
   const ICONS = {
     back: ['M20 12H5', 'M11 5l-7 7 7 7'], close: ['M18 6 6 18', 'M6 6l12 12'],
+    block: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M5.6 5.6l12.8 12.8'],
     search: ['M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z', 'M16 16l5 5'],
     settings: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
     compose: ['M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z', 'M15 5l4 4'],
@@ -2452,7 +2463,58 @@
       ...(contacts.ok && !p.native && listKey(p) !== 'groups' && !p.contact && p.accounts?.length ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : []),
       ...(p.native || !p.last ? [] : [p.unread ? {label: 'Mark as read', icon: 'check', run: () => setUnread(p, false)} : {label: 'Mark as unread', icon: 'unread', run: () => setUnread(p, true)}]),
       ...draftReadyItems(p, draftWatch.watched.has(p.id), watchChat),
+      ...blockItems(p),
     ]);
+  }
+  // Issue 511 (switch spam-block): Report spam & block / Block & delete, last in a one-to-one chat's menu.
+  function blockItems(p) {
+    if (!switchState.on['spam-block'] || !p?.id || p.native || listKey(p) === 'groups') return [];
+    const o = blockOffer(networksOf(p));
+    return o ? [{label: o.label, icon: 'block', danger: true, run: () => blockChat(p, o)}] : [];
+  }
+  async function blockChat(p, o) {
+    const where = networksOf(p).map(netLabel).join(' and '), name = p.display_name || 'This person';
+    const body = (o.report ? name + ' is reported to ' + where + ' as spam and blocked there' : name + ' is blocked on ' + where)
+      + ', and this chat leaves your Inbox. You can unblock them in Settings › Blocked.';
+    if (!await ask({title: o.label + '?', body, yes: o.report ? 'Report & block' : 'Block', no: 'Cancel'})) return;
+    const before = {people: store.lists.people, groups: store.lists.groups};
+    markLocal(p.id);
+    for (const k of ['people', 'groups']) if (store.lists[k]) store.lists[k] = store.lists[k].filter(x => x.id !== p.id);
+    if (s.person === p.id) back();
+    drawList(); syncBadge();
+    const wait = node('p', 'u-toast', o.report ? 'Reporting and blocking…' : 'Blocking…'); $('messenger').append(wait);
+    try { await call('people/' + encodeURIComponent(p.id) + '/block', {report: o.report}); wait.remove(); toast(o.report ? 'Reported and blocked' : 'Blocked'); persist(); }
+    catch (e) {
+      // The bridge said no: the chat comes back, with the bridge's own words.
+      wait.remove(); markLocal(p.id);
+      for (const k of ['people', 'groups']) if (before[k] && !store.lists[k]?.some(x => x.id === p.id) && before[k].some(x => x.id === p.id)) store.lists[k] = [...(store.lists[k] || []), before[k].find(x => x.id === p.id)].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
+      drawList(); syncBadge(); toast(e.message || 'Could not block them. Try again.', 8000);
+    }
+  }
+  // Settings › Blocked: every chat blocked from Messenger, each with Unblock (it comes back with its history).
+  function blockedSettings() {
+    const wrap = node('div', 'u-blocked'), head = node('h3', 'u-more-head', 'Blocked'), list = node('div', 'u-settings-group u-more u-more-blocked');
+    wrap.append(head, list); wrap.hidden = true;
+    const paint = async () => {
+      if (!switchState.on['spam-block']) { wrap.hidden = true; return; }
+      let r; try { r = await call('blocked'); } catch { wrap.hidden = true; return; }
+      list.replaceChildren();
+      for (const b of r?.blocked || []) {
+        const row = node('div', 'u-blocked-row'), words = node('div', 'u-blocked-text');
+        words.append(node('span', 'u-blocked-name', b.name || 'Unknown'), node('span', 'helper', (b.reported ? 'Reported and blocked on ' : 'Blocked on ') + (b.networks || []).map(netLabel).join(', ')));
+        const undo = button('Unblock', async () => {
+          undo.disabled = true;
+          try { await call('people/' + encodeURIComponent(b.person_id) + '/unblock', {}); toast('Unblocked ' + (b.name || '')); loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); }
+          catch (e) { toast(e.message || 'Could not unblock them. Try again.', 8000); }
+          if (wrap.isConnected) paint();
+        }, 'secondary u-unblock');
+        undo.setAttribute('aria-label', 'Unblock ' + (b.name || ''));
+        row.append(words, undo); list.append(row);
+      }
+      wrap.hidden = !list.children.length;
+    };
+    switchState.paints['blocked-settings'] = () => { if (wrap.isConnected) paint(); };
+    paint(); return wrap;
   }
   // Unread again stays on this Messenger only; opening the chat reads it as usual.
   async function setUnread(p, on) {
@@ -3067,6 +3129,7 @@
       priorityAction(cur, anchor, 'right'),
       ...(cur.native ? [] : [{label: 'Labels', icon: 'tag', run: () => labelsSheet(cur)}]),
       ...(callsOn() && !cur.native ? [{label: 'Call link', icon: 'video', run: () => callLinkSheet(false)}] : []),
+      ...blockItems(cur),
     ], {side: 'right'}); };
     if (p.id) { // Catch me up: next to the chat options, never replaces them
       const head = root.querySelector('.u-thread-head'), more = head?.querySelector('[aria-label="Chat options"]'), cu = iconButton('sparkle', 'Catch me up', () => catchUp(id), 'u-catchup-btn');
@@ -6331,6 +6394,9 @@
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
+  // Issue 511: blocked chats leave the lists only while spam-block is on, so a flip reloads them.
+  let spamBlockShown = false;
+  switchState.paints['spam-block'] = () => { const on = switchState.on['spam-block'] === true; if (on === spamBlockShown) return; spamBlockShown = on; if (store.lists.people) loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
     const headers = {Accept: 'application/json'};
@@ -6970,7 +7036,7 @@
     const paintStats = () => { draftStats.hidden = agents.hidden; draftStats.textContent = draftFeedbackLine(draftWatch.stats); return draftStats.isConnected || !draftStats.parentNode; };
     draftWatch.paints.push(paintStats);
     group.append(agentDraftsChoice());
-    sheet.append(head, agents, draftStats, group, kitTryFeatures());
+    sheet.append(head, agents, draftStats, group, blockedSettings(), kitTryFeatures());
     // Each part stays away while it has nothing to show.
     const sync = () => {
       head.hidden = agents.hidden = !agents.children.length;

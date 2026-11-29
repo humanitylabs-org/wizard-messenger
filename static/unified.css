@@ -1418,3 +1418,10 @@ html[data-matched-chats] .u-row.incoming .u-message:not(#_) { max-width: min(92%
 html[data-matched-chats] .u-row .u-message p { font-size: .96875rem; line-height: 1.38; }
 html[data-matched-chats] .u-row .u-message footer { font-size: .75rem; }
 html[data-matched-chats] .u-row.outgoing .u-message .u-original { color: var(--ink-2); }
+/* Issue 511 (switch spam-block): Settings › Blocked, one row per blocked chat with Unblock. */
+.u-blocked[hidden] { display: none; }
+.u-blocked > h3.u-more-head { margin: 1.125rem 0 .5rem; text-transform: none; letter-spacing: 0; font-size: .875rem; color: var(--ink-2); }
+.u-more-blocked > .u-blocked-row { display: flex; align-items: center; gap: .75rem; padding: .5rem .875rem; }
+.u-more-blocked > .u-blocked-row + .u-blocked-row { border-top: 1px solid var(--line); }
+.u-blocked-row .u-blocked-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.u-blocked-row .u-blocked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

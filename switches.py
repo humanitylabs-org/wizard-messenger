@@ -29,6 +29,13 @@ SWITCHES = (
                     'Chats that only allow some reactions show only those.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#471']},
+    {'id': 'spam-block', 'name': 'Report spam & block',
+     'description': 'Hold a one-to-one chat (or open its ⋯) and pick Report spam & block: Messenger blocks them on the '
+                    'network, reports them as spam where the network takes a report (Telegram, Signal), and takes the '
+                    'chat out of your lists. WhatsApp, Instagram and Facebook say Block & delete. Settings > Blocked '
+                    'unblocks them again and brings the chat back.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#511']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

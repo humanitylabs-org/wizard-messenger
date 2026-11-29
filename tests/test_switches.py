@@ -52,7 +52,13 @@ class SwitchEndpoint(unittest.TestCase):
                                'categories, Recent), so any emoji can be a reaction, like Telegram. The quick row '
                                'shows the reactions you use most. Chats that only allow some reactions show only '
                                'those.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#471']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#471']}, {
+                'id': 'spam-block', 'name': 'Report spam & block',
+                'description': 'Hold a one-to-one chat (or open its ⋯) and pick Report spam & block: Messenger blocks '
+                               'them on the network, reports them as spam where the network takes a report (Telegram, '
+                               'Signal), and takes the chat out of your lists. WhatsApp, Instagram and Facebook say '
+                               'Block & delete. Settings > Blocked unblocks them again and brings the chat back.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#511']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -497,7 +503,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

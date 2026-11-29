@@ -32,6 +32,7 @@ from readiness.search import SearchStore
 import catchup
 import history_cursor
 import tinfoil_link
+import spam_block
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
 
@@ -825,6 +826,8 @@ class PeopleStore:
     # (draft_people is set by the web service: () -> person ids with a waiting draft), so a discarded draft also
     # takes the empty chat off the list.
     draft_people = None
+    # Issue 511 (switch spam-block): () -> rooms the chat lists leave out (chats the owner blocked), set by UnifiedInbox.
+    hidden_rooms = None
 
     def started(self):
         try:
@@ -1041,6 +1044,7 @@ class PeopleStore:
         if ids is not None and not ids:
             return []
         started = self.started() if chats else {}
+        hide = (self.hidden_rooms() if chats and self.hidden_rooms else set()) or set()
         waiting = (self.draft_people() if started and kind == 'person' and self.draft_people else set()) or set()
         scope = None if ids is None else json.dumps(sorted(ids))
         only = '' if scope is None else ' AND i.person_id IN (SELECT value FROM json_each(?))'
@@ -1050,6 +1054,8 @@ class PeopleStore:
                 'SELECT * FROM person' + ('' if scope is None else ' WHERE id IN (SELECT value FROM json_each(?))'), arg)}
             idents = {}
             for r in db.execute('SELECT * FROM identity i WHERE kind=?' + only + ' ORDER BY last_used DESC,id', (kind,) + arg):
+                if r['address'] in hide:
+                    continue  # issue 511: a blocked chat leaves every list until it is unblocked
                 idents.setdefault(r['person_id'], []).append(dict(r))
             labels = {}
             for r in db.execute('SELECT DISTINCT i.person_id,l.label FROM room_label l JOIN identity i ON i.id=l.identity_id'
@@ -1062,9 +1068,11 @@ class PeopleStore:
                     'SELECT i.person_id,'
                     '(SELECT m.rowid FROM message m WHERE m.identity_id=i.id AND m.deleted=0 ORDER BY m.timestamp DESC,m.id DESC LIMIT 1),'
                     '(SELECT COUNT(*) FROM message m WHERE m.identity_id=i.id AND m.timestamp>i.last_read_ts AND m.outgoing=0 AND m.deleted=0),'
-                    '(SELECT COUNT(*) FROM message m WHERE m.identity_id=i.id AND m.timestamp>i.last_read_ts AND m.outgoing=0 AND m.deleted=0 AND m.mentioned=1) '
-                    'FROM identity i WHERE i.kind=?' + only, (kind,) + arg):
-                pid, row, n, at = r
+                    '(SELECT COUNT(*) FROM message m WHERE m.identity_id=i.id AND m.timestamp>i.last_read_ts AND m.outgoing=0 AND m.deleted=0 AND m.mentioned=1),'
+                    'i.address FROM identity i WHERE i.kind=?' + only, (kind,) + arg):
+                pid, row, n, at, address = r
+                if address in hide:
+                    continue
                 if row is not None:
                     newest.append(row)
                 if n:
@@ -1943,6 +1951,7 @@ class UnifiedInbox:
         self.warm_queue = queue.Queue(maxsize=200)
         self.photo_queue = queue.Queue(maxsize=1000)
         self.switches = SwitchStore(Path(data) / 'switches.json')
+        self.store.hidden_rooms = lambda: spam_block.hidden(self)  # issue 511
         self.owner = '@owner:messenger.internal'
         # The owner's own Telegram account appears as a ghost (@telegram_<id>) for anything
         # done in the Telegram app before double puppeting existed: that is still "me".
@@ -2292,6 +2301,9 @@ class UnifiedInbox:
                 self.store.bump(relates.get('event_id'), ',mentions=?,mentioned=?', (json.dumps(spans), int(owner_mentioned)))
             return
         if sender == '@' + identity['network'] + 'bot:messenger.internal':
+            # Issue 511: the bridge's answer to a block/unblock command is neither a chat line nor a send failure.
+            if spam_block.pending(self, identity['address']) or spam_block.is_reply(content.get('body')):
+                return
             # Bridge error notices are not chat lines: mark our newest recent outgoing message as failed.
             if content.get('msgtype') == 'm.notice':
                 stamp = event.get('origin_server_ts', 0)
@@ -2301,6 +2313,8 @@ class UnifiedInbox:
                 if row:
                     self.store.bump(row[0], ',failed=?', (identity['network'].title() + ' did not accept this message',))
             return
+        if outgoing and etype == 'm.room.message' and spam_block.is_command(content.get('body')):
+            return  # issue 511: a block/unblock command for the bridge, never a chat line (and never sent on)
         parts = message_parts(event)
         if parts is None:
             return
@@ -4261,6 +4275,9 @@ class UnifiedInbox:
                 return {'job': self.catchup.start(pid, since if type(since) is int else None)}
             if suffix[3:] == ['grant'] and method == 'POST': return self.catchup.grant(pid, payload.get('mode'))
             if suffix[3:] == ['revoke'] and method == 'POST': return self.catchup.revoke(pid, payload.get('clear') is True)
+        if suffix == ['blocked'] or (len(suffix) == 3 and suffix[0] == 'people' and suffix[2] in ('block', 'unblock')):
+            # Issue 511 (switch spam-block), owner session only: no agent capability maps here and there is no MCP tool.
+            return spam_block.dispatch(self, method, suffix, payload)
         if len(suffix) == 3 and suffix[0] == 'people' and suffix[2] == 'network-contact':
             # Issue 399, owner session only: no agent capability maps here and there is no MCP tool.
             import network_contact
