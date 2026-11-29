@@ -61,7 +61,7 @@ async function fixture(saved = []) {
     // Issue 402: restored attachments are sorted photo / video / file by the view's own rule.
     attachKind: require(path.join(__dirname, '../static/unified.js')).attachKind,
     // Issue 353: several drafts per chat are on for everyone, so the controller always works out the stack.
-    draftStack: require(path.join(__dirname, '../static/unified.js')).draftStack, prepareVideo: async f => ({video: true, blob: f, local: 'blob:synthetic', url: ''}),
+    draftStack: require(path.join(__dirname, '../static/unified.js')).draftStack, draftShows: require(path.join(__dirname, '../static/unified.js')).draftShows, EMPTY_DRAFT_MS: 60000, prepareVideo: async f => ({video: true, blob: f, local: 'blob:synthetic', url: ''}),
     draftWrites: writes, draftWrote() { context.draftWrites++; }, refreshDraftIndex() {},
     fetchDrafts: async () => row ? [copy(row)] : [], closedDrafts: new Set(), agentName: () => 'Owner',
     SD_SAVE_MS: 500000, SD_POLL_MS: 500000, SD_UPLOAD_WAIT_MS: [1, 1, 1], SD_UPLOAD_PARALLEL: 3, SD_SEND_HOLD_MS: 1000, setTimeout: (fn, ms) => ms <= 1 ? setTimeout(fn, 0) : 0,

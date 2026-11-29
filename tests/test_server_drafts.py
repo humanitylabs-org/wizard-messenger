@@ -21,6 +21,15 @@ class ServerDrafts(unittest.TestCase):
         return self.ds.dispatch(method, list(suffix), body or {}, None, owner=owner,
                                 actor=actor, raw=raw, query=query)
 
+    def test_an_empty_draft_is_not_a_waiting_one(self):
+        # Issue 505: a draft with no words and no attachment does not keep its chat listed as having a draft.
+        self.do('POST', body=dict(self.owner, person_id='fam', text=''))
+        self.do('POST', body=dict(self.owner, person_id='ana', text=' \n '))
+        self.do('POST', body=self.owner)
+        files = self.do('POST', body=dict(self.owner, person_id='bob', text=''))['draft']
+        self.ds.rows[files['id']]['attachments'] = [{'id': 'a1', 'name': 'photo.jpg'}]
+        self.assertEqual(self.ds.waiting_people(), {'alice', 'bob'})
+
     def test_owner_composer_edit_agent_append_and_revision_conflict(self):
         d = self.do('POST', body=self.owner)['draft']
         updated = self.do('POST', (d['id'],), dict(self.owner, revision=1, text='Owner starts; agent finishes'),
