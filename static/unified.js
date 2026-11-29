@@ -850,6 +850,11 @@
   // buttons, so the Inbox tools never move there and the Inbox row stays on top at every window width. The Wizard
   // page says it itself (html data-shell); when Messenger can't read it (a plain tab, the browser boundary) a phone
   // is a touch-first device with a small screen, and everything else counts as desktop.
+  // wizard-ux issue 2088 (shell switch wizard/matched-chats, off by default): Chats and Messenger as a matched pair. The
+  // switch lives in the Wizard around Messenger (its html data-tweaks, like data-shell above); true only when that
+  // list names it. Any other page (a browser tab, a sandboxed frame) reads as off, so nothing changes there.
+  const MATCHED_SWITCH = 'wizard/matched-chats';
+  function matchedTweak(tweaks) { return String(tweaks || '').split(/\s+/).includes(MATCHED_SWITCH); }
   function desktopShell(shell, coarse, screenMin) {
     if (shell === 'desktop' || shell === 'phone') return shell === 'desktop';
     return !(coarse && screenMin > 0 && screenMin < 600);
@@ -912,7 +917,7 @@
     };
     return fn => new Promise((resolve, reject) => { waiting.push({fn, resolve, reject}); next(); });
   }
-  if (typeof module !== 'undefined') module.exports = {draftShows, limiter, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {draftShows, limiter, matchedTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -981,6 +986,7 @@
     keyboard: ['M2.5 6.5h19v11h-19z', 'M6 10h.01', 'M10 10h.01', 'M14 10h.01', 'M18 10h.01', 'M8 14h8'],
     backspace: ['M21 5H8l-6 7 6 7h13z', 'm17 9-6 6', 'm11 9 6 6'],
     video: ['M3 7h12v10H3z', 'm15 10.5 6-3.5v10l-6-3.5z'],
+    filter: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
     qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2', 'M14 18v2', 'M18 18h2v2h-2z'],
   };
   function icon(name) {
@@ -1227,6 +1233,28 @@
     document.documentElement.toggleAttribute('data-desktop-shell', on); // unified.css keeps the Inbox row on top
     return on;
   })();
+  // The matched pair (wizard-ux issue 2088): html[data-matched-chats] carries the look (unified.css, end), and the list
+  // header is drawn in Chats' order (listBase). Follows the switch live: the shell flips data-tweaks on its own page.
+  const matched = () => 'matchedChats' in document.documentElement.dataset;
+  function readMatched() {
+    let tweaks = ''; try { if (window.parent && window.parent !== window) tweaks = window.parent.document?.documentElement?.dataset?.tweaks || ''; } catch { /* another origin: off */ }
+    const on = matchedTweak(tweaks);
+    if (on === matched()) return false;
+    document.documentElement.toggleAttribute('data-matched-chats', on);
+    return true;
+  }
+  function watchMatched() {
+    readMatched();
+    let root = null; try { root = window.parent !== window ? window.parent.document?.documentElement : null; } catch { /* another origin */ }
+    if (!root || typeof MutationObserver !== 'function') return;
+    try {
+      new MutationObserver(() => {
+        if (!readMatched()) return;
+        syncBar();
+        if (s.ready && !s.person && !split.on) renderList(); else if (s.ready && split.on) renderList();
+      }).observe(root, {attributes: true, attributeFilter: ['data-tweaks']});
+    } catch { /* the page around went away */ }
+  }
   function onBarTool({id} = {}) {
     if (!wantBar()) return;
     if (id === 'qr') myCodes();
@@ -1236,7 +1264,7 @@
   }
   function wantBar() {
     const inbox = $('unified-inbox');
-    return !!(s.ready && !onDesktop && narrow() && inbox && !inbox.hidden && inbox.dataset.view === 'list' && !s.person && s.search == null && !s.overlay && !$('u-overlay') && !('privateView' in document.documentElement.dataset));
+    return !!(s.ready && !onDesktop && !matched() && narrow() && inbox && !inbox.hidden && inbox.dataset.view === 'list' && !s.person && s.search == null && !s.overlay && !$('u-overlay') && !('privateView' in document.documentElement.dataset));
   }
   function barMode(on) { document.documentElement.toggleAttribute('data-bar-tools', on); }
   function syncBar() {
@@ -1626,10 +1654,23 @@
       const more = iconButton('more', 'Inbox options', () => inboxMenu(more), 'u-inbox-more');
       more.setAttribute('aria-haspopup', 'menu');
       const rows = iconButton('eye', 'Hide Agent and Reports', () => flipAgentRows(), 'u-agent-toggle'); paintAgentToggle(rows);
-      actions.append(iconButton('qr', 'My QR codes', () => myCodes()), rows, find, more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
+      // Matched pair (wizard-ux issue 2088): Search leaves the icons for a full-width bar under the title, like Chats.
+      actions.append(iconButton('qr', 'My QR codes', () => myCodes()), rows, ...(matched() ? [] : [find]), more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
       head.append(node('h1', '', title), actions);
     }
-    root.append(head); const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
+    root.append(head);
+    if (s.search == null && matched()) root.append(matchedFind()); const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
+  }
+  // Chats' search row (wizard-ux issue 2088): a search bar the width of the list, the Filters button beside it.
+  function matchedFind() {
+    const row = node('div', 'u-mc-find');
+    const bar = button('', () => { s.search = ''; renderList(); }, 'u-mc-search'); bar.setAttribute('aria-label', 'Search chats and messages');
+    bar.dataset.wzKey = '/'; bar.dataset.wzKeyLabel = 'Search chats';
+    bar.append(icon('search'), node('span', '', 'Search'));
+    const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter');
+    filters.setAttribute('aria-haspopup', 'menu'); filters.setAttribute('aria-expanded', 'false'); filters.append(node('span', 'u-filter-dot'));
+    row.append(bar, filters);
+    return row;
   }
   function threadBase(name, subtitle, onInfo, network, picture = '') {
     const root = split.on ? panes().thread : $('unified-inbox'); root.replaceChildren(); root.dataset.view = 'thread';
@@ -2024,6 +2065,8 @@
     const btn = box.querySelector('.u-filter-btn'), on = f.type !== 'all' || !!f.label;
     btn.classList.toggle('on', on); btn.setAttribute('aria-label', on ? 'Filters, ' + [f.type !== 'all' ? TYPES.find(t => t[0] === f.type)[1] : '', f.label].filter(Boolean).join(', ') + ' on' : 'Filters');
     btn.title = btn.getAttribute('aria-label');
+    // The matched pair's Filters button (issue 2088) also counts a chosen network, which has no row of its own there.
+    for (const mc of document.querySelectorAll('.u-mc-filter')) { const lit = on || !!f.net; mc.classList.toggle('on', lit); mc.setAttribute('aria-label', lit ? 'Filters, ' + [f.net ? (f.net === 'private' ? 'Wizard' : netLabel(f.net)) : '', f.type !== 'all' ? TYPES.find(t => t[0] === f.type)[1] : '', f.label].filter(Boolean).join(', ') + ' on' : 'Filters'); mc.title = mc.getAttribute('aria-label'); }
     fitNets(box);
     const seg = s.seg || 'all';
     return (seg === 'low' ? all.filter(isLow) : all.filter(p => !isLow(p))).filter(p => narrowed(p) && inSegment(p, seg));
@@ -2046,7 +2089,7 @@
   }
   // The Filters popover (and "+N"): Type, Labels and, when networks folded away, every network.
   function filterMenu(anchor, netsFirst) {
-    const f = filterState, folded = !!$('u-filters')?.querySelector('.u-more-nets:not([hidden])');
+    const f = filterState, folded = matched() || !!$('u-filters')?.querySelector('.u-more-nets:not([hidden])'); // matched pair: networks live in this menu
     const pick = (key, value) => () => setNarrow(key, value);
     const radio = (label, checked, run) => ({label, icon: checked ? 'check' : 'none', checked, run});
     const netItems = folded ? [{head: 'Networks'}, radio('All networks', !f.net, pick('net', '')),
@@ -7331,7 +7374,7 @@
     ask, toast, holdToMenu, actionMenu, muteAction, icon, messageGestures, messageSelection,
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
-    mount(options) { rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
+    mount(options) { watchMatched(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
     // Cached chats are restored only after ready account status, never over enrollment/unlock.
     paintSaved() {
       if (!s.ready || !restore()) return false;
