@@ -21,6 +21,11 @@ STORAGE_MAX = 100 * 1024 * 1024  # shared cap for all server drafts, including a
 STACK_MAX = 5  # drafts an agent may line up in one chat (issue 353)
 UPLOAD_KEY = re.compile(r'[A-Za-z0-9_-]{8,64}')  # the composer's one-time name for an upload (issue 463)
 
+def shows(row):
+    """Issue 505: a draft is waiting only while it holds words (not just spaces) or an attachment."""
+    return row.get('state') == 'draft' and (bool(str(row.get('text') or '').strip()) or bool(row.get('attachments')))
+
+
 class Drafts:
     def __init__(self, root=None):
         self.path = Path(root) / 'agent-drafts.json' if root else None
@@ -57,7 +62,7 @@ class Drafts:
     def waiting_people(self):
         # No lock: the people store calls this, and a draft write holds this lock while it tells that store.
         # list() copies the values in one step under the GIL.
-        return {r.get('person_id') for r in list(self.rows.values()) if r.get('state') == 'draft'}
+        return {r.get('person_id') for r in list(self.rows.values()) if shows(r)}
     @staticmethod
     def closed(unified, row, outcome, sent_text=None):
         # Issue 178: the owner sent or discarded a draft; an agent's words in it are feedback.

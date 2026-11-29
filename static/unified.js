@@ -807,11 +807,19 @@
     function clear() { for (const b of ready.values()) revoke(b); ready.clear(); reading.clear(); warm.length = 0; }
     return {prime, clear, get: url => ready.get(url), size: () => ready.size};
   }
+  // Issue 505: a draft is something to show only while it holds words (not just spaces) or an attachment. An empty
+  // one (a draft made for a file that never uploaded, words cleared elsewhere) is never a "Draft:" line, chip, pin
+  // or stacked bubble.
+  function draftShows(d) {
+    return !!d && d.state === 'draft' && (!!String(d.text || '').trim() || (Array.isArray(d.attachments) && d.attachments.length > 0));
+  }
+  // An empty draft left on the box this long is not an upload about to land (that takes moments): it can go.
+  const EMPTY_DRAFT_MS = 60000;
   // Issue 353: the drafts waiting as stacked bubbles above the box, oldest first (the box
   // lists drafts in creation order). The composer's own draft (boundId) is never in the stack; one draft alone
   // belongs in the composer, as before.
   function draftStack(rows, personId, boundId) {
-    const all = (rows || []).filter(d => d && d.person_id === personId && d.state === 'draft');
+    const all = (rows || []).filter(d => d && d.person_id === personId && d.state === 'draft' && (d.id === boundId || draftShows(d)));
     if (!boundId && all.length < 2) return [];
     return all.filter(d => d.id !== boundId);
   }
@@ -909,7 +917,7 @@
     };
     return fn => new Promise((resolve, reject) => { waiting.push({fn, resolve, reject}); next(); });
   }
-  if (typeof module !== 'undefined') module.exports = {limiter, matchedTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {draftShows, limiter, matchedTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2755,8 +2763,13 @@
     const again = s.person === id && view.id === id && view.unread?.settled ? view.unread : null;
     // Still reading above the bottom (wake, reset, rename): park on the divider again instead of the newest.
     const reading = !!again && !!view.scroll?.isConnected && !nearBottom();
-    s.person = id; const epoch = ++s.epoch, gen = ++split.threadGen; inChat(true); els.clear(); view.reply = view.edit = view.attach = null;
-    if (split.on) { if (!hasListPane()) renderList(); markSelected(); }
+    const left = s.person; s.person = id; const epoch = ++s.epoch, gen = ++split.threadGen; inChat(true); els.clear(); view.reply = view.edit = view.attach = null;
+    if (split.on) {
+      if (!hasListPane()) renderList();
+      // Issue 505: the chat just left beside the list shows its waiting draft now (an open chat's row never does).
+      else if (left && left !== id && (s.draftIndex?.[left] || (s.drafts[left] || '').trim()) && s.tab === 'people') drawList();
+      markSelected();
+    }
     const cached = store.threads[id];
     view.unread = again ? (reading ? {...again, settled: false, parked: false} : {...again, parked: true}) : unreadSnapshot(id, hint, cached);
     buildThread(id, cached?.person || hint || {display_name: '', identities: []});
@@ -4163,7 +4176,7 @@
     }
     return env.result;
   }
-  const draftsFor = (rows, id) => rows.filter(d => d.person_id === id && d.state === 'draft').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const draftsFor = (rows, id) => rows.filter(d => d.person_id === id && d.state === 'draft').sort((a, b) => draftShows(b) - draftShows(a) || (b.updated || 0) - (a.updated || 0)); // a draft with words or files first (issue 505)
   // One drafts request at a time, shared by the Inbox's draft labels and the open chat's composer poll; nothing
   // polls while Messenger is hidden or not signed in.
   // draftWrites counts this screen's own draft writes. A list fetched across one of them may be older than the
@@ -4185,7 +4198,7 @@
     if (!s.ready || document.hidden) return;
     let rows; try { rows = await fetchDrafts(); } catch { return; }
     rows = rows.filter(d => !closedDrafts.has(d.id));
-    const next = {}; for (const d of rows) if (d.state === 'draft' && (!next[d.person_id] || (d.updated || 0) > (next[d.person_id].updated || 0))) next[d.person_id] = d;
+    const next = {}; for (const d of rows) if (draftShows(d) && (!next[d.person_id] || (d.updated || 0) > (next[d.person_id].updated || 0))) next[d.person_id] = d;
     const key = JSON.stringify(Object.entries(next).map(([k, d]) => [k, d.revision, d.text, (d.attachments || []).length]));
     if (key !== s.draftKey) { s.draftKey = key; s.draftIndex = next; if ((!s.person || split.on) && s.tab === 'people') drawList(); }
   }
@@ -4524,7 +4537,7 @@
         // Issue 353: with two or more drafts the box stays empty and they wait as stacked bubbles. An agent's draft
         // the owner hasn't touched (or picked with Edit) goes back to the stack when another one arrives.
         const before = sd.stack.map(d => d.id + ':' + d.revision).join();
-        sd.all = rows.filter(d => d.person_id === id && d.state === 'draft');
+        sd.all = rows.filter(d => d.person_id === id && d.state === 'draft' && (d.id === sd.row?.id || draftShows(d)));
         const many = sd.all.length >= 2;
         const same = sd.row && sd.all.find(d => d.id === sd.row.id);
         if (many && same && same.revision === sd.row.revision && sd.pinned !== sd.row.id && byAgent(sd.row) && !dirty() && !(view.attach || []).some(it => !it.sid)) release();
@@ -4550,10 +4563,31 @@
       }
       if (sd.row && latest.id === sd.row.id && latest.revision <= sd.row.revision) { // same, or a read from before our own save
         if (sd.loadError && latest.revision === sd.row.revision) await loadItems(sd.row); // retry what failed to load
-        return;
+        return dropEmpty(rows);
       }
       if (dirty() && !(first && !sd.row && ui.draft.value === latest.text)) { sd.conflict = latest; ui.paintBar(); return; }
       await apply(latest);
+      return dropEmpty(rows);
+    }
+    // Issue 505: an empty draft of this chat on the box (no words, no attachment) is deleted once the chat is open and
+    // idle, so it never comes back on the next poll. The composer's own one goes only while the box is empty here too.
+    async function dropEmpty(rows) {
+      if (!alive() || sd.busy || sd.timer || sd.closing || sd.attachmentPending || sd.conflict || view.edit) return;
+      const old = d => d.person_id === id && d.state === 'draft' && !draftShows(d) && Date.now() - (d.updated || 0) > EMPTY_DRAFT_MS;
+      const empty = rows.filter(d => old(d) && !closedDrafts.has(d.id));
+      const mine = sd.row && empty.find(d => d.id === sd.row.id);
+      if (mine && (ui.draft.value.trim() || (view.attach || []).length || mine.revision !== sd.row.revision || draftShows(sd.row))) empty.splice(empty.indexOf(mine), 1);
+      if (!empty.length) return;
+      for (const d of empty) {
+        closedDrafts.add(d.id);
+        if (sd.row?.id === d.id) { sd.row = null; sd.saved = null; }
+      }
+      draftWrote();
+      for (const d of empty) {
+        try { await api('api/drafts/' + d.id, {method: 'DELETE', body: {revision: d.revision}}); }
+        catch (e) { if (e.code !== 'not_found') closedDrafts.delete(d.id); } // changed meanwhile: the newer one may hold words
+      }
+      draftWrote(); sd.all = sd.all.filter(d => !empty.includes(d)); restack(); if (alive()) ui.paintBar(); refreshDraftIndex();
     }
     sd.poll = setInterval(() => check(false), SD_POLL_MS);
     const retry = async () => {
