@@ -1409,11 +1409,11 @@ html[data-matched-chats] .u-thread-head > .u-back:not(#_) { color: var(--ink); }
 html[data-matched-chats] .u-thread-head > .u-draft-toggle:not(#_) { min-height: 0; height: 2rem; border-radius: 1rem; }
 /* Messages: Chats' bubbles in the skin's colours (own words: the accent mixed into the canvas with its edge, like Chats'
    owner bubble; theirs: the raised surface), 15.5 px text, 15 px corners with a 4 px tail corner. */
-html[data-matched-chats] { --bubble-out: color-mix(in srgb, var(--accent) 40%, var(--bg)); --bubble-out-ink: var(--ink); --bubble-in: var(--wz-surface-raised, var(--raised)); --bubble-in-ink: var(--ink); }
-html[data-matched-chats][data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--accent) 22%, var(--bg)); }
+html[data-matched-chats] { --bubble-out: color-mix(in srgb, var(--accent) 40%, var(--wz-base, var(--bg))); --bubble-out-ink: var(--ink); --bubble-in: var(--wz-surface-raised, var(--raised)); --bubble-in-ink: var(--ink); }
+html[data-matched-chats][data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--accent) 22%, var(--wz-base, var(--bg))); }
 html[data-matched-chats] .u-timeline:not(#_) { padding-left: .625rem; padding-right: .625rem; }
 html[data-matched-chats] .u-row .u-message:not(#_) { padding: .4375rem .6875rem .5rem; border-radius: .9375rem; }
-html[data-matched-chats] .u-row.outgoing .u-message:not(#_) { max-width: min(86%, 35rem); border: 1px solid color-mix(in srgb, var(--accent) 64%, var(--bg)); border-bottom-right-radius: .25rem; }
+html[data-matched-chats] .u-row.outgoing .u-message:not(#_) { max-width: min(86%, 35rem); border: 1px solid color-mix(in srgb, var(--accent) 64%, var(--wz-base, var(--bg))); border-bottom-right-radius: .25rem; }
 html[data-matched-chats] .u-row.incoming .u-message:not(#_) { max-width: min(92%, 40rem); border-bottom-left-radius: .25rem; }
 html[data-matched-chats] .u-row .u-message p { font-size: .96875rem; line-height: 1.38; }
 html[data-matched-chats] .u-row .u-message footer { font-size: .75rem; }
