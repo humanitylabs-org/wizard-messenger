@@ -83,6 +83,7 @@
         "WosTopicEmojiData",
         "__messengerKeys",
         "confirm",
+        "frameElement",
         "parent",
         "top",
         "WizardOSNative"
