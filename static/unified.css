@@ -1463,10 +1463,10 @@ html:is([data-human-chats], [data-twin-chats]):not([data-in-chat]) .u-toast:not(
 html[data-twin-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-hc-head:not(#_) { display: none; }
 html[data-twin-chats] .u-hc-row:not(#_) { gap: 0; min-height: 48px; margin: 0; padding: 2px 4px 0; border-top: 0; border-bottom: 1px solid var(--line-2, var(--line)); container: twinrow / inline-size; }
 html[data-twin-chats] .u-hc-row #u-filters .u-seg:not(#_) { gap: 0; padding: 0; border-radius: 0; background: none; align-self: stretch; }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not(#_) { position: relative; flex: 0 0 auto; min-width: 0; min-height: 45px; height: 45px; padding: 0 6px; border-radius: 0; background: none; color: var(--ink-2); font-size: 14px; font-weight: 500; letter-spacing: 0; gap: 4px; white-space: nowrap; }
+html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not(#_) { position: relative; flex: 0 0 auto; min-width: 0; min-height: 45px; height: 45px; padding: 0 6px; border-radius: 0; background: none; color: var(--ink-2); font-size: .875rem; font-weight: 500; letter-spacing: 0; gap: 4px; white-space: nowrap; }
 html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn[aria-checked=true]:not(#_) { background: none; color: var(--wz-accent, var(--accent)); }
 html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn[aria-checked=true]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--wz-accent, var(--accent)); }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-count:not(#_) { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink-2) 55%, transparent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1; opacity: 1; }
+html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-count:not(#_) { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink-2) 55%, transparent); color: var(--on-accent); font-size: .75rem; font-weight: 600; line-height: 1; opacity: 1; }
 html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-count[hidden] { display: none; }
 html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn[aria-checked=true] .u-seg-count:not(#_) { background: var(--wz-accent, var(--accent)); }
 @media (hover: hover) { html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not([aria-checked=true]):hover { background: none; color: var(--ink); } }
@@ -1477,5 +1477,5 @@ html[data-twin-chats] .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 38px
   html[data-twin-chats] .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 32px; min-width: 32px; }
 }
 @container twinrow (max-width: 300px) {
-  html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not(#_) { padding: 0 4px; font-size: 13px; }
+  html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not(#_) { padding: 0 4px; font-size: .8125rem; }
 }
