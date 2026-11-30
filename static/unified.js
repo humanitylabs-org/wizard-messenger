@@ -1267,10 +1267,11 @@
     if (!root || typeof MutationObserver !== 'function') return;
     try {
       new MutationObserver(() => {
-        if (!readMatched()) return;
+        const bar = readPhoneBar(); if (bar) applyOneRow(); // (issue 2163: the phone bar brings the one row along)
+        if (!readMatched() && !bar) return;
         syncBar();
         if (s.ready && !s.person && !split.on) renderList(); else if (s.ready && split.on) renderList();
-      }).observe(root, {attributes: true, attributeFilter: ['data-tweaks']});
+      }).observe(root, {attributes: true, attributeFilter: ['data-tweaks', 'data-shell']});
     } catch { /* the page around went away */ }
   }
   // Issue 514 (switch human-chats-header, off by default): the list reads "Human chats" with one row of controls (the
@@ -1281,15 +1282,70 @@
   // Twins (wizard-ux issue 2160): the shell's twin switch draws this one-row header too, without its title.
   const twinned = () => 'twinChats' in document.documentElement.dataset;
   const hcRow = () => oneRow() || twinned();
-  function setOneRow(on) {
-    try { if (on) localStorage.setItem(ONE_ROW_KEY, '1'); else localStorage.removeItem(ONE_ROW_KEY); } catch { /* this visit only */ }
+  // The one row is on when the box's switch is, or while Wizard's phone shows AI / Humans in its bar (phoneBar below).
+  let oneRowBox = false;
+  function applyOneRow() {
+    const on = oneRowBox || phoneBar();
     if (on === oneRow()) return false;
     document.documentElement.toggleAttribute('data-human-chats', on);
     return true;
   }
+  function setOneRow(on) {
+    try { if (on) localStorage.setItem(ONE_ROW_KEY, '1'); else localStorage.removeItem(ONE_ROW_KEY); } catch { /* this visit only */ }
+    oneRowBox = on;
+    return applyOneRow();
+  }
   function readOneRow() {
     let on = false; try { on = localStorage.getItem(ONE_ROW_KEY) === '1'; } catch { /* no storage: off */ }
-    document.documentElement.toggleAttribute('data-human-chats', on);
+    oneRowBox = on; readPhoneBar();
+    document.documentElement.toggleAttribute('data-human-chats', on || phoneBar());
+  }
+  // Wizard UX issue 2163 (Wizard's switch wizard/phone-chat-bar, off by default): on Wizard's phone the bottom bar says
+  // AI / Humans, so this list draws no "Human chats" title; its one row is AI chats' twin (same height, spacing and
+  // order: tabs, QR, Search, Filters, ⋯) and fits one line at any width (fitRow). Follows the shell's data-tweaks live,
+  // like the matched pair. Off, a browser tab or the desktop shell: nothing changes.
+  const PHONE_BAR = 'wizard/phone-chat-bar';
+  const phoneBar = () => 'phoneChatBar' in document.documentElement.dataset;
+  function readPhoneBar() {
+    let on = false;
+    try { const r = window.parent && window.parent !== window ? window.parent.document?.documentElement : null; on = !!r && r.dataset.shell !== 'desktop' && (r.dataset.tweaks || '').split(' ').includes(PHONE_BAR); } catch { /* another origin: off */ }
+    on = on && !onDesktop;
+    if (on === phoneBar()) return false;
+    document.documentElement.toggleAttribute('data-phone-chat-bar', on);
+    return true;
+  }
+  /* The row fits one line (issue 2163's overflow rule): a. words to icons (none here: the tabs are words and QR is an
+   * icon already); b. then QR, then the tabs from the right (Low, Medium, Unread, All last) move into ⋯ one at a
+   * time; Search, Filters and ⋯ never move; c. a moved tab with a count puts a dot on ⋯. inboxMenu lists the moved ones
+   * first. Never a second row, never a sideways scroll. Runs after each paint and on every resize. */
+  const fitWatched = new WeakSet();
+  function fitRow(row) {
+    if (!row || !row.isConnected || !phoneBar()) return;
+    const over = () => row.scrollWidth > row.clientWidth + 1, more = row.querySelector('.u-hc-more');
+    row.querySelectorAll('[data-fit-out]').forEach(n => n.removeAttribute('data-fit-out'));
+    more?.classList.remove('fit-dot');
+    if (row.clientWidth && over()) {
+      const movable = [...row.querySelectorAll('[data-fit]')].sort((a, b) => (+a.dataset.fit || 0) - (+b.dataset.fit || 0));
+      const out = [];
+      for (const n of movable) { if (!over()) break; n.setAttribute('data-fit-out', ''); out.push(n); }
+      more?.classList.toggle('fit-dot', out.some(n => (n.querySelector('.u-seg-count')?.textContent || '').trim()));
+    }
+    // Again when the row or what is in it changes size (a count arrives, the font loads: the tabs widen); fitting leaves sizes as they were.
+    if (!fitWatched.has(row)) { fitWatched.add(row); try { const o = new ResizeObserver(() => fitRow(row)); for (const n of [row, row.querySelector('.u-seg'), row.querySelector('.u-hc-actions')]) if (n) o.observe(n); } catch { /* old browsers: every paint fits */ } }
+  }
+  function fitMarks(row) {
+    if (!row || !phoneBar()) return;
+    row.querySelector('.u-hc-qr')?.setAttribute('data-fit', '1');
+    [...row.querySelectorAll('.u-seg .u-seg-btn')].reverse().forEach((b, k) => b.setAttribute('data-fit', String(2 + k)));
+    fitRow(row);
+  }
+  function fitMoved() {
+    const row = document.querySelector('.u-hc-row'); if (!row) return [];
+    return [...row.querySelectorAll('[data-fit-out]')].map(n => {
+      const text = (n.querySelector('.u-seg-text')?.textContent || n.getAttribute('aria-label') || n.textContent || '').trim(), count = (n.querySelector('.u-seg-count')?.textContent || '').trim();
+      const on = n.getAttribute('aria-checked') === 'true';
+      return {label: count ? text + ' (' + count + ')' : text, icon: n.classList.contains('u-hc-qr') ? 'qr' : on ? 'check' : 'none', ...(n.matches('.u-seg-btn') ? {checked: on} : {}), run: () => n.click()};
+    });
   }
   function onBarTool({id} = {}) {
     if (!wantBar()) return;
@@ -1685,14 +1741,15 @@
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
       // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
-      head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); root.append(head);
+      head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); if (!phoneBar()) root.append(head); // (issue 2163: Wizard's bar names it)
       const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
       const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter u-hc-filter');
       filters.setAttribute('aria-haspopup', 'menu'); filters.setAttribute('aria-expanded', 'false'); filters.append(node('span', 'u-filter-dot'));
       const more = iconButton('more', 'Inbox options', () => inboxMenu(more), 'u-inbox-more u-hc-more'); more.setAttribute('aria-haspopup', 'menu');
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
-      actions.append(find, filters, iconButton('qr', 'My QR codes', () => myCodes()), more);
+      const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
+      if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
       row.append(actions); root.append(row);
       const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
     } else {
@@ -1974,7 +2031,7 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) row.prepend(chips); else root.append(chips); } // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
     if (was) list.dataset.keepTop = String(Math.round(was));
     if (s.search == null) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
@@ -6985,7 +7042,8 @@
     const shown = inboxView();
     const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
     // Issue 514: with the one-row header, Settings and the Agent/Reports eye are the first items here.
-    const top = hcRow() ? [{label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
+    const moved = fitMoved(); // issue 2163: what did not fit the row comes first
+    const top = hcRow() ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
       {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}] : [];
     actionMenu(anchor, 'Inbox options', [
       ...top,
