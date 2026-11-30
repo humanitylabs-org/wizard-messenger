@@ -855,6 +855,11 @@
   // list names it. Any other page (a browser tab, a sandboxed frame) reads as off, so nothing changes there.
   const MATCHED_SWITCH = 'wizard/matched-chats';
   function matchedTweak(tweaks) { return String(tweaks || '').split(/\s+/).includes(MATCHED_SWITCH); }
+  // wizard-ux issue 2160 (shell switch wizard/twin-chats, off by default): AI chats and Human chats as twins. Read the
+  // same way, and only when Messenger sits in a Wizard window with its own bar (`windowed`): that bar is then the one
+  // title (the shell names it Human chats), so Messenger draws no title of its own, just the one row of controls.
+  const TWIN_SWITCH = 'wizard/twin-chats';
+  function twinTweak(tweaks, windowed) { return !!windowed && String(tweaks || '').split(/\s+/).includes(TWIN_SWITCH); }
   function desktopShell(shell, coarse, screenMin) {
     if (shell === 'desktop' || shell === 'phone') return shell === 'desktop';
     return !(coarse && screenMin > 0 && screenMin < 600);
@@ -927,7 +932,7 @@
     const report = list.every(n => BLOCK_NETWORKS[n]);
     return {label: report ? 'Report spam & block' : 'Block & delete', report};
   }
-  if (typeof module !== 'undefined') module.exports = {blockOffer, draftShows, limiter, matchedTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {blockOffer, draftShows, limiter, matchedTweak, twinTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1248,10 +1253,12 @@
   // header is drawn in Chats' order (listBase). Follows the switch live: the shell flips data-tweaks on its own page.
   const matched = () => 'matchedChats' in document.documentElement.dataset;
   function readMatched() {
-    let tweaks = ''; try { if (window.parent && window.parent !== window) tweaks = window.parent.document?.documentElement?.dataset?.tweaks || ''; } catch { /* another origin: off */ }
-    const on = matchedTweak(tweaks);
-    if (on === matched()) return false;
+    let tweaks = '', windowed = false; try { if (window.parent && window.parent !== window) tweaks = window.parent.document?.documentElement?.dataset?.tweaks || ''; } catch { /* another origin: off */ }
+    try { windowed = !!window.frameElement?.closest?.('[data-win]')?.querySelector?.(':scope > .wbar'); } catch { /* another origin: no window */ }
+    const on = matchedTweak(tweaks), twin = twinTweak(tweaks, windowed);
+    if (on === matched() && twin === twinned()) return false;
     document.documentElement.toggleAttribute('data-matched-chats', on);
+    document.documentElement.toggleAttribute('data-twin-chats', twin);
     return true;
   }
   function watchMatched() {
@@ -1272,6 +1279,9 @@
   // the switch; this device keeps its last answer so a reload paints the right header before the box answers.
   const ONE_ROW_SWITCH = 'human-chats-header', ONE_ROW_KEY = 'messenger.humanChatsHeader';
   const oneRow = () => 'humanChats' in document.documentElement.dataset;
+  // Twins (wizard-ux issue 2160): the shell's twin switch draws this one-row header too, without its title.
+  const twinned = () => 'twinChats' in document.documentElement.dataset;
+  const hcRow = () => oneRow() || twinned();
   // The one row is on when the box's switch is, or while Wizard's phone shows AI / Humans in its bar (phoneBar below).
   let oneRowBox = false;
   function applyOneRow() {
@@ -1346,7 +1356,7 @@
   }
   function wantBar() {
     const inbox = $('unified-inbox');
-    return !!(s.ready && !onDesktop && !matched() && !oneRow() && narrow() && inbox && !inbox.hidden && inbox.dataset.view === 'list' && !s.person && s.search == null && !s.overlay && !$('u-overlay') && !('privateView' in document.documentElement.dataset));
+    return !!(s.ready && !onDesktop && !matched() && !hcRow() && narrow() && inbox && !inbox.hidden && inbox.dataset.view === 'list' && !s.person && s.search == null && !s.overlay && !$('u-overlay') && !('privateView' in document.documentElement.dataset));
   }
   function barMode(on) { document.documentElement.toggleAttribute('data-bar-tools', on); }
   function syncBar() {
@@ -1728,7 +1738,7 @@
       field.onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; const first = root.querySelector('.u-list .u-person'); if (first) { e.preventDefault(); first.click(); } };
       head.append(iconButton('back', 'Close search', back), field);
       requestAnimationFrame(() => field.focus());
-    } else if (oneRow()) {
+    } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
       // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
       head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); if (!phoneBar()) root.append(head); // (issue 2163: Wizard's bar names it)
@@ -2021,10 +2031,10 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) { const chips = filterChips(), row = oneRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
     if (was) list.dataset.keepTop = String(Math.round(was));
-    if (s.search == null) { const fab = iconButton(oneRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
+    if (s.search == null) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
     refreshAccounts();
     if (store.lists.people && store.lists.groups) { drawList(); if (!store.seq && s.ready) freshen(null, epoch); return; }
     if (store.lists.people) drawList(); else list.append(skeleton(8, 'list'));
@@ -2187,7 +2197,7 @@
   }
   // The Filters popover (and "+N"): Type, Labels and, when networks folded away, every network.
   function filterMenu(anchor, netsFirst) {
-    const f = filterState, folded = matched() || oneRow() || !!$('u-filters')?.querySelector('.u-more-nets:not([hidden])'); // matched pair: networks live in this menu
+    const f = filterState, folded = matched() || hcRow() || !!$('u-filters')?.querySelector('.u-more-nets:not([hidden])'); // matched pair: networks live in this menu
     const pick = (key, value) => () => setNarrow(key, value);
     const radio = (label, checked, run) => ({label, icon: checked ? 'check' : 'none', checked, run});
     const netItems = folded ? [{head: 'Networks'}, radio('All networks', !f.net, pick('net', '')),
@@ -7033,7 +7043,7 @@
     const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
     // Issue 514: with the one-row header, Settings and the Agent/Reports eye are the first items here.
     const moved = fitMoved(); // issue 2163: what did not fit the row comes first
-    const top = oneRow() ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
+    const top = hcRow() ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
       {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}] : [];
     actionMenu(anchor, 'Inbox options', [
       ...top,
