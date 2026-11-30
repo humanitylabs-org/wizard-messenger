@@ -832,6 +832,26 @@
     if (receipt === 'failed') return 'Couldn’t send to Wizard · selection kept';
     return 'Not sent to Wizard (' + (typeof receipt === 'string' && receipt ? receipt.slice(0, 40) : 'no answer') + ') · selection kept';
   }
+  // Issue 521 (switch forward-to-chat): what a Forward sends, in thread order. Unified threads send message ids (an album
+  // is one item holding its photos in order, so it arrives as one album); the text-only Wizard tab sends its words.
+  function forwardItems(list, selected, textOnly) {
+    const out = [];
+    for (const {message: m} of list || []) {
+      if (!m || !selected.has(m.id) || m.deleted || m.pending) continue;
+      if (textOnly) { if ((m.original || '').trim()) out.push({text: m.original}); continue; }
+      const photos = (m.photos || []).filter(p => p && !p.deleted);
+      out.push({ids: photos.length > 1 ? photos.map(p => p.id) : [m.id]});
+    }
+    return out;
+  }
+  // The toast after a forward: who got it, and which chats did not get everything.
+  function forwardSummary(results, nameOf) {
+    const name = id => nameOf(id) || 'a chat';
+    const ok = (results || []).filter(r => r.state === 'sent'), bad = (results || []).filter(r => r.state !== 'sent');
+    if (!bad.length) return ok.length === 1 ? 'Forwarded to ' + name(ok[0].person_id) : 'Forwarded to ' + ok.length + ' chats';
+    const why = bad[0].problems?.[0]?.message;
+    return (bad.length === 1 ? 'Not everything reached ' + name(bad[0].person_id) : 'Not everything reached ' + bad.length + ' chats') + (why ? ' · ' + why : '');
+  }
   // Issue 336: a full list reload (Wizard's refresh on focus, on return, every minute) answers with the list as it
   // stood when the box read it. Chats the change feed (or this device) moved on after that keep their newer copy, and
   // chats the feed removed stay removed, so the Unread list never steps back and forth on its own.
@@ -932,7 +952,7 @@
     const report = list.every(n => BLOCK_NETWORKS[n]);
     return {label: report ? 'Report spam & block' : 'Block & delete', report};
   }
-  if (typeof module !== 'undefined') module.exports = {blockOffer, draftShows, limiter, matchedTweak, twinTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {blockOffer, draftShows, limiter, matchedTweak, twinTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3455,6 +3475,7 @@
     if (visual && !m.original) b.classList.add('bare');
     if (visual && isSticker(m) && !m.original) b.classList.add('sticker-only');
     if (ctx.group && !m.outgoing && m.sender && (pos === 'first' || pos === 'single')) b.append(node('p', 'u-sender tone-text-' + toneOf(m.sender), nameOf(m.sender)));
+    if (m.forwarded && !m.deleted) { const f = node('p', 'u-forwarded'); f.append(icon('forward'), node('span', '', m.forwarded)); b.append(f); } // issue 521
     if (m.reply) {
       const q = button('', () => jumpTo(m.reply.id), 'u-quote' + (m.reply.outgoing ? ' mine' : ''));
       q.append(node('strong', '', m.reply.outgoing ? 'You' : nameOf(m.reply.sender) || 'Them'), node('span', '', m.reply.deleted ? 'Deleted message' : m.reply.voice ? '🎤 Voice message' : m.reply.text || (m.reply.gif ? 'GIF' : {'m.image': '📷 Photo', 'm.video': '🎬 Video', 'm.file': '📎 File', 'm.sticker': 'Sticker'}[m.reply.msgtype]) || ''));
@@ -3519,6 +3540,53 @@
     if (!m.pending && !m.deleted) gestures(row, b, m);
     return row;
   }
+  // Issue 521 (switch forward-to-chat): forward to people and chats. The picker lists recent chats first, searches by
+  // name and takes one or more chats plus an optional note; Send hands everything to the box (api/unified/forward),
+  // which sends from its own copies. ✕, Back or a tap outside closes it and sends nothing.
+  const forwardOn = () => switchState.on['forward-to-chat'] === true;
+  async function forwardPicker(items, onSent) {
+    const title = 'Forward to…', sheet = overlay(title); sheet.classList.add('tall', 'u-forward-sheet');
+    const picked = new Map(), clientId = uid();
+    let busy = false, all = null;
+    const what = node('p', 'u-fw-what', items.length === 1 ? 'Forwarding 1 message' : 'Forwarding ' + items.length + ' messages');
+    const search = node('input', 'u-search'); search.type = 'search'; search.placeholder = 'Search people and groups'; search.setAttribute('aria-label', 'Search people and groups');
+    const list = node('div', 'u-directory u-fw-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-multiselectable', 'true'); list.setAttribute('aria-label', 'Chats');
+    const foot = node('div', 'u-fw-foot');
+    const note = node('textarea', 'u-fw-note'); note.rows = 1; note.placeholder = 'Add a note (optional)'; note.setAttribute('aria-label', 'Note'); note.maxLength = 4000;
+    const send = button('Send', () => go(), 'primary u-fw-send'); send.disabled = true;
+    foot.append(note, send); sheet.append(what, search, list, foot);
+    const paintSend = () => { send.disabled = busy || !picked.size; send.textContent = busy ? 'Sending…' : picked.size > 1 ? 'Send to ' + picked.size : 'Send'; };
+    const draw = () => {
+      if (!all) return;
+      const q = search.value.trim().toLowerCase(); list.replaceChildren();
+      for (const p of all.filter(p => !q || p.display_name.toLowerCase().includes(q)).slice(0, 200)) {
+        const row = button('', () => { if (picked.has(p.id)) picked.delete(p.id); else picked.set(p.id, p); row.setAttribute('aria-selected', String(picked.has(p.id))); check.textContent = picked.has(p.id) ? '✓' : ''; paintSend(); }, 'u-directory-row u-fw-row');
+        row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(picked.has(p.id))); row.dataset.pid = p.id;
+        const text = node('span', 'u-who-text'); text.append(node('strong', '', p.display_name), node('span', '', (p.group ? 'Group · ' : '') + networksOf(p).map(netLabel).join(' · ')));
+        const check = node('span', 'u-fw-check', picked.has(p.id) ? '✓' : ''); check.setAttribute('aria-hidden', 'true');
+        row.append(netAvatar(p, 'small', 'directory'), text, check); list.append(row);
+      }
+      if (!list.children.length) list.append(node('p', 'u-empty', 'No one matches'));
+    };
+    async function go() {
+      if (busy || !picked.size) return; busy = true; paintSend();
+      try {
+        const answer = await call('forward', {items, targets: [...picked.keys()], note: note.value, client_id: clientId});
+        const results = answer?.results || [];
+        if (s.overlay === title) closeOverlay();
+        toast(forwardSummary(results, id => picked.get(id)?.display_name), results.every(r => r.state === 'sent') ? 2200 : 5000);
+        onSent?.(results);
+      } catch (e) { error(e); }
+      finally { busy = false; if (send.isConnected) paintSend(); }
+    }
+    search.oninput = draw;
+    list.append(node('p', 'u-empty', 'Loading…'));
+    try {
+      const d = await call('directory'); if (s.overlay !== title) return;
+      all = recentSharePeople([...(d.people || []), ...(d.groups || []).map(g => ({...g, group: true}))]); draw();
+      requestAnimationFrame(() => search.focus());
+    } catch (e) { error(e); }
+  }
   // One selection/forward controller for unified media threads and the text-only Marmot tab.
   // Selection is disposable UI. The shared Wizard sheet sends the whole batch internally; old shells retain their share fallback.
   async function forwardFile(m) {
@@ -3530,11 +3598,19 @@
     const type = blob.type.split(';')[0], ext = {'audio/ogg':'ogg','audio/wav':'wav','audio/webm':'webm','audio/mp4':'m4a','audio/mpeg':'mp3','image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/mp4':'mp4'}[type] || 'bin';
     return new File([blob], safe(m.media.filename || sender + (m.msgtype === 'm.audio' ? ' voice note ' : ' attachment ') + date + '.' + ext), {type: blob.type});
   }
-  function messageSelection(root, entries) {
+  function messageSelection(root, entries, opts = {}) {
     const ids = new Set(), head = root.querySelector('.u-thread-head,.chat-header');
     const bar = node('header', 'u-selection'); bar.hidden = true; bar.setAttribute('aria-label', 'Selected messages');
     const count = node('strong', '', '0 selected'), cancel = button('Cancel', () => clear(), 'secondary');
-    const forward = button('Forward to Wizard', () => send(), 'primary'); bar.append(cancel, count, forward); head.after(bar);
+    const forward = button('Forward to Wizard', () => send(), 'primary');
+    // Issue 521 (switch forward-to-chat): Forward to a person or chat, next to Forward to Wizard.
+    const toChat = button('Forward', () => forwardTo([...ids], true), 'secondary u-forward-chat'); toChat.hidden = true;
+    bar.append(cancel, count, toChat, forward); head.after(bar);
+    function forwardTo(selected, fromBar) {
+      const items = forwardItems(entries(), new Set(selected), !!opts.textOnly);
+      if (!items.length) return toast('Nothing here can be forwarded');
+      forwardPicker(items, () => { if (fromBar) clear(); });
+    }
     let active = false, sending = false, holdAt = 0, queue = null, cursor = 0;
     // Entering/leaving selection adds a check column that reflows every bubble (and swaps the header for the bar);
     // keep the touched message (or the one mid-screen) at the same place on screen, like Telegram.
@@ -3550,6 +3626,7 @@
       bar.hidden = !active; head.hidden = active; count.textContent = ids.size + ' selected';
       forward.disabled = !ids.size || sending; cancel.disabled = sending;
       forward.textContent = sending ? 'Forwarding…' : 'Forward to Wizard';
+      toChat.hidden = !forwardOn(); toChat.disabled = !ids.size || sending;
       for (const {message: m, node: row} of entries()) if (row) {
         row.classList.toggle('u-selecting', active); row.classList.toggle('u-selected', ids.has(m.id));
         row.setAttribute('aria-selected', String(ids.has(m.id)));
@@ -3605,7 +3682,7 @@
       } catch (e) { toast((e.message || 'Could not forward') + ' · Try Forward again', 4500); }
       finally { sending = false; paint(); }
     }
-    return {get active() { return active; }, forward(selected) { if (sending) return; ids.clear(); for (const id of selected) ids.add(id); active = true; queue = null; cursor = 0; return send(); }, begin(id) { const anchor = entries().find(x => x.message.id === id)?.node; active = true; ids.add(id); queue = null; cursor = 0; paint(anchor); }, paint, clear};
+    return {get active() { return active; }, forwardTo, forward(selected) { if (sending) return; ids.clear(); for (const id of selected) ids.add(id); active = true; queue = null; cursor = 0; return send(); }, begin(id) { const anchor = entries().find(x => x.message.id === id)?.node; active = true; ids.add(id); queue = null; cursor = 0; paint(anchor); }, paint, clear};
   }
 
   function toneOf(name) { let h = 0; for (const ch of name || '?') h = (h * 31 + ch.codePointAt(0)) >>> 0; return h % TONES; }
@@ -4151,6 +4228,7 @@
     }
     const list = node('div', 'u-actions');
     const item = (label, ic, fn, cls = '') => { const it = button('', () => { closeOverlay(); fn(); }, 'u-act ' + cls); it.setAttribute('role', 'menuitem'); it.append(icon(ic), node('span', '', label)); list.append(it); };
+    if (!m.deleted && !m.pending && forwardOn()) item('Forward', 'forward', () => view.selection.forwardTo([m.id]));
     if (!m.deleted) item('Forward to Wizard', 'forward', () => view.selection.forward([m.id]));
     if (!m.deleted) item('Reply', 'reply', () => startReply(m));
     if (m.original && !m.deleted) item('Copy', 'copy', () => navigator.clipboard?.writeText(shown[m.id] === 'translated' && (deviceText(m) || m.translated) || m.original)?.then(() => toast('Copied')).catch(() => toast('Copy is not available here')));
@@ -7547,6 +7625,8 @@
     setNativeRows(rows) { nativeRows = rows; nativeUnread = rows.reduce((n, p) => n + (p.muted || p.low_priority || p.medium_priority || !(p.unread > 0) ? 0 : 1), 0); syncBadge(); if ((!s.native && !s.person) || split.on) drawList(); if (s.resumeNative && rows.some(p => p.group_id === s.resumeNative)) { const group = s.resumeNative; s.resumeNative = null; openNative(group); } },
     receiveShare, shareTargetRows,
     ask, toast, holdToMenu, actionMenu, muteAction, icon, messageGestures, messageSelection,
+    // Issue 521: the Wizard tab's menu and Back read these too.
+    forwardOn: () => forwardOn(), forwardOpen: () => s.overlay === 'Forward to…', closeForward() { if (s.overlay !== 'Forward to…') return false; closeOverlay(); return true; },
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
     mount(options) { readOneRow(); watchMatched(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },

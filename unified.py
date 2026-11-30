@@ -772,6 +772,8 @@ class PeopleStore:
             CREATE TABLE IF NOT EXISTS redacted(event_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS scoped_redaction(identity_id TEXT NOT NULL, event_id TEXT NOT NULL, PRIMARY KEY(identity_id,event_id));
             CREATE TABLE IF NOT EXISTS label_catalog(name TEXT PRIMARY KEY COLLATE NOCASE, created INTEGER NOT NULL DEFAULT 0);
+            -- Issue 521: copies the owner forwarded from another chat, and the label they show.
+            CREATE TABLE IF NOT EXISTS forwarded(message_id TEXT PRIMARY KEY, label TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS message_identity_ts ON message(identity_id, timestamp);
             CREATE INDEX IF NOT EXISTS message_seq ON message(seq);
             -- Issue 483: unread and mention counts per chat read only this index, even for a chat with 10,000s unread.
@@ -804,6 +806,16 @@ class PeopleStore:
     def changed(self):
         if self.on_change:
             self.on_change()
+
+    def mark_forwarded(self, ids, label):
+        """Issue 521: these rows are forwarded copies; they go out on the change feed again with their label."""
+        if not ids:
+            return
+        with self.db() as db:
+            for message_id in ids:
+                db.execute('INSERT OR REPLACE INTO forwarded(message_id,label) VALUES(?,?)', (message_id, label))
+                db.execute('UPDATE message SET seq=? WHERE id=?', (self.next_seq(), message_id))
+        self.changed()
 
     def get(self, key, default=''):
         with self.db() as db:
@@ -1602,6 +1614,10 @@ class PeopleStore:
                         if not any(u['id'] == reactor['id'] for u in entry['reactors']):
                             entry['reactors'].append(reactor)
             quoted = {}
+            forwarded = {}
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                forwarded.update(db.execute('SELECT message_id,label FROM forwarded WHERE message_id IN (%s)' % ','.join('?' * len(chunk)), chunk).fetchall())
             status = self.status_identities(db)
             if replies:
                 for r in db.execute('SELECT id,sender,outgoing,original,msgtype,deleted,media,timestamp,identity_id FROM message WHERE id IN (%s)' % ','.join('?' * len(replies)), replies):
@@ -1643,6 +1659,8 @@ class PeopleStore:
                 reaction['identities_complete'] = len(reaction.get('reactors', [])) == reaction['count']
             if r.get('reply_to'):
                 r['reply'] = quoted.get(r['reply_to'])
+            if r['id'] in forwarded and not r['deleted']:
+                r['forwarded'] = forwarded[r['id']]
             r.pop('address', None)
         return rows
 
@@ -3166,9 +3184,10 @@ class UnifiedInbox:
                 self.drop_upload(payload['thumb_upload_id'])  # a video's first frame, sent with it (issue 402)
             return result
 
-    def _send(self, person_id, payload):
+    def _send(self, person_id, payload, review=True):
         """One-call send for chats that need no translation review; the client id is the Matrix
-        transaction id, so a retried tap can never produce a second message."""
+        transaction id, so a retried tap can never produce a second message. review=False (a forward, issue 521)
+        sends the words as they are, also in a chat that translates before sending."""
         if payload.get('preview_id'):
             return self.confirm(person_id, payload)
         client_id = payload.get('client_id')
@@ -3208,7 +3227,7 @@ class UnifiedInbox:
             body = text(body)
         elif not upload:
             fail('invalid_input', 'Please enter valid text')
-        if body and not upload and person['language'] and person['language'] != 'en':
+        if review and body and not upload and person['language'] and person['language'] != 'en':
             fail('review_required', 'This chat translates before sending', 409)
         mentions = find_mentions(body, self.store.members(identity))
         reply_to = self.reply_target(identity, payload.get('reply_to'))
@@ -4224,6 +4243,10 @@ class UnifiedInbox:
             # messenger_agent_chat_* MCP tools instead.
             import agent_chat
             return agent_chat.dispatch(self, method, suffix[1:], payload, query, raw)
+        if suffix == ['forward']:
+            # Issue 521 (switch forward-to-chat), owner session only: no agent capability maps here and there is no MCP tool.
+            import forward
+            return forward.dispatch(self, method, payload)
         if suffix == ['start-chat'] and method == 'POST':
             return self.start_chat(payload.get('network'), payload.get('to'))
         if suffix[:1] == ['new-group']:

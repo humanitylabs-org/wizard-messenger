@@ -42,6 +42,13 @@ SWITCHES = (
                     'chats straight away. The new-chat button is a + like in AI chats.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#514']},
+    {'id': 'forward-to-chat', 'name': 'Forward to a person or chat',
+     'description': 'Messages get Forward next to Forward to Wizard (hold a message, or Select several): pick one or '
+                    'more chats, recent first, add a note if you like, and Send. Each copy arrives as a normal message '
+                    'marked Forwarded; photos, videos, voice notes and files go from your Wizard at full quality and '
+                    'an album stays one album.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#521']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
