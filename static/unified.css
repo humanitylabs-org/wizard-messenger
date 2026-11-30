@@ -1498,3 +1498,14 @@ html[data-phone-chat-bar] .u-hc-row .u-hc-actions:not(#_) { flex: 0 0 auto; marg
 html[data-phone-chat-bar] .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 2.375rem; min-width: 2.375rem; height: 2.75rem; min-height: 2.75rem; border-radius: .625rem; }
 html[data-phone-chat-bar] .u-hc-row [data-fit-out]:not(#_) { display: none; }
 html[data-phone-chat-bar] .u-hc-more.fit-dot:not(.warn)::after { content: ""; position: absolute; top: .625rem; right: .4375rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+/* Issue 521 (switch forward-to-chat): the Forward picker and the Forwarded line on a copy. Opaque panel, skin tokens. */
+.u-forward-sheet .u-fw-what { margin: 0 0 8px; font-size: .8125rem; color: var(--wz-text-muted, var(--muted)); }
+.u-fw-row[aria-selected=true] { background: color-mix(in srgb, var(--wz-accent, var(--accent)) 16%, transparent); }
+.u-fw-check { margin-left: auto; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid var(--wz-border, var(--line)); display: grid; place-items: center; font-size: .875rem; color: var(--wz-on-accent, var(--on-accent)); flex: 0 0 auto; }
+.u-fw-row[aria-selected=true] .u-fw-check { background: var(--wz-accent, var(--accent)); border-color: var(--wz-accent, var(--accent)); }
+.u-fw-foot { display: flex; gap: .5rem; align-items: flex-end; padding-top: .5rem; border-top: 1px solid var(--wz-border, var(--line)); background: inherit; }
+.u-fw-note { flex: 1; min-width: 0; min-height: 2.75rem; max-height: 8rem; resize: none; padding: .625rem .75rem; border-radius: 1.375rem; border: 1px solid var(--wz-border, var(--line)); background: var(--wz-surface, var(--raised)); color: var(--wz-text, var(--ink)); font: inherit; }
+.u-fw-send { min-height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; background: var(--wz-accent, var(--accent)); color: var(--wz-on-accent, var(--on-accent)); }
+.u-fw-send:disabled { opacity: .5; }
+.u-forwarded { display: flex; align-items: center; gap: .25rem; margin: 0 0 .125rem; font-size: .75rem; font-style: italic; color: var(--wz-text-muted, var(--muted)); }
+.u-forwarded svg { width: .875rem; height: .875rem; flex: 0 0 auto; }

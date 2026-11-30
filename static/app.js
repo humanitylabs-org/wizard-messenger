@@ -716,6 +716,7 @@
       ...(busy ? [] : [{label: 'Reply', icon: 'reply', run: () => startReply(m)}]),
       {label: 'Copy', icon: 'copy', run: () => copy(m.text)},
       ...(opts.selectText && m.text ? [{label: 'Select text', icon: 'textsel', run: opts.selectText}] : []),
+      ...(U.forwardOn?.() ? [{label: 'Forward', icon: 'forward', run: () => state.selection?.forwardTo?.([m.message_id])}] : []),
       {label: 'Forward to Wizard', icon: 'forward', run: () => state.selection?.forward([m.message_id])},
       ...(outgoing && !busy ? [{label: 'Edit', icon: 'compose', run: () => startEdit(m)}] : []),
       ...(opts.select ? [{label: 'Select', icon: 'check', run: opts.select}] : []),
@@ -784,7 +785,7 @@
     $('chat-error').textContent = ''; $('composer-error').textContent = ''; $('new-messages').hidden = true;
     $('draft').value = readRecord(group).draft; $('no-selection').hidden = true; $('chat').hidden = false;
     $('workspace').classList.add('has-chat'); renderHeader(); renderList(); renderMessages(); resizeDraft(); updateComposer();
-    if (!state.selection) state.selection = window.MessengerUnified?.messageSelection?.($('chat'), () => cacheFor(state.group).messages.map(m => ({message: {id: m.message_id, original: m.text || '', sender: peerName(dmById(state.group)) || 'Sender', outgoing: m.direction === 'sent', timestamp: stamp(m.created_at)}, node: [...state.nodes.values()].find(n => n.dataset.messageId === m.message_id)})));
+    if (!state.selection) state.selection = window.MessengerUnified?.messageSelection?.($('chat'), () => cacheFor(state.group).messages.map(m => ({message: {id: m.message_id, original: m.text || '', sender: peerName(dmById(state.group)) || 'Sender', outgoing: m.direction === 'sent', timestamp: stamp(m.created_at)}, node: [...state.nodes.values()].find(n => n.dataset.messageId === m.message_id)})), {textOnly: true});
     run(snapshot);
   }
   function leaveChat() {
@@ -894,6 +895,7 @@
   // Domain-only Back: the shared client owns platform/root behavior.
   function backStep() {
     if (window.MessengerUnified?.active()) return window.MessengerUnified.back();
+    if (window.MessengerUnified?.closeForward?.()) return true; // issue 521: the Forward picker over a Wizard chat
     if (!state.sheet && state.selection?.active) { state.selection.clear(); return true; }
     const next = backLayer(state);
     if (!next.handled) {
@@ -908,7 +910,7 @@
   // Whether backStep has a step to take. It must agree with backStep: a false here hands Back to the Wizard (Home).
   function canGoBack() {
     if (window.MessengerUnified?.active()) return window.MessengerUnified.canGoBack();
-    return !!(state.sheet || state.group || state.selection?.active || window.MessengerUnified?.nativeOpen?.());
+    return !!(state.sheet || state.group || state.selection?.active || window.MessengerUnified?.forwardOpen?.() || window.MessengerUnified?.nativeOpen?.());
   }
   window.__wizardCloseOverlay = backStep;
   window.WizardApp.back.register({canGoBack, back: backStep});
