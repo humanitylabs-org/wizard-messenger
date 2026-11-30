@@ -1266,6 +1266,21 @@
       }).observe(root, {attributes: true, attributeFilter: ['data-tweaks']});
     } catch { /* the page around went away */ }
   }
+  // Issue 514 (switch human-chats-header, off by default): the list reads "Human chats" with one row of controls (the
+  // All / Unread / Medium / Low tabs, Search, Filters, QR, ⋯), then the chats, and a + button like Chats'. The box holds
+  // the switch; this device keeps its last answer so a reload paints the right header before the box answers.
+  const ONE_ROW_SWITCH = 'human-chats-header', ONE_ROW_KEY = 'messenger.humanChatsHeader';
+  const oneRow = () => 'humanChats' in document.documentElement.dataset;
+  function setOneRow(on) {
+    try { if (on) localStorage.setItem(ONE_ROW_KEY, '1'); else localStorage.removeItem(ONE_ROW_KEY); } catch { /* this visit only */ }
+    if (on === oneRow()) return false;
+    document.documentElement.toggleAttribute('data-human-chats', on);
+    return true;
+  }
+  function readOneRow() {
+    let on = false; try { on = localStorage.getItem(ONE_ROW_KEY) === '1'; } catch { /* no storage: off */ }
+    document.documentElement.toggleAttribute('data-human-chats', on);
+  }
   function onBarTool({id} = {}) {
     if (!wantBar()) return;
     if (id === 'qr') myCodes();
@@ -1275,7 +1290,7 @@
   }
   function wantBar() {
     const inbox = $('unified-inbox');
-    return !!(s.ready && !onDesktop && !matched() && narrow() && inbox && !inbox.hidden && inbox.dataset.view === 'list' && !s.person && s.search == null && !s.overlay && !$('u-overlay') && !('privateView' in document.documentElement.dataset));
+    return !!(s.ready && !onDesktop && !matched() && !oneRow() && narrow() && inbox && !inbox.hidden && inbox.dataset.view === 'list' && !s.person && s.search == null && !s.overlay && !$('u-overlay') && !('privateView' in document.documentElement.dataset));
   }
   function barMode(on) { document.documentElement.toggleAttribute('data-bar-tools', on); }
   function syncBar() {
@@ -1657,6 +1672,19 @@
       field.onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; const first = root.querySelector('.u-list .u-person'); if (first) { e.preventDefault(); first.click(); } };
       head.append(iconButton('back', 'Close search', back), field);
       requestAnimationFrame(() => field.focus());
+    } else if (oneRow()) {
+      // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
+      // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
+      head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); root.append(head);
+      const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
+      const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
+      const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter u-hc-filter');
+      filters.setAttribute('aria-haspopup', 'menu'); filters.setAttribute('aria-expanded', 'false'); filters.append(node('span', 'u-filter-dot'));
+      const more = iconButton('more', 'Inbox options', () => inboxMenu(more), 'u-inbox-more u-hc-more'); more.setAttribute('aria-haspopup', 'menu');
+      if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
+      actions.append(find, filters, iconButton('qr', 'My QR codes', () => myCodes()), more);
+      row.append(actions); root.append(row);
+      const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
     } else {
       // On a phone-width window these controls sit at the bottom, in thumb reach (unified.css @container messenger).
       const actions = node('div', 'u-head-actions');
@@ -1936,10 +1964,10 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) root.append(filterChips()); // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = oneRow() ? root.querySelector('.u-hc-row') : null; if (row) row.prepend(chips); else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
     if (was) list.dataset.keepTop = String(Math.round(was));
-    if (s.search == null) { const fab = iconButton('compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
+    if (s.search == null) { const fab = iconButton(oneRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
     refreshAccounts();
     if (store.lists.people && store.lists.groups) { drawList(); if (!store.seq && s.ready) freshen(null, epoch); return; }
     if (store.lists.people) drawList(); else list.append(skeleton(8, 'list'));
@@ -1972,11 +2000,13 @@
       paintAccounts();
     } catch { /* older installs: Telegram lives in Settings */ }
   }
+  const accountsBroken = () => (accountsSeen || []).filter(p => p.state === 'degraded');
   function accountsBanner() { const box = node('div', 'u-accounts'); box.id = 'u-accounts'; paintAccounts(box); return box; }
   function paintAccounts(box = $('u-accounts')) {
     if (!accountsSeen) return;
-    const on = accountsSeen.filter(p => p.state === 'connected'), broken = accountsSeen.filter(p => p.state === 'degraded');
-    // The Inbox only carries a small dot on Settings when an account needs reconnecting.
+    const on = accountsSeen.filter(p => p.state === 'connected'), broken = accountsBroken();
+    // The Inbox only carries a small dot on Settings when an account needs reconnecting (issue 514: on the ⋯ holding it).
+    for (const b of document.querySelectorAll('.u-hc-more')) b.classList.toggle('warn', broken.length > 0);
     for (const b of document.querySelectorAll('.u-settings-btn')) { b.classList.toggle('warn', broken.length > 0); b.setAttribute('aria-label', broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings'); }
     syncBar();
     if (!box) return;
@@ -2100,7 +2130,7 @@
   }
   // The Filters popover (and "+N"): Type, Labels and, when networks folded away, every network.
   function filterMenu(anchor, netsFirst) {
-    const f = filterState, folded = matched() || !!$('u-filters')?.querySelector('.u-more-nets:not([hidden])'); // matched pair: networks live in this menu
+    const f = filterState, folded = matched() || oneRow() || !!$('u-filters')?.querySelector('.u-more-nets:not([hidden])'); // matched pair: networks live in this menu
     const pick = (key, value) => () => setNarrow(key, value);
     const radio = (label, checked, run) => ({label, icon: checked ? 'check' : 'none', checked, run});
     const netItems = folded ? [{head: 'Networks'}, radio('All networks', !f.net, pick('net', '')),
@@ -6397,6 +6427,12 @@
   // Issue 511: blocked chats leave the lists only while spam-block is on, so a flip reloads them.
   let spamBlockShown = false;
   switchState.paints['spam-block'] = () => { const on = switchState.on['spam-block'] === true; if (on === spamBlockShown) return; spamBlockShown = on; if (store.lists.people) loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); };
+  // Issue 514: the one-row "Human chats" header follows the box's switch live.
+  switchState.paints[ONE_ROW_SWITCH] = () => {
+    if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
+    syncBar();
+    if (s.ready && (split.on || !s.person)) renderList();
+  };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
     const headers = {Accept: 'application/json'};
@@ -6937,7 +6973,12 @@
   async function inboxMenu(anchor) {
     const [merges, push] = await Promise.all([call('merge-suggestions').then(r => (r.suggestions || []).length).catch(() => 0), api('api/view/push').then(r => r?.enabled === true).catch(() => false)]);
     const shown = inboxView();
+    const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
+    // Issue 514: with the one-row header, Settings and the Agent/Reports eye are the first items here.
+    const top = oneRow() ? [{label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
+      {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}] : [];
     actionMenu(anchor, 'Inbox options', [
+      ...top,
       {head: 'Inbox view'},
       ...VIEWS.map(([id, label]) => ({label, icon: shown === id ? 'check' : 'none', checked: shown === id, run: () => setInboxView(id)})),
       ...(merges ? [{label: 'Suggested merges (' + merges + ')', icon: 'merge', run: () => mergeSuggestions()}] : []),
@@ -7440,7 +7481,7 @@
     ask, toast, holdToMenu, actionMenu, muteAction, icon, messageGestures, messageSelection,
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
-    mount(options) { watchMatched(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
+    mount(options) { readOneRow(); watchMatched(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
     // Cached chats are restored only after ready account status, never over enrollment/unlock.
     paintSaved() {
       if (!s.ready || !restore()) return false;
