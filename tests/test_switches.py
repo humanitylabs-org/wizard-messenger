@@ -69,7 +69,14 @@ class SwitchEndpoint(unittest.TestCase):
                                'pick one or more chats, recent first, add a note if you like, and Send. Each copy '
                                'arrives as a normal message marked Forwarded; photos, videos, voice notes and files go '
                                'from your Wizard at full quality and an album stays one album.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}, {
+                'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
+                'description': 'On a phone, the All / Unread / Medium / Low tabs move from the top of Human chats to '
+                               'one slim row at the bottom of the screen, right above Wizard\'s bar, in thumb reach: '
+                               'the word and its count, the one you are on in a soft accent capsule like the bar\'s, '
+                               'the same look as AI chats\' tabs at the bottom. The top keeps only the title and the '
+                               'icons. The desktop is unchanged.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -514,7 +521,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

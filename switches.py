@@ -49,6 +49,13 @@ SWITCHES = (
                     'an album stays one album.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#521']},
+    {'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
+     'description': 'On a phone, the All / Unread / Medium / Low tabs move from the top of Human chats to one slim row '
+                    'at the bottom of the screen, right above Wizard\'s bar, in thumb reach: the word and its count, '
+                    'the one you are on in a soft accent capsule like the bar\'s, the same look as AI chats\' tabs at '
+                    'the bottom. The top keeps only the title and the icons. The desktop is unchanged.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#528']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
