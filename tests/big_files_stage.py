@@ -19,7 +19,7 @@ m.video / m.file events, which the inbox ingests. Received files (made here, siz
   BIG_FILE_MB (1536): random bytes; WA_FILE_MB (60): random bytes, over WhatsApp.
 No network account, no bridge binary. Writes <dir>/state.json (cookie, people, rooms, files with sha256, stage pid).
 """
-import hashlib, hmac, json, os, subprocess, sys, tempfile, time
+import hashlib, json, os, shutil, subprocess, sys, tempfile, time
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, 'tests'))
@@ -51,16 +51,6 @@ def call(path, method='GET', body=None, token=None, user=None, raw=None, ctype='
         headers['Content-Length'] = str(os.fstat(raw.fileno()).st_size)
     with urlopen(Request(url, data=data, method=method, headers=headers), timeout=timeout) as r:
         return json.load(r)
-
-
-def owner_token():
-    try:
-        nonce = call('/_synapse/admin/v1/register')['nonce']
-        mac = hmac.new(secrets_main['registration'].encode(), '\0'.join([nonce, 'owner', secrets_main['owner_password'], 'notadmin']).encode(), hashlib.sha1).hexdigest()
-        return call('/_synapse/admin/v1/register', 'POST', {'nonce': nonce, 'username': 'owner', 'password': secrets_main['owner_password'], 'admin': False, 'mac': mac})['access_token']
-    except Exception:  # already registered
-        return call('/_matrix/client/v3/login', 'POST', {'type': 'm.login.password', 'identifier': {'type': 'm.id.user', 'user': '@owner:' + DOMAIN},
-                                                         'password': secrets_main['owner_password']})['access_token']
 
 
 def ghost(network, local):
@@ -114,10 +104,11 @@ data_dir = tempfile.mkdtemp(dir=OUT); engine.data = data_dir
 server = ViewServer(('127.0.0.1', port), engine, fx.TOKEN, [origin])
 inbox = UnifiedInbox(data_dir, engine); server.unified = inbox
 server.drafts = Drafts(data_dir)
-token = owner_token()
+# The owner's Matrix login comes from the box's own secrets, through Messenger's own first-run path.
+shutil.copyfile(os.path.join(BOX, 'unified', 'secrets.json'), inbox.root / 'secrets.json')
 inbox.matrix = SYN
-inbox.matrix_token = lambda: token
 inbox.owner = '@owner:' + DOMAIN
+token = inbox.matrix_token()
 
 FEATURES = {'telegram': 2 * 1024 ** 3, 'whatsapp': 2000 * 1024 ** 2, 'signal': 100 * 1024 ** 2}
 CHATS = {'telegram': ('zoe', 'Zoe (Telegram)'), 'whatsapp': ('bram', 'Bram (WhatsApp)'), 'signal': ('sam', 'Sam (Signal)')}
