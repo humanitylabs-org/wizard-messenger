@@ -80,7 +80,12 @@ class SwitchEndpoint(unittest.TestCase):
                                'search, filters and the other icons) moves to the bottom of the screen, right above '
                                'Wizard\'s bar, in thumb reach, looking exactly as it does at the top. Only the title '
                                'stays on top. The desktop is unchanged.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}, {
+                'id': 'network-warnings', 'name': 'Warn when a network stops working',
+                'description': 'When a network refuses your connected account (for example Instagram after it locks '
+                               'the account), that network\'s chats show a bar saying messages won\'t be delivered, '
+                               'and you get one Notifications alert when it starts and one when it works again.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#544']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -525,7 +530,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs', 'network-warnings'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

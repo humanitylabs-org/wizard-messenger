@@ -2322,6 +2322,10 @@ class UnifiedInbox:
             agent_inbox_door.watch(self)
         except Exception:
             pass
+        if getattr(self, 'connectors', None) is not None:
+            # Issue 544 (switch network-warnings): one Notifications alert when a network starts or stops refusing.
+            import account_alerts
+            account_alerts.watch(self)
 
     def close(self):
         self.stop.set()

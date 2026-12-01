@@ -62,6 +62,12 @@ SWITCHES = (
                     'unchanged.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#528']},
+    {'id': 'network-warnings', 'name': 'Warn when a network stops working',
+     'description': 'When a network refuses your connected account (for example Instagram after it locks the '
+                    'account), that network\'s chats show a bar saying messages won\'t be delivered, and you get one '
+                    'Notifications alert when it starts and one when it works again.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#544']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
