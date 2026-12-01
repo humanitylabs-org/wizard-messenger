@@ -7,6 +7,8 @@ that answers the provisioning /whoami exactly like a logged-in mautrix-meta: one
 The bridge's own error log lands where the real bridge writes it (<data>/instagram/<BRIDGE_ERROR_LOG>); the browser
 test appends mautrix-meta's real "Failed to handle frame ... 1357031" lines there to make Instagram refuse the account.
 One Instagram chat and one Telegram chat with an older incoming message each. Matrix is never contacted.
+Issue 544: a stand-in Notifications app records every `notify` call Messenger makes in <dir>/notifications.json, and
+the account-alerts loop runs every 2 s (60 s on a box). Turn the network-warnings switch on with POST /api/switches.
 Writes <dir>/state.json.
 """
 import json, os, sys, tempfile, threading, time
@@ -16,6 +18,24 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, 'tests'))
 OUT = os.environ.get('AGENT_STAGE_DIR') or tempfile.mkdtemp(prefix='bridge-refused-stage-'); os.makedirs(OUT, exist_ok=True)
 os.environ['MESSENGER_COOKIE_SECURE'] = '0'
+NOTES = os.path.join(OUT, 'notifications.json')
+
+
+class Notifications(BaseHTTPRequestHandler):
+    """The Notifications app's MCP `notify` tool as Messenger calls it: records the arguments, answers a result."""
+    def log_message(self, *a): pass
+    def do_POST(self):
+        call = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
+        notes = json.loads(open(NOTES).read()) if os.path.exists(NOTES) else []
+        notes.append(dict(call.get('params', {}).get('arguments') or {}, at=int(time.time())))
+        open(NOTES, 'w').write(json.dumps(notes, indent=1))
+        body = json.dumps({'jsonrpc': '2.0', 'id': call.get('id'), 'result': {'content': [{'type': 'text', 'text': 'ok'}]}}).encode()
+        self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
+
+notifications = ThreadingHTTPServer(('127.0.0.1', 0), Notifications)
+threading.Thread(target=notifications.serve_forever, daemon=True).start()
+os.environ['MESSENGER_NOTIFICATIONS_URL'] = 'http://127.0.0.1:%d/mcp' % notifications.server_port
 import test_web as fx
 from web import ViewServer
 from connector_web import ConnectorViewHandler
@@ -23,6 +43,7 @@ from connector_inbox import ConnectorInbox
 from unified_setup import setup
 from connector_setup import setup_connectors
 import bridge_health
+import account_alerts
 
 data = Path(tempfile.mkdtemp(dir=OUT))
 with patch.dict(os.environ, {'TELEGRAM_API_ID': '', 'TELEGRAM_API_HASH': ''}):
@@ -72,8 +93,9 @@ for network, (room, name) in CHATS.items():
     people[network] = ident['person_id']
 token, session = server.auth.create()
 log = data / 'instagram' / bridge_health.BRIDGE_ERROR_LOG
+account_alerts.watch(inbox, every=2)  # what ConnectorInbox.start() runs on a box, every minute
 state = {'port': port, 'origin': origin, 'cookie': token, 'people': people, 'data': str(data), 'instagram_log': str(log),
-         'instagram_room': CHATS['instagram'][0]}
+         'instagram_room': CHATS['instagram'][0], 'notifications': NOTES}
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(state))
 
 
