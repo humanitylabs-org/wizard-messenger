@@ -673,6 +673,11 @@ MIGRATIONS = [
 HISTORY_UNREAD_HOURS = 720
 OWN_SENDER = 'You'
 _PHONE = re.compile(r'\+?[\d\s().-]{5,}\Z')
+# Issue 539: a number with its middle hidden ("+152****7550", mautrix-whatsapp's "+1∙∙∙∙∙∙∙∙50"): what WhatsApp gives for a
+# contact under a privacy ID (LID) before the real number is known. Not a name and not a number anyone can use.
+_MASKED = re.compile(r'\+?[\d\s().-]*\d[\d\s().-]*[*∙•·●]{2,}[\d\s().*∙•·●-]*\Z|\+?[*∙•·●]{2,}[\d\s().*∙•·●-]*\d[\d\s().*∙•·●-]*\Z')
+# North American numbers as people write them: +1 520-668-7550.
+_NANP = re.compile(r'\+1(\d{3})(\d{3})(\d{4})\Z')
 _RAW_ID = re.compile(r'(@[^\s:]+:\S+|[uUcCrR][0-9a-f]{32})\Z')
 
 
@@ -692,8 +697,47 @@ def weak_label(label, own=()):
         return True
     label = label.strip()
     low = label.lower()
-    return (label in own or low.endswith(' conversation') or low in STAND_INS
+    return (label in own or low.endswith(' conversation') or low in STAND_INS or masked_number(label)
             or bool(_PHONE.fullmatch(label)) or bool(_RAW_ID.fullmatch(label)) or bool(_GHOST_ID.fullmatch(label)))
+
+
+def masked_number(label):
+    """True for a number with hidden digits ('+152****7550'): a stand-in until the real number or a name is known
+    (issue 539)."""
+    return isinstance(label, str) and bool(_MASKED.fullmatch(label.strip()))
+
+
+def pretty_number(label):
+    """A bare North American number as people write it ('+15206687550' -> '+1 520-668-7550'); anything else as is."""
+    if not isinstance(label, str):
+        return label
+    found = _NANP.fullmatch(label.strip())  # only the bare form bridges give; a number already written out stays
+    return '+1 %s-%s-%s' % found.groups() if found else label
+
+
+def number_digits(text):
+    """The digits a number query or a number is made of ('+1 (520) 668-7550' -> '15206687550'; a leading 00 is the
+    international prefix), or '' when the text is not written like a number with at least 4 digits (issue 539)."""
+    if not isinstance(text, str) or not re.fullmatch(r'\s*\+?[\d\s().-]+\s*', text):
+        return ''
+    digits = re.sub(r'\D', '', text)
+    if text.strip().startswith('00'):
+        digits = digits[2:]
+    return digits if len(digits) >= 4 else ''
+
+
+def number_matches(query, values):
+    """True when a number query ('520-668-7550', '+1 520 668 7550', '5206687550') is part of one of `values` (titles,
+    labels, known numbers), whatever spaces, dashes or brackets either is written with (issue 539)."""
+    want = number_digits(query)
+    if not want:
+        return False
+    for value in values:
+        if isinstance(value, str) and not masked_number(value):
+            have = re.sub(r'\D', '', value) if _PHONE.fullmatch(value.strip()) else ''
+            if have and want in have:
+                return True
+    return False
 
 
 def label_rank(label, own=()):
@@ -715,6 +759,8 @@ def label_kind(label, own=()):
         return 'own'
     if _PHONE.fullmatch(label):
         return 'number'
+    if masked_number(label):
+        return 'masked'
     if _RAW_ID.fullmatch(label) or _GHOST_ID.fullmatch(label):
         return 'raw'
     return 'standin' if weak_label(label, own) else 'name'
@@ -746,14 +792,16 @@ def dm_label(kind, label, peers, own, fallback, more=()):
     names = [n for n in {p for p in peers if isinstance(p, str) and p.strip()}]
     for rank in (2, 1):
         if label_rank(label, own) == rank:
-            return label
+            return pretty_number(label)
         found = [n for n in names if label_rank(n, own) == rank]
         if len(found) == 1:
-            return found[0]
+            return pretty_number(found[0])
         found = [n for n in more if label_rank(n, own) == rank]
         if found:
-            return found[0]
-    return fallback
+            return pretty_number(found[0])
+    # Issue 539: a masked number ('+152****7550') still beats '<Network> conversation' until the real one is known.
+    masked = [n for n in [label] + names + list(more) if masked_number(n)]
+    return masked[0].strip() if masked else fallback
 
 
 class PeopleStore:
@@ -1271,6 +1319,14 @@ class PeopleStore:
             if len(ghosts) > 1:  # the owner's own puppet can sit in the room too: prefer the one named like the chat
                 ghosts = [g for g in ghosts if plain_name(net, g[1]) == plain_name(net, meta.get('label') or '')] or ghosts[:1]
             out[room] = [{'network': net, 'value': k[len(pre):].split(':')[0], 'label': plain_name(net, v or '')} for k, v in ghosts[:1]]
+            # Issue 539: the contact's number when the bridge gave one (WhatsApp: its LID map, or a number ghost's own
+            # id), so a number search finds the chat also when it is titled by a name.
+            for account in out[room]:
+                phone = meta.get('peer_phone')
+                if not isinstance(phone, str) and net == 'whatsapp' and account['value'].isdigit():
+                    phone = '+' + account['value']
+                if isinstance(phone, str) and phone.strip():
+                    account['phone'] = pretty_number(phone.strip())
         return out
 
     @staticmethod

@@ -982,7 +982,21 @@
     const report = list.every(n => BLOCK_NETWORKS[n]);
     return {label: report ? 'Report spam & block' : 'Block & delete', report};
   }
-  if (typeof module !== 'undefined') module.exports = {sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 539: a number typed in any common way ('+1 520-668-7550', '(520) 668-7550', '5206687550', 00 for +) finds a
+  // chat by its digits, in its title, its account labels or the number the box knows for it (accounts[].phone).
+  function numberDigits(text) {
+    const t = String(text || '');
+    if (!/^\s*\+?[\d\s().-]+\s*$/.test(t)) return '';
+    let digits = t.replace(/\D/g, '');
+    if (t.trim().startsWith('00')) digits = digits.slice(2);
+    return digits.length >= 4 ? digits : '';
+  }
+  function numberMatch(query, p) {
+    const want = numberDigits(query); if (!want || !p) return false;
+    const values = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label), ...(p.accounts || []).map(a => a.phone)];
+    return values.some(v => { const d = numberDigits(v); return !!d && d.includes(want); });
+  }
+  if (typeof module !== 'undefined') module.exports = {numberDigits, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2323,7 +2337,8 @@
     }
   }
   // Search's Chats section: every listed chat (any folder: Medium and Low too, no filters) whose name, the name it had
-  // before a Contacts rename, or a merged account's label contains the query, ignoring case and accents. Names that
+  // before a Contacts rename, or a merged account's label contains the query, ignoring case and accents, or whose
+  // number has the digits of a number query (issue 539). Names that
   // start with it come first, then names with a word starting with it, then the rest; most recent first within each.
   const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   function chatMatches(query) {
@@ -2331,7 +2346,7 @@
     const ranked = [];
     for (const p of chatOrder(inboxRows())) {
       const names = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label)].map(fold).filter(Boolean);
-      const rank = names.some(n => n.startsWith(q)) ? 0 : names.some(n => n.split(/[\s.,_()@-]+/).some(w => w.startsWith(q))) ? 1 : names.some(n => n.includes(q)) ? 2 : -1;
+      const rank = names.some(n => n.startsWith(q)) ? 0 : names.some(n => n.split(/[\s.,_()@-]+/).some(w => w.startsWith(q))) ? 1 : names.some(n => n.includes(q)) || numberMatch(q, p) ? 2 : -1;
       if (rank >= 0) ranked.push({p, rank});
     }
     return ranked.sort((a, b) => a.rank - b.rank).map(r => r.p); // stable: recency order kept within a rank
@@ -2417,7 +2432,7 @@
     const people = paintFilters(everyone);
     const q = (s.search || '').trim().toLowerCase(), frag = document.createDocumentFragment(), compact = !previewsOn();
     $('messenger')?.classList.toggle('u-compact', compact);
-    const shown = people.filter(p => (!q || p.display_name.toLowerCase().includes(q) || (p.last?.text || '').toLowerCase().includes(q)));
+    const shown = people.filter(p => (!q || p.display_name.toLowerCase().includes(q) || (p.last?.text || '').toLowerCase().includes(q) || numberMatch(q, p)));
     hotkeys.order = shown.map(p => ({key: p.native ? 'native:' + p.group_id : p.id, p})); syncKeys(); // j/k walk exactly these rows
     for (const p of shown) {
       const groups = listKey(p) === 'groups';
