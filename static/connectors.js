@@ -759,6 +759,53 @@
       }
       return false;
     }
+    // Picking a network to add: LINE and set-up networks open their steps; a dormant one starts first (issue 559: the
+    // Settings list's Connect pill does the same as the Add tile).
+    async function addNetwork(p, t, holder, nameSel) {
+      if (p.network === 'line' || p.state !== 'not_configured') { selectProvider(p); return; }
+      if (t.disabled) return; t.disabled = true; t.classList.add('busy');
+      const name = t.querySelector(nameSel); if (name) name.textContent = 'Starting ' + p.label + '…';
+      const mine = generation;
+      try {
+        await request(p.network, 'enable', {});
+        for (let attempt = 0; attempt < 60; attempt++) {
+          await new Promise(resolve => global.setTimeout(resolve, 1000));
+          if (mine !== generation || !root.contains(holder)) return;
+          const status = await request(p.network, 'status');
+          if (status.state !== 'unavailable' && status.state !== 'not_configured') { Object.assign(p, status); break; }
+        }
+        if (mine === generation && root.contains(holder)) selectProvider(p);
+      } catch (e) { if (mine !== generation || !root.contains(holder)) return; problem(e); t.disabled = false; t.classList.remove('busy'); if (name) name.textContent = p.label; }
+    }
+    // Issue 559 (Messenger switch settings-sheet): Settings' Accounts as one row per network, like the apps menu's rows:
+    // the brand tile, the name, the account (number, handle or workspace), then Connected as plain words or a Connect
+    // pill. A row does what its tile does (options, reconnect, add).
+    function accountRow(p, kind) {
+      const r = element('button', 'c-row c-row-' + kind); r.type = 'button'; r.dataset.network = p.network;
+      const icon = element('span', 'c-row-icon'); icon.append(mark(p.network));
+      const text = element('span', 'c-row-text'), who = (p.logins || []).map(l => l.name).filter(Boolean).join(', ');
+      text.append(element('span', 'c-row-name', p.label));
+      const broken = kind === 'on' && p.state !== 'connected', [stateText] = STATE[p.state] || [p.state];
+      if (who) text.append(element('span', 'c-row-sub', who));
+      else if (broken && p.message) text.append(element('span', 'c-row-sub', p.message));
+      r.append(icon, text);
+      if (kind === 'on' && !broken) {
+        r.append(element('span', 'c-row-state', 'Connected'));
+        r.setAttribute('aria-label', p.label + ' connected' + (who ? ', ' + who : '') + '. Options');
+        r.onclick = () => manage(p).catch(e => problem(e));
+      } else if (broken) {
+        r.classList.add('c-warn'); r.append(element('span', 'c-row-state warn', stateText));
+        r.setAttribute('aria-label', p.label + ', ' + stateText.toLowerCase() + (p.message ? '. ' + p.message : ''));
+        r.onclick = () => selectProvider(p);
+      } else if (kind === 'soon') {
+        r.append(element('span', 'c-row-state', 'Soon')); r.disabled = true;
+        r.setAttribute('aria-label', p.label + ', not available yet'); if (p.message) r.title = p.message;
+      } else {
+        r.append(element('span', 'c-row-pill', 'Connect'));
+        r.setAttribute('aria-label', 'Connect ' + p.label);
+      }
+      return r;
+    }
     async function show({focus} = {}) {
       const mine = generation + 1;
       const cancelled = cancel(); selectedProvider = null; detailOpen = false;
@@ -773,6 +820,19 @@
       const connected = usable;
       // No "x of y connected" score: connecting every network is not the goal.
       root.replaceChildren();
+      if (options.rows) {
+        const list = element('div', 'c-rows'), order = p => p.state === 'connected' ? 0 : 1;
+        for (const p of [...usable].sort((a, b) => order(a) - order(b))) list.append(accountRow(p, 'on'));
+        for (const p of later.filter(p => p.supported).sort((a, b) => a.label.localeCompare(b.label))) {
+          const r = accountRow(p, 'add'); r.onclick = () => addNetwork(p, r, list, '.c-row-name'); list.append(r);
+        }
+        for (const p of later.filter(p => !p.supported).sort((a, b) => a.label.localeCompare(b.label))) list.append(accountRow(p, 'soon'));
+        root.append(list);
+        const resumed = providers.find(p => p.pending_login);
+        if (resumed) { selectedProvider = resumed; detailOpen = true; step(resumed.network, 'phone', resumed.pending_login, mine); }
+        if (focus) { const p = providers.find(p => p.network === focus); if (p) selectProvider(p); }
+        return providers;
+      }
       if (!connected.length) root.append(element('p', 'c-summary', 'Connect an account to bring its chats into your Inbox'));
       const order = p => p.state === 'connected' ? 2 : p.state === 'not_configured' ? 1 : 0;
       const sorted = [...usable].sort((a, b) => order(a) - order(b));
@@ -786,22 +846,7 @@
         const grid = element('div', 'c-add-grid');
         for (const p of addable.sort((a, b) => a.label.localeCompare(b.label))) {
           const t = tile(p, 'add');
-          t.onclick = async () => {
-            if (p.network === 'line' || p.state !== 'not_configured') { selectProvider(p); return; }
-            if (t.disabled) return; t.disabled = true; t.classList.add('busy');
-            const name = t.querySelector('.c-tile-name'); if (name) name.textContent = 'Starting ' + p.label + '…';
-            const mine = generation;
-            try {
-              await request(p.network, 'enable', {});
-              for (let attempt = 0; attempt < 60; attempt++) {
-                await new Promise(resolve => global.setTimeout(resolve, 1000));
-                if (mine !== generation || !root.contains(grid)) return;
-                const status = await request(p.network, 'status');
-                if (status.state !== 'unavailable' && status.state !== 'not_configured') { Object.assign(p, status); break; }
-              }
-              if (mine === generation && root.contains(grid)) selectProvider(p);
-            } catch (e) { if (mine !== generation || !root.contains(grid)) return; problem(e); t.disabled = false; t.classList.remove('busy'); if (name) name.textContent = p.label; }
-          };
+          t.onclick = () => addNetwork(p, t, grid, '.c-tile-name');
           grid.append(t);
         }
         for (const p of gone.sort((a, b) => a.label.localeCompare(b.label))) grid.append(tile(p, 'soon'));
