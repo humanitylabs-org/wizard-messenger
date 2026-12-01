@@ -106,6 +106,7 @@ def setup(root):
     # Disconnect clears the bridged copies (Telegram itself is untouched), so a reconnect rebuilds every chat with recent history.
     config['bridge']['cleanup_on_logout'] = {'enabled': True, 'manual': {k: 'delete' for k in ('private', 'relayed', 'shared_no_users', 'shared_has_users')}, 'bad_credentials': {k: 'nothing' for k in ('private', 'relayed', 'shared_no_users', 'shared_has_users')}}
     config['matrix']['federate_rooms'] = False
+    config['matrix']['message_status_events'] = True  # issue 541: each send gets the bridge's delivery answer
     config['provisioning'].update(shared_secret=keys['provisioning'], allow_matrix_auth=False)
     config['double_puppet'].update(servers={}, secrets={'messenger.internal': 'as_token:' + keys['doublepuppet']})
     config['logging'] = {'min_level': 'error', 'writers': [{'type': 'stdout', 'format': 'json'}]}

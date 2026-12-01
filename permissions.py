@@ -19,7 +19,7 @@ READS = [r'/api/(?:setup|contacts|invites|dms)', r'/api/dms/[^/]+/messages',
          r'/api/drafts(?:/[^/]+)?', r'/api/drafts/[^/]+/attachments/[^/]+']
 WRITES = [r'/api/dms/[^/]+/(?:messages|retry)', r'/api/dms/[^/]+/messages/[0-9a-f]{64}/(?:edit|delete|react)',
           r'/api/unified/people/[^/]+/(?:preview|send|read|typing)',
-          r'/api/unified/messages/[^/]+/(?:translate|react|edit|delete)',
+          r'/api/unified/messages/[^/]+/(?:translate|react|edit|delete|retry)',
           r'/api/drafts/[^/]+/(?:preview|send)']
 # Draft routes an agent may use at Draft-only: create, update and discard its OWN draft
 # (ownership is checked in drafts.py). Preview/send stay 'send', never 'draft'.

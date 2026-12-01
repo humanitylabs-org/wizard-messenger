@@ -54,7 +54,8 @@ TOOLS = [
            'query': _string('Only chats whose name contains this text, or whose phone number matches it in any format'),
            'limit': _int('Max chats, default 50, up to 200')}),
     _tool('messenger_read_thread', 'Read recent messages in one chat (oldest first). Does not mark anything read. '
-          'Needs Read-only or higher.',
+          'The owner\'s own messages carry `not_delivered` (why) when the network never took them, and `sending` '
+          'while it has not confirmed them yet. Needs Read-only or higher.',
           {'chat_id': _string('Chat id from messenger_list_chats'), 'limit': _int('Max messages, default 50, up to 200'),
            'before': _string('next_cursor from an earlier call, for older messages')}, ['chat_id']),
     _tool('messenger_get_attachment', 'Get the photo, sticker or file attached to one message (the `attachment` of a '
@@ -254,8 +255,18 @@ def _chat(person):
     if last:
         out['last'] = {'from': 'You' if last.get('outgoing') else last.get('sender'), 'text': last.get('text'),
                        'time': _when(last.get('timestamp'))}
+        _delivery(out['last'], last)
         out['unread'] = person.get('unread', 0)
     return out
+
+
+def _delivery(item, row):
+    """Issue 541: an own message the network did not take (or has not taken yet) is never reported as sent."""
+    if row.get('outgoing') and row.get('failed'):
+        item['not_delivered'] = row['failed'] if isinstance(row['failed'], str) else True
+    elif row.get('outgoing') and row.get('sending'):
+        item['sending'] = True
+    return item
 
 
 def _draft(row):
@@ -343,6 +354,7 @@ def read_thread(handler, caller, args):
                 item['attachment'] = _attachment_ref(m)
             if m.get('reply'):
                 item['reply_to'] = {'from': m['reply'].get('sender'), 'text': m['reply'].get('text')}
+            _delivery(item, m)
         messages.append(item)
     return {'chat': _chat(person), 'messages': messages,
             'next_cursor': history_cursor.encode(chat_id, rows[0]['timestamp'], rows[0]['id']) if more and rows else None,

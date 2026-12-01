@@ -284,6 +284,32 @@ def plain_name(network, label):
 
 
 MATRIX_NETWORKS = frozenset(('telegram', 'whatsapp', 'signal', 'slack', 'line', 'instagram', 'facebook', 'twitter', 'linkedin', 'gmessages', 'dots'))
+# Issue 541: Synapse taking a message is not the network taking it. The box's init turns on the bridges'
+# message_status_events, so each bridge answers every send with this event (an m.reference to the message):
+# SUCCESS once the network has it, FAIL/RETRIABLE when it refused. A message the box sent waits for that answer;
+# with no answer by the deadline it is Not delivered (a late SUCCESS still turns it sent).
+SEND_STATUS = 'com.beeper.message_send_status'
+CONFIRM_TEXT_MS = 60000
+CONFIRM_MEDIA_MS = 180000
+
+
+def net_label(network):
+    from connectors import PROVIDERS
+    provider = PROVIDERS.get(network)
+    return provider.label.replace(' DMs', '') if provider else str(network).title()
+
+
+def confirming_networks(data):
+    """Issue 541: the networks whose bridge config (rewritten by the box's init before every start) answers each send."""
+    found = set()
+    for network in MATRIX_NETWORKS:
+        try:
+            config = json.loads((Path(data) / network / 'config.yaml').read_text())
+        except (OSError, ValueError, TypeError):
+            continue
+        if isinstance(config, dict) and isinstance(config.get('matrix'), dict) and config['matrix'].get('message_status_events') is True:
+            found.add(network)
+    return frozenset(found)
 # Explicit per-part photo-group markers our patched bridges add ({id, index, count}).
 # LINE: plumbing/line-own-read-sync.patch maps LINE's GID/GSEQ/GTOTAL (issue 187), both ways since issue 188.
 NATIVE_ALBUM_MARKERS = {'signal': 'org.wizard.signal.album', 'line': 'org.wizard.line.album'}
@@ -657,6 +683,8 @@ MIGRATIONS = [
     ('message', 'source_event', 'TEXT'),
     ('message', 'mentions', "TEXT NOT NULL DEFAULT '[]'"),
     ('message', 'mentioned', 'INTEGER NOT NULL DEFAULT 0'),
+    # Issue 541: when (ms) a message the box sent stops waiting for its bridge's answer and becomes Not delivered.
+    ('message', 'confirm_by', 'INTEGER'),
     ('identity', 'last_read_ts', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'peer_read_ts', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'seq', 'INTEGER NOT NULL DEFAULT 0'),
@@ -811,6 +839,7 @@ class PeopleStore:
         self.lock = threading.RLock()
         self.on_change = None
         self.push_enabled = False
+        self.confirming = frozenset()  # issue 541: networks whose bridge answers each send (confirming_networks)
         self._conn = None
         with self.db() as db:
             db.executescript('''
@@ -926,6 +955,9 @@ class PeopleStore:
             CREATE TABLE IF NOT EXISTS label_catalog(name TEXT PRIMARY KEY COLLATE NOCASE, created INTEGER NOT NULL DEFAULT 0);
             -- Issue 521: copies the owner forwarded from another chat, and the label they show.
             CREATE TABLE IF NOT EXISTS forwarded(message_id TEXT PRIMARY KEY, label TEXT NOT NULL);
+            -- Issue 541: the bridges' answers to sends, also when one arrives before the message row is stored.
+            CREATE TABLE IF NOT EXISTS send_status(event_id TEXT PRIMARY KEY, ok INTEGER NOT NULL, reason TEXT, at INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS message_confirm ON message(confirm_by) WHERE confirm_by IS NOT NULL;
             CREATE INDEX IF NOT EXISTS message_identity_ts ON message(identity_id, timestamp);
             CREATE INDEX IF NOT EXISTS message_seq ON message(seq);
             -- Issue 483: unread and mention counts per chat read only this index, even for a chat with 10,000s unread.
@@ -1252,7 +1284,7 @@ class PeopleStore:
                     unread[pid] = unread.get(pid, 0) + n
                 if at:
                     mentions[pid] = mentions.get(pid, 0) + at
-            for r in db.execute('SELECT m.id,m.original,m.outgoing,m.sender,m.timestamp,m.msgtype,m.deleted,m.media,i.person_id,m.identity_id '
+            for r in db.execute('SELECT m.id,m.original,m.outgoing,m.sender,m.timestamp,m.msgtype,m.deleted,m.media,i.person_id,m.identity_id,m.failed,m.confirm_by '
                                 'FROM message m JOIN identity i ON i.id=m.identity_id WHERE m.rowid IN (SELECT value FROM json_each(?))',
                                 (json.dumps(newest),)):
                 have = last.get(r['person_id'])
@@ -1277,6 +1309,10 @@ class PeopleStore:
                 r = last[pid]
                 media = json.loads(r['media']) if r['media'] else {}
                 p['last'] = {'text': '' if r['deleted'] else r['original'][:140], 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'timestamp': r['timestamp']}
+                if r['outgoing'] and not r['deleted'] and r['failed']:
+                    p['last']['failed'] = r['failed']  # issue 541: never a normal sent last message
+                elif r['outgoing'] and not r['deleted'] and r['confirm_by']:
+                    p['last']['sending'] = True  # still waiting for the network to take it
                 if r['msgtype'] != 'm.text' or r['deleted'] or media.get('voice'):
                     p['last'].update(msgtype=r['msgtype'], deleted=bool(r['deleted']), voice=bool(media.get('voice')))
                     if media.get('gif') or (r['msgtype'] == 'm.image' and media.get('mime') == 'image/gif'):
@@ -1666,9 +1702,51 @@ class PeopleStore:
             else:
                 # Anything we wrote ourselves (here or on another device) means the chat is read up to it.
                 db.execute('UPDATE identity SET last_read_ts=MAX(last_read_ts,?) WHERE id=?', (timestamp, identity['id']))
+                if client_id and self.confirming and dict(identity).get('network') in self.confirming:
+                    self.await_answer(db, event_id, msgtype)
         if inserted:
             self.changed()
         return inserted
+
+    def await_answer(self, db, event_id, msgtype):
+        """Issue 541: a message the box just sent waits for its bridge's answer (or takes one that came first)."""
+        known = db.execute('SELECT ok,reason FROM send_status WHERE event_id=?', (event_id,)).fetchone()
+        if known and known[0]:
+            return
+        if known:
+            db.execute('UPDATE message SET seq=?,failed=?,confirm_by=NULL WHERE id=? OR source_event=?', (self.next_seq(), known[1], event_id, event_id))
+            return
+        wait = CONFIRM_TEXT_MS if msgtype in ('m.text', 'm.notice', 'm.emote') else CONFIRM_MEDIA_MS
+        db.execute('UPDATE message SET seq=?,confirm_by=? WHERE id=? AND failed IS NULL AND confirm_by IS NULL',
+                   (self.next_seq(), int(time.time() * 1000) + wait, event_id))
+
+    def send_answer(self, identity_id, event_id, ok, reason=None):
+        """Issue 541: the bridge's answer for one sent event (a photo group's rows share it through source_event)."""
+        with self.db() as db:
+            db.execute('INSERT OR REPLACE INTO send_status(event_id,ok,reason,at) VALUES (?,?,?,?)', (event_id, int(ok), reason, int(time.time())))
+            if ok:
+                cur = db.execute('UPDATE message SET seq=?,failed=NULL,confirm_by=NULL WHERE (id=? OR source_event=?) AND identity_id=? AND outgoing=1 '
+                                 'AND (failed IS NOT NULL OR confirm_by IS NOT NULL)', (self.next_seq(), event_id, event_id, identity_id))
+            else:
+                cur = db.execute('UPDATE message SET seq=?,failed=?,confirm_by=NULL WHERE (id=? OR source_event=?) AND identity_id=? AND outgoing=1 AND deleted=0',
+                                 (self.next_seq(), reason, event_id, event_id, identity_id))
+        if cur.rowcount:
+            self.changed()
+        return cur.rowcount
+
+    def expire_unanswered(self, now_ms=None):
+        """Issue 541: sent messages whose bridge did not answer in time become Not delivered."""
+        now = int(time.time() * 1000) if now_ms is None else now_ms
+        with self.db() as db:
+            late = db.execute('SELECT m.id,i.network FROM message m JOIN identity i ON i.id=m.identity_id '
+                              'WHERE m.confirm_by IS NOT NULL AND m.confirm_by<=?', (now,)).fetchall()
+            for message_id, network in late:
+                db.execute('UPDATE message SET seq=?,failed=?,confirm_by=NULL WHERE id=? OR source_event=?',
+                           (self.next_seq(), 'no answer from ' + net_label(network), message_id, message_id))
+            db.execute('DELETE FROM send_status WHERE at<?', (int(time.time()) - 86400,))
+        if late:
+            self.changed()
+        return [r[0] for r in late]
 
     def claim_own(self, ghost, network=None):
         """Lines the owner wrote in a network's own app arrive from their ghost and were stored
@@ -1810,6 +1888,9 @@ class PeopleStore:
                 # Never surface the owner's own network name/ghost as a sender.
                 r['sender'] = OWN_SENDER
             r['edited'], r['deleted'] = bool(r.get('edited')), bool(r.get('deleted'))
+            # Issue 541: sent to the bridge, its network has not taken it yet (clock, not a tick).
+            if r.pop('confirm_by', None) and not r.get('failed') and r['outgoing']:
+                r['sending'] = True
             media = json.loads(r['media']) if r.get('media') else None
             if media and media.get('mentions'):
                 if not r['mentions']:
@@ -2138,6 +2219,7 @@ class UnifiedInbox:
     def __init__(self, data, engine):
         self.root = Path(data) / 'unified'
         self.store = PeopleStore(self.root / 'people.sqlite3')
+        self.store.confirming = confirming_networks(data) if data else frozenset()
         self.engine = engine
         self.tinfoil = tinfoil_link.TinfoilLink(self.root)
         self.translator = Translator(self.store, self.root)
@@ -2498,8 +2580,17 @@ class UnifiedInbox:
                 self.store.bump(relates.get('event_id'), ',mentions=?,mentioned=?', (json.dumps(spans), int(owner_mentioned)))
             return
         if sender == '@' + identity['network'] + 'bot:messenger.internal':
+            if etype == SEND_STATUS:
+                return self.send_status(identity, content)
             # Issue 511: the bridge's answer to a block/unblock command is neither a chat line nor a send failure.
             if spam_block.pending(self, identity['address']) or spam_block.is_reply(content.get('body')):
+                return
+            reply = ((content.get('m.relates_to') or {}).get('m.in_reply_to') or {}).get('event_id')
+            if content.get('msgtype') == 'm.notice' and isinstance(reply, str) and reply:
+                # Issue 541: bridgev2's error notice replies to the event it could not bridge, often minutes later
+                # (mautrix-meta retries a failing send 5 times). That message failed, whenever the notice comes;
+                # a notice about a reaction or deletion names no message row and marks nothing.
+                self.store.send_answer(identity['id'], reply, False, net_label(identity['network']) + ' did not accept it')
                 return
             # Bridge error notices are not chat lines: mark our newest recent outgoing message as failed.
             if content.get('msgtype') == 'm.notice':
@@ -2942,6 +3033,7 @@ class UnifiedInbox:
         if not self.sync_lock.acquire(blocking=False):
             return {'state': 'syncing'}
         try:
+            self.store.expire_unanswered()  # issue 541
             self.learn_me()
             since = self.store.get('sync_token')
             query = {'timeout': timeout_ms if since else 0, 'filter': json.dumps({'room': {'timeline': {'limit': 100}}})}
@@ -3499,6 +3591,55 @@ class UnifiedInbox:
         if upload:
             self.drop_upload(payload.get('upload_id'))
         return {'state': 'sent', 'event_id': event, 'message': self.row(event)}
+
+    def send_status(self, identity, content):
+        """Issue 541: a bridge's com.beeper.message_send_status for one event (mautrix-go bridgev2 ToMSSEvent)."""
+        relates = content.get('m.relates_to') or {}
+        target, status = relates.get('event_id'), content.get('status')
+        if relates.get('rel_type') != 'm.reference' or not isinstance(target, str) or not target:
+            return
+        if status == 'SUCCESS':
+            self.store.send_answer(identity['id'], target, True)
+        elif status in ('FAIL', 'RETRIABLE'):
+            self.store.send_answer(identity['id'], target, False, net_label(identity['network']) + ' did not accept it')
+
+    def retry_send(self, message_id):
+        """Issue 541: send a message the network never took again, as a new Matrix event with the same content.
+        The new row keeps the old client id, so every open Messenger swaps the failed bubble for it; the failed
+        event is hidden for good (a scoped redaction, so history never brings it back)."""
+        with self.lock:
+            message = self.store.message(message_id)
+            target = message.get('source_event') or message_id
+            if target != message_id:
+                message = self.store.message(target)
+            if not message['outgoing'] or not message['failed'] or message['network'] not in MATRIX_NETWORKS or message['deleted']:
+                fail('not_retryable', 'Only a message that was not delivered can be sent again', 409)
+            room = self.room(message['address'])
+            content = self.mx(room + '/event/' + quote(target, safe=''))['content']
+            # A LINE photo sent again goes alone: its old photo group on LINE is gone.
+            content.pop(NATIVE_ALBUM_MARKERS.get('line'), None)
+            client_id = message['client_id'] or secrets.token_hex(8)
+            txn = '%s.r%s' % (client_id, secrets.token_hex(4))
+            kind = 'm.sticker' if message['msgtype'] == 'm.sticker' else 'm.room.message'
+            event_id = self.mx(room + '/send/' + kind + '/' + txn, 'PUT', content)['event_id']
+            with self.store.db() as db:
+                old = [r[0] for r in db.execute('SELECT id FROM message WHERE id=? OR source_event=?', (target, target))]
+            identity = {'id': message['identity_id'], 'network': message['network'], 'address': message['address'],
+                        'label': message['label'], 'kind': message['kind'], 'person_id': message['person_id']}
+            with self.store.db() as db:
+                if not db.in_transaction:
+                    db.execute('BEGIN')
+                for gone in old:
+                    db.execute('INSERT OR IGNORE INTO scoped_redaction VALUES (?,?)', (message['identity_id'], gone))
+                    db.execute('DELETE FROM message WHERE id=?', (gone,))
+                event = {'event_id': event_id, 'type': kind, 'sender': self.owner, 'content': content, 'origin_server_ts': int(time.time() * 1000)}
+                self.ingest(identity, getattr(self, 'rooms', {}).get(message['address']) or {}, event)
+                db.execute('UPDATE message SET client_id=? WHERE id=?', (client_id, event_id))
+                if message['network'] in self.store.confirming:
+                    self.store.await_answer(db, event_id, message['msgtype'])
+            self.store.changed()
+            rows = self.album_rows(event_id)
+            return {'state': 'sent', 'event_id': event_id, 'message': self.row(event_id), 'messages': rows, 'replaced': old}
 
     def send_caption(self, identity, client_id, body, mentions):
         """The words sent after captionless photos (issue 186), transaction <client_id>.caption."""
@@ -4731,6 +4872,7 @@ class UnifiedInbox:
             if suffix[2] == 'react': return self.react(message_id, payload)
             if suffix[2] == 'edit': return self.edit(message_id, payload)
             if suffix[2] == 'delete': return self.delete(message_id, payload)
+            if suffix[2] == 'retry': return self.retry_send(message_id)  # issue 541
         if len(suffix) == 3 and suffix[0] == 'groups' and suffix[2] == 'labels' and method == 'POST':
             return self.store.labels(suffix[1], payload.get('labels'))
         # Labels: owner-only (no agent capability maps to these routes).
