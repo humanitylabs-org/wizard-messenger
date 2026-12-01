@@ -72,9 +72,10 @@ async function look(frame) {
     const accentOf = () => { const p = document.createElement('i'); p.style.color = 'var(--wz-accent, var(--accent))'; document.documentElement.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
     const f = document.getElementById('u-filters'), seg = f?.querySelector('.u-seg');
     const tabs = seg ? [...seg.querySelectorAll('.u-seg-btn')].filter(seen).map(b => {
-      const cs = getComputedStyle(b), cap = getComputedStyle(b, '::before'), c = b.querySelector('.u-seg-count');
-      return {name: b.querySelector('.u-seg-text').textContent.trim(), count: c && seen(c) ? c.textContent.trim() : '', on: b.getAttribute('aria-checked') === 'true', color: cs.color, weight: +cs.fontWeight,
-        capsule: +cap.opacity > 0.5 && cap.content !== 'none' && cap.backgroundImage !== 'none', ring: cap.boxShadow, icons: b.querySelectorAll('svg, img').length, ...box(b)};
+      const cs = getComputedStyle(b), c = b.querySelector('.u-seg-count'), ccs = c && getComputedStyle(c);
+      return {name: b.querySelector('.u-seg-text').textContent.trim(), count: c && seen(c) ? c.textContent.trim() : '', on: b.getAttribute('aria-checked') === 'true', color: cs.color, weight: +cs.fontWeight, size: cs.fontSize, pad: cs.paddingLeft + ' ' + cs.paddingRight, radius: cs.borderRadius,
+        capsule: cs.backgroundImage !== 'none' && /inset/.test(cs.boxShadow), ring: cs.boxShadow, icons: b.querySelectorAll('svg, img').length,
+        badge: c && seen(c) ? {h: Math.round(c.getBoundingClientRect().height), bg: ccs.backgroundColor, color: ccs.color, size: ccs.fontSize} : null, ...box(b)};
     }) : [];
     const row = document.querySelector('.u-hc-row'), head = document.querySelector('.u-hc-head');
     const ctl = row && seen(row) ? [...row.querySelectorAll('button')].filter(seen).map(n => (n.getAttribute('aria-label') || '').trim()) : [];
@@ -104,14 +105,21 @@ const names = L => L.tabs.map(t => t.name);
       assert.deepEqual(S.marks, {low: true, one: true, bar: false}, w + ': the bottom tabs and the one-row header ' + JSON.stringify(S.marks));
       assert.ok(S.filters && !S.filters.inRow && !S.filters.nets, w + ': the tabs left the top row, no network chips row ' + JSON.stringify(S.filters));
       assert.ok(Math.abs(S.filters.b - S.vh) <= 1, w + ': the row is the very bottom of the screen (right above Wizard\'s bar) ' + JSON.stringify({filters: S.filters, vh: S.vh}));
-      assert.ok(S.filters.h <= 52, w + ': one slim row ' + JSON.stringify(S.filters));
+      // AI chats' bottom tab numbers (wizard-ux issue 2220): a 44 px row, the tabs centred 6 px apart, each 32 px tall
+      // with 14 px words and 14 px side padding, counts in an 18 px badge; the one shown bold (700) in the capsule.
+      assert.equal(S.filters.h, 44, w + ': a 44 px row ' + JSON.stringify(S.filters));
+      assert.ok(S.tabs.every(t => t.h === 32 && t.size === '14px' && t.pad === '14px 14px' && t.radius === '16px'), w + ': 32 px pills of 14 px words ' + JSON.stringify(S.tabs));
+      for (let i = 1; i < S.tabs.length; i++) assert.ok(Math.abs(S.tabs[i].l - S.tabs[i - 1].r - 6) <= 1, w + ': 6 px apart ' + JSON.stringify(S.tabs));
+      assert.ok(Math.abs((S.tabs[0].l - S.filters.l) - (S.filters.r - S.tabs.at(-1).r)) <= 2, w + ': centred ' + JSON.stringify({filters: S.filters, tabs: S.tabs}));
+      const badge = S.tabs.find(t => t.name === 'Unread').badge;
+      assert.ok(badge && badge.h === 18 && badge.size === '12px' && badge.bg !== 'rgba(0, 0, 0, 0)' && badge.color === 'rgb(255, 255, 255)', w + ': the count is a badge ' + JSON.stringify(badge));
       assert.deepEqual(names(S), ['All', 'Unread', 'Medium', 'Low'], w + ': the four tabs');
       assert.ok(S.tabs.every(t => t.t === S.tabs[0].t && t.r <= S.filters.r && t.l >= S.filters.l) && S.filters.sw <= S.filters.cw + 1, w + ': one line, nothing spills or scrolls ' + JSON.stringify(S.tabs));
       assert.ok(S.tabs.every(t => t.icons === 0), w + ': words and counts only, no icon');
       assert.equal(S.tabs.find(t => t.name === 'Unread').count, '2', w + ': Unread keeps its count');
       const on = S.tabs.filter(t => t.on), off = S.tabs.filter(t => !t.on);
-      assert.ok(on.length === 1 && on[0].name === 'All' && on[0].capsule && on[0].color === S.accent && on[0].weight >= 700 && /inset/.test(on[0].ring), w + ': the one shown sits in the accent capsule, accent and bold ' + JSON.stringify({on, accent: S.accent}));
-      assert.ok(off.every(t => !t.capsule && t.color !== S.accent && t.weight < 700), w + ': the others are muted ' + JSON.stringify(off));
+      assert.ok(on.length === 1 && on[0].name === 'All' && on[0].capsule && on[0].color === S.accent && on[0].weight === 700, w + ': the one shown sits in the accent capsule, accent and bold ' + JSON.stringify({on, accent: S.accent}));
+      assert.ok(off.every(t => !t.capsule && t.color !== S.accent && t.weight === 500), w + ': the others are muted ' + JSON.stringify(off));
       // The top: the title and the icons on one line; no tabs there; the chats right under it, the last one above the tabs.
       assert.ok(S.row && S.row.t <= 2 && S.titles.length === 1 && S.titles[0].text === 'Human chats' && S.titles[0].inRow && !S.head, w + ': title and icons on one top line ' + JSON.stringify({row: S.row, titles: S.titles, head: S.head}));
       assert.deepEqual(S.row.ctl, ['Search', 'Filters', 'My QR codes', 'Inbox options'], w + ': the top keeps only its icons');
