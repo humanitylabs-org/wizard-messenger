@@ -33,6 +33,7 @@ import catchup
 import history_cursor
 import tinfoil_link
 import spam_block
+import telegram_originals
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
 
@@ -840,6 +841,8 @@ class PeopleStore:
     draft_people = None
     # Issue 511 (switch spam-block): () -> rooms the chat lists leave out (chats the owner blocked), set by UnifiedInbox.
     hidden_rooms = None
+    # Issue 525 (switch telegram-originals): () -> True when old Telegram "Too large file" lines show as the file.
+    originals = None
 
     def started(self):
         try:
@@ -1101,6 +1104,7 @@ class PeopleStore:
             status = self.status_identities(db, scope)
             remote = self.room_accounts(db, scope) if kind == 'person' else {}
         result = []
+        originals = bool(self.originals and self.originals())
         for pid, ident in idents.items():
             if pid not in persons or (ids is not None and pid not in ids):
                 continue
@@ -1123,8 +1127,11 @@ class PeopleStore:
                         p['last']['sticker'] = True
                 elif not r['deleted']:
                     gone = unavailable_media(r['original'], r['timestamp'], r['identity_id'] in status)
+                    big = telegram_originals.too_large_file(r['original']) if originals and not gone else None
                     if gone:
                         p['last'].update(text=gone[1][:140], unavailable=gone[0])
+                    elif big and any(i['id'] == r['identity_id'] and i['network'] == 'telegram' for i in ident):
+                        p['last'].update(text=big[0][:140], msgtype='m.file')  # issue 525: as the chat shows it
                 p['unread'] = unread.get(pid, 0)
                 p['unread_mentions'] = mentions.get(pid, 0)
                 p['last_read_ts'] = max(i['last_read_ts'] for i in ident)
@@ -1628,6 +1635,7 @@ class PeopleStore:
                         text = unavailable_label(gone[0]) + (' · ' + gone[1][:160] if gone[1] else '')
                     quoted[r['id']] = {'id': r['id'], 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'outgoing': bool(r['outgoing']), 'text': text,
                                        'msgtype': r['msgtype'], 'voice': bool(media.get('voice')), 'gif': bool(media.get('gif')), 'deleted': bool(r['deleted'])}
+        originals = None
         for r in rows:
             r['mentions'] = json.loads(r.get('mentions') or '[]') if not r.get('deleted') else []
             r['mentioned'] = bool(r.get('mentioned')) and not r.get('deleted')
@@ -1649,6 +1657,10 @@ class PeopleStore:
                 r['media']['thumb'] = bool(media.get('thumb')) or is_picture(r.get('msgtype'), media)
             else:
                 r['media'] = None
+            if originals is None:
+                originals = bool(self.originals and self.originals())
+            if originals:
+                telegram_originals.view_row(r)
             if r.get('msgtype') == 'm.text' and not r['deleted']:
                 gone = unavailable_media(r.get('original'), r.get('timestamp'), r.get('identity_id') in status)
                 if gone:
@@ -1970,6 +1982,7 @@ class UnifiedInbox:
         self.photo_queue = queue.Queue(maxsize=1000)
         self.switches = SwitchStore(Path(data) / 'switches.json')
         self.store.hidden_rooms = lambda: spam_block.hidden(self)  # issue 511
+        self.store.originals = lambda: self.switch_on(telegram_originals.SWITCH)  # issue 525
         self.owner = '@owner:messenger.internal'
         # The owner's own Telegram account appears as a ghost (@telegram_<id>) for anything
         # done in the Telegram app before double puppeting existed: that is still "me".
@@ -3810,6 +3823,9 @@ class UnifiedInbox:
             return self.view_copy(message, media)
         if media and media.get('marmot') and message['network'] == 'messenger':
             return self.marmot_media(message, media, kind)
+        if not media and kind == 'full' and message.get('network') == 'telegram' and message.get('msgtype') == 'm.text':
+            # Issue 525: an old "Too large file" line streams the real file from Telegram (switch telegram-originals).
+            return telegram_originals.open_original(self, message)
         if not media or not media.get('mxc'):
             fail('not_found', 'No media on that message', 404)
         thumb = kind == 'thumb'
