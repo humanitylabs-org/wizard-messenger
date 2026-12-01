@@ -8,6 +8,7 @@ from unified import *
 from connectors import Connectors, MATRIX_NETWORKS, PROVIDERS, room_network, own_ghost
 from unified import dm_label, dm_more, label_kind, label_rank, masked_number, pretty_number, topic_number, MXC
 import synapse_postgres
+from bridge_health import BridgeHealth
 
 # Cached room_meta written before this version may have dropped a bridged room
 # (protocol.id aliases): re-read room state once for those.
@@ -89,6 +90,8 @@ class ConnectorInbox(UnifiedInbox):
         self.sender = sender
         self.connectors = Connectors(self.root, self.owner, writer=sender,
                                      ensure_owner=self.matrix_token)
+        # Issue 540: each bridge's folder sits next to unified/; its error lines say when the network refuses the account.
+        self.connectors.account_health = BridgeHealth(Path(self.root).parent, self.store.latest_incoming)
 
     def mx(self, path, method='GET', body=None, timeout=15):
         if method == 'GET':

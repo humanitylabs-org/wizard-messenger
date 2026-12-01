@@ -1179,6 +1179,13 @@ class PeopleStore:
                              'AND p.muted=0 AND p.low_priority=0 AND p.medium_priority=0').fetchone()
         return int(row[0] or 0)
 
+    def latest_incoming(self, network):
+        """Newest incoming message time (ms) from one network, or 0: proof its account works again (issue 540)."""
+        with self.db() as db:
+            row = db.execute('SELECT MAX(m.timestamp) FROM message m JOIN identity i ON i.id=m.identity_id '
+                             'WHERE i.network=? AND m.outgoing=0', (network,)).fetchone()
+        return int(row[0] or 0)
+
     def mark_unread(self, person_id):
         """Owner's 'Mark as unread': the newest incoming message counts as unread again (this Messenger only)."""
         with self.db() as db:
