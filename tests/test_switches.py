@@ -74,7 +74,14 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'Telegram files that arrived only as a "Too large file" line show as the real file '
                                'again (name and size). Tap it and Messenger downloads it straight from Telegram, as '
                                'long as Telegram still has it. Nothing is kept on your Wizard.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#525']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#525']}, {
+                'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
+                'description': 'On a phone, the All / Unread / Medium / Low tabs move from the top of Human chats to '
+                               'one slim row at the bottom of the screen, right above Wizard\'s bar, in thumb reach: '
+                               'the word and its count, the one you are on in a soft accent capsule like the bar\'s, '
+                               'the same look as AI chats\' tabs at the bottom. The top keeps only the title and the '
+                               'icons. The desktop is unchanged.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -519,7 +526,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

@@ -904,6 +904,12 @@
   // title (the shell names it Human chats), so Messenger draws no title of its own, just the one row of controls.
   const TWIN_SWITCH = 'wizard/twin-chats';
   function twinTweak(tweaks, windowed) { return !!windowed && String(tweaks || '').split(/\s+/).includes(TWIN_SWITCH); }
+  // Issue 528 (app switch bottom-tabs, off by default): on a phone the All / Unread / Medium / Low tabs sit in one slim
+  // row at the bottom, above Wizard's bar, in the look of AI chats' bottom tabs (wizard-ux issue 2220). Also on while
+  // Wizard's own switch for that AI chats half (wizard/phone-bottom-tabs, read from the page around Messenger) is, so
+  // the pair flips together. Phone width only (under 600 px) and never in the desktop shell.
+  const BOTTOM_TABS_TWEAK = 'wizard/phone-bottom-tabs';
+  function bottomTabsWanted(box, tweaks, desktop, width) { return !desktop && width > 0 && width < 600 && (box === true || String(tweaks || '').split(/\s+/).includes(BOTTOM_TABS_TWEAK)); }
   function desktopShell(shell, coarse, screenMin) {
     if (shell === 'desktop' || shell === 'phone') return shell === 'desktop';
     return !(coarse && screenMin > 0 && screenMin < 600);
@@ -976,7 +982,7 @@
     const report = list.every(n => BLOCK_NETWORKS[n]);
     return {label: report ? 'Report spam & block' : 'Block & delete', report};
   }
-  if (typeof module !== 'undefined') module.exports = {sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1307,12 +1313,14 @@
   }
   function watchMatched() {
     readMatched();
+    // Issue 528: the bottom tabs are for phone widths only, so a window that grows past 600 px (or shrinks under it) repaints.
+    try { window.addEventListener('resize', () => { bottomTabsChanged(); }); } catch { /* no window events: the width at mount stays */ }
     let root = null; try { root = window.parent !== window ? window.parent.document?.documentElement : null; } catch { /* another origin */ }
     if (!root || typeof MutationObserver !== 'function') return;
     try {
       new MutationObserver(() => {
-        const bar = readPhoneBar(); if (bar) applyOneRow(); // (issue 2163: the phone bar brings the one row along)
-        if (!readMatched() && !bar) return;
+        const bar = readPhoneBar(), low = readBottomTabs(); if (bar || low) applyOneRow(); // (issue 2163: the phone bar brings the one row along; issue 528 the bottom tabs)
+        if (!readMatched() && !bar && !low) return;
         syncBar();
         if (s.ready && !s.person && !split.on) renderList(); else if (s.ready && split.on) renderList();
       }).observe(root, {attributes: true, attributeFilter: ['data-tweaks', 'data-shell']});
@@ -1329,7 +1337,7 @@
   // The one row is on when the box's switch is, or while Wizard's phone shows AI / Humans in its bar (phoneBar below).
   let oneRowBox = false;
   function applyOneRow() {
-    const on = oneRowBox || phoneBar();
+    const on = oneRowBox || phoneBar() || bottomTabs(); // (issue 528: the bottom tabs bring the one row along)
     if (on === oneRow()) return false;
     document.documentElement.toggleAttribute('data-human-chats', on);
     return true;
@@ -1342,7 +1350,28 @@
   function readOneRow() {
     let on = false; try { on = localStorage.getItem(ONE_ROW_KEY) === '1'; } catch { /* no storage: off */ }
     oneRowBox = on; readPhoneBar();
-    document.documentElement.toggleAttribute('data-human-chats', on || phoneBar());
+    try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
+    readBottomTabs();
+    document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
+  }
+  // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the tabs sit
+  // at the bottom (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
+  const BOTTOM_TABS_SWITCH = 'bottom-tabs', BOTTOM_TABS_KEY = 'messenger.bottomTabs';
+  let bottomTabsBox = false;
+  const bottomTabs = () => 'bottomTabs' in document.documentElement.dataset;
+  function readBottomTabs() {
+    let tweaks = ''; try { if (window.parent && window.parent !== window) tweaks = window.parent.document?.documentElement?.dataset?.tweaks || ''; } catch { /* another origin: Messenger's own switch only */ }
+    const on = bottomTabsWanted(bottomTabsBox, tweaks, onDesktop, $('messenger')?.clientWidth || innerWidth);
+    if (on === bottomTabs()) return false;
+    document.documentElement.toggleAttribute('data-bottom-tabs', on);
+    return true;
+  }
+  // Something that decides the bottom tabs changed (the box's switch, Wizard's switch, the window's width): repaint the list.
+  function bottomTabsChanged() {
+    if (!readBottomTabs()) return false;
+    applyOneRow(); syncBar();
+    if (s.ready && (split.on || !s.person)) renderList();
+    return true;
   }
   // Wizard UX issue 2163 (Wizard's switch wizard/phone-chat-bar, off by default): on Wizard's phone the bottom bar says
   // AI / Humans, so this list draws no "Human chats" title; its one row is AI chats' twin (same height, spacing and
@@ -1785,7 +1814,9 @@
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
       // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
-      head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); if (!phoneBar()) root.append(head); // (issue 2163: Wizard's bar names it)
+      // Issue 528: with the tabs at the bottom, the title and the four icons share one line (no row of icons alone).
+      const title = node('h1', '', 'Human chats'), oneLine = bottomTabs() && !phoneBar() && !twinned();
+      head.classList.add('u-hc-head'); if (!oneLine) head.append(title); if (!phoneBar() && !oneLine) root.append(head); // (issue 2163: Wizard's bar names it)
       const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
       const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter u-hc-filter');
@@ -1794,6 +1825,7 @@
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
       const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
       if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
+      if (oneLine) { row.classList.add('u-hc-titled'); row.append(title); }
       row.append(actions); root.append(row);
       const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
     } else {
@@ -2075,7 +2107,7 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = hcRow() && !bottomTabs() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
     if (was) list.dataset.keepTop = String(Math.round(was));
     if (s.search == null) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
@@ -6677,6 +6709,12 @@
   let spamBlockShown = false;
   switchState.paints['spam-block'] = () => { const on = switchState.on['spam-block'] === true; if (on === spamBlockShown) return; spamBlockShown = on; if (store.lists.people) loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); };
   // Issue 514: the one-row "Human chats" header follows the box's switch live.
+  // Issue 528: the tabs at the bottom follow the box's switch live (and this device remembers it for the next reload).
+  switchState.paints[BOTTOM_TABS_SWITCH] = () => {
+    const on = switchState.on[BOTTOM_TABS_SWITCH] === true;
+    try { if (on) localStorage.setItem(BOTTOM_TABS_KEY, '1'); else localStorage.removeItem(BOTTOM_TABS_KEY); } catch { /* this visit only */ }
+    bottomTabsBox = on; bottomTabsChanged();
+  };
   switchState.paints[ONE_ROW_SWITCH] = () => {
     if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
     syncBar();
