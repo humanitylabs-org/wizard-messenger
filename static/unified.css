@@ -1599,5 +1599,8 @@ html[data-filter-bar] .u-fmenu .u-fm-add:not(#_) { color: var(--wz-accent, var(-
 html[data-filter-bar] .u-fm-more .u-fm-ck { color: var(--wz-text-muted, var(--ink-3)); }
 html[data-filter-bar] .u-fmenu .u-fm-back:not(#_) { gap: .375rem; font-weight: 600; }
 html[data-filter-bar] .u-fm-back svg { width: 1.125rem; height: 1.125rem; color: var(--wz-text-secondary, var(--ink-2)); }
-/* The title bar's ⋯ (unified.js barAnchor): its menu hangs from Messenger's top right corner. */
-.u-bar-anchor { position: absolute; top: 0; right: .75rem; width: 1px; height: 1px; pointer-events: none; }
+/* wizard-os issue 1205 (Wizard's switch wizard/app-header; unified.js sets html[data-app-header] on Wizard's phone only):
+ * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"), and the ⋯ menu of
+ * that header opens from the top right. */
+html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }
+.u-bar-anchor { position: fixed; top: 0; right: 12px; width: 1px; height: 1px; pointer-events: none; }

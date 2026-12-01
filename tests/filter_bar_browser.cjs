@@ -30,7 +30,7 @@ const SKINS = {
   light: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': 'Roboto, system-ui, sans-serif'}},
 };
 
-async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'nebula', barTools = true}) {
+async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'nebula', barTools = true, tweaks = ''}) {
   const mobile = w < 600, state = {on};
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
   await ctx.addInitScript(({skin, barTools}) => {
@@ -53,7 +53,7 @@ async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'neb
   await page.route('https://messenger.test/**', async route => {
     const url = new URL(route.request().url()), p = url.pathname.slice(1);
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
-    if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
+    if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}" data-tweaks="${tweaks}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
     if (p === 'api/view/switches') {
       if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === SWITCH && 'on' in b) state.on = b.on; }
@@ -248,6 +248,16 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
     const items = await tab.app.locator('.u-inbox-menu .u-act').allTextContents();
     assert.equal(items[0], 'New chat', 'own ⋯ leads with New chat ' + JSON.stringify(items));
     await shot(tab, 'tab-more.png'); await tab.ctx.close();
+    // Under Wizard's one app header (wizard/app-header: Search and ⋯ in the header) the ⋯ still leads with New chat.
+    const hdr = await open(browser, {on: true, tweaks: 'wizard/app-header'});
+    const HD = await look(hdr.frame);
+    assert.ok(HD.bar && !HD.fab, 'app header: the one bar ' + JSON.stringify(HD.bar));
+    assert.deepEqual(HD.tools, ['search', 'more'], 'app header: Search and ⋯ ' + JSON.stringify(HD.tools));
+    await hdr.frame().evaluate(() => window.__bar.fn({id: 'more'})); await hdr.page.waitForTimeout(400);
+    const hItems = await hdr.app.locator('.u-inbox-menu .u-act').allTextContents();
+    assert.deepEqual(hItems.slice(0, 2), ['New chat', 'Settings'], 'app header: New chat, then Settings ' + JSON.stringify(hItems));
+    assert.equal(hItems.filter(i => /^Settings/.test(i)).length, 1, 'app header: Settings once');
+    assert.deepEqual(hdr.errors, [], 'app header: no page errors'); await hdr.ctx.close();
     // Phone only: the desktop shell and a wide window are untouched.
     for (const [shell, w] of [['desktop', 390], ['phone', 800]]) {
       const r = await open(browser, {w, h: 844, shell, on: true});
