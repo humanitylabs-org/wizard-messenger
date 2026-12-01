@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.168
+
+- One app header (humanitylabs-org/wizard-os#1205, Wizard's switch `wizard/app-header`, off by default; PR #553). With it on in Wizard's phone, Wizard's header names Messenger and Messenger draws no title of its own (no "Human chats" or "Inbox" under it), and its header buttons are Search and ⋯ (QR, Settings and the Agent/Reports eye are in ⋯). Off, a browser tab or the desktop: as before.
+
 ## 0.2.0-unified.16.167
 
 - Warn when a network stops working (issue 544, feature behind the switch `network-warnings`, off by default; PR #554). When a network refuses your connected account (issue 540's account health, e.g. a locked Instagram), that network's open chats show a bar "Instagram isn’t working right now, messages won’t be delivered", and Messenger posts one Notifications alert when it starts ("Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messenger.") and one when it works again. The check runs on the box every minute (account_alerts.py), also with Messenger closed; what was told is kept in the store so a restart never repeats it.
