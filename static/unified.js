@@ -167,6 +167,20 @@
     if (!it || !it.draft || !/^[0-9a-f]{16}$/.test(it.sid || '') || !['image', 'video', 'file'].includes(kind)) return null;
     return blob && blob !== it.blob ? null : 'draft:' + kind + ':' + it.sid;
   }
+  // Issue 524: files and videos go up to what the chat's network carries (Telegram 2 GB), not 25 MB. One request still
+  // carries up to BIG_UPLOAD; anything bigger goes up in parts of UPLOAD_PART (each an ordinary request every proxy on
+  // the way passes), skips the draft copy, and shows how far it is on its sending bubble.
+  const BIG_UPLOAD = 25 * 1048576, UPLOAD_PART = 8 * 1048576;
+  function sizeWords(n) {
+    for (const [unit, step] of [['GB', 1073741824], ['MB', 1048576], ['KB', 1024]]) if (n >= step) { const v = n / step; return (v >= 10 || v === Math.trunc(v) ? String(Math.round(v)) : v.toFixed(1)) + ' ' + unit; }
+    return n + ' bytes';
+  }
+  // A plain refusal naming the network's own limit, or '' when the file fits. limit: the box's upload-limit answer.
+  function overLimit(name, size, kind, limit) {
+    if (!limit || !(limit.max > 0) || !(size > limit.max)) return '';
+    return (limit.label || 'This chat') + ' takes ' + (kind === 'video' ? 'videos' : 'files') + ' up to ' + (limit.max_words || sizeWords(limit.max)) + '. ' + (name || 'This one') + ' is ' + sizeWords(size) + '.';
+  }
+  const sendProgress = frac => Number.isFinite(frac) ? 'Sending ' + Math.max(0, Math.min(100, Math.floor(frac * 100))) + '%' : '';
   function sendJobs(attach, text, {reply = null, identity_id = null, apart = false} = {}) {
     const a = attach || [], photos = a.filter(x => !x.file && !x.video), videos = a.filter(x => x.video), files = a.filter(x => x.file && !x.video);
     const jobs = [], words = apart ? '' : text;
@@ -952,7 +966,7 @@
     const report = list.every(n => BLOCK_NETWORKS[n]);
     return {label: report ? 'Report spam & block' : 'Block & delete', report};
   }
-  if (typeof module !== 'undefined') module.exports = {blockOffer, draftShows, limiter, matchedTweak, twinTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1886,7 +1900,7 @@
   // Bridges tag names with their network ("Mike (WA)"); the chat already says which network it is.
   const nameOf = sender => !sender ? '' : sender.startsWith('@') ? sender.slice(1).split(':')[0] : sender.replace(/ \((WA|Twitter|LinkedIn)\)$/, '');
   const fmtDur = ms => { const t = Math.max(0, Math.round((ms || 0) / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-  const fmtSize = b => !b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+  const fmtSize = b => !b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' MB' : (b / 1073741824).toFixed(1) + ' GB'; // GB: issue 524
   const QUICK = ['❤️', '👍', '👎', '😂', '😮', '😢'];
   const MORE = ['😁', '😀', '😃', '😄', '😊', '🙂', '😉', '🥹', '😋', '😜', '🤪', '🤭', '🫡', '🤷', '🤦', '😔', '😞', '😤', '😩', '😳', '🤨', '😐', '😑', '🤢', '🙏', '🔥', '🎉', '👏', '😍', '🤔', '😅', '🙌', '💯', '😎', '🥲', '😡', '🤯', '🤝', '👀', '✅', '😘', '🥰', '😆', '😬', '🤣', '😭', '🤗', '😴', '💪', '👌', '🙃', '😇', '🤩', '😱', '💔', '⭐', '🌹', '☕', '🍻', '🎂', '🚀', '💡', '📌', '❓', '❗', '👋'];
   // Saved copy on this device: the list and recent threads paint before the session handshake; Lock erases it.
@@ -3524,6 +3538,7 @@
     if (ctx.multi) { const via = node('span', 'u-via'); via.append(netBadge(m.network, 'u-via-icon')); via.title = 'via ' + netLabel(m.network); meta.append(via); }
     if (m.edited && !m.deleted) meta.append(node('span', 'u-edited', 'edited'));
     meta.append(node('time', '', new Date(m.timestamp).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
+    if (m.outgoing && m.pending && (m.msgtype === 'm.file' || m.msgtype === 'm.video')) { const pr = node('span', 'u-send-progress', m.progress == null ? '' : sendProgress(m.progress)); pr.dataset.progress = m.client_id || m.id; pr.setAttribute('aria-live', 'polite'); meta.append(pr); }
     if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ''), ctx.read ? '✓✓' : '✓'));
     b.append(meta);
     if (m.mentioned && !m.outgoing) { row.classList.add('u-mentioned'); b.prepend(node('span','u-mention-notice','@ You were mentioned')); }
@@ -4296,7 +4311,9 @@
       report({total: m.media?.size || 0});
       const r = await fetch(url, {credentials: 'same-origin'});
       if (!r.ok) throw new Error('Could not download ' + name + '. Try again.');
-      if (appDownloads()) {
+      // Issue 524: a big file (over BIG_SAVE) is never held in this page's memory: the box streams it while it still
+      // fetches it, and the browser's own download (Android's download manager in the app) shows the progress.
+      if (appDownloads() || (m.media?.size || 0) > BIG_SAVE) {
         try { await r.body?.cancel(); } catch { /* the box already holds the file */ }
         handTo(url, name); report({phase: 'handed'}); await sleep(6000); return;
       }
@@ -4307,6 +4324,7 @@
     if (!run) return toast(name + ' is already downloading');
     run.catch(e => toast(e?.message || 'Could not download that file'));
   }
+  const BIG_SAVE = 100 * 1048576;
   function fileLink(m) {
     const a = node('a', 'u-file'), name = m.media?.filename || 'File';
     a.dataset.file = m.id; a.dataset.bytes = String(m.media?.size || 0);
@@ -4658,7 +4676,8 @@
       const one = async it => {
         // Issue 485: a photo picked a moment ago goes up as soon as it is prepared (false: removed or unreadable).
         if (it.ready && !await it.ready) return;
-        if (!keep(it) || it.removed || it.sid) return;
+        // Issue 524: a file over 25 MB is not copied into the draft (drafts hold 25 MB each); Send uploads it once.
+        if (!keep(it) || it.removed || it.sid || it.big) return;
         // Issue 463: one key per staged file, kept across retries, so a retry of an upload the box already stored
         // gets that saved attachment back instead of a second copy. Passing trouble retries by itself a few times.
         it.upkey = it.upkey || 'u' + uid();
@@ -5087,11 +5106,22 @@
     };
     const addFiles = async (picked, asFile = false) => { if (!picked.length) return; const room = 10 - (view.attach?.length || 0); if (picked.length > room) toast('Up to 10 attachments at a time');
       const now = [], videos = [];
-      for (const f of picked.slice(0, Math.max(0, room))) { const kind = attachKind(f, asFile); if (f.size > 25 * 1048576) { toast((f.name || 'That file') + ' is over 25 MB. ' + (kind === 'video' ? 'Videos' : kind === 'photo' ? 'Photos' : 'Files') + ' up to 25 MB can be sent.', 4000); continue; }
-        if (kind === 'photo') now.push(pickedPhoto(f)); else if (kind === 'video') videos.push(f); else now.push({file: true, blob: f, key: 'a' + uid(), name: f.name || 'File', bytes: f.size}); }
+      for (const f of picked.slice(0, Math.max(0, room))) { let kind = attachKind(f, asFile); const big = f.size > BIG_UPLOAD;
+        // Issue 524: the chat's own network decides how big a file or video may be (Telegram 2 GB), said before any
+        // upload; a photo over 25 MB goes as a file, the way the networks take one that big.
+        if (big && kind === 'photo') kind = 'file';
+        if (big) { const why = overLimit(f.name || (kind === 'video' ? 'This video' : 'This file'), f.size, kind, await uploadLimit(kind)); if (why) { toast(why, 5000); continue; } }
+        if (kind === 'photo') now.push(pickedPhoto(f)); else if (kind === 'video') videos.push(f); else now.push({file: true, blob: f, key: 'a' + uid(), name: f.name || 'File', bytes: f.size, big}); }
       const stage = items => { if (s.person !== id || !items.length) return; view.attach = [...(view.attach || []), ...items]; view.paintBar(); view.grow(); view.draft.focus(); if (view.sd) view.sd.uploading = view.sd.attach(items); };
       stage(now);
-      try { const ready = []; for (const f of videos) ready.push({...await prepareVideo(f), key: 'a' + uid(), name: f.name || 'Video', bytes: f.size}); stage(ready); } catch (e) { error(e); } };
+      try { const ready = []; for (const f of videos) ready.push({...await prepareVideo(f), key: 'a' + uid(), name: f.name || 'Video', bytes: f.size, big: f.size > BIG_UPLOAD}); stage(ready); } catch (e) { error(e); } };
+    // Issue 524: what this chat's network takes (the box reads the bridge's own limit), asked once per channel.
+    const limits = {};
+    const uploadLimit = async kind => {
+      const ident = channel.value || '', k = kind + '|' + ident;
+      try { return limits[k] = limits[k] || await call('people/' + encodeURIComponent(id) + '/upload-limit?kind=' + kind + (ident ? '&identity_id=' + encodeURIComponent(ident) : '')); }
+      catch { return null; } // an older box: it still checks the size itself
+    };
     file.onchange = () => { const picked = [...file.files], asFile = file.dataset.pick === 'file'; file.value = ''; if (!canAttach) return toast('Files can be sent in Wizard, Telegram, WhatsApp and Signal chats'); addFiles(picked, asFile); };
     const takeFiles = files => {
       if (!files.length || view.edit) return;
@@ -5894,14 +5924,51 @@
     // Custody is diagnostic only: do not ack, clear the bubble, or infer delivery.
     return env.result;
   }
-  async function upload(id, kind, blob, name = '', signal) {
+  async function upload(id, kind, blob, name = '', signal, progress, identity_id) {
     // Telegram takes voice notes only as Ogg Opus. Retries convert again from the kept original.
     if (kind === 'voice') blob = await toOggOpus(blob);
+    if ((kind === 'file' || kind === 'video') && blob.size > BIG_UPLOAD) return uploadParts(id, kind, blob, name, progress, identity_id);
     const response = await fetch('api/unified/people/' + encodeURIComponent(id) + '/upload?kind=' + kind + (name ? '&name=' + encodeURIComponent(name) : ''), {method: 'PUT', credentials: 'same-origin', cache: 'no-store', signal,
       headers: {'Content-Type': blob.type || 'application/octet-stream', 'X-Messenger-CSRF': csrf(), Accept: 'application/json'}, body: blob});
     let env = {}; try { env = await response.json(); } catch { /* gateway errors are not JSON */ }
     if (!response.ok || !env.ok) throw new Error(env.error?.message || 'Upload failed. Tap to retry.');
     return env.result;
+  }
+  // Issue 524: a big file or video goes up in parts, in order, each resent on a dropped connection; the box answers a
+  // part that doesn't fit with where it is (upload_offset), so the upload goes on from there. The last part's answer
+  // is the ordinary upload result. progress(fraction) after each part.
+  async function uploadParts(id, kind, blob, name, progress, identity_id) {
+    const sid = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    const total = blob.size, base = 'api/unified/people/' + encodeURIComponent(id) + '/upload?kind=' + kind + (name ? '&name=' + encodeURIComponent(name) : '')
+      + '&part=' + sid + '&total=' + total + (identity_id ? '&identity_id=' + encodeURIComponent(identity_id) : '');
+    let offset = 0, tries = 0;
+    progress?.(0);
+    for (;;) {
+      const end = Math.min(total, offset + UPLOAD_PART);
+      let response, env = {};
+      try {
+        response = await fetch(base + '&offset=' + offset, {method: 'PUT', credentials: 'same-origin', cache: 'no-store',
+          headers: {'Content-Type': 'application/octet-stream', 'X-Messenger-CSRF': csrf(), Accept: 'application/json'}, body: blob.slice(offset, end)});
+        try { env = await response.json(); } catch { /* gateway errors are not JSON */ }
+      } catch (e) {
+        if (++tries > 5) throw e; // offline: the send's own wait-and-retry takes over
+        await sleep(1500 * tries); continue;
+      }
+      if (response.ok && env.ok) {
+        tries = 0;
+        if (env.result?.upload_id) { progress?.(1); return env.result; }
+        offset = env.result.received; progress?.(offset / total); continue;
+      }
+      if (env.error?.code === 'upload_offset' && Number.isInteger(env.error.offset)) { offset = env.error.offset; continue; }
+      if (response.status >= 500 && response.status !== 507 && ++tries <= 5) { await sleep(1500 * tries); continue; }
+      const err = new Error(env.error?.message || 'Upload failed. Tap to retry.'); err.code = env.error?.code; err.status = response.status;
+      throw err;
+    }
+  }
+  // The sending bubble's "Sending 42%" (issue 524), changed in place so a long upload never rebuilds the bubble.
+  function showProgress(m, frac) {
+    m.progress = frac;
+    for (const el of $('messenger').querySelectorAll('.u-send-progress')) if (el.dataset.progress === (m.client_id || m.id)) el.textContent = sendProgress(frac);
   }
   const queues = {};
   const offline = e => e?.code === 'server_restarting' || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || ''));
@@ -5940,7 +6007,7 @@
         const put = async (it, kind, blob, name) => {
           const ref = job.saved && !job.noDraft && (!draft_id || draft_id === it.draft) ? draftRef(it, kind, blob) : null;
           if (ref) { draft_id = it.draft; return ref; }
-          return (await upload(id, kind, blob, name)).upload_id;
+          return (await upload(id, kind, blob, name, undefined, frac => showProgress(m, frac), job.identity_id)).upload_id;
         };
         if (job.photos) {
           upload_ids = []; media = [];
@@ -7582,7 +7649,7 @@
   // Issue 314 (on for everyone): a shared file that is not a photo (a PDF, an .md from a chat) lands in the
   // composer's attachment tray like one added with +, so the owner reviews and taps Send. The shell hands a Blob plus
   // name and mime; Messenger's own cap is 25 MB, so a bigger file is answered with a plain "too big" and not kept.
-  const SHARE_FILE_MAX = 25 * 1048576;
+  const SHARE_FILE_MAX = 4 * 1073741824; // issue 524: then the chosen chat's own network limit applies (addFiles)
   function sharedFile(item) {
     const blob = item.file; if (!blob || typeof blob.size !== 'number' || typeof blob.slice !== 'function') return null;
     const name = String(item.name || blob.name || 'File').slice(0, 255), type = item.mime || blob.type || 'application/octet-stream';
@@ -7592,7 +7659,7 @@
     const text = sharedText(item), image = item.kind === 'image' && item.file?.type?.startsWith('image/');
     const file = item.kind === 'file' ? sharedFile(item) : null;
     if (!s.ready || (!text && !image && !file) || (item.kind === 'file' && !file)) return false; // stays pending in Wizard; check() runs again once unlocked
-    if (file && file.size > SHARE_FILE_MAX) { toast((file.name || 'That file') + ' is too big to send (over 25 MB)', 4500); return true; }
+    if (file && file.size > SHARE_FILE_MAX) { toast((file.name || 'That file') + ' is too big to send (over 4 GB)', 4500); return true; }
     if (s.overlay) closeOverlay();
     if (s.tab === 'messenger' || s.search != null) switchTab('people');
     if (image || file) {

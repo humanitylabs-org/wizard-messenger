@@ -326,7 +326,7 @@ class ConnectorInbox(UnifiedInbox):
         return self.sender(network='matrix', base=self.matrix,
                            path='/_matrix/media/v3/upload?' + urlencode({'filename': filename}),
                            method='POST', body=data, token=self.matrix_token(),
-                           content_type=mime, timeout=60)
+                           content_type=mime, timeout=600 if isinstance(data, FileBody) else 60)
 
     def refresh_pictures(self, batch=25):
         """Backfill versioned room metadata in bounded sync batches, including quiet groups.

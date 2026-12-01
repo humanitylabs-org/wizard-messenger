@@ -63,3 +63,32 @@ So the policy is: Synapse keeps every file for good, and Messenger's copy is a b
 away at any time (it is fetched again from Synapse when needed). Deleting files from Synapse (for example Synapse's
 `media_retention`) would lose a photo for good as soon as the cache lets it go, so Messenger does not set it. The
 second copy costs at most the cache cap.
+
+## Big files and where they live (issue 524)
+
+Files and videos go up to what each network carries (Telegram 2 GB, 4 GB from a Premium sender; WhatsApp 2000 MB;
+Signal, LINE, Google Messages 100 MB; Slack 1 GB), no longer Synapse's 50 MB default:
+
+- homeserver.yaml has `max_upload_size: 4096M`; unified-init writes it on every start, so updated boxes get it too.
+- Synapse spools each upload body to a temp file, and every bridge writes media to a temp file in both directions. Their
+  `/tmp` is a 64 MB tmpfs, so each of them has `TMPDIR=/data/tmp` on its own data folder, emptied when it starts.
+- Messenger sends a file over 25 MB in parts of up to 16 MB (`PUT people/<id>/upload?part=...`), appended to
+  `data/unified/upload-spool/<id>` and streamed to Synapse from there; the spool goes as soon as Synapse has the file.
+  The limit for each chat comes from its bridge's own `com.beeper.room_features` (`file.<msgtype>.max_size`).
+- A box without twice the file's size plus 512 MB free refuses a send in plain words. A Telegram file the box has no
+  space to keep arrives as "Not enough space on your Wizard to keep <name> …" (plumbing/telegram-bridge/space.patch).
+
+What stays on the disk, and for how long:
+
+- Every received file has one copy in Synapse's media store (`data/matrix/media`), like every photo and voice note
+  before it. Nothing else keeps a copy unless the owner opens it: the bridges' temp files are deleted once the upload
+  is done (and on the bridge's next start).
+- A file the owner opens is also kept in Messenger's media cache (`data/unified/media-cache`), capped at 2 GB
+  (`MESSENGER_MEDIA_CACHE_MB`), oldest full files dropped first. A file over 32 MB is answered while it downloads
+  from Synapse, from its part file, with Range, so a long video starts in seconds; the file just opened is never
+  dropped under its reader.
+- Messenger downloads no big file by itself: box photo warming takes photos only, and the phone's background video
+  download keeps its 25 MB limit.
+
+Not chosen: the bridges' `direct_media` (streaming Telegram media on demand without a Synapse copy) needs Synapse to
+fetch media over federation, which this private homeserver keeps off.

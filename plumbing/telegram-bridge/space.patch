@@ -1,0 +1,74 @@
+diff --git a/pkg/connector/tomatrix.go b/pkg/connector/tomatrix.go
+index d8ee938a..95e95a4d 100644
+--- a/pkg/connector/tomatrix.go
++++ b/pkg/connector/tomatrix.go
+@@ -821,6 +821,8 @@ func (tc *TelegramClient) convertMediaRequiringUpload(
+ 			}
+ 			if errors.Is(err, bridgev2.ErrMediaTooLarge) {
+ 				converted.Content.Body = fmt.Sprintf("Too large file %s (%.2f MiB)", content.GetFileName(), float64(content.Info.Size)/1024/1024)
++			} else if body := wizardOutOfSpace(err, content.GetFileName(), content.Info.Size); body != "" {
++				converted.Content.Body = body
+ 			}
+ 			return
+ 		}
+diff --git a/pkg/connector/wizardspace.go b/pkg/connector/wizardspace.go
+new file mode 100644
+index 00000000..b01434b8
+--- /dev/null
++++ b/pkg/connector/wizardspace.go
+@@ -0,0 +1,21 @@
++package connector
++
++import (
++	"errors"
++	"fmt"
++	"syscall"
++
++	"go.mau.fi/util/fallocate"
++)
++
++// wizardOutOfSpace is the notice for a Telegram file the Wizard had no disk space to keep (Messenger issue 524):
++// plain words instead of "Failed to transfer media". Empty when err is not about space.
++func wizardOutOfSpace(err error, name string, size int) string {
++	if err == nil || !(errors.Is(err, fallocate.ErrOutOfSpace) || errors.Is(err, syscall.ENOSPC)) {
++		return ""
++	}
++	if name == "" {
++		name = "this file"
++	}
++	return fmt.Sprintf("Not enough space on your Wizard to keep %s (%.2f MiB). Free some space, then open it in Telegram.", name, float64(size)/1024/1024)
++}
+diff --git a/pkg/connector/wizardspace_test.go b/pkg/connector/wizardspace_test.go
+new file mode 100644
+index 00000000..927e6b56
+--- /dev/null
++++ b/pkg/connector/wizardspace_test.go
+@@ -0,0 +1,28 @@
++package connector
++
++import (
++	"errors"
++	"fmt"
++	"os"
++	"syscall"
++	"testing"
++
++	"maunium.net/go/mautrix/bridgev2"
++)
++
++func TestWizardOutOfSpace(t *testing.T) {
++	full := fmt.Errorf("failed to upload media to Matrix: %w", bridgev2.CallbackError{Type: "write",
++		Wrapped: fmt.Errorf("failed to stream download: %w", &os.PathError{Op: "write", Path: "/data/tmp/x", Err: syscall.ENOSPC})})
++	if got, want := wizardOutOfSpace(full, "video.mp4", 177*1024*1024), "Not enough space on your Wizard to keep video.mp4 (177.00 MiB). Free some space, then open it in Telegram."; got != want {
++		t.Fatalf("got %q, want %q", got, want)
++	}
++	prealloc := fmt.Errorf("failed to upload media to Matrix: %w", fmt.Errorf("failed to preallocate file: %w", syscall.ENOSPC))
++	if wizardOutOfSpace(prealloc, "", 1024*1024) == "" {
++		t.Fatal("a failed preallocation is out of space")
++	}
++	for _, err := range []error{nil, errors.New("timeout"), bridgev2.ErrMediaTooLarge} {
++		if got := wizardOutOfSpace(err, "a.bin", 1); got != "" {
++			t.Fatalf("%v: got %q", err, got)
++		}
++	}
++}

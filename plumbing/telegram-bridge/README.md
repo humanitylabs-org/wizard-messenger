@@ -85,3 +85,10 @@ Two provisioning routes (same shared secret, the owner's default login) for Mess
 
 Messenger's owner sender allows only this POST (a numeric id and the two name fields). Recording-API tests:
 `wizardcontacts_test.go`.
+
+## Out of space (`space.patch`, applied after `contacts.patch`; Messenger issue 524)
+
+A Telegram file the Wizard has no disk space to keep (the bridge's temp file on the data disk, `TMPDIR=/data/tmp`,
+can't be preallocated or written: ENOSPC) arrives as "Not enough space on your Wizard to keep <name> (<size> MiB).
+Free some space, then open it in Telegram." instead of "Failed to transfer media. Check Telegram app."
+`wizardOutOfSpace` in `pkg/connector/wizardspace.go`; test `wizardspace_test.go`.

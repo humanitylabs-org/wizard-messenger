@@ -107,9 +107,49 @@ class Blob:
     """A binary response (media) the view server streams with Range support."""
     def __init__(self, path, mime, filename='', inline=True):
         self.path, self.mime, self.filename, self.inline = Path(path), mime, filename, inline
+        self.growing = None  # issue 524: a big file served while it still downloads
 
 
 _MEDIA_LOCKS = tuple(threading.Lock() for _ in range(32))  # media cache fills, by file key
+
+
+class _Growing:
+    """Issue 524: a big media file still downloading to `part`; readers wait for the bytes they need."""
+    def __init__(self, part, final, total):
+        self.part, self.final, self.total = Path(part), Path(final), total
+        self.size, self.done, self.ok = 0, False, False
+        self.cond = threading.Condition()
+
+    def grew(self, n):
+        with self.cond:
+            self.size += n
+            self.cond.notify_all()
+
+    def finish(self, ok):
+        with self.cond:
+            self.done, self.ok = True, ok
+            self.cond.notify_all()
+
+    def wait_for(self, end, timeout=120):
+        """True once bytes up to `end` are on disk; False if the download failed or stalled."""
+        deadline = time.monotonic() + timeout
+        with self.cond:
+            while self.size < end and not self.done:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return False
+                self.cond.wait(min(left, 5))
+            return self.size >= end
+
+    def open(self):
+        """The file as it is now: the part file, or the finished cache file once the download completed."""
+        try:
+            return self.part.open('rb')
+        except FileNotFoundError:
+            return self.final.open('rb')
+
+
+_GROWING = {}  # media cache key -> _Growing, while a big file downloads
 # Served inline only for these; everything else (SVG, HTML, PDF...) is an attachment download.
 INLINE_MIME = {'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'audio/ogg', 'audio/mpeg', 'audio/mp4',
                'audio/webm', 'audio/aac', 'audio/x-m4a', 'video/mp4', 'video/webm', 'video/quicktime'}
@@ -251,6 +291,69 @@ NATIVE_ALBUM_PREFIXES = tuple(network + ':' for network in NATIVE_ALBUM_MARKERS)
 # whole message failed and nothing arrived, issue 186). The words go as their own text message right after the photos.
 CAPTIONLESS_PHOTOS = frozenset(('line',))
 UPLOAD_MAX = 25 * 1024 * 1024
+# Issue 524: files and videos go up to what the chat's network carries (Telegram 2 GB), never less. Anything over
+# UPLOAD_MAX comes in parts of up to UPLOAD_PART bytes (each one an ordinary request every proxy on the way passes),
+# appended to a spool file on the data disk, so the box never holds a big file in memory.
+UPLOAD_PART = 16 * 1024 * 1024
+BIG_UPLOAD_MAX = 4 * 1024 * 1024 * 1024
+UPLOAD_SPOOL_TTL = 3600
+# What each bridge's own capabilities say (mautrix connectors' MaxFileSize), used when a chat's room does not say it
+# itself in com.beeper.room_features. Wizard chats (Marmot) keep the 25 MB they always had.
+NETWORK_FILE_MAX = {'telegram': 2 * 1024 ** 3, 'whatsapp': 2000 * 1024 ** 2, 'signal': 100 * 1024 ** 2,
+                    'slack': 1000 ** 3, 'gmessages': 100 * 1024 ** 2, 'twitter': 100 * 1024 ** 2,
+                    'linkedin': 20 * 1024 ** 2, 'instagram': 25 * 1000 ** 2, 'facebook': 25 * 1000 ** 2,
+                    'line': 100 * 1024 ** 2, 'dots': 25 * 1024 ** 2, 'messenger': UPLOAD_MAX}
+# Free disk a big upload or download must leave behind, so a file never fills the box.
+DISK_SPARE = 512 * 1024 * 1024
+# Received media this size or larger are served while they still download (Synapse itself has no Range), so a long
+# video starts in seconds and a big file shows its download progress at once.
+MEDIA_STREAM_MIN = 32 * 1024 * 1024
+MEDIA_FETCH_MAX = BIG_UPLOAD_MAX
+
+
+def file_limit(state, msgtype, network):
+    """Issue 524: the biggest file a chat takes for msgtype (m.file, m.video), from the bridge's room features, else
+    from NETWORK_FILE_MAX; never above BIG_UPLOAD_MAX."""
+    best = None
+    for event in state or []:
+        content = event.get('content') if isinstance(event, dict) and event.get('type') == ROOM_FEATURES else None
+        files = content.get('file') if isinstance(content, dict) else None
+        if isinstance(files, dict):
+            rule = files.get(msgtype) or files.get('m.file')
+            size = rule.get('max_size') if isinstance(rule, dict) else None
+            if isinstance(size, int) and not isinstance(size, bool) and size > 0:
+                best = size
+            break
+    return min(best or NETWORK_FILE_MAX.get(network, UPLOAD_MAX), BIG_UPLOAD_MAX)
+
+
+def size_words(size):
+    """A size the way a person reads it: 2 GB, 100 MB, 1.5 GB."""
+    for unit, step in (('GB', 1024 ** 3), ('MB', 1024 ** 2), ('KB', 1024)):
+        if size >= step:
+            value = size / step
+            return ('%d' % round(value) if value >= 10 or value == int(value) else '%.1f' % value) + ' ' + unit
+    return '%d bytes' % size
+
+
+def disk_free(path):
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return None
+
+
+class FileBody:
+    """A request body read from a file on disk (issue 524), so a big upload streams to Synapse in pieces."""
+    def __init__(self, path, size=None):
+        self.path = Path(path)
+        self.size = self.path.stat().st_size if size is None else size
+
+    def head(self, n=64):
+        with self.path.open('rb') as f:
+            return f.read(n)
+
+
 GAP_PAGES, GAP_PAGE = 20, 100  # issue 444: up to 2000 skipped events per chat are read back after a limited sync
 # Photos ready on arrival (issue 162, on for everyone since issue 468): incoming pictures are fetched on arrival, so the
 # box keeps more of them.
@@ -3522,8 +3625,9 @@ class UnifiedInbox:
         out.pop('draft_id', None)
         return out
 
-    def upload(self, person_id, kind, data, name=''):
-        """Owner upload → Synapse media repo. Returns an opaque, person-bound id."""
+    def upload(self, person_id, kind, data, name='', identity_id=None):
+        """Owner upload → Synapse media repo. Returns an opaque, person-bound id. data is the bytes, or (issue 524) a
+        FileBody: a file or video put together from parts on the data disk, streamed to Synapse from there."""
         if kind not in ('image', 'voice', 'file', 'video'):
             fail('invalid_upload', 'Choose a photo, video, voice note or file')
         person, identity = self.channel(person_id)
@@ -3535,13 +3639,22 @@ class UnifiedInbox:
             fail('media_unsupported', 'Photos, voice notes and files are not available on Messenger yet', 409)
         if kind == 'voice' and not bridged:
             fail('media_unsupported', 'Voice notes are not available in Wizard chats yet', 409)
-        if not 0 < len(data) <= UPLOAD_MAX:
+        spool = data if isinstance(data, FileBody) else None
+        size = spool.size if spool else len(data)
+        if spool and kind not in ('file', 'video'):
+            fail('invalid_upload', 'Only files and videos can be sent in parts', 400)
+        if not spool and not 0 < size <= UPLOAD_MAX:
+            # One request carries up to 25 MB; bigger files and videos come in parts (upload_part).
             fail('too_large', ('Videos' if kind == 'video' else 'Files') + ' up to 25 MB can be sent', 413)
-        mime = sniff(data)
+        if spool:
+            # The disk was checked when the first part came in (its spool already holds the file now).
+            self.check_upload_size(person_id, kind, size, identity_id, disk=False)
+        head = spool.head(64) if spool else data
+        mime = sniff(head)
         if kind == 'video':
             # Issue 402: MP4 (phones), QuickTime (iPhone .mov) and WebM. The sniffer reads their containers as audio
             # or as MP4; the picker said video, so the container decides the video type.
-            mime = {'video/mp4': 'video/quicktime' if data[8:12] == b'qt  ' else 'video/mp4', 'audio/mp4': 'video/mp4', 'audio/webm': 'video/webm'}.get(mime)
+            mime = {'video/mp4': 'video/quicktime' if head[8:12] == b'qt  ' else 'video/mp4', 'audio/mp4': 'video/mp4', 'audio/webm': 'video/webm'}.get(mime)
             if not mime:
                 fail('invalid_upload', 'That video type is not supported here. Send it as a file.', 415)
             ext = {'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm'}[mime]
@@ -3564,6 +3677,7 @@ class UnifiedInbox:
                 data, mime = webm_to_ogg(data), 'audio/ogg'
             ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a'}[mime]
             filename = ('voice-message.' if kind == 'voice' else 'photo.') + ext
+            size = len(data)
         mxc = path = None
         if bridged:
             started = time.time()
@@ -3573,21 +3687,125 @@ class UnifiedInbox:
         upload_id = secrets.token_hex(16)
         now = time.time()
         self.prune_uploads(now)
-        if marmot:
+        if marmot and size <= UPLOAD_MAX:
             # wnd names the attachment after the file, so the file keeps its display name inside a per-upload folder.
             folder = self.outbox() / upload_id
             folder.mkdir(mode=0o700)
             path = folder / filename
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, 'wb') as out:
-                out.write(data)
+                if spool:
+                    with spool.path.open('rb') as f:
+                        shutil.copyfileobj(f, out, 1024 * 1024)
+                else:
+                    out.write(data)
             path = str(path)
-        self.uploads[upload_id] = {'mxc': mxc, 'path': path, 'mime': mime, 'size': len(data), 'kind': kind, 'filename': filename, 'person_id': person_id, 'expires': now + 3600,
+        self.uploads[upload_id] = {'mxc': mxc, 'path': path, 'mime': mime, 'size': size, 'kind': kind, 'filename': filename, 'person_id': person_id, 'expires': now + 3600,
                                    'ms': ogg_ms(data) if kind == 'voice' and mime == 'audio/ogg' else None}
-        result = {'upload_id': upload_id, 'mime': mime, 'size': len(data)}
+        result = {'upload_id': upload_id, 'mime': mime, 'size': size}
         if kind == 'file':
             result['name'] = filename
         return result
+
+    def upload_limit(self, person_id, kind='file', identity_id=None):
+        """Issue 524: the biggest file or video this chat's network takes, so the phone can say so before uploading."""
+        person, identity = self.channel(person_id, identity_id if isinstance(identity_id, str) and identity_id else None)
+        network = identity['network']
+        msgtype = 'm.video' if kind == 'video' else 'm.file'
+        if network in MATRIX_NETWORKS:
+            cache = self.__dict__.setdefault('_file_limits', {})
+            hit = cache.get(identity['address'])
+            if hit and hit[0] > time.monotonic():
+                state = hit[1]
+            else:
+                try:
+                    state = self.mx(self.room(identity['address']) + '/state')
+                except EngineError:
+                    state = []
+                cache[identity['address']] = (time.monotonic() + REACTION_RULES_TTL, state)
+            limit = file_limit(state, msgtype, network)
+        else:
+            limit = NETWORK_FILE_MAX.get(network, UPLOAD_MAX)
+        return {'network': network, 'label': self.network_label(network), 'kind': 'video' if kind == 'video' else 'file',
+                'max': limit, 'max_words': size_words(limit), 'part': UPLOAD_PART}
+
+    def check_upload_size(self, person_id, kind, size, identity_id=None, disk=True):
+        """Refuse, in plain words, a file over the chat's network limit or one the box has no room for (issue 524)."""
+        limit = self.upload_limit(person_id, kind, identity_id)
+        if size > limit['max']:
+            fail('too_large', '%s takes %s up to %s. This one is %s.' % (
+                limit['label'], 'videos' if kind == 'video' else 'files', limit['max_words'], size_words(size)), 413)
+        free = disk_free(self.root) if disk else None
+        # The part file plus the homeserver's copy (and the bridge's while it sends) live on this disk at once.
+        if free is not None and free < 2 * size + DISK_SPARE:
+            fail('disk_full', 'Not enough space on your Wizard to send this file (%s needed, %s free).' % (
+                size_words(2 * size + DISK_SPARE), size_words(free)), 507)
+        return limit
+
+    def upload_part(self, person_id, kind, name, query, raw):
+        """Issue 524: one part of a big file or video. Parts arrive in order (offset = bytes the box already has) and are
+        appended to a spool file on the data disk; the last part sends the whole file on like upload() and returns its
+        result, earlier ones return {received}. A part that does not fit the offset gets 409 with the box's offset, so
+        the phone resumes from there."""
+        def num(key):
+            value = (query.get(key) or [''])[0]
+            if not re.fullmatch(r'[0-9]{1,12}', value or ''):
+                fail('invalid_upload', 'Invalid upload part', 400)
+            return int(value)
+        sid = (query.get('part') or [''])[0]
+        if not re.fullmatch(r'[0-9a-f]{32}', sid or ''):
+            fail('invalid_upload', 'Invalid upload part', 400)
+        offset, total = num('offset'), num('total')
+        if kind not in ('file', 'video'):
+            fail('invalid_upload', 'Only files and videos can be sent in parts', 400)
+        if not raw or len(raw) > UPLOAD_PART or offset + len(raw) > total:
+            fail('invalid_upload', 'Invalid upload part', 400)
+        identity_id = (query.get('identity_id') or [None])[0]
+        folder = self.root / 'upload-spool'
+        folder.mkdir(mode=0o700, exist_ok=True)
+        path = folder / sid
+        spools = self.__dict__.setdefault('_spools', {})
+        lock = self.__dict__.setdefault('_spool_lock', threading.Lock())
+        with lock:
+            now = time.time()
+            for key, entry in list(spools.items()):
+                if entry['touched'] + UPLOAD_SPOOL_TTL < now:
+                    spools.pop(key, None)
+                    (folder / key).unlink(missing_ok=True)
+            entry = spools.get(sid)
+            if entry is None:
+                if offset:
+                    fail('upload_restart', 'That upload expired. Send the file again.', 409)
+                self.check_upload_size(person_id, kind, total, identity_id)
+                for stale in folder.iterdir():  # leftovers from before a restart
+                    if stale.name not in spools:
+                        stale.unlink(missing_ok=True)
+                entry = spools[sid] = {'person_id': person_id, 'kind': kind, 'total': total, 'size': 0, 'touched': now,
+                                       'busy': False}
+                path.touch(mode=0o600)
+            if entry['person_id'] != person_id or entry['kind'] != kind or entry['total'] != total:
+                fail('invalid_upload', 'Invalid upload part', 400)
+            if entry['busy']:
+                fail('upload_busy', 'This file is still being sent', 409)
+            if offset != entry['size']:
+                error = EngineError('upload_offset', 'Continue from byte %d' % entry['size'], 409)
+                error.offset = entry['size']
+                raise error
+            entry['busy'] = True
+        try:
+            with path.open('ab') as out:
+                out.write(raw)
+            entry['size'] += len(raw)
+            entry['touched'] = time.time()
+            if entry['size'] < total:
+                return {'received': entry['size'], 'total': total}
+            try:
+                return self.upload(person_id, kind, FileBody(path, total), name, identity_id)
+            finally:
+                spools.pop(sid, None)
+                path.unlink(missing_ok=True)
+        finally:
+            entry['busy'] = False
 
     def outbox(self):
         folder = self.root / 'marmot-outbox'
@@ -3780,13 +3998,26 @@ class UnifiedInbox:
         return 'm.room.message', {'msgtype': msgtype, 'body': name, 'filename': name, 'url': ready['url'], 'info': info}
 
     def matrix_upload(self, data, filename, mime):
-        req = Request(self.matrix.rstrip('/') + '/_matrix/media/v3/upload?' + urlencode({'filename': filename}), data=data, method='POST',
-                      headers={'Authorization': 'Bearer ' + self.matrix_token(), 'Content-Type': mime})
+        headers = {'Authorization': 'Bearer ' + self.matrix_token(), 'Content-Type': mime}
+        body = None
         try:
-            with urlopen(req, timeout=60) as response:
+            if isinstance(data, FileBody):
+                # Issue 524: a big file streams from the data disk; the homeserver gets it in pieces.
+                body = data.path.open('rb')
+                headers['Content-Length'] = str(data.size)
+            req = Request(self.matrix.rstrip('/') + '/_matrix/media/v3/upload?' + urlencode({'filename': filename}),
+                          data=body if body is not None else data, method='POST', headers=headers)
+            with urlopen(req, timeout=60 if body is None else 600) as response:
                 return json.load(response)
-        except (HTTPError, URLError, OSError, ValueError, KeyError):
+        except HTTPError as error:
+            if error.code == 413:
+                fail('too_large', 'That file is bigger than your Wizard accepts.', 413)
             fail('upstream_unavailable', 'Upload failed. Please try again.', 503)
+        except (URLError, OSError, ValueError, KeyError):
+            fail('upstream_unavailable', 'Upload failed. Please try again.', 503)
+        finally:
+            if body is not None:
+                body.close()
 
     def picture_blob(self, person_id, who=None):
         mxc = self.store.picture(person_id, who)
@@ -3794,7 +4025,7 @@ class UnifiedInbox:
             fail('not_found', 'No picture', 404)
         return self.media_blob(mxc, 'image/jpeg', 'avatar', size=160)
 
-    def media(self, message_id, kind):
+    def media(self, message_id, kind, stream=False):
         """Proxy a message's media from the private homeserver; mxc URIs and tokens never leave the box."""
         message = self.store.message(message_id)
         media = json.loads(message['media']) if message.get('media') else None
@@ -3824,7 +4055,8 @@ class UnifiedInbox:
             return self.media_blob(mxc, mime, media.get('filename') or 'media')
         if message.get('msgtype') == 'm.image' and mime != 'image/gif':
             return self.photo(media, thumb)
-        return self.media_blob(mxc, mime, media.get('filename') or 'media', thumb=thumb and not media.get('thumb'), raw_thumb=thumb)
+        # stream (issue 524): the view's own request, answered while a big file still downloads.
+        return self.media_blob(mxc, mime, media.get('filename') or 'media', thumb=thumb and not media.get('thumb'), raw_thumb=thumb, stream=stream)
 
     def photo(self, media, thumb):
         """A received photo, always in a form a phone shows (issue 404). The homeserver's thumbnail when it made one,
@@ -3935,7 +4167,7 @@ class UnifiedInbox:
         self.store.put('image_reactions', json.dumps(known))
         return emoji
 
-    def media_blob(self, mxc, mime, name, *, thumb=False, raw_thumb=False, size=800):
+    def media_blob(self, mxc, mime, name, *, thumb=False, raw_thumb=False, size=800, stream=False):
         match = re.fullmatch(r'mxc://([A-Za-z0-9.:_-]+)/([A-Za-z0-9_-]+)', mxc or '')
         if not match:
             fail('not_found', 'No media', 404)
@@ -3945,10 +4177,17 @@ class UnifiedInbox:
         key = hashlib.sha256((mxc + '|' + (('thumb%d' % size if size != 800 else 'thumb') if (thumb or raw_thumb) else 'full')).encode()).hexdigest()
         path = cache / key
         meta_path = cache / (key + '.type')
+        growing = None
         # One homeserver fetch per file at a time (issue 157): a second request for the same file waits for the first
         # and is then served from its cache, so repeat taps never download it from the homeserver again.
+        waiting = _GROWING.get(key)
+        if waiting is not None and not stream:
+            waiting.wait_for(waiting.total, 3600)  # a box-side reader needs the whole file
         with _MEDIA_LOCKS[int(key[:8], 16) % len(_MEDIA_LOCKS)]:
-            if not path.exists():
+            growing = _GROWING.get(key) if not path.exists() else None
+            if growing is not None and not stream:
+                fail('upstream_unavailable', 'Could not load that media. Try again.', 503)
+            if growing is None and not path.exists():
                 server, media_id = match.groups()
                 if thumb:
                     url = '/_matrix/client/v1/media/thumbnail/%s/%s?%s' % (server, media_id, urlencode({'width': size, 'height': size, 'method': 'scale' if size == 800 else 'crop', 'animated': 'true'}))
@@ -3957,53 +4196,114 @@ class UnifiedInbox:
                 started = time.time()
                 req = Request(self.matrix.rstrip('/') + url, headers={'Authorization': 'Bearer ' + self.matrix_token()})
                 tmp = cache / (key + '.part-' + secrets.token_hex(4))
+                response = opened = None
                 try:
-                    with urlopen(req, timeout=60) as response, tmp.open('wb') as out:
-                        got = response.headers.get('Content-Type', '').split(';')[0].strip()
-                        total = 0
-                        while True:
-                            chunk = response.read(65536)
-                            if not chunk:
-                                break
-                            total += len(chunk)
-                            if total > 200 * 1024 * 1024:
-                                fail('too_large', 'That file is too large to show', 413)
-                            out.write(chunk)
+                    opened = urlopen(req, timeout=60)
+                    response = opened.__enter__()
+                    got = response.headers.get('Content-Type', '').split(';')[0].strip()
+                    length = str(response.headers.get('Content-Length') or '')
+                    length = int(length) if length.isdigit() else None
+                    if length is not None and length > MEDIA_FETCH_MAX:
+                        fail('too_large', 'That file is too large to open here', 413)
+                    free = disk_free(cache)
+                    if length is not None and free is not None and free < length + DISK_SPARE and not thumb:
+                        fail('disk_full', 'Not enough space on your Wizard to open this file (%s needed, %s free).' % (
+                            size_words(length + DISK_SPARE), size_words(free)), 507)
+                    if stream and not (thumb or raw_thumb) and length and length >= MEDIA_STREAM_MIN:
+                        # Issue 524: a big file is answered while it downloads (Synapse has no Range), from the part
+                        # file on disk, so a video starts in seconds and a download shows progress at once.
+                        growing = _Growing(tmp, path, length)
+                        first = response.read(65536)
+                        with tmp.open('wb') as out:
+                            out.write(first)
+                        growing.grew(len(first))
+                        sniffed = sniff(first[:64])
+                        meta_path.write_text(sniffed or got or mime)
+                        _GROWING[key] = growing
+                        threading.Thread(target=self._fill_growing, args=(key, growing, response, opened, cache, started),
+                                         name='media-fill', daemon=True).start()
+                        opened = None  # the filler owns it now
+                    else:
+                        with tmp.open('wb') as out:
+                            total = 0
+                            while True:
+                                chunk = response.read(65536)
+                                if not chunk:
+                                    break
+                                total += len(chunk)
+                                if total > MEDIA_FETCH_MAX:
+                                    fail('too_large', 'That file is too large to open here', 413)
+                                out.write(chunk)
                 except (HTTPError, URLError, OSError):
                     tmp.unlink(missing_ok=True)
                     fail('upstream_unavailable', 'Could not load that media. Try again.', 503)
                 except EngineError:
                     tmp.unlink(missing_ok=True)
                     raise
-                with tmp.open('rb') as f:
-                    sniffed = sniff(f.read(64))
-                if not (thumb or raw_thumb) and sniffed == 'video/mp4':
-                    # Issue 343: a received video keeps its index (moov) up front, so it starts streaming at once.
-                    fast = cache / (key + '.part-' + secrets.token_hex(4))
-                    if faststart(tmp, fast):
-                        os.replace(fast, tmp)
-                        self.timing('video_faststart', started)
-                meta_path.write_text(sniffed or got or mime)
-                if thumb or raw_thumb:
-                    # Marks a thumbnail, so eviction drops full files before thumbnails.
-                    Path(str(path) + '.thumb').touch()
-                os.replace(tmp, path)
-                self.timing('media', started)
-                self.evict(cache)
-            else:
+                finally:
+                    if opened is not None:
+                        opened.__exit__(None, None, None)
+                if growing is None:
+                    with tmp.open('rb') as f:
+                        sniffed = sniff(f.read(64))
+                    if not (thumb or raw_thumb) and sniffed == 'video/mp4':
+                        # Issue 343: a received video keeps its index (moov) up front, so it starts streaming at once.
+                        fast = cache / (key + '.part-' + secrets.token_hex(4))
+                        if faststart(tmp, fast):
+                            os.replace(fast, tmp)
+                            self.timing('video_faststart', started)
+                    meta_path.write_text(sniffed or got or mime)
+                    if thumb or raw_thumb:
+                        # Marks a thumbnail, so eviction drops full files before thumbnails.
+                        Path(str(path) + '.thumb').touch()
+                    os.replace(tmp, path)
+                    self.timing('media', started)
+                    self.evict(cache, keep=path)
+            elif growing is None:
                 os.utime(path)
         served = meta_path.read_text().strip() if meta_path.exists() else mime
         if served == 'audio/webm' and mime.startswith('video/'):
             served = 'video/webm'
         if served == 'audio/mp4' and mime.startswith('video/'):
             served = 'video/mp4'
-        return Blob(path, served if served in INLINE_MIME else download_mime(served, mime, name), name, served in INLINE_MIME)
+        blob = Blob(path if growing is None else growing.part, served if served in INLINE_MIME else download_mime(served, mime, name), name, served in INLINE_MIME)
+        blob.growing = growing
+        return blob
 
-    def evict(self, cache):
+    def _fill_growing(self, key, growing, response, opened, cache, started):
+        """Issue 524: finish a big download the view is already being served from; then it is an ordinary cache file."""
+        try:
+            with growing.part.open('ab') as out:
+                while growing.size < growing.total:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    out.flush()
+                    growing.grew(len(chunk))
+            if growing.size != growing.total:
+                raise OSError('short read')
+            os.replace(growing.part, growing.final)
+            growing.finish(True)
+            self.timing('media', started)
+        except Exception:  # noqa: BLE001 - any failure: the readers stop and the next tap fetches it again
+            growing.finish(False)
+            growing.part.unlink(missing_ok=True)
+        finally:
+            _GROWING.pop(key, None)
+            try:
+                opened.__exit__(None, None, None)
+            except Exception:  # noqa: BLE001
+                pass
+        if growing.ok:
+            self.evict(cache, keep=growing.final)
+
+    def evict(self, cache, keep=None):
         limit = photo_cache_max()  # photos are kept on arrival (issue 162, on for everyone since issue 468)
         files = []
         for p in cache.iterdir():
-            if not p.is_file() or p.name.endswith(('.type', '.thumb', '.view')):
+            # Part files are downloads still running (issue 524), never evicted under a reader.
+            if not p.is_file() or p.name.endswith(('.type', '.thumb', '.view')) or '.part-' in p.name:
                 continue
             try:
                 st = p.stat()
@@ -4016,6 +4316,8 @@ class UnifiedInbox:
         for _, _, size, p in sorted(files, key=lambda f: (f[0], f[1])):
             if total <= limit:
                 break
+            if keep is not None and p == keep:
+                continue  # the file just fetched for the owner stays, even when it alone is over the cap
             p.unlink(missing_ok=True)
             Path(str(p) + '.type').unlink(missing_ok=True)
             Path(str(p) + '.thumb').unlink(missing_ok=True)
@@ -4285,7 +4587,7 @@ class UnifiedInbox:
             return self.picker(suffix[1:], q)
         if len(suffix) == 2 and suffix[0] == 'media' and method == 'GET':
             message_id, kind = text(suffix[1], 300), q('kind') if q('kind') in ('thumb', 'view', 'link0', 'link1') else 'full'
-            blob = self.media(message_id, kind)
+            blob = self.media(message_id, kind, stream=kind == 'full')
             if kind == 'thumb':
                 self.warm_shown(message_id)
             return blob
@@ -4325,7 +4627,11 @@ class UnifiedInbox:
             if len(suffix) == 3 and method == 'GET' and suffix[2] == 'avatar':
                 return self.picture_blob(person_id, q('who') or None)
             if len(suffix) == 3 and method == 'PUT' and suffix[2] == 'upload':
+                if q('part'):  # issue 524: a big file or video, in parts
+                    return self.upload_part(person_id, q('kind', 'file'), q('name', ''), query, raw or b'')
                 return self.upload(person_id, q('kind', 'image'), raw or b'', q('name', ''))
+            if len(suffix) == 3 and method == 'GET' and suffix[2] == 'upload-limit':
+                return self.upload_limit(person_id, q('kind', 'file'), q('identity_id') or None)
             if len(suffix) == 3 and method == 'POST':
                 action = suffix[2]
                 if action == 'merge': return self.store.merge(person_id, text(payload.get('source_id'), 24))
