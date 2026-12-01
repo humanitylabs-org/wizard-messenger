@@ -105,7 +105,7 @@ def ping_note(text, key, name=None):
 def arguments(note, base):
     """The Notifications `notify` tool's arguments for one note."""
     args = {'title': note['title'], 'message': note['message'], 'priority': note['priority'], 'app': APP}
-    link = chat_link(base, note.get('chat'))
+    link = base if note.get('home') and base else chat_link(base, note.get('chat'))  # home: opens Messenger (issue 544)
     if link:
         args['link'] = link
     return args

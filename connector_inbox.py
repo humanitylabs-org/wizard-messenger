@@ -714,6 +714,7 @@ class ConnectorInbox(UnifiedInbox):
         if not self.sync_lock.acquire(blocking=False):
             return {'state': 'syncing'}
         try:
+            self.store.expire_unanswered()  # issue 541: sends their bridge never answered are Not delivered
             self.learn_me()
             since = self.store.get('sync_token')
             query = {'timeout': timeout_ms if since else 0, 'filter': json.dumps({'room': {'timeline': {'limit': 100}}})}

@@ -909,8 +909,8 @@
   const APP_HEADER = 'wizard/app-header';
   function appHeaderTweak(tweaks, shell, desktop) { return !desktop && shell !== 'desktop' && String(tweaks || '').split(/\s+/).includes(APP_HEADER); }
   function appHeaderTools(warn) { return [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'more', kind: 'button', icon: 'more', text: 'More', label: 'Inbox options', ...(warn ? {dot: true} : {})}]; }
-  // Issue 528 (app switch bottom-tabs, off by default): on a phone the All / Unread / Medium / Low tabs sit in one slim
-  // row at the bottom, above Wizard's bar, in the look of AI chats' bottom tabs (wizard-ux issue 2220). Also on while
+  // Issue 528 (app switch bottom-tabs, off by default): on a phone Human chats' whole top menu (the tabs, Search, Filters,
+  // QR, ⋯) moves to the bottom, above Wizard's bar, exactly as it looks at the top (issue 542). Also on while
   // Wizard's own switch for that AI chats half (wizard/phone-bottom-tabs, read from the page around Messenger) is, so
   // the pair flips together. Phone width only (under 600 px) and never in the desktop shell.
   const BOTTOM_TABS_TWEAK = 'wizard/phone-bottom-tabs';
@@ -1001,7 +1001,15 @@
     const values = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label), ...(p.accounts || []).map(a => a.phone)];
     return values.some(v => { const d = numberDigits(v); return !!d && d.includes(want); });
   }
-  if (typeof module !== 'undefined') module.exports = {numberDigits, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 544 (switch network-warnings): the bar in an open chat when one of its networks stopped working for the
+  // owner's account (Settings shows it as Needs reconnecting). providers: /api/unified/connectors' list.
+  // name: the chat's own word for a network (Instagram, not the bridge's "Instagram DMs").
+  function networkDownText(networks, providers, name = n => n) {
+    const down = (providers || []).filter(p => p && p.state === 'degraded' && (networks || []).includes(p.network)).map(p => name(p.network));
+    if (!down.length) return '';
+    return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
+  }
+  if (typeof module !== 'undefined') module.exports = {numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1373,7 +1381,7 @@
     readBottomTabs();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
-  // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the tabs sit
+  // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the menu sits
   // at the bottom (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
   const BOTTOM_TABS_SWITCH = 'bottom-tabs', BOTTOM_TABS_KEY = 'messenger.bottomTabs';
   let bottomTabsBox = false;
@@ -1855,9 +1863,7 @@
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
       // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
-      // Issue 528: with the tabs at the bottom, the title and the four icons share one line (no row of icons alone).
-      const title = node('h1', '', 'Human chats'), oneLine = bottomTabs() && !phoneBar() && !twinned();
-      head.classList.add('u-hc-head'); if (!oneLine) head.append(title); if (!phoneBar() && !appHeader() && !oneLine) root.append(head); // (issue 2163: Wizard's bar names it; wizard-os issue 1205: so does Wizard's header)
+      head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); if (!phoneBar() && !appHeader()) root.append(head); // (issue 2163: Wizard's bar names it; wizard-os issue 1205: so does Wizard's header)
       const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
       const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter u-hc-filter');
@@ -1866,8 +1872,10 @@
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
       const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
       if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
-      if (oneLine && !appHeader()) { row.classList.add('u-hc-titled'); row.append(title); }
       row.append(actions); root.append(row);
+      // Issue 542: with the tabs at the bottom this whole row sits under the list (unified.css), unchanged; the + button
+      // and toasts stand on its real height.
+      try { new ResizeObserver(() => { if (row.isConnected && bottomTabs()) $('messenger')?.style.setProperty('--u-hc-row-h', row.offsetHeight + 'px'); }).observe(row); } catch { /* old browsers: the CSS fallback */ }
       const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
     } else {
       // On a phone-width window these controls sit at the bottom, in thumb reach (unified.css @container messenger).
@@ -2148,7 +2156,7 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) { const chips = filterChips(), row = hcRow() && !bottomTabs() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
     if (was) list.dataset.keepTop = String(Math.round(was));
     if (s.search == null) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
@@ -2182,6 +2190,7 @@
       const d = await call('connectors');
       accountsSeen = (d.providers || []).filter(p => p.network === 'telegram' || (p.supported && p.state !== 'not_configured'));
       paintAccounts();
+      paintNetDown();
     } catch { /* older installs: Telegram lives in Settings */ }
   }
   const accountsBroken = () => (accountsSeen || []).filter(p => p.state === 'degraded');
@@ -2497,11 +2506,14 @@
         // Own last message always reads "You:", never the owner's display name; groups name the other sender.
         const who = p.last.outgoing ? 'You' : groups && p.last.sender ? nameOf(p.last.sender).split(' ')[0] : '';
         const line = node('span', 'u-snippet' + (p.last.outgoing ? ' mine' : ''));
-        if (who) line.append(node('span', 'u-snippet-who', who + ': '));
+        if (p.last.outgoing && p.last.failed) line.append(node('span', 'u-snippet-fail', 'Not delivered: ')); // issue 541
+        else if (who) line.append(node('span', 'u-snippet-who', who + ': '));
         line.append(snippet(p.last) || ''); bottom.append(line);
       }
       if (p.unread_mentions) bottom.append(node('span', 'u-badge u-mention-badge', '@'));
       if (p.unread) bottom.append(node('span', 'u-badge' + (p.muted || isLow(p) || isMedium(p) ? ' muted' : ''), p.unread > 99 ? '99+' : String(p.unread)));
+      else if (p.last?.outgoing && p.last.failed) bottom.append(node('span', 'u-ticks fail', '!')); // issue 541: never a sent tick
+      else if (p.last?.outgoing && p.last.sending) bottom.append(node('span', 'u-ticks', '◷'));
       else if (p.last?.outgoing) bottom.append(node('span', 'u-ticks' + (p.peer_read_ts >= p.last.timestamp ? ' read' : ''), p.peer_read_ts >= p.last.timestamp ? '✓✓' : '✓'));
       info.append(top, bottom);
       const extra = networksOf(p).length > 1 ? networksOf(p).map(netLabel) : []; // labels live in the filter chips
@@ -3362,6 +3374,7 @@
     const wrap = node('div', 'u-thread-body'); wrap.append(scroll, pill); root.append(wrap);
     Object.assign(view, {root, scroll, pill, id});
     addContactBar(root, p);
+    if (!p.native) netDownBar(root, p);
     root.append(composer(id, p));
     view.selection = messageSelection(root, () => albumPosts(store.threads[id]?.messages || []).map(message => ({message, node: els.get(message.client_id || message.id)})));
   }
@@ -3423,7 +3436,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = m.outgoing && p.peer_read_ts >= m.timestamp;
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = bubble(m, pos, {auto, multi, group, read, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -3632,12 +3645,16 @@
     if (m.edited && !m.deleted) meta.append(node('span', 'u-edited', 'edited'));
     meta.append(node('time', '', new Date(m.timestamp).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
     if (m.outgoing && m.pending && (m.msgtype === 'm.file' || m.msgtype === 'm.video')) { const pr = node('span', 'u-send-progress', m.progress == null ? '' : sendProgress(m.progress)); pr.dataset.progress = m.client_id || m.id; pr.setAttribute('aria-live', 'polite'); meta.append(pr); }
-    if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ''), ctx.read ? '✓✓' : '✓'));
+    // Issue 541: `sending` = the box has it, the network has not confirmed it yet: a clock, never a tick.
+    if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending || m.sending || m.resending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ''), ctx.read ? '✓✓' : '✓'));
     b.append(meta);
     if (m.mentioned && !m.outgoing) { row.classList.add('u-mentioned'); b.prepend(node('span','u-mention-notice','@ You were mentioned')); }
     row.append(b);
     if (m.failed) {
-      row.append(button(m.failed === true ? 'Not sent · Tap to retry' : 'Not sent · ' + m.failed + ' · Retry', () => m.retry ? m.retry() : null, 'u-retry link'));
+      // Issue 541: a failed row from the box reached the bridge but its network never took it; Retry sends it again from the box.
+      const undelivered = !m.retry && typeof m.failed === 'string';
+      row.append(button(m.failed === true ? 'Not sent · Tap to retry' : (undelivered ? 'Not delivered · ' : 'Not sent · ') + m.failed + ' · Retry',
+        () => m.retry ? m.retry() : undelivered ? resend(m) : null, 'u-retry link'));
       if (m.saveRecording) row.append(button('Save recording', () => m.saveRecording(), 'u-voice-save link'));
     }
     if (m.reactions?.length) {
@@ -4511,6 +4528,19 @@
       op.resolve();
     }
     return done;
+  }
+  // Issue 541: send a message its network never took again. The box answers with the new row (same client id,
+  // so it takes the failed bubble's place) and the ids it replaced (a photo group's other tiles).
+  async function resend(m) {
+    if (m.resending) return;
+    const pid = view.id; m.resending = true; paintThread();
+    try {
+      const r = await call('messages/' + encodeURIComponent(m.id) + '/retry', {});
+      const t = store.threads[pid], gone = new Set(r.replaced || []);
+      if (t) for (let i = t.messages.length - 1; i >= 0; i--) if (gone.has(t.messages[i].id)) t.messages.splice(i, 1);
+      mergeMessages(pid, r.messages?.length ? r.messages : [r.message]);
+    } catch (e) { m.resending = false; error(e); }
+    if (s.person === pid) paintThread();
   }
   async function del(m, everyone) {
     // Never window.confirm: the Mac app's web view has no confirm panel, so it silently answers no.
@@ -6349,6 +6379,23 @@
     const close = iconButton('close', 'Hide Add contact', () => { hideAddContact(p.id); paintAddContact(); }, 'u-addcontact-close');
     bar.replaceChildren(text, add, close);
   }
+  // Issue 544 (switch network-warnings): a bar on top of a chat whose network stopped working for this account. While
+  // the chat is open the account list is read again every minute, so the bar comes and goes by itself.
+  const netWarnOn = () => switchState.on['network-warnings'] === true;
+  function netDownBar(root, p) {
+    const bar = node('div', 'u-net-down'); bar.hidden = true; bar.person = p; bar.setAttribute('role', 'status');
+    const body = root.querySelector('.u-thread-body'); if (body) root.insertBefore(bar, body); else root.append(bar);
+    paintNetDown();
+    if (netWarnOn()) refreshAccounts();
+    const tick = setInterval(() => { if (!bar.isConnected) { clearInterval(tick); return; } if (netWarnOn() && document.visibilityState !== 'hidden') refreshAccounts(); }, 60e3);
+    return bar;
+  }
+  function paintNetDown() {
+    for (const bar of document.querySelectorAll('.u-net-down')) {
+      const text = netWarnOn() ? networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel) : '';
+      bar.hidden = !text; bar.textContent = text;
+    }
+  }
   function addContactBar(root, p) {
     const bar = node('div', 'u-addcontact'); bar.hidden = true; bar.person = p; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Add contact');
     const body = root.querySelector('.u-thread-body'); if (body) root.insertBefore(bar, body); else root.append(bar);
@@ -7809,6 +7856,7 @@
     try { window.WizardApp?.share?.receive?.({accepts, receive: receiveShare}); } catch { /* standalone or an older Wizard: no share sheet */ }
   }
   // Issue 445: the call buttons follow the calls switch.
+  switchState.paints['network-warnings'] = () => { paintNetDown(); if (netWarnOn() && document.querySelector('.u-net-down')) refreshAccounts(); };
   switchState.paints.calls = () => document.querySelectorAll('.u-call-btn').forEach(b => { b.hidden = !callsOn(); });
   window.MessengerUnified = {
     settings: accounts, showNative, returnNative, reactionChip, reactorList,
