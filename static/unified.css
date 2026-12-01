@@ -1530,3 +1530,8 @@ html[data-phone-chat-bar] .u-hc-more.fit-dot:not(.warn)::after { content: ""; po
 html[data-bottom-tabs] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-hc-row:not(#_) { order: 2; border-top: 1px solid var(--line-2, var(--line)); border-bottom: 0; }
 html[data-bottom-tabs] #unified-inbox[data-view=list] > .u-fab:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 1rem); }
 html[data-bottom-tabs]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 5.25rem); }
+/* wizard-os issue 1205 (Wizard's switch wizard/app-header; unified.js sets html[data-app-header] on Wizard's phone only):
+ * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"), and the ⋯ menu of
+ * that header opens from the top right. */
+html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }
+.u-bar-anchor { position: fixed; top: 0; right: 12px; width: 1px; height: 1px; pointer-events: none; }
