@@ -915,6 +915,42 @@
   // the pair flips together. Phone width only (under 600 px) and never in the desktop shell.
   const BOTTOM_TABS_TWEAK = 'wizard/phone-bottom-tabs';
   function bottomTabsWanted(box, tweaks, desktop, width) { return !desktop && width > 0 && width < 600 && (box === true || String(tweaks || '').split(/\s+/).includes(BOTTOM_TABS_TWEAK)); }
+  // Issue 547 (app switch filter-bar, off by default): on a phone the list's bottom is one floating bar of three pills,
+  // All, Unread and Filter, and exactly one filter is on at a time. Phone width only (under 600 px), never the desktop shell.
+  function filterBarWanted(box, desktop, width) { return box === true && !desktop && width > 0 && width < 600; }
+  // The one choice the bar shows, read from the list's filter state (seg all|unread|medium|low, f {net, type, label}).
+  // A mix left from the two rows (a network AND Unread) keeps only the narrowest: label, network, type, priority, Unread.
+  function filterChoice(seg, f) {
+    f = f || {};
+    if (f.label) return {kind: 'label', value: f.label};
+    if (f.net) return {kind: 'net', value: f.net};
+    if (f.type && f.type !== 'all') return {kind: 'type', value: f.type};
+    if (seg === 'medium' || seg === 'low') return {kind: 'priority', value: seg};
+    if (seg === 'unread') return {kind: 'unread', value: ''};
+    return {kind: 'all', value: ''};
+  }
+  // The list's filter state for one choice: every other filter off.
+  function choiceState(kind, value) {
+    const st = {seg: 'all', net: '', type: 'all', label: ''};
+    if (kind === 'unread') st.seg = 'unread';
+    else if (kind === 'priority' && (value === 'medium' || value === 'low')) st.seg = value;
+    else if (kind === 'label' && value) st.label = value;
+    else if (kind === 'net' && value) st.net = value;
+    else if (kind === 'type' && value && value !== 'all') st.type = value;
+    return st;
+  }
+  // Each label's own colour dot (one of the avatar tones), from its name; labels listed together get different tones
+  // while there are tones left.
+  function labelTones(names, tones = 12) {
+    const out = new Map(), used = new Set();
+    for (const name of names || []) {
+      let h = 0; for (const ch of String(name).toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+      let t = h % tones;
+      if (used.size < tones) while (used.has(t)) t = (t + 1) % tones;
+      used.add(t); out.set(name, t);
+    }
+    return out;
+  }
   function desktopShell(shell, coarse, screenMin) {
     if (shell === 'desktop' || shell === 'phone') return shell === 'desktop';
     return !(coarse && screenMin > 0 && screenMin < 600);
@@ -1009,7 +1045,7 @@
     if (!down.length) return '';
     return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
   }
-  if (typeof module !== 'undefined') module.exports = {numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1080,6 +1116,9 @@
     backspace: ['M21 5H8l-6 7 6 7h13z', 'm17 9-6 6', 'm11 9 6 6'],
     video: ['M3 7h12v10H3z', 'm15 10.5 6-3.5v10l-6-3.5z'],
     filter: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
+    chevup: ['m6 15 6-6 6 6'], chevright: ['m9 6 6 6-6 6'], medium: ['M5 9h14', 'M5 15h14'],
+    person: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4.5 20.5a7.5 7.5 0 0 1 15 0'],
+    group: ['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M2.5 20a6.5 6.5 0 0 1 13 0', 'M16 4.3a3.5 3.5 0 0 1 0 6.4', 'M18 14a6.5 6.5 0 0 1 3.5 6'],
     qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2', 'M14 18v2', 'M18 18h2v2h-2z'],
   };
   function icon(name) {
@@ -1256,7 +1295,7 @@
       const host = $('messenger'); if (!host) return;
       hotkeys.nav = node('div', 'u-keys'); hotkeys.nav.setAttribute('aria-label', 'Keyboard shortcuts');
       hotkeys.nav.append(keyButton('j', 'Next chat', () => stepChat(1)), keyButton('k', 'Previous chat', () => stepChat(-1)),
-        keyButton('r', 'Reply', replyKey), keyButton('/', 'Search chats', searchKey));
+        keyButton('r', 'Reply', replyKey), keyButton('/', 'Search chats', searchKey), keyButton('n', 'New chat', newChatKey));
       host.append(hotkeys.nav);
       new MutationObserver(keysSoon).observe(host, {childList: true, subtree: true});   // a chat or the list redrawn
     }
@@ -1285,7 +1324,11 @@
     if (seen(field) && (s.person || s.native)) { field.dataset.wzKey = 'r'; field.dataset.wzKeyLabel = 'Reply'; delete r.dataset.wzKey; } else r.dataset.wzKey = 'r';
     const find = [...document.querySelectorAll('[data-wz-key="/"]')].find(el => el !== sl && seen(el));
     if (find) delete sl.dataset.wzKey; else sl.dataset.wzKey = '/';
+    // Issue 547: n stays New chat when the list has no + (the one filter bar is on).
+    const nk = hotkeys.nav.children[4];
+    if (nk) { if (filterBarOn() && s.tab === 'people' && ![...document.querySelectorAll('.u-fab')].some(seen)) nk.dataset.wzKey = 'n'; else delete nk.dataset.wzKey; }
   }
+  function newChatKey() { if (s.overlay) return; if (split.on) newMessagePane(); else newChat(); }
   // Fallback for a plain browser tab only (16.18, one anchor: left ⌥ for every Wizard key). data-wz-key="j" means ⌥J.
   // Inside Wizard the shell routes ⌥+key to the marked control, so a framed Messenger never acts here, and it stands
   // down whenever the shared client brings WizardApp.keys. Plain keys never act. The key comes from e.code (⌥J on a
@@ -1341,7 +1384,7 @@
   function watchMatched() {
     readMatched(); readAppHeader();
     // Issue 528: the bottom tabs are for phone widths only, so a window that grows past 600 px (or shrinks under it) repaints.
-    try { window.addEventListener('resize', () => { bottomTabsChanged(); }); } catch { /* no window events: the width at mount stays */ }
+    try { window.addEventListener('resize', () => { bottomTabsChanged(); filterBarChanged(); }); } catch { /* no window events: the width at mount stays */ }
     let root = null; try { root = window.parent !== window ? window.parent.document?.documentElement : null; } catch { /* another origin */ }
     if (!root || typeof MutationObserver !== 'function') return;
     try {
@@ -1379,6 +1422,8 @@
     oneRowBox = on; readPhoneBar();
     try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
     readBottomTabs();
+    try { filterBarBox = localStorage.getItem(FILTER_BAR_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
+    readFilterBar();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
   // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the menu sits
@@ -1391,6 +1436,24 @@
     const on = bottomTabsWanted(bottomTabsBox, tweaks, onDesktop, $('messenger')?.clientWidth || innerWidth);
     if (on === bottomTabs()) return false;
     document.documentElement.toggleAttribute('data-bottom-tabs', on);
+    return true;
+  }
+  // Issue 547 (app switch filter-bar): html[data-filter-bar] while the one bar of three pills replaces the filter rows
+  // and the + (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
+  const FILTER_BAR_SWITCH = 'filter-bar', FILTER_BAR_KEY = 'messenger.filterBar';
+  let filterBarBox = false;
+  const filterBarOn = () => 'filterBar' in document.documentElement.dataset;
+  function readFilterBar() {
+    const on = filterBarWanted(filterBarBox, onDesktop, $('messenger')?.clientWidth || innerWidth);
+    if (on === filterBarOn()) return false;
+    document.documentElement.toggleAttribute('data-filter-bar', on);
+    return true;
+  }
+  function filterBarChanged() {
+    if (!readFilterBar()) return false;
+    if (s.overlay === 'Filter') closeOverlay();
+    syncBar();
+    if (s.ready && (split.on || !s.person)) renderList();
     return true;
   }
   // Something that decides the bottom tabs changed (the box's switch, Wizard's switch, the window's width): repaint the list.
@@ -1466,7 +1529,7 @@
     else if (id === 'agent-rows') flipAgentRows();
     else if (id === 'search') { s.search = ''; renderList(); }
     else if (id === 'settings') accounts();
-    else if (id === 'more') inboxMenu(barAnchor());
+    else if (id === 'more') inboxMenu(barAnchor(), true);
   }
   // The ⋯ in Wizard's header is outside Messenger's page: its menu opens from this spot at the top right instead.
   function barAnchor() {
@@ -1494,6 +1557,9 @@
       if (tools) { const t = agentRowsToggle(agentRowsHidden()); tools.splice(1, 0, {id: 'agent-rows', kind: 'button', icon: '', text: t.text, label: t.label}); }
       // wizard-os issue 1205: under Wizard's one app header, two buttons: Search and ⋯ (it carries Settings' reconnect dot).
       if (tools && appHeader()) tools = appHeaderTools(warn);
+      // Issue 547: with the one filter bar the list's ⋯ (New chat first, then Settings) takes the gear's place, so the
+      // bar keeps four tools; an older shell without the ⋯ icon shows the ⋯ text. It carries the gear's reconnect dot.
+      else if (tools && filterBarOn()) tools.splice(tools.findIndex(t => t.id === 'settings'), 1, {id: 'more', kind: 'button', icon: 'more', text: '⋯', label: warn ? 'Inbox options, ' + label.replace(/^Settings, /, '') : 'Inbox options', ...(warn ? {dot: true} : {})});
       const key = JSON.stringify(tools); if (key === bar.key) return; bar.key = key;
       const gen = ++bar.gen;
       let pending; try { pending = Promise.resolve(tb.set(tools, onBarTool)); } catch { pending = Promise.resolve(false); }
@@ -2156,10 +2222,11 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = hcRow() && !filterBarOn() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
+    if (s.search == null && filterBarOn()) liftBar(root, list);
     if (was) list.dataset.keepTop = String(Math.round(was));
-    if (s.search == null) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
+    if (s.search == null && !filterBarOn()) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }
     refreshAccounts();
     if (store.lists.people && store.lists.groups) { drawList(); if (!store.seq && s.ready) freshen(null, epoch); return; }
     if (store.lists.people) drawList(); else list.append(skeleton(8, 'list'));
@@ -2235,6 +2302,7 @@
     drawList();
   }
   function filterChips() {
+    if (filterBarOn()) return filterBar();
     const box = node('div', 'u-chips u-filter-rows'); box.id = 'u-filters'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Filter chats');
     const seg = node('div', 'u-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Show');
     for (const [value, text] of SEGMENTS) {
@@ -2267,7 +2335,7 @@
   }
   // all = every listed chat (Low included), returns the chats row 1 + row 2 select.
   function paintFilters(all) {
-    const box = $('u-filters'); if (!box) return all;
+    const fbar = $('u-fbar'), box = fbar ? null : $('u-filters'); if (!box && !fbar) return all;
     const connected = (accountsSeen || []).filter(p => p.state === 'connected' || p.state === 'degraded').map(p => p.network);
     const nets = [...new Set([...all.flatMap(networksOf), ...connected])].filter(n => n !== 'private' && n !== 'messenger').sort((a, b) => netLabel(a).localeCompare(netLabel(b))).concat('private');
     const labels = labelNames(all), merged = all.some(p => networksOf(p).length > 1);
@@ -2275,6 +2343,7 @@
     if (f.net && !nets.includes(f.net)) setNarrowQuiet('net', '');
     if (!TYPES.some(t => t[0] === f.type) || (f.type === 'merged' && !merged)) setNarrowQuiet('type', 'all');
     if (f.label && labelCat.ok && !labels.includes(f.label)) setNarrowQuiet('label', '');
+    if (fbar) { paintBar(fbar, all); return chosenChats(all); }
     // Row 1: exactly one segment. Counts are quiet text: unread chats that would ping (never muted, Medium or Low).
     const inbox = all.filter(p => !isLow(p) && narrowed(p));
     const counts = {unread: inbox.filter(p => p.unread > 0 && !p.muted && !isMedium(p)).length, medium: inbox.filter(p => isMedium(p) && p.unread > 0 && !p.muted).length};
@@ -2302,8 +2371,150 @@
     // The matched pair's Filters button (issue 2088) also counts a chosen network, which has no row of its own there.
     for (const mc of document.querySelectorAll('.u-mc-filter')) { const lit = on || !!f.net; mc.classList.toggle('on', lit); mc.setAttribute('aria-label', lit ? 'Filters, ' + [f.net ? (f.net === 'private' ? 'Wizard' : netLabel(f.net)) : '', f.type !== 'all' ? TYPES.find(t => t[0] === f.type)[1] : '', f.label].filter(Boolean).join(', ') + ' on' : 'Filters'); mc.title = mc.getAttribute('aria-label'); }
     fitNets(box);
+    return chosenChats(all);
+  }
+  function chosenChats(all) {
     const seg = s.seg || 'all';
     return (seg === 'low' ? all.filter(isLow) : all.filter(p => !isLow(p))).filter(p => narrowed(p) && inSegment(p, seg));
+  }
+  // ---------- Issue 547 (switch filter-bar): one bar, All · Unread · Filter ▴, and one Filter menu ----------
+  // The bar looks like AI chats' pill bar (wizard-ux issue 2235): one opaque rounded bar floating over the list's fade,
+  // three equal-weight words, the one shown in a soft accent tint. Exactly one filter is on: All, Unread, or one label,
+  // network, priority or type, which the third pill then names.
+  function filterBar() {
+    const dock = node('div', 'u-fbar-dock'), bar = node('div', 'u-fbar'); bar.id = 'u-fbar';
+    bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Filter chats');
+    const all = button('', () => pickChoice('all'), 'u-fpill'); all.dataset.kind = 'all'; all.append(node('span', 'u-fp-text', 'All'));
+    const unread = button('', () => pickChoice('unread'), 'u-fpill'); unread.dataset.kind = 'unread';
+    unread.append(node('span', 'u-fp-text', 'Unread'), node('span', 'u-fp-count'));
+    const pick = button('', e => s.overlay === 'Filter' ? closeOverlay() : filterBarMenu(e.currentTarget), 'u-fpill u-fp-pick'); pick.dataset.kind = 'filter';
+    pick.setAttribute('aria-haspopup', 'menu'); pick.setAttribute('aria-expanded', 'false');
+    const chev = icon('chevup'); chev.classList.add('u-fp-chev');
+    pick.append(node('span', 'u-fp-ic'), node('span', 'u-fp-text', 'Filter'), chev);
+    bar.append(all, unread, pick); dock.append(bar);
+    return dock;
+  }
+  // The bar floats over the list's own bottom: above whatever sits under the list (Messenger's own toolbar in a browser
+  // tab, the Tabs at the bottom row), right on Wizard's bar when nothing does. --u-fbar-lift holds that height.
+  function liftBar(root, list) {
+    const set = () => { if (!list.isConnected) return; const lift = Math.max(0, Math.round(root.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom)); $('messenger')?.style.setProperty('--u-fbar-lift', lift + 'px'); };
+    try { const o = new ResizeObserver(set); o.observe(root); o.observe(list); } catch { /* old browsers: measured once */ }
+    requestAnimationFrame(set);
+  }
+  const PRIORITY_CHOICES = [['medium', 'Medium', 'medium'], ['low', 'Low', 'down']];
+  const TYPE_CHOICES = [['direct', 'Direct', 'person'], ['groups', 'Groups', 'group'], ['merged', 'Merged', 'merge']];
+  const barChoice = () => filterChoice(s.seg, filterState);
+  function choiceName(c) {
+    if (c.kind === 'label') return c.value;
+    if (c.kind === 'net') return c.value === 'private' ? 'Wizard' : netLabel(c.value);
+    if (c.kind === 'priority') return PRIORITY_CHOICES.find(x => x[0] === c.value)?.[1] || '';
+    if (c.kind === 'type') return TYPE_CHOICES.find(x => x[0] === c.value)?.[1] || '';
+    return '';
+  }
+  // A choice's mark: the label's colour dot, the network's brand mark, or the priority or type glyph.
+  function choiceMark(c, tones) {
+    if (c.kind === 'label') { const dot = node('span', 'u-fdot tone-' + (tones.get(c.value) ?? 0)); dot.setAttribute('aria-hidden', 'true'); return dot; }
+    if (c.kind === 'net') { const b = netBadge(c.value, 'u-fnet'); b.setAttribute('aria-hidden', 'true'); b.removeAttribute('title'); return b; }
+    const glyph = (c.kind === 'priority' ? PRIORITY_CHOICES : TYPE_CHOICES).find(x => x[0] === c.value)?.[2];
+    return glyph ? icon(glyph) : null;
+  }
+  // Unread chats that would ping (never muted, Medium or Low), as the Unread pill counts them.
+  const pings = p => p.unread > 0 && !p.muted && !isMedium(p) && !isLow(p);
+  function barLists(all) {
+    const f = filterState, connected = (accountsSeen || []).filter(p => p.state === 'connected' || p.state === 'degraded').map(p => p.network);
+    // Connected networks only (while the accounts load: the networks the chats are on); Wizard's own chats when there are some.
+    const nets = f.nets.filter(n => n === 'private' ? all.some(p => matchesFilter(p, 'net:private')) : accountsSeen ? connected.includes(n) : true);
+    return {labels: f.labels, nets, tones: labelTones(f.labels), merged: f.merged};
+  }
+  function paintBar(bar, all) {
+    let c = barChoice();
+    // A mix left from the two filter rows keeps only its narrowest filter (one filter at a time).
+    const want = choiceState(c.kind, c.value), f = filterState;
+    if (want.seg !== (s.seg || 'all') || want.net !== (f.net || '') || want.type !== (f.type || 'all') || want.label !== (f.label || '')) applyChoice(c.kind, c.value);
+    c = barChoice();
+    const lists = barLists(all), filtered = !['all', 'unread'].includes(c.kind);
+    for (const b of bar.querySelectorAll('.u-fpill')) {
+      const on = b.dataset.kind === c.kind || (b.dataset.kind === 'filter' && filtered);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    }
+    const n = all.filter(pings).length, count = bar.querySelector('.u-fp-count');
+    count.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; count.hidden = !n;
+    const unread = bar.querySelector('[data-kind=unread]'); unread.setAttribute('aria-label', n ? 'Unread, ' + n + ' chats' : 'Unread');
+    const pick = bar.querySelector('.u-fp-pick'), mark = pick.querySelector('.u-fp-ic'), name = filtered ? choiceName(c) : '';
+    mark.replaceChildren(...(filtered ? [choiceMark(c, lists.tones)].filter(Boolean) : [])); mark.hidden = !mark.childElementCount;
+    pick.querySelector('.u-fp-text').textContent = name || 'Filter';
+    pick.setAttribute('aria-label', name ? 'Filter: ' + name + '. Change filter' : 'Filter');
+    pick.title = pick.getAttribute('aria-label');
+  }
+  function applyChoice(kind, value) {
+    const st = choiceState(kind, value);
+    setSeg(st.seg); setNarrowQuiet('net', st.net); setNarrowQuiet('type', st.type); setNarrowQuiet('label', st.label);
+  }
+  function pickChoice(kind, value = '') {
+    if (s.overlay === 'Filter') closeOverlay();
+    applyChoice(kind, value); s.epoch++; drawList();
+  }
+  // The Filter menu: the phone apps menu's panel (wizard-ux core/phone-sections.css .ap-panel, Robert's design) above
+  // the bar, its right edge on the bar's, a pointer on the Filter pill. Labels and Networks first; Priority and Type
+  // behind More filters. At most half the screen tall; it scrolls inside, with a fade while more is below.
+  function filterBarMenu(pill, level = 'auto') {
+    const all = inboxRows(), lists = barLists(all), c = barChoice(), bar = pill.closest('.u-fbar');
+    const second = level === 'more' || (level === 'auto' && ['priority', 'type'].includes(c.kind)); // a chosen priority or type reopens its own level
+    closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
+    const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
+    const panel = node('div', 'u-fmenu'); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
+    const body = node('div', 'u-fm-body'), caret = node('span', 'u-fm-caret'); caret.setAttribute('aria-hidden', 'true');
+    const head = (text, sep) => { const h = node('div', 'u-fm-h' + (sep ? ' sep' : ''), text); h.setAttribute('role', 'presentation'); return h; };
+    const count = chats => { const n = chats.length; return n ? (n > 99 ? '99+' : String(n)) : ''; };
+    const row = (choice, label, mark, n) => {
+      const on = choice.kind === c.kind && choice.value === c.value;
+      const b = button('', () => pickChoice(choice.kind, choice.value), 'u-fm-row' + (on ? ' on' : ''));
+      b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(on));
+      const ic = node('span', 'u-fm-ic'); if (mark) ic.append(mark);
+      const ck = node('span', 'u-fm-ck'); if (on) ck.append(icon('check'));
+      b.append(ic, node('span', 'u-fm-nm', label), node('span', 'u-fm-n', n), ck);
+      return b;
+    };
+    const inbox = all.filter(p => !isLow(p));
+    if (!second) {
+      body.append(head('Labels'));
+      for (const l of lists.labels) { const ch = {kind: 'label', value: l}; body.append(row(ch, l, choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'label:' + l))))); }
+      const add = button('', () => { closeOverlay(); manageLabels(); }, 'u-fm-row u-fm-add'); add.setAttribute('role', 'menuitem');
+      const plus = node('span', 'u-fm-ic'); plus.append(icon('plus'));
+      add.append(plus, node('span', 'u-fm-nm', 'New label'), node('span', 'u-fm-n'), node('span', 'u-fm-ck')); body.append(add);
+      if (lists.nets.length) {
+        body.append(head('Networks', true));
+        for (const n of lists.nets) { const ch = {kind: 'net', value: n}; body.append(row(ch, choiceName(ch), choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'net:' + n))))); }
+      }
+      const more = button('', () => filterBarMenu(pill, 'more'), 'u-fm-row u-fm-more'); more.setAttribute('role', 'menuitem'); more.setAttribute('aria-haspopup', 'menu');
+      const mi = node('span', 'u-fm-ic'); mi.append(icon('filter'));
+      const go = node('span', 'u-fm-ck'); go.append(icon('chevright'));
+      more.append(mi, node('span', 'u-fm-nm', 'More filters'), node('span', 'u-fm-n'), go); body.append(more);
+    } else {
+      const backRow = button('', () => filterBarMenu(pill, 'top'), 'u-fm-back'); backRow.setAttribute('aria-label', 'Back to labels and networks');
+      backRow.append(icon('back'), node('span', '', 'More filters')); body.append(backRow);
+      body.append(head('Priority'));
+      for (const [v, t] of PRIORITY_CHOICES) { const ch = {kind: 'priority', value: v}; body.append(row(ch, t, choiceMark(ch), count(all.filter(p => p.unread > 0 && !p.muted && (v === 'low' ? isLow(p) : isMedium(p)))))); }
+      body.append(head('Type', true));
+      for (const [v, t] of TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged)) { const ch = {kind: 'type', value: v}; body.append(row(ch, t, choiceMark(ch), count(inbox.filter(p => pings(p) && matchesFilter(p, v))))); }
+    }
+    panel.append(body, caret); layer.append(panel);
+    layer.addEventListener('pointerdown', e => { if (panel.contains(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
+    layer.addEventListener('click', e => { if (!panel.contains(e.target)) closeOverlay(); });
+    const host = $('messenger'); host.append(layer); host.classList.add('u-fmenu-open');
+    pill.setAttribute('aria-expanded', 'true');
+    s.menuClosed = () => { host.classList.remove('u-fmenu-open'); pill.setAttribute('aria-expanded', 'false'); };
+    // Placed from the bar's real box: right edges together, 10 px above it, the pointer on the pill's centre, and never
+    // taller than half the screen or above its top 40 px.
+    const hb = host.getBoundingClientRect(), bb = bar.getBoundingClientRect(), pb = pill.getBoundingClientRect();
+    panel.style.right = Math.round(hb.right - bb.right) + 'px';
+    panel.style.bottom = Math.round(hb.bottom - bb.top + 10) + 'px';
+    panel.style.maxHeight = Math.max(160, Math.round(Math.min(hb.height * 0.5, bb.top - hb.top - 10 - 40))) + 'px';
+    caret.style.right = Math.round(bb.right - (pb.left + pb.width / 2) - 7) + 'px';
+    const fade = () => panel.classList.toggle('more-below', body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+    body.addEventListener('scroll', fade, {passive: true}); fade();
+    const chosen = body.querySelector('.u-fm-row.on'); chosen?.scrollIntoView?.({block: 'nearest'}); fade();
+    (chosen || body.querySelector('button'))?.focus({preventScroll: true}); hold();
   }
   function setNarrowQuiet(key, value) { filterState[key] = value; keep({net: NET_KEY, type: TYPE_KEY, label: LABEL_KEY}[key], value === 'all' ? '' : value); }
   // Fold networks that do not fit into "+N". The chosen network always stays visible.
@@ -6811,6 +7022,12 @@
     try { if (on) localStorage.setItem(BOTTOM_TABS_KEY, '1'); else localStorage.removeItem(BOTTOM_TABS_KEY); } catch { /* this visit only */ }
     bottomTabsBox = on; bottomTabsChanged();
   };
+  // Issue 547: the one filter bar follows the box's switch live too.
+  switchState.paints[FILTER_BAR_SWITCH] = () => {
+    const on = switchState.on[FILTER_BAR_SWITCH] === true;
+    try { if (on) localStorage.setItem(FILTER_BAR_KEY, '1'); else localStorage.removeItem(FILTER_BAR_KEY); } catch { /* this visit only */ }
+    filterBarBox = on; filterBarChanged();
+  };
   switchState.paints[ONE_ROW_SWITCH] = () => {
     if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
     syncBar();
@@ -7353,7 +7570,7 @@
     return box;
   }
   // Issue 202: the inbox list's own ⋯ menu holds what acts on the list.
-  async function inboxMenu(anchor) {
+  async function inboxMenu(anchor, fromBar = false) {
     const [merges, push] = await Promise.all([call('merge-suggestions').then(r => (r.suggestions || []).length).catch(() => 0), api('api/view/push').then(r => r?.enabled === true).catch(() => false)]);
     const shown = inboxView();
     const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
@@ -7363,7 +7580,12 @@
     const barMenu = appHeader() && !hcRow() && bar.ok;
     const top = hcRow() || barMenu ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
       {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}, ...(barMenu ? [{label: 'My QR codes', icon: 'qr', run: () => myCodes()}] : [])] : [];
+    // Issue 547: with the one filter bar there is no + on the list, so New chat leads this menu.
+    const fresh = filterBarOn() ? [{label: 'New chat', icon: 'compose', run: () => split.on ? newMessagePane() : newChat()}] : [];
+    // From Wizard's title bar the ⋯ stands in for the gear, so Settings follows New chat.
+    if (fromBar && !hcRow() && !barMenu) fresh.push({label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()});
     actionMenu(anchor, 'Inbox options', [
+      ...fresh,
       ...top,
       {head: 'Inbox view'},
       ...VIEWS.map(([id, label]) => ({label, icon: shown === id ? 'check' : 'none', checked: shown === id, run: () => setInboxView(id)})),
