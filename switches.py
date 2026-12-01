@@ -49,6 +49,12 @@ SWITCHES = (
                     'an album stays one album.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#521']},
+    {'id': 'telegram-originals', 'name': 'Old "Too large file" messages open',
+     'description': 'Telegram files that arrived only as a "Too large file" line show as the real file again (name '
+                    'and size). Tap it and Messenger downloads it straight from Telegram, as long as Telegram still '
+                    'has it. Nothing is kept on your Wizard.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#525']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

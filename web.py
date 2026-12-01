@@ -20,6 +20,7 @@ from engine import EngineError, MarmotEngine, vault_password
 from server import Handler, MessengerServer
 import messenger_addresses
 from unified import UnifiedInbox, Blob, UPLOAD_MAX
+from telegram_originals import Stream
 from passkey import Passkeys, PasskeyError
 
 # A phone that opened Messenger stays signed in for 30 days (Lock signs out at once).
@@ -347,6 +348,15 @@ def boot_continues(step,status,data):
     return True
 
 
+def download_disposition(blob):
+    raw=blob.filename or 'file'
+    ext=re.sub(r'[^A-Za-z0-9.]','',os.path.splitext(raw)[1])[:12]
+    stem=re.sub(r'[^A-Za-z0-9._-]','_',os.path.splitext(raw)[0])[:80-len(ext)] or 'file'
+    safe=stem+ext  # a long name never loses its extension (a cut .pdf is saved as .bin)
+    disposition=('inline' if blob.inline else 'attachment')+'; filename="'+safe+'"'
+    if safe!=raw: disposition+="; filename*=UTF-8''"+quote(raw[:160],safe='')
+    return disposition
+
 class ViewHandler(Handler):
     @property
     def service(self) -> ViewServer:
@@ -463,6 +473,28 @@ class ViewHandler(Handler):
             if not chunk: raise EngineError('invalid_length','Upload was interrupted',400)
             data+=chunk
         return data
+    def _stream(self,stream):
+        # Issue 525: a file copied from the Telegram bridge as it arrives; nothing is kept, so no Range and no cache.
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type',stream.mime)
+            if stream.length: self.send_header('Content-Length',str(stream.length))
+            else: self.close_connection=True
+            self.send_header('Cache-Control','private, no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('Content-Security-Policy',"default-src 'none'; sandbox")
+            self.send_header('Content-Disposition',download_disposition(stream))
+            self.end_headers()
+            self.connection.settimeout(300)
+            sent=0
+            for chunk in stream.chunks():
+                self.wfile.write(chunk); sent+=len(chunk)
+            if stream.length and sent!=stream.length: self.close_connection=True  # cut short: never let it pass as whole
+        except Exception:
+            self.close_connection=True  # the phone went away or Telegram stopped; the bridge download stops with the closed response
+        finally:
+            stream.close()
     def _blob(self,blob):
         # Media: private cache, Range for audio/video seeking, inline only for safe types.
         size=blob.path.stat().st_size
@@ -484,13 +516,7 @@ class ViewHandler(Handler):
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'none'; sandbox")
-        raw=blob.filename or 'file'
-        ext=re.sub(r'[^A-Za-z0-9.]','',os.path.splitext(raw)[1])[:12]
-        stem=re.sub(r'[^A-Za-z0-9._-]','_',os.path.splitext(raw)[0])[:80-len(ext)] or 'file'
-        safe=stem+ext  # a long name never loses its extension (a cut .pdf is saved as .bin)
-        disposition=('inline' if blob.inline else 'attachment')+'; filename="'+safe+'"'
-        if safe!=raw: disposition+="; filename*=UTF-8''"+quote(raw[:160],safe='')
-        self.send_header('Content-Disposition',disposition)
+        self.send_header('Content-Disposition',download_disposition(blob))
         self.end_headers()
         with blob.path.open('rb') as f:
             f.seek(start); left=end-start+1
@@ -946,6 +972,8 @@ class ViewHandler(Handler):
             result = self.service.unified.dispatch(method,path,self._body() if method == 'POST' else {},parse_qs(urlsplit(self.path).query),raw)
             if isinstance(result, Blob):
                 self._blob(result); return None, None
+            if isinstance(result, Stream):
+                self._stream(result); return None, None
             return 200, {'ok':True,'result':result}
         if path=='/api/view/ticket' and method=='POST':
             # Only a trusted API caller/proxy can mint an initial browser capability.
