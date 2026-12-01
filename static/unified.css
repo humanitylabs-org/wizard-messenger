@@ -91,6 +91,11 @@ html[data-in-chat] #inbox-tabs, html[data-inbox-tab=messenger] #messenger:has(.w
 .u-message.outgoing footer { color: rgba(255,255,255,.72); }
 .u-message .u-translate { display: block; background: none; padding: 0; margin-top: 4px; min-height: 0; min-width: 0; border-radius: 0; font-size: 13px; color: var(--link); }
 .u-message .u-translate:hover { background: none; text-decoration: underline; }
+.u-message .u-translate.busy { display: inline-flex; align-items: center; gap: .375rem; cursor: default; opacity: 1; }
+.u-message .u-translate.busy:hover { text-decoration: none; }
+/* Issue 530: the tap on Translate shows a small turning ring until the translation (or its error) is there. */
+.u-translate-spin { flex: none; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; box-sizing: border-box; animation: u-voice-wait .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .u-translate-spin { animation-duration: 2.4s; } }
 
 /* Composer */
 .u-composer { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px max(10px,env(safe-area-inset-bottom)); }
