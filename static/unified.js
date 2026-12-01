@@ -1045,7 +1045,12 @@
     if (!down.length) return '';
     return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
   }
-  if (typeof module !== 'undefined') module.exports = {numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 559 (switch settings-sheet): My QR codes and the Agent/Reports toggle live in Settings, so Wizard's title bar
+  // keeps only Search and Settings (or what stands in for Settings) and the app's name fits a 390 px phone.
+  function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr' && t.id !== 'agent-rows') : tools; }
+  // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
+  function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
+  if (typeof module !== 'undefined') module.exports = {settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1119,6 +1124,7 @@
     chevup: ['m6 15 6-6 6 6'], chevright: ['m9 6 6 6-6 6'], medium: ['M5 9h14', 'M5 15h14'],
     person: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4.5 20.5a7.5 7.5 0 0 1 15 0'],
     group: ['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M2.5 20a6.5 6.5 0 0 1 13 0', 'M16 4.3a3.5 3.5 0 0 1 0 6.4', 'M18 14a6.5 6.5 0 0 1 3.5 6'],
+    chev: ['M9 6l6 6-6 6'],
     qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2', 'M14 18v2', 'M18 18h2v2h-2z'],
   };
   function icon(name) {
@@ -1441,6 +1447,11 @@
   // Issue 547 (app switch filter-bar): html[data-filter-bar] while the one bar of three pills replaces the filter rows
   // and the + (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
   const FILTER_BAR_SWITCH = 'filter-bar', FILTER_BAR_KEY = 'messenger.filterBar';
+  // Issue 559 (app switch settings-sheet): Settings is one list in the apps-menu look, and the header keeps only Search
+  // and Settings. This device keeps the box's last answer so a reload paints the right header at once.
+  const SETTINGS_SHEET_SWITCH = 'settings-sheet', SETTINGS_SHEET_KEY = 'messenger.settingsSheet';
+  let settingsSheetBox = (() => { try { return localStorage.getItem(SETTINGS_SHEET_KEY) === '1'; } catch { return false; } })();
+  const settingsSheetOn = () => settingsSheetBox;
   let filterBarBox = false;
   const filterBarOn = () => 'filterBar' in document.documentElement.dataset;
   function readFilterBar() {
@@ -1555,6 +1566,7 @@
       let tools = want ? BAR_TOOLS.map(([id, name, text]) => ({id, kind: 'button', icon: id, text, label: id === 'settings' ? label : name, ...(id === 'settings' && warn ? {dot: true} : {})})) : null;
       // Issue 291: the Agent/Reports toggle rides right after QR. The shell has no eye icon, so it shows as text.
       if (tools) { const t = agentRowsToggle(agentRowsHidden()); tools.splice(1, 0, {id: 'agent-rows', kind: 'button', icon: '', text: t.text, label: t.label}); }
+      tools = settingsBarTools(tools, settingsSheetOn()); // issue 559: QR and the toggle are in Settings
       // wizard-os issue 1205: under Wizard's one app header, two buttons: Search and ⋯ (it carries Settings' reconnect dot).
       if (tools && appHeader()) tools = appHeaderTools(warn);
       // Issue 547: with the one filter bar the list's ⋯ (New chat first, then Settings) takes the gear's place, so the
@@ -1583,7 +1595,8 @@
     if (!s.overlay && view.picker?.isOpen) { view.picker.close(); return true; }
     if (!s.overlay && view.selection?.active) { view.selection.clear(); return true; }
     if (s.overlay && connectorController?.back?.()) return true;
-    if (s.overlay === 'Edit QR codes') { myCodes(); return true; }
+    if (s.overlay === 'Edit QR codes') { const from = view.qrFromSettings; myCodes(); if (from) view.ssReturn = 'My QR codes'; return true; }
+    if (view.ssReturn && view.ssReturn === s.overlay) { accounts(); return true; } // issue 559: pages opened from Settings return to it
     if (s.overlay === 'Manage labels' && view.manageFrom) { const p = view.manageFrom; view.manageFrom = null; labelsSheet(p); return true; } // opened from a chat's Labels: Back returns to it
     if (s.overlay === 'Suggested merges') { accounts(); return true; } // nested: Back returns to the codes, not the list
     if (s.overlay === 'Advanced' || s.overlay === 'Agent drafts') { accounts(); return true; } // pages opened from Settings return to it
@@ -1597,7 +1610,7 @@
     return true;
   }
   function overlay(title) {
-    closeOverlay(); lastFocus = document.activeElement; s.overlay = title;
+    closeOverlay(); lastFocus = document.activeElement; s.overlay = title; view.ssReturn = null;
     const layer = node('div', 'u-overlay'); layer.id = 'u-overlay';
     const panel = node('section', 'u-sheet'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', title); panel.tabIndex = -1;
     const dismiss = () => { if (!connectorController?.back?.()) closeOverlay(); };
@@ -1938,6 +1951,7 @@
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
       const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
       if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
+      if (settingsSheetOn()) qr.remove(); // issue 559: My QR codes is in Settings
       row.append(actions); root.append(row);
       // Issue 542: with the tabs at the bottom this whole row sits under the list (unified.css), unchanged; the + button
       // and toasts stand on its real height.
@@ -1952,7 +1966,10 @@
       more.setAttribute('aria-haspopup', 'menu');
       const rows = iconButton('eye', 'Hide Agent and Reports', () => flipAgentRows(), 'u-agent-toggle'); paintAgentToggle(rows);
       // Matched pair (wizard-ux issue 2088): Search leaves the icons for a full-width bar under the title, like Chats.
-      actions.append(iconButton('qr', 'My QR codes', () => myCodes()), rows, ...(matched() ? [] : [find]), more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
+      // Issue 559: with Settings as one list (QR, the Agent toggle, Inbox view and merges are in it) only Search and the
+      // gear stay; the one filter bar's ⋯ stays too, it holds New chat.
+      if (settingsSheetOn()) actions.append(...(matched() ? [] : [find]), ...(filterBarOn() ? [more] : []), iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
+      else actions.append(iconButton('qr', 'My QR codes', () => myCodes()), rows, ...(matched() ? [] : [find]), more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
       head.append(node('h1', '', title), actions);
     }
     root.append(head);
@@ -6924,20 +6941,26 @@
     }
     empty();
   }
+  // The owner's account linking (connectors.js) inside a Settings sheet; rows: Settings' one-list Accounts (issue 559).
+  function mountConnectors(networks, extra = {}) {
+    let whatsappNumber = '';
+    call('qr-codes').then(r => { const w = (r.codes || []).find(c => c.network === 'whatsapp'); if (w && /^\+?[\d\s().-]{6,}$/.test(w.value)) whatsappNumber = w.value.replace(/[^\d+]/g, ''); }).catch(() => {});
+    return window.MessengerConnectors(networks, (path, method, body) => api(path.replace(/^\//, ''), {method, ...(body === undefined ? {} : {body})}), {
+      // Country picker + national number on every network's phone step; the WhatsApp number saved on My QR codes fills it (12.11).
+      phoneField, phoneFor: network => network === 'whatsapp' ? whatsappNumber : '',
+      onChange: () => { refresh(); refreshAccounts(); },
+      onPending: (network, pending) => { if (network === 'telegram') { if (pending) localStorage.setItem(LOGIN_FLAG, '1'); else localStorage.removeItem(LOGIN_FLAG); } },
+      ...extra,
+    });
+  }
   async function accounts(focus) {
+    if (settingsSheetOn() && !focus) return settingsSheet();
     // Accounts first: linking is the main job of this sheet. Agent access and the rest sit below.
     const sheet = overlay(focus === 'accounts' ? 'Accounts' : 'Settings');
     sheet.classList.add('u-settings'); refreshAccounts();
     if (window.MessengerConnectors) {
       const networks = node('section', 'u-connected-networks'); sheet.append(networks);
-      let whatsappNumber = '';
-      call('qr-codes').then(r => { const w = (r.codes || []).find(c => c.network === 'whatsapp'); if (w && /^\+?[\d\s().-]{6,}$/.test(w.value)) whatsappNumber = w.value.replace(/[^\d+]/g, ''); }).catch(() => {});
-      connectorController = window.MessengerConnectors(networks, (path, method, body) => api(path.replace(/^\//, ''), {method, ...(body === undefined ? {} : {body})}), {
-        // Country picker + national number on every network's phone step; the WhatsApp number saved on My QR codes fills it (12.11).
-        phoneField, phoneFor: network => network === 'whatsapp' ? whatsappNumber : '',
-        onChange: () => { refresh(); refreshAccounts(); },
-        onPending: (network, pending) => { if (network === 'telegram') { if (pending) localStorage.setItem(LOGIN_FLAG, '1'); else localStorage.removeItem(LOGIN_FLAG); } },
-      });
+      connectorController = mountConnectors(networks);
       try {
         await connectorController.show();
         if (focus === 'accounts') { sheet.append(button('More settings', () => accounts(), 'c-link')); return; }
@@ -7027,6 +7050,14 @@
     const on = switchState.on[FILTER_BAR_SWITCH] === true;
     try { if (on) localStorage.setItem(FILTER_BAR_KEY, '1'); else localStorage.removeItem(FILTER_BAR_KEY); } catch { /* this visit only */ }
     filterBarBox = on; filterBarChanged();
+  };
+  // Issue 559: Settings as one list follows the box's switch live (the header drops QR and the Agent toggle at once).
+  switchState.paints[SETTINGS_SHEET_SWITCH] = () => {
+    const on = switchState.on[SETTINGS_SHEET_SWITCH] === true;
+    if (on === settingsSheetBox) return;
+    try { if (on) localStorage.setItem(SETTINGS_SHEET_KEY, '1'); else localStorage.removeItem(SETTINGS_SHEET_KEY); } catch { /* this visit only */ }
+    settingsSheetBox = on; syncBar();
+    if (s.ready && (split.on || !s.person)) renderList();
   };
   switchState.paints[ONE_ROW_SWITCH] = () => {
     if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
@@ -7672,6 +7703,160 @@
     const row = button('', fn, 'u-more-row u-more-link' + (cls ? ' ' + cls : ''));
     row.append(node('span', 'u-more-label', label), node('span', 'u-more-value'), node('span', 'u-row-caret', '›'));
     return row;
+  }
+  // ---------- Settings as one list (issue 559, app switch settings-sheet, off by default) ----------
+  // Robert and James (AXM weekly, 30 Nov 2026): Settings is one bottom sheet in the look of Wizard's apps menu
+  // (wizard-ux core/phone-sections.css .ap-panel): a grab handle, "Settings" and a round X pinned on top (a hairline
+  // under them once the list scrolls), then one list with quiet section heads: Accounts, Agent access, More. Nothing
+  // Settings or the list header reached before is dropped, only regrouped. Swipe down from the top, a tap outside, the
+  // X or Back close it. Pages opened from it (an agent, My QR codes, Suggested merges) go back to it.
+  function ssSheet(title, sub = false) {
+    const panel = overlay(title); panel.classList.add('u-ss'); panel.parentNode.classList.add('u-ss-layer');
+    const head = panel.querySelector(':scope > header'), notice = panel.querySelector(':scope > .error');
+    head.classList.add('u-ss-head'); head.querySelector('.icon-button')?.classList.add('u-ss-x');
+    if (sub) head.prepend(iconButton('back', 'Back', () => back(), 'u-ss-back'));
+    const body = node('div', 'u-ss-body'); panel.append(body); if (notice) body.append(notice);
+    body.addEventListener('scroll', () => panel.classList.toggle('scrolled', body.scrollTop > 0), {passive: true});
+    swipeToClose(panel, body);
+    return body;
+  }
+  function swipeToClose(panel, body) {
+    let y0 = null, t0 = 0, dy = 0;
+    const reset = () => { y0 = null; panel.classList.remove('dragging'); panel.style.transform = ''; };
+    panel.addEventListener('touchstart', e => {
+      dy = 0; y0 = null;
+      if (e.touches.length !== 1 || (body.scrollTop > 0 && !e.target.closest?.('.u-ss-head, .grabber'))) return;
+      y0 = e.touches[0].clientY; t0 = Date.now();
+    }, {passive: true});
+    panel.addEventListener('touchmove', e => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy <= 0) { if (dy < -6) reset(); else panel.style.transform = ''; return; }
+      if (e.cancelable) e.preventDefault();
+      panel.classList.add('dragging'); panel.style.transform = 'translateY(' + Math.round(dy) + 'px)';
+    }, {passive: false});
+    panel.addEventListener('touchend', () => {
+      if (y0 == null) return;
+      const close = sheetSwipe(dy, Date.now() - t0, true); y0 = null; panel.classList.remove('dragging');
+      if (!close) { panel.style.transform = ''; return; }
+      panel.classList.add('leaving'); panel.style.transform = 'translateY(110%)';
+      setTimeout(() => { if (panel.isConnected) closeOverlay(); }, 180);
+    });
+    panel.addEventListener('touchcancel', reset);
+  }
+  function ssSection(body, title, cls) {
+    const sec = node('section', 'u-ss-sec ' + cls); if (title) { const h = node('h3', 'u-ss-h', title); sec.append(h); } body.append(sec); return sec;
+  }
+  function ssRow(label, {sub = '', end = null, chevron = false, run = null, cls = '', ic = ''} = {}) {
+    const row = run ? button('', run, 'u-ss-row ' + cls) : node('div', 'u-ss-row ' + cls);
+    if (ic) { const tile = node('span', 'u-ss-ic'); tile.append(icon(ic)); row.append(tile); }
+    const text = node('span', 'u-ss-text'); text.append(node('span', 'u-ss-nm', label));
+    if (sub) text.append(node('span', 'u-ss-sub', sub));
+    row.append(text); if (end) row.append(end);
+    if (chevron) { const c = icon('chev'); c.classList.add('u-ss-chev'); row.append(c); }
+    return row;
+  }
+  // An on/off row: the whole row is the switch.
+  function ssToggle(label, sub, on, flip, cls) {
+    const knob = node('span', 'u-ss-tog'); knob.setAttribute('aria-hidden', 'true');
+    const row = ssRow(label, {sub, end: knob, run: () => flip(), cls: 'u-ss-switch ' + cls});
+    row.setAttribute('role', 'switch'); row.setAttribute('aria-checked', String(!!on));
+    return row;
+  }
+  async function settingsSheet() {
+    const body = ssSheet('Settings'); refreshAccounts();
+    view.qrFromSettings = false;
+    // Accounts: one row per network (connectors.js rows). Connecting and an account's options open in place.
+    const acc = ssSection(body, 'Accounts', 'u-ss-accounts');
+    if (window.MessengerConnectors) {
+      const networks = node('div', 'u-connected-networks u-ss-nets'); acc.append(networks);
+      connectorController = mountConnectors(networks, {rows: true});
+      connectorController.show().catch(e => {
+        if (!acc.isConnected) return;
+        networks.remove(); connectorController = null;
+        // Older/dormant installations keep the Telegram settings page.
+        if (['not_found', 'unified_not_found'].includes(e.code)) acc.append(ssRow('Telegram', {chevron: true, run: () => accounts('legacy'), cls: 'u-ss-telegram'}));
+        else error(e, true);
+      });
+    } else acc.append(ssRow('Telegram', {chevron: true, run: () => accounts('legacy'), cls: 'u-ss-telegram'}));
+    // Agent access: one row per agent, what it may do as the second line; the chevron opens its page.
+    const agentsSec = ssSection(body, 'Agent access', 'u-ss-agents'), agents = node('div', 'u-ss-list u-ss-agent-list');
+    const draftStats = node('p', 'u-ss-note u-agent-draft-stats');
+    const paintStats = () => { draftStats.hidden = !agents.children.length; draftStats.textContent = draftFeedbackLine(draftWatch.stats); return draftStats.isConnected || !draftStats.parentNode; };
+    draftWatch.paints.push(paintStats);
+    agentsSec.append(agents, draftStats, agentDraftsChoice()); agentsSec.hidden = true;
+    const paintAgents = st => {
+      agents.replaceChildren();
+      const connected = st.gateway_connected !== false;
+      for (const agent of st.wizard_agents || []) {
+        const name = agent.label || 'Your Wizard agent', level = (st.wizard_levels || []).find(l => l.id === agent.level);
+        const sub = connected ? LEVEL_TEXT[agent.level] || level?.label || '' : 'Not connected';
+        const row = ssRow(name, {sub, chevron: true, run: () => agentPage(agent.id), cls: 'u-ss-agent'}); row.dataset.agent = agent.id;
+        row.setAttribute('aria-label', name + ', ' + sub);
+        agents.append(row);
+      }
+      agentsSec.hidden = !agents.children.length; paintStats();
+    };
+    api('api/view/agents').then(st => { if (agents.isConnected) paintAgents(st); }).catch(e => error(e, true));
+    // More: My QR codes, Suggested merges, Notifications, then what the list's ⋯ and the header held.
+    const more = ssSection(body, 'More', 'u-ss-more');
+    more.append(ssRow('My QR codes', {sub: 'Codes people scan to add you', chevron: true, cls: 'u-ss-qr', ic: 'qr', run: () => { myCodes(); view.qrFromSettings = true; view.ssReturn = 'My QR codes'; }}));
+    const count = node('span', 'u-ss-count'); count.hidden = true;
+    const merges = ssRow('Suggested merges', {sub: 'Join chats that are the same person on two networks into one', end: count, chevron: true, cls: 'u-ss-merges', ic: 'merge', run: () => mergeSuggestions()});
+    more.append(merges);
+    call('merge-suggestions').then(r => { const n = (r.suggestions || []).length; count.textContent = String(n); count.hidden = !n; }).catch(() => {});
+    // Notifications (only where this Wizard offers web push): the same enable/disable as before, as one switch.
+    const pushBox = node('div', 'u-ss-push-src'); pushBox.hidden = true;
+    const push = ssToggle('Notifications', '', false, () => pushBox.querySelector('button')?.click(), 'u-ss-push'); push.hidden = true;
+    more.append(push, pushBox);
+    notificationSettings(pushBox, api).then(() => {
+      const src = pushBox.querySelector('button'); if (!src || !push.isConnected) return;
+      const paint = () => {
+        push.hidden = false; push.disabled = src.disabled;
+        push.setAttribute('aria-checked', String(/^Disable/.test(src.textContent)));
+        const note = pushBox.querySelector('[role=status]')?.textContent || '', text = push.querySelector('.u-ss-text');
+        let sub = text.querySelector('.u-ss-sub'); if (note && !sub) { sub = node('span', 'u-ss-sub'); text.append(sub); }
+        if (sub) { sub.textContent = note; sub.hidden = !note; }
+      };
+      new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
+    }).catch(() => {});
+    // Inbox view (it was in the list's ⋯) and the Agent and Reports rows (they were in the header).
+    const viewRow = node('div', 'u-ss-row u-ss-view'), group = node('div', 'u-view-choice'); group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', 'Inbox view');
+    const viewText = node('span', 'u-ss-text'); viewText.append(node('span', 'u-ss-nm', 'Inbox view')); viewRow.append(viewText, group);
+    const paintView = () => { for (const b of group.children) { const on = b.dataset.view === inboxView(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
+    for (const [id, label] of VIEWS) { const b = button(label, () => { setInboxView(id); paintView(); }, 'u-view-btn'); b.dataset.view = id; b.setAttribute('role', 'radio'); group.append(b); }
+    paintView(); more.append(viewRow);
+    const rowsToggle = ssToggle('Agent and Reports in the list', 'Your agent\u2019s two chats at the top of Chats', !agentRowsHidden(), () => {
+      flipAgentRows(); rowsToggle.setAttribute('aria-checked', String(!agentRowsHidden()));
+    }, 'u-ss-agent-rows');
+    more.append(rowsToggle);
+    body.append(blockedSettings(), kitTryFeatures());
+  }
+  // An agent's page: what it may do, as one choice per level with its plain words.
+  async function agentPage(id) {
+    let st; try { st = await api('api/view/agents'); } catch (e) { error(e); return; }
+    const agent = (st.wizard_agents || []).find(a => a.id === id); if (!agent) return;
+    const name = agent.label || 'Your Wizard agent', body = ssSheet(name, true); view.ssReturn = name;
+    const sec = ssSection(body, 'What ' + name + ' may do', 'u-ss-levels');
+    if (st.gateway_connected === false) {
+      const kept = (st.wizard_levels || []).find(l => l.id === agent.level);
+      sec.append(ssRow('Not connected', {sub: kept ? kept.label + ' is saved for when the agent is connected.' : '', cls: 'u-agent-off'}));
+      return;
+    }
+    const list = node('div', 'u-ss-list'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', 'What ' + name + ' may do'); sec.append(list);
+    const paint = level => {
+      list.replaceChildren();
+      for (const l of (st.wizard_levels || []).filter(l => l.id !== 'draft_and_send' || level === 'draft_and_send')) {
+        const mark = icon('check'); mark.classList.add('u-ss-check');
+        const row = ssRow(l.label + (l.recommended ? ' (recommended)' : ''), {sub: LEVEL_TEXT[l.id] || '', end: mark, cls: 'u-ss-level', run: () => action(async () => {
+          await api('api/view/agents/wizard/' + encodeURIComponent(agent.id), {method: 'POST', body: {level: l.id}});
+          paint(l.id); toast(name + ': ' + l.label);
+        })});
+        row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', String(l.id === level)); row.dataset.level = l.id;
+        list.append(row);
+      }
+    };
+    paint(agent.level);
   }
   // Issue 202 (Miguel 14 Nov 2026): Settings is only Accounts, then Agent access (with the drafts line), then the one
   // Agent drafts choice; Try new features at the very bottom. Inbox view and Suggested merges (and Notifications, where

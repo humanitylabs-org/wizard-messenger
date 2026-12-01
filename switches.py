@@ -72,6 +72,13 @@ SWITCHES = (
      'description': "On a phone, Human chats' bottom becomes one floating bar of three pills: All, Unread and Filter. Filter opens one short list with your labels and networks (Priority and Type under More filters), and one filter is on at a time. The + button goes; New chat is the first item in the list's ⋯ menu. The desktop is unchanged.",
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#547']},
+    {'id': 'settings-sheet', 'name': 'Settings in one list',
+     'description': 'Settings opens as one sheet in the look of the apps menu: Accounts (one row per network, with '
+                    'Connected or a Connect pill), Agent access (what each agent may do) and More (My QR codes, '
+                    'Suggested merges, Notifications, Inbox view). Swipe it down to close. The header keeps only '
+                    'Search and Settings, so the Messenger title fits on a phone.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#559']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
