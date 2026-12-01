@@ -247,10 +247,13 @@
       "method": "PUT",
       "path": "/api/unified/people/{person_id}/upload",
       "query": {
-        "kind": "image (default) | voice | file",
-        "name": "URL-encoded original filename, used only for kind=file; optional, defaults to file"
+        "kind": "image (default) | voice | file | video",
+        "name": "URL-encoded original filename, used only for kind=file and video; optional, defaults to file",
+        "part": "Issue 524, files and videos over 25 MiB: 32 lowercase hex naming one upload sent in parts, with offset (bytes already sent) and total (the whole file's size); optional identity_id picks the channel whose limit applies",
+        "offset": "With part: where this part starts; must equal the bytes the box already holds",
+        "total": "With part: the whole file's size, up to the chat network's limit (GET upload-limit)"
       },
-      "body": "Raw bytes, 1..26214400 bytes (25 MiB); Content-Length required, no Transfer-Encoding",
+      "body": "Raw bytes, 1..26214400 bytes (25 MiB); Content-Length required, no Transfer-Encoding. With part: one part of 1..16777216 bytes (16 MiB); a part before the last returns {received, total}, the last returns the upload result below",
       "result_fields": [
         "upload_id",
         "mime",
@@ -265,11 +268,24 @@
       "notes": "Any-file support requested by James, 26 Oct 2026. Files keep the basename after / or backslash, remove Unicode control/format/surrogate characters and leading spaces/dots, collapse whitespace, and cap the name at 120 characters while retaining the final extension (an extension alone over 119 characters is truncated). Empty names become file. MIME comes from magic bytes (including PDF and ZIP), never the client Content-Type or extension; unknown bytes use application/octet-stream. Synapse receives the fixed filename attachment. Telegram, WhatsApp and Signal only. Handles are person-bound, expire after one hour and are consumed on send. Existing image/voice results are unchanged.",
       "errors": {
         "invalid_upload": "400 for an unknown kind; 415 for unsupported image/voice bytes",
-        "too_large": "413 for an empty or oversized body",
+        "too_large": "413 for an empty or oversized body; with part, a total over the chat network's limit (the message names the limit, e.g. Telegram takes files up to 2 GB)",
+        "disk_full": "507 with part: the box has not enough free disk for the file (twice its size plus 512 MiB)",
+        "upload_offset": "409 with part: the part does not start where the box is; error.offset says where to continue",
+        "upload_restart": "409 with part: the upload expired (an hour without a part, or a restart); send the file again",
         "media_unsupported": "409 on a non-Matrix network",
         "invalid_length": "400 for an invalid Content-Length or a truncated body",
         "invalid_request": "400 for Transfer-Encoding"
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/unified/people/{person_id}/upload-limit",
+      "query": {
+        "kind": "file (default) | video",
+        "identity_id": "Optional channel; defaults to the chat's preferred one"
+      },
+      "result_fields": ["network", "label", "kind", "max", "max_words", "part"],
+      "notes": "Issue 524: the biggest file or video this chat's network takes, from the bridge's com.beeper.room_features (file max_size), else the bridge's known limit (Telegram 2 GiB, WhatsApp 2000 MiB, Signal 100 MiB, LINE 100 MiB, Slack 1 GB); Wizard chats 25 MiB. part is the largest part the box accepts. Owner session only."
     },
     {
       "method": "POST",

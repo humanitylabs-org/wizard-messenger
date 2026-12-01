@@ -247,6 +247,7 @@ class Handler(BaseHTTPRequestHandler):
         except EngineError as e:
             self.close_connection=True
             status,data=e.status,{'ok':False,'error':{'code':e.code,'message':e.message}}
+            if isinstance(getattr(e,'offset',None),int): data['error']['offset']=e.offset  # issue 524: where an upload resumes
         except Exception:
             self.close_connection=True
             status,data=500,{'ok':False,'error':{'code':'internal_error','message':'Messenger could not complete the request'}}

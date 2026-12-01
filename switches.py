@@ -49,6 +49,12 @@ SWITCHES = (
                     'an album stays one album.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#521']},
+    {'id': 'telegram-originals', 'name': 'Old "Too large file" messages open',
+     'description': 'Telegram files that arrived only as a "Too large file" line show as the real file again (name '
+                    'and size). Tap it and Messenger downloads it straight from Telegram, as long as Telegram still '
+                    'has it. Nothing is kept on your Wizard.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#525']},
     {'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
      'description': 'On a phone, the All / Unread / Medium / Low tabs move from the top of Human chats to one slim row '
                     'at the bottom of the screen, right above Wizard\'s bar, in thumb reach: the word and its count, '

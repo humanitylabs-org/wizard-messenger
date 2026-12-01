@@ -15,7 +15,8 @@ class LineInstalledRecipeTests(unittest.TestCase):
         self.assertIn('ghcr.io/humanitylabs-org/wizard-line-bridge:', worker['image'])
         self.assertIn('@sha256:', worker['image'])
         self.assertEqual(worker['command'], [
-            'until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/matrix-line -c /data/config.yaml'])
+            'until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; '
+            'exec /usr/bin/matrix-line -c /data/config.yaml'])  # issue 524: big media spool on the data disk
         self.assertEqual(worker['depends_on'], {
             'connector-init': {'condition': 'service_completed_successfully'},
             'matrix': {'condition': 'service_healthy'}})

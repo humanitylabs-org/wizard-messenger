@@ -70,6 +70,11 @@ class SwitchEndpoint(unittest.TestCase):
                                'arrives as a normal message marked Forwarded; photos, videos, voice notes and files go '
                                'from your Wizard at full quality and an album stays one album.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}, {
+                'id': 'telegram-originals', 'name': 'Old "Too large file" messages open',
+                'description': 'Telegram files that arrived only as a "Too large file" line show as the real file '
+                               'again (name and size). Tap it and Messenger downloads it straight from Telegram, as '
+                               'long as Telegram still has it. Nothing is kept on your Wizard.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#525']}, {
                 'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
                 'description': 'On a phone, the All / Unread / Medium / Low tabs move from the top of Human chats to '
                                'one slim row at the bottom of the screen, right above Wizard\'s bar, in thumb reach: '
@@ -521,7 +526,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

@@ -70,6 +70,9 @@ def setup(root):
         # Issue 451: SQLite until Synapse's container has moved it to Postgres (once, checked, on the next start).
         'database': synapse_postgres.database(root),
         'media_store_path': '/data/media', 'signing_key_path': '/data/signing.key',
+        # Issue 524: files up to what the networks carry (Telegram 2 GB, 4 GB from Premium senders). Synapse's 50 MB
+        # default made every bridge post "Too large file" instead of the file. Bodies spool to TMPDIR (compose).
+        'max_upload_size': '4096M',
         'report_stats': False, 'enable_registration': False,
         # Issue 444: the secret sits in its own owner-only file, never in homeserver.yaml.
         'registration_shared_secret_path': '/data/registration_shared_secret',

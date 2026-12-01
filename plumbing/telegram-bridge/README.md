@@ -85,3 +85,26 @@ Two provisioning routes (same shared secret, the owner's default login) for Mess
 
 Messenger's owner sender allows only this POST (a numeric id and the two name fields). Recording-API tests:
 `wizardcontacts_test.go`.
+
+## Old "Too large file" lines (`originals.patch`, applied after `contacts.patch`; Messenger issue 525)
+
+When the homeserver refused a big upload, the bridge posted "Too large file <name> (<size> MiB)" instead of the media
+(tomatrix.go), but its message table still maps that notice's event id to the Telegram message. One read-only
+provisioning route (same shared secret) gives the file back:
+
+- `GET /v3/wizard/original?room_id=<!room>&event_id=<$event>`: looks the event up with `GetPartByMXID`; the event must
+  belong to that room, and the room's login must be the asking user's. It fetches the Telegram message again
+  (`refetchMedia`, so the file reference is fresh), picks the document (or the largest photo size) and streams it
+  straight from Telegram in 1 MB parts, with `Content-Type`, `Content-Length` and the file name in
+  `Content-Disposition`. Nothing is written to the homeserver or to /tmp. `M_NOT_FOUND` ("Telegram no longer has this
+  file") when the message or its file is gone; `M_FORBIDDEN` when Telegram is not connected.
+
+Messenger streams it on to the phone (telegram_originals.py, switch `telegram-originals`). Tests:
+`wizardoriginals_test.go` (which file and headers a message gives) and Messenger's tests/test_telegram_originals.py.
+
+## Out of space (`space.patch`, applied after `originals.patch`; Messenger issue 524)
+
+A Telegram file the Wizard has no disk space to keep (the bridge's temp file on the data disk, `TMPDIR=/data/tmp`,
+can't be preallocated or written: ENOSPC) arrives as "Not enough space on your Wizard to keep <name> (<size> MiB).
+Free some space, then open it in Telegram." instead of "Failed to transfer media. Check Telegram app."
+`wizardOutOfSpace` in `pkg/connector/wizardspace.go`; test `wizardspace_test.go`.

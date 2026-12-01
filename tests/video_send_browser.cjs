@@ -6,7 +6,8 @@
 //    (a Wizard chat sends the video file itself);
 //  - the sent bubble is an inline video (first-frame poster, Play video) that plays on tap, never a paperclip card.
 // Also: "File" still sends a video as a file; 2 photos + 1 video send without errors and each keeps its own type; LINE
-// gets the words after the video (LINE refuses captions on videos); a video over 25 MB says so.
+// gets the words after the video (LINE refuses captions on videos); a video over the network's own limit says so
+// (issue 524: Signal takes 100 MB; before, everything over 25 MB was refused).
 // AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web python tests/video_send_stage.py <port> &
 // AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/video_send_browser.cjs [shots dir]
 // FFMPEG=<ffmpeg> (default: ffmpeg on PATH). NO_ASSERT=1 prints what happened without failing (for a before run).
@@ -27,8 +28,8 @@ const NAMES = {line: 'Lin (LINE)', telegram: 'Zoe (Telegram)', whatsapp: 'Bram (
 const clip = path.join(dir, 'clip.mp4');
 if (!fs.existsSync(clip)) execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=360x640:d=3:r=24', '-f', 'lavfi', '-i', 'sine=f=440:d=3',
   '-c:v', 'libvpx-vp9', '-b:v', '300k', '-c:a', 'libopus', '-shortest', '-movflags', '+faststart', clip]);
-const big = path.join(dir, 'big.mp4');
-if (!fs.existsSync(big)) { const b = Buffer.alloc(26 * 1048576); fs.readFileSync(clip).copy(b); fs.writeFileSync(big, b); }
+const big = path.join(dir, 'big101.mp4');
+if (!fs.existsSync(big)) { const b = Buffer.alloc(101 * 1048576); fs.readFileSync(clip).copy(b); fs.writeFileSync(big, b); }
 
 async function setup(browser) {
   const ctx = await browser.newContext({viewport: {width: 412, height: 860}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark'});
@@ -143,8 +144,8 @@ async function sentBubble(page) {
     results['mixed-' + network] = r; console.log('mixed-' + network, JSON.stringify(r));
     await t.page.screenshot({path: path.join(out, 'mixed-' + network + '.png')}); await t.ctx.close();
   }
-  { // Over 25 MB: a clear message, nothing staged.
-    const t = await setup(browser); await openChat(t.page, 'whatsapp');
+  { // Over the network's limit (Signal 100 MB): a clear message naming it, nothing staged.
+    const t = await setup(browser); await openChat(t.page, 'signal');
     await pick(t.page, 'Photo or video', [big]); await t.page.waitForTimeout(800);
     results.big = {toast: await t.page.locator('.u-toast, [role=status]').allInnerTexts().catch(() => []), tray: await tray(t.page)};
     console.log('big', JSON.stringify(results.big)); await t.ctx.close();
@@ -188,7 +189,7 @@ async function sentBubble(page) {
     assert.deepEqual(results[k].tray.map(x => x.video), [false, false, true], k + ': each keeps its own type in the tray');
     assert.equal(results[k].failed, 0, k + ': nothing failed'); assert.deepEqual(results[k].errors, [], k + ': no page errors');
   }
-  assert.equal(results.big.tray.length, 0, 'over 25 MB: nothing staged');
-  assert.ok(results.big.toast.some(s => /25 MB/.test(s)), 'over 25 MB: says videos go up to 25 MB');
+  assert.equal(results.big.tray.length, 0, 'over the limit: nothing staged');
+  assert.ok(results.big.toast.some(s => /Signal takes videos up to 100 MB\. big101\.mp4 is 101 MB\./.test(s)), 'over the limit: names Signal\'s 100 MB');
   console.log('pass video_send_browser');
 })().catch(e => { console.error(e); process.exit(1); });
