@@ -1032,7 +1032,15 @@
     const values = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label), ...(p.accounts || []).map(a => a.phone)];
     return values.some(v => { const d = numberDigits(v); return !!d && d.includes(want); });
   }
-  if (typeof module !== 'undefined') module.exports = {numberDigits, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 544 (switch network-warnings): the bar in an open chat when one of its networks stopped working for the
+  // owner's account (Settings shows it as Needs reconnecting). providers: /api/unified/connectors' list.
+  // name: the chat's own word for a network (Instagram, not the bridge's "Instagram DMs").
+  function networkDownText(networks, providers, name = n => n) {
+    const down = (providers || []).filter(p => p && p.state === 'degraded' && (networks || []).includes(p.network)).map(p => name(p.network));
+    if (!down.length) return '';
+    return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
+  }
+  if (typeof module !== 'undefined') module.exports = {numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2229,6 +2237,7 @@
       const d = await call('connectors');
       accountsSeen = (d.providers || []).filter(p => p.network === 'telegram' || (p.supported && p.state !== 'not_configured'));
       paintAccounts();
+      paintNetDown();
     } catch { /* older installs: Telegram lives in Settings */ }
   }
   const accountsBroken = () => (accountsSeen || []).filter(p => p.state === 'degraded');
@@ -3556,6 +3565,7 @@
     const wrap = node('div', 'u-thread-body'); wrap.append(scroll, pill); root.append(wrap);
     Object.assign(view, {root, scroll, pill, id});
     addContactBar(root, p);
+    if (!p.native) netDownBar(root, p);
     root.append(composer(id, p));
     view.selection = messageSelection(root, () => albumPosts(store.threads[id]?.messages || []).map(message => ({message, node: els.get(message.client_id || message.id)})));
   }
@@ -6560,6 +6570,23 @@
     const close = iconButton('close', 'Hide Add contact', () => { hideAddContact(p.id); paintAddContact(); }, 'u-addcontact-close');
     bar.replaceChildren(text, add, close);
   }
+  // Issue 544 (switch network-warnings): a bar on top of a chat whose network stopped working for this account. While
+  // the chat is open the account list is read again every minute, so the bar comes and goes by itself.
+  const netWarnOn = () => switchState.on['network-warnings'] === true;
+  function netDownBar(root, p) {
+    const bar = node('div', 'u-net-down'); bar.hidden = true; bar.person = p; bar.setAttribute('role', 'status');
+    const body = root.querySelector('.u-thread-body'); if (body) root.insertBefore(bar, body); else root.append(bar);
+    paintNetDown();
+    if (netWarnOn()) refreshAccounts();
+    const tick = setInterval(() => { if (!bar.isConnected) { clearInterval(tick); return; } if (netWarnOn() && document.visibilityState !== 'hidden') refreshAccounts(); }, 60e3);
+    return bar;
+  }
+  function paintNetDown() {
+    for (const bar of document.querySelectorAll('.u-net-down')) {
+      const text = netWarnOn() ? networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel) : '';
+      bar.hidden = !text; bar.textContent = text;
+    }
+  }
   function addContactBar(root, p) {
     const bar = node('div', 'u-addcontact'); bar.hidden = true; bar.person = p; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Add contact');
     const body = root.querySelector('.u-thread-body'); if (body) root.insertBefore(bar, body); else root.append(bar);
@@ -8029,6 +8056,7 @@
     try { window.WizardApp?.share?.receive?.({accepts, receive: receiveShare}); } catch { /* standalone or an older Wizard: no share sheet */ }
   }
   // Issue 445: the call buttons follow the calls switch.
+  switchState.paints['network-warnings'] = () => { paintNetDown(); if (netWarnOn() && document.querySelector('.u-net-down')) refreshAccounts(); };
   switchState.paints.calls = () => document.querySelectorAll('.u-call-btn').forEach(b => { b.hidden = !callsOn(); });
   window.MessengerUnified = {
     settings: accounts, showNative, returnNative, reactionChip, reactorList,

@@ -62,6 +62,12 @@ SWITCHES = (
                     'unchanged.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#528']},
+    {'id': 'network-warnings', 'name': 'Warn when a network stops working',
+     'description': 'When a network refuses your connected account (for example Instagram after it locks the '
+                    'account), that network\'s chats show a bar saying messages won\'t be delivered, and you get one '
+                    'Notifications alert when it starts and one when it works again.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#544']},
     {'id': 'filter-bar', 'name': 'One filter bar',
      'description': "On a phone, Human chats' bottom becomes one floating bar of three pills: All, Unread and Filter. Filter opens one short list with your labels and networks (Priority and Type under More filters), and one filter is on at a time. The + button goes; New chat is the first item in the list's ⋯ menu. The desktop is unchanged.",
      'default': False,
