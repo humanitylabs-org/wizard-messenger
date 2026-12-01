@@ -210,6 +210,7 @@ button { touch-action: manipulation; }
 .u-deleted { font-style: italic; color: var(--ink-3) !important; }
 .u-message footer { align-items: center; }
 .u-edited { font-style: italic; }
+.u-send-progress:empty { display: none; } /* issue 524: "Sending 42%" on a big file or video, hidden until it starts */
 .u-status-ic { font-size: 11px; letter-spacing: -2px; min-width: 14px; text-align: right; }
 .u-status-ic.read { color: #cfe0ff; font-weight: 700; }
 .u-status-ic.fail { color: #fff; background: var(--err); border-radius: 50%; width: 14px; height: 14px; display: grid; place-items: center; letter-spacing: 0; font-weight: 700; }

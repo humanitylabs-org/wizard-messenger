@@ -101,3 +101,10 @@ provisioning route (same shared secret) gives the file back:
 
 Messenger streams it on to the phone (telegram_originals.py, switch `telegram-originals`). Tests:
 `wizardoriginals_test.go` (which file and headers a message gives) and Messenger's tests/test_telegram_originals.py.
+
+## Out of space (`space.patch`, applied after `originals.patch`; Messenger issue 524)
+
+A Telegram file the Wizard has no disk space to keep (the bridge's temp file on the data disk, `TMPDIR=/data/tmp`,
+can't be preallocated or written: ENOSPC) arrives as "Not enough space on your Wizard to keep <name> (<size> MiB).
+Free some space, then open it in Telegram." instead of "Failed to transfer media. Check Telegram app."
+`wizardOutOfSpace` in `pkg/connector/wizardspace.go`; test `wizardspace_test.go`.

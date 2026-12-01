@@ -99,11 +99,20 @@ test('a shared file without a person goes through the Send to picker; only a sta
   assert.equal(await pick('p1'), true); assert.equal(f.tray[0].name, 'notes.md');
 });
 
-test('a shared file over 25 MB is answered with too big and never staged', async () => {
-  const f = fixture(), big = new Blob([new Uint8Array(25 * 1048576 + 1)]);
+test('a shared file over 4 GB is answered with too big and never staged', async () => {
+  // Issue 524: below that, the chosen chat's own network limit applies when it is staged (addFiles).
+  const f = fixture(), big = new File(['x'], 'notes.md', {type: 'text/markdown'});
+  Object.defineProperty(big, 'size', {value: 4 * 1073741824 + 1});
   assert.equal(await f.context.receive(doc({file: big, size: big.size})), true);
   assert.equal(f.tray.length, 0); assert.equal(f.s.person, null);
-  assert.match(f.calls[0][1], /notes\.md is too big to send \(over 25 MB\)/);
+  assert.match(f.calls[0][1], /notes\.md is too big to send \(over 4 GB\)/);
+});
+
+test('a shared 30 MB file is staged (issue 524: no 25 MB cap on files any more)', async () => {
+  const f = fixture(), big = new File(['x'], 'notes.md', {type: 'text/markdown'});
+  Object.defineProperty(big, 'size', {value: 30 * 1048576});
+  assert.equal(await f.context.receive(doc({file: big, size: big.size})), true);
+  assert.equal(f.tray.length, 1);
 });
 
 test('a shared file in a chat that cannot carry files says why and is not acknowledged; a locked one waits', async () => {

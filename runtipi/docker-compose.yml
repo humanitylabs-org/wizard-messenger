@@ -71,11 +71,14 @@ services:
     # with a backup), then starts Synapse. Without it (an older unified-init), Synapse starts as before.
     entrypoint: [/bin/sh, -c]
     command:
-      - 'if [ -f /data/synapse_start.py ]; then exec python /data/synapse_start.py; fi; exec python -m synapse.app.homeserver --config-path /data/homeserver.yaml'
+      - 'mkdir -p /data/tmp && rm -rf /data/tmp/*; if [ -f /data/synapse_start.py ]; then exec python /data/synapse_start.py; fi; exec python -m synapse.app.homeserver --config-path /data/homeserver.yaml'
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,uid=1000,gid=1000"]
+    # Issue 524: Synapse spools each upload body to a temp file; big files (up to 4 GB) need the data disk, not /tmp.
+    environment:
+      TMPDIR: /data/tmp
     mem_limit: 768m
     pids_limit: 128
     volumes:
@@ -202,9 +205,12 @@ services:
     # Upstream bridgev2 + reproducible album patch; see plumbing/telegram-bridge.
     image: ${TELEGRAM_IMAGE:-ghcr.io/humanitylabs-org/wizard-telegram-bridge:sha-ab4c7a48fc2ed25ad60b530ec991a74452fda77c@sha256:c1f7d6246fe8d656c33f21115d02ec70cb507c51442fce4fe92ce1bf40d7388d}
     user: "1000:1000"
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint: [/bin/sh, -c]
     command:
-      - 'while [ ! -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-telegram -c /data/config.yaml'
+      - 'while [ ! -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-telegram -c /data/config.yaml'
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -278,11 +284,14 @@ services:
   whatsapp:
     image: dock.mau.dev/mautrix/whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-whatsapp -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-whatsapp -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -314,11 +323,14 @@ services:
   signal:
     image: dock.mau.dev/mautrix/signal@sha256:39afa721aa69472b2e91c75bd7d81a739e47f7e480fc0ff5ac8247af28eb2d0a
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-signal -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-signal -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -350,11 +362,14 @@ services:
   slack:
     image: dock.mau.dev/mautrix/slack@sha256:0de822d47926b7077322a4fa9f349cd024af13107ab4bc63a0962dc53ef72a63
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-slack -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-slack -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -386,11 +401,14 @@ services:
   line:
     image: ${MESSENGER_LINE_IMAGE:-ghcr.io/humanitylabs-org/wizard-line-bridge:sha-b1c581236bc09568bf781ab54b0d88da7576343e@sha256:b5a2e988bd87d28531834c10accc47911d48bdca5073a94c9316381e3cf24804}
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/matrix-line -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/matrix-line -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -422,11 +440,14 @@ services:
   instagram:
     image: dock.mau.dev/mautrix/meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-meta -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-meta -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -458,11 +479,14 @@ services:
   facebook:
     image: dock.mau.dev/mautrix/meta@sha256:ddb17fb65f52e2166ed73643f47b95a4638521150f7434087f4e0423680b0b1e
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-meta -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-meta -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -494,11 +518,14 @@ services:
   twitter:
     image: dock.mau.dev/mautrix/twitter@sha256:7f70378b4bd00530f790c9282ff844cefd7900be955c998012b30ebbebc158cd
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-twitter -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-twitter -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -530,11 +557,14 @@ services:
   linkedin:
     image: dock.mau.dev/mautrix/linkedin@sha256:db88d8c2c4a0397d00777f856771a7d3174ee4ec0436a1fd5f56330cb91cb6b0
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-linkedin -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-linkedin -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -566,11 +596,14 @@ services:
   gmessages:
     image: dock.mau.dev/mautrix/gmessages@sha256:afeca2d14a01fac919c8fb94b04bf812db78e29425ceafe042508d7aea9e50a8
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/mautrix-gmessages -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-gmessages -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -602,11 +635,14 @@ services:
   dots:
     image: ghcr.io/humanitylabs-org/wizard-dots-bridge:sha-9217753b7699ec3f259b00cdc56c79c63f61cc5f@sha256:ef02327c496a707e7aea242cc012673708a70b56664948f6c8352c75850cc326
     user: 1000:1000
+    # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
+    environment:
+      TMPDIR: /data/tmp
     entrypoint:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; exec /usr/bin/chatgpt-dots -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/chatgpt-dots -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL

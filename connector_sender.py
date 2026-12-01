@@ -64,7 +64,7 @@ import threading
 import time
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
-from unified import fail, http
+from unified import fail, http, FileBody
 from engine import EngineError
 from connectors import PROVIDERS
 
@@ -186,7 +186,8 @@ class LocalOwnerSender:
         headers = {'Accept': 'application/json'}
         if token:
             headers['Authorization'] = 'Bearer ' + token
-        if isinstance(body, bytes):
+        stream = None
+        if isinstance(body, (bytes, FileBody)):
             # Any-file MIME is allowed only with the fixed neutral name (James, 26 Oct 2026).
             mime_ok = content_type in ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'audio/ogg', 'audio/webm', 'audio/mp4',
                                        'video/mp4', 'video/quicktime', 'video/webm')  # videos: issue 402
@@ -196,6 +197,10 @@ class LocalOwnerSender:
                 fail('sender_route_denied', 'Unapproved upload', 403)
             encoded = body
             headers['Content-Type'] = content_type
+            if isinstance(body, FileBody):
+                # Issue 524: a big file or video streams from the data disk to the homeserver, never read into memory.
+                encoded = stream = body.path.open('rb')
+                headers['Content-Length'] = str(body.size)
         else:
             if u.path == '/_matrix/media/v3/upload' and q.get('filename') == ['attachment']:
                 fail('sender_route_denied', 'Unapproved upload', 403)
@@ -224,7 +229,7 @@ class LocalOwnerSender:
                     if len(prior) > 512 or len(self._login_redactions) > 64 or route.startswith('/login/cancel/'):
                         self._login_redactions.pop(redaction_key, None)
         # Only step workers use the long bound; other owner writes retain 65s.
-        limit = 620 if login_route and route.startswith('/login/step/') else 65
+        limit = 620 if login_route and route.startswith('/login/step/') else 600 if stream is not None else 65
         try:
             with self.opener.open(Request(base + path, data=encoded, headers=headers, method=method), timeout=min(timeout, limit)) as response:
                 result = json.loads(response.read(8 * 1024 * 1024))
@@ -272,6 +277,9 @@ class LocalOwnerSender:
         except (ValueError, OSError):
             # No raw upstream response, URL, submitted secret or QR in diagnostics.
             fail('owner_transport_failed', 'Private owner transport failed', 502)
+        finally:
+            if stream is not None:
+                stream.close()
 
     def bootstrap(self, inbox):
         """Local normal mode only: register or log in to the fixed private owner."""

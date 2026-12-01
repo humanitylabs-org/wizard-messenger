@@ -497,7 +497,9 @@ class ViewHandler(Handler):
             stream.close()
     def _blob(self,blob):
         # Media: private cache, Range for audio/video seeking, inline only for safe types.
-        size=blob.path.stat().st_size
+        growing=getattr(blob,'growing',None)
+        # Issue 524: a big file still downloading is served from its part file at its full size; reads wait for bytes.
+        size=growing.total if growing is not None else blob.path.stat().st_size
         start,end,status=0,size-1,200
         rng=re.fullmatch(r'bytes=(\d*)-(\d*)',self.headers.get('Range','').strip())
         if rng and size:
@@ -518,12 +520,13 @@ class ViewHandler(Handler):
         self.send_header('Content-Security-Policy',"default-src 'none'; sandbox")
         self.send_header('Content-Disposition',download_disposition(blob))
         self.end_headers()
-        with blob.path.open('rb') as f:
-            f.seek(start); left=end-start+1
+        with (growing.open() if growing is not None else blob.path.open('rb')) as f:
+            f.seek(start); left=end-start+1; at=start
             while left>0:
+                if growing is not None and not growing.wait_for(at+min(65536,left)): break
                 chunk=f.read(min(65536,left))
                 if not chunk: break
-                self.wfile.write(chunk); left-=len(chunk)
+                self.wfile.write(chunk); left-=len(chunk); at+=len(chunk)
         return None
     def _passkey(self,method,path):
         # Fingerprint/face unlock: opens a browser session only; never the encrypted vault.

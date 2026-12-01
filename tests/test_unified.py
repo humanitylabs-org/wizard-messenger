@@ -1022,7 +1022,7 @@ class SignalMvpTests(unittest.TestCase):
         pic = {'msgtype': 'm.image', 'body': 'p.jpg', 'url': 'mxc://messenger.internal/p', 'info': {'mimetype': 'image/jpeg'}}
         doc = {'msgtype': 'm.file', 'body': 'a.pdf', 'url': 'mxc://messenger.internal/d', 'info': {'mimetype': 'application/pdf'}}
         self.ingest(self.event('$old', pic, ts=1000), self.event('$mine', pic, sender='@owner:messenger.internal', ts=1000), self.event('$doc', doc))
-        self.inbox.media = lambda mid, kind: 'blob-%s-%s' % (mid, kind)
+        self.inbox.media = lambda mid, kind, **_: 'blob-%s-%s' % (mid, kind)
         while not self.inbox.photo_queue.empty():
             self.inbox.photo_queue.get_nowait()
         thumb = lambda mid: self.inbox.dispatch('GET', '/api/unified/media/' + mid, {}, {'kind': ['thumb']})
