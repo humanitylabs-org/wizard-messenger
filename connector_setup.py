@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import synapse_postgres
 from unified_setup import write
+from bridge_health import LOG_WRITER
 
 EXTRA_NETWORKS = ('whatsapp', 'signal', 'slack', 'line', 'instagram', 'facebook', 'twitter', 'linkedin', 'gmessages', 'dots')
 
@@ -91,7 +92,9 @@ def setup_connectors(root, enabled=()):
         # Private plaintext Matrix is the existing app contract, not end-to-end to the browser.
         config['encryption'].update(allow=False, default=False, require=False)
         config['double_puppet'].update(servers={}, secrets={'messenger.internal': 'as_token:' + old_keys['doublepuppet']})
-        config['logging'] = {'min_level': 'error', 'writers': [{'type': 'stdout', 'format': 'json'}]}
+        # Issue 540: the error lines also go to a small file Messenger reads (bridge_health), because a bridge can stay
+        # CONNECTED while the network refuses every request for the account.
+        config['logging'] = {'min_level': 'error', 'writers': [{'type': 'stdout', 'format': 'json'}, dict(LOG_WRITER)]}
         apply_history_settings(name, config, synapse_postgres.history(root))
         write(folder / 'config.yaml', config)
         write(root / 'matrix' / (name + '-registration.yaml'), {

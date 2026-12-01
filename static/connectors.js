@@ -647,7 +647,9 @@
       const text = element('div', 'c-card-text'); text.append(element('strong', '', provider.label), element('span', 'c-pill ' + tone, stateText));
       top.append(text); section.append(top);
       const flows = provider.flows || [];
-      if (ABOUT[provider.network] && flows.length) section.append(element('p', 'helper', ABOUT[provider.network]));
+      // Issue 540: why it needs reconnecting, in the network's own words for the owner.
+      if (provider.state === 'degraded' && provider.message) section.append(element('p', 'helper c-reason', provider.message));
+      if (ABOUT[provider.network] && flows.length && provider.state !== 'degraded') section.append(element('p', 'helper', ABOUT[provider.network]));
       if (provider.network === 'line' && ['not_configured', 'unavailable'].includes(provider.state)) {
         section.append(element('p', 'helper', 'Set up the private LINE connection first. Then choose a QR code or email sign-in. Only you enter your LINE sign-in details.'));
         button(section, provider.state === 'not_configured' ? 'Set up LINE' : 'Retry LINE setup', () => setupLine(provider), 'primary wide');
@@ -683,6 +685,7 @@
         else if (phone && flow.id === 'phone' && provider.network !== 'telegram') name = 'Link on this phone';
         button(section, name, async () => start(provider.network, flow.id), i === 0 ? 'primary c-go' : 'c-link').setAttribute('aria-label', name + ' for ' + provider.label);
       });
+      if (provider.state === 'degraded' && provider.logins?.length) disconnectButton(section, provider);
       return section;
     }
     // A connected account's options: who it is, Disconnect, and Back. Opened from its tile.
@@ -692,21 +695,33 @@
       await cancel(); if (mine !== generation) return;
       const who = (provider.logins || []).map(l => l.name).filter(Boolean).join(', ');
       root.replaceChildren(heading(provider.network, provider.label), element('p', 'helper c-manage-who', (who ? who + ' · ' : '') + 'Connected'));
-      button(root, 'Disconnect ' + provider.label, async () => {
+      disconnectButton(root, provider);
+      button(root, 'Back to accounts', async () => show(), 'c-link c-back');
+      root.querySelector('.c-disconnect')?.focus?.();
+    }
+    function disconnectButton(where, provider) {
+      return button(where, 'Disconnect ' + provider.label, async () => {
         if (global.confirm && !global.confirm('Disconnect ' + provider.label + '? Its chats leave this Messenger. Nothing changes on ' + provider.label + ' itself.')) return;
         await request(provider.network, 'disconnect', {}); await show(); options.onChange?.(provider.network);
       }, 'secondary wide danger c-disconnect');
-      button(root, 'Back to accounts', async () => show(), 'c-link c-back');
-      root.querySelector('.c-disconnect')?.focus?.();
     }
     // Miguel: one flat tile for every account: the brand mark on its own, the name under it. Connected tiles add a small
     // green dot; networks that aren't available yet are the same tile, dimmed, with a small "Soon".
     function tile(p, kind) {
       const t = element('button', 'c-tile' + (kind === 'add' ? ' c-add' : kind === 'on' ? ' c-on' : ' c-soon')); t.type = 'button'; t.dataset.network = p.network;
       const icon = element('span', 'c-tile-icon'); icon.append(mark(p.network));
-      if (kind === 'on') icon.append(element('span', 'c-tile-dot'));
+      // Issue 540: a signed-in account that doesn't work (the bridge lost it, or the network refuses it) is not "connected".
+      const broken = kind === 'on' && p.state !== 'connected';
+      if (kind === 'on') icon.append(element('span', 'c-tile-dot' + (broken ? ' warn' : '')));
+      if (broken) t.classList.add('c-warn');
       t.append(icon, element('span', 'c-tile-name', p.label));
-      if (kind === 'on') {
+      if (broken) {
+        const [stateText] = STATE[p.state] || [p.state];
+        t.append(element('small', 'c-tile-sub', stateText));
+        t.title = p.message || stateText;
+        t.setAttribute('aria-label', p.label + ', ' + stateText.toLowerCase() + (p.message ? '. ' + p.message : ''));
+        t.onclick = () => selectProvider(p);
+      } else if (kind === 'on') {
         const who = (p.logins || []).map(l => l.name).filter(Boolean).join(', ');
         if (who) t.title = who;
         t.setAttribute('aria-label', p.label + ' connected' + (who ? ', ' + who : '') + '. Options');

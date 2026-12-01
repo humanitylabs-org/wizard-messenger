@@ -161,6 +161,7 @@ class Connectors:
         self._lock = threading.RLock()
         self._jobs = {}
         self._starting = set()
+        self.account_health = None  # bridge_health.BridgeHealth, set by ConnectorInbox (issue 540)
 
     def provider(self, network):
         if network not in PROVIDERS:
@@ -197,6 +198,11 @@ class Connectors:
                                timeout=LOGIN_TIMEOUT if path.startswith('/_matrix/provision/v3/login/step/') else 65)
         return self.reader(base, path, method, body, token, timeout)
 
+    def signed_in(self, network):
+        """A finished sign-in: earlier refusals (issue 540) no longer say anything about this account."""
+        if self.account_health is not None:
+            self.account_health.signed_in(network)
+
     def status(self, network):
         p = self.provider(network)
         base = {'network': network, 'label': p.label, 'supported': p.supported,
@@ -217,6 +223,11 @@ class Connectors:
             logins = result.get('logins') or []
             # Existing credentials aren't proof the remote account is connected.
             connected = any((l.get('state') or {}).get('state_event', l.get('state_event')) == 'CONNECTED' for l in logins)
+            # Issue 540: CONNECTED is the bridge's word; a network refusing every request for the account is not working.
+            refused = self.account_health.refused(network) if connected and self.account_health is not None else None
+            if refused:
+                connected = False
+                base.update(message=refused['reason'], refused={'since': refused['since'], 'last': refused['last']})
             base['capabilities'].update(bridge_live=True, account_connected=connected)
             base.update(state='connected' if connected else ('degraded' if logins else 'disconnected'),
                         flows=[{'id': f['id'], 'name': f.get('name', f['id'])} for f in result.get('login_flows', []) if f.get('id') in p.flows],
@@ -243,6 +254,7 @@ class Connectors:
         # Never persist submitted fields, login tokens or QR provisioning data.
         if result['type'] == 'complete':
             self.pending.pop(network, None)
+            self.signed_in(network)
         else:
             values = [result.get(k) for k in ('login_id', 'step_id', 'type')]
             if not all(isinstance(v, str) and TOKEN.fullmatch(v) for v in values):
