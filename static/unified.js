@@ -2470,11 +2470,14 @@
         // Own last message always reads "You:", never the owner's display name; groups name the other sender.
         const who = p.last.outgoing ? 'You' : groups && p.last.sender ? nameOf(p.last.sender).split(' ')[0] : '';
         const line = node('span', 'u-snippet' + (p.last.outgoing ? ' mine' : ''));
-        if (who) line.append(node('span', 'u-snippet-who', who + ': '));
+        if (p.last.outgoing && p.last.failed) line.append(node('span', 'u-snippet-fail', 'Not delivered: ')); // issue 541
+        else if (who) line.append(node('span', 'u-snippet-who', who + ': '));
         line.append(snippet(p.last) || ''); bottom.append(line);
       }
       if (p.unread_mentions) bottom.append(node('span', 'u-badge u-mention-badge', '@'));
       if (p.unread) bottom.append(node('span', 'u-badge' + (p.muted || isLow(p) || isMedium(p) ? ' muted' : ''), p.unread > 99 ? '99+' : String(p.unread)));
+      else if (p.last?.outgoing && p.last.failed) bottom.append(node('span', 'u-ticks fail', '!')); // issue 541: never a sent tick
+      else if (p.last?.outgoing && p.last.sending) bottom.append(node('span', 'u-ticks', '◷'));
       else if (p.last?.outgoing) bottom.append(node('span', 'u-ticks' + (p.peer_read_ts >= p.last.timestamp ? ' read' : ''), p.peer_read_ts >= p.last.timestamp ? '✓✓' : '✓'));
       info.append(top, bottom);
       const extra = networksOf(p).length > 1 ? networksOf(p).map(netLabel) : []; // labels live in the filter chips
@@ -3396,7 +3399,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = m.outgoing && p.peer_read_ts >= m.timestamp;
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = bubble(m, pos, {auto, multi, group, read, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -3605,12 +3608,16 @@
     if (m.edited && !m.deleted) meta.append(node('span', 'u-edited', 'edited'));
     meta.append(node('time', '', new Date(m.timestamp).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
     if (m.outgoing && m.pending && (m.msgtype === 'm.file' || m.msgtype === 'm.video')) { const pr = node('span', 'u-send-progress', m.progress == null ? '' : sendProgress(m.progress)); pr.dataset.progress = m.client_id || m.id; pr.setAttribute('aria-live', 'polite'); meta.append(pr); }
-    if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ''), ctx.read ? '✓✓' : '✓'));
+    // Issue 541: `sending` = the box has it, the network has not confirmed it yet: a clock, never a tick.
+    if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending || m.sending || m.resending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ''), ctx.read ? '✓✓' : '✓'));
     b.append(meta);
     if (m.mentioned && !m.outgoing) { row.classList.add('u-mentioned'); b.prepend(node('span','u-mention-notice','@ You were mentioned')); }
     row.append(b);
     if (m.failed) {
-      row.append(button(m.failed === true ? 'Not sent · Tap to retry' : 'Not sent · ' + m.failed + ' · Retry', () => m.retry ? m.retry() : null, 'u-retry link'));
+      // Issue 541: a failed row from the box reached the bridge but its network never took it; Retry sends it again from the box.
+      const undelivered = !m.retry && typeof m.failed === 'string';
+      row.append(button(m.failed === true ? 'Not sent · Tap to retry' : (undelivered ? 'Not delivered · ' : 'Not sent · ') + m.failed + ' · Retry',
+        () => m.retry ? m.retry() : undelivered ? resend(m) : null, 'u-retry link'));
       if (m.saveRecording) row.append(button('Save recording', () => m.saveRecording(), 'u-voice-save link'));
     }
     if (m.reactions?.length) {
@@ -4484,6 +4491,19 @@
       op.resolve();
     }
     return done;
+  }
+  // Issue 541: send a message its network never took again. The box answers with the new row (same client id,
+  // so it takes the failed bubble's place) and the ids it replaced (a photo group's other tiles).
+  async function resend(m) {
+    if (m.resending) return;
+    const pid = view.id; m.resending = true; paintThread();
+    try {
+      const r = await call('messages/' + encodeURIComponent(m.id) + '/retry', {});
+      const t = store.threads[pid], gone = new Set(r.replaced || []);
+      if (t) for (let i = t.messages.length - 1; i >= 0; i--) if (gone.has(t.messages[i].id)) t.messages.splice(i, 1);
+      mergeMessages(pid, r.messages?.length ? r.messages : [r.message]);
+    } catch (e) { m.resending = false; error(e); }
+    if (s.person === pid) paintThread();
   }
   async function del(m, everyone) {
     // Never window.confirm: the Mac app's web view has no confirm panel, so it silently answers no.

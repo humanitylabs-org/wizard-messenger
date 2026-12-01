@@ -177,6 +177,9 @@ button { touch-action: manipulation; }
 .u-badge { flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 .u-ticks { flex-shrink: 0; font-size: 12px; color: var(--ink-3); letter-spacing: -2px; }
 .u-ticks.read { color: var(--link); }
+/* Issue 541: the chat's last message never reached its network. */
+.u-ticks.fail { color: var(--err); font-weight: 700; letter-spacing: 0; }
+.u-snippet-fail { color: var(--err); font-weight: 600; }
 .u-when, .u-message footer, .u-dur, .u-rec-time { font-variant-numeric: tabular-nums; }
 /* skeletons instead of "Loading…" */
 .u-skeleton { padding: 4px 0; }

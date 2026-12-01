@@ -87,6 +87,9 @@ def setup_connectors(root, enabled=()):
         config['database'].update(type='sqlite3-fk-wal', uri='file:/data/%s.db?_txlock=immediate' % name, max_open_conns=1, max_idle_conns=1)
         config['bridge']['permissions'] = {'*': 'block', '@owner:messenger.internal': 'admin'}
         config['matrix']['federate_rooms'] = False
+        # Issue 541: answer every send with com.beeper.message_send_status, so Messenger shows a message as
+        # sent only once the network took it, and Not delivered when it refused or never answered.
+        config['matrix']['message_status_events'] = True
         config['provisioning'].update(shared_secret=private['provisioning'], allow_matrix_auth=False, debug_endpoints=False, enable_session_transfers=False)
         # Private plaintext Matrix is the existing app contract, not end-to-end to the browser.
         config['encryption'].update(allow=False, default=False, require=False)
