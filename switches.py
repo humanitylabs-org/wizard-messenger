@@ -62,6 +62,10 @@ SWITCHES = (
                     'unchanged.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#528']},
+    {'id': 'filter-bar', 'name': 'One filter bar',
+     'description': "On a phone, Human chats' bottom becomes one floating bar of three pills: All, Unread and Filter. Filter opens one short list with your labels and networks (Priority and Type under More filters), and one filter is on at a time. The + button goes; New chat is the first item in the list's ⋯ menu. The desktop is unchanged.",
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#547']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

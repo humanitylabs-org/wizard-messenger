@@ -80,7 +80,10 @@ class SwitchEndpoint(unittest.TestCase):
                                'search, filters and the other icons) moves to the bottom of the screen, right above '
                                'Wizard\'s bar, in thumb reach, looking exactly as it does at the top. Only the title '
                                'stays on top. The desktop is unchanged.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}, {
+                'id': 'filter-bar', 'name': 'One filter bar',
+                'description': "On a phone, Human chats' bottom becomes one floating bar of three pills: All, Unread and Filter. Filter opens one short list with your labels and networks (Priority and Type under More filters), and one filter is on at a time. The + button goes; New chat is the first item in the list's ⋯ menu. The desktop is unchanged.",
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#547']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -525,7 +528,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs', 'filter-bar'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
