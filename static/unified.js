@@ -4305,12 +4305,16 @@
     a.classList.toggle('known', !!job?.loaded && !!total);
     a.querySelector('.u-file-size').textContent = downloadLabel(job, size, fmtSize);
   }
+  // Issue 525: an old Telegram "Too large file" line opened as the file says why it can't ("Telegram no longer has this file").
+  async function boxSaid(r) {
+    try { const said = (await r.json())?.error?.message; return typeof said === 'string' ? said.slice(0, 160) : ''; } catch { return ''; }
+  }
   function saveFile(m) {
     const url = mediaURL(m.id), name = m.media?.filename || 'file';
     const run = downloads.start(m.id, async report => {
       report({total: m.media?.size || 0});
       const r = await fetch(url, {credentials: 'same-origin'});
-      if (!r.ok) throw new Error('Could not download ' + name + '. Try again.');
+      if (!r.ok) throw new Error((m.media?.original && await boxSaid(r)) || 'Could not download ' + name + '. Try again.');
       // Issue 524: a big file (over BIG_SAVE) is never held in this page's memory: the box streams it while it still
       // fetches it, and the browser's own download (Android's download manager in the app) shows the progress.
       if (appDownloads() || (m.media?.size || 0) > BIG_SAVE) {
