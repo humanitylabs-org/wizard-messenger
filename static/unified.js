@@ -479,6 +479,7 @@
     const T = g?.Translator, D = g?.LanguageDetector;
     if (!text || !text.trim() || typeof T?.create !== 'function' || typeof D?.create !== 'function') return null;
     try {
+      if (typeof D.availability === 'function' && await D.availability() !== 'available') return null; // issue 530: no detector download on a tap
       const detector = await D.create();
       const best = (await detector.detect(text))?.[0];
       detector.destroy?.();
@@ -486,7 +487,16 @@
       if (source && source === target && opts?.same) return {text: text.trim(), source, same: true};
       if (!source || source === 'und' || source === target) return null;
       const pair = {sourceLanguage: source, targetLanguage: target};
-      if (typeof T.availability === 'function' && await T.availability(pair) === 'unavailable') return null;
+      // Issue 530: only a language pack already on this device is used. create() for a pack still to download waits for
+      // that download (many seconds) while the box's own model answers in well under a second, so anything but
+      // 'available' goes to the box now; opts.warm (a tap) starts the download in the background for next time.
+      if (typeof T.availability === 'function') {
+        const ready = await T.availability(pair);
+        if (ready !== 'available') {
+          if (opts?.warm && (ready === 'downloadable' || ready === 'downloading')) Promise.resolve().then(() => T.create(pair)).then(t => t?.destroy?.(), () => {});
+          return null;
+        }
+      }
       const translator = await T.create(pair);
       const out = await translator.translate(text);
       translator.destroy?.();
@@ -3339,7 +3349,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = m.outgoing && p.peer_read_ts >= m.timestamp;
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, pos, read, shown[m.id], m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = bubble(m, pos, {auto, multi, group, read, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -3530,7 +3540,16 @@
         const local = shown[m.id] === 'translated' && deviceText(m), translated = local || (shown[m.id] === 'translated' && m.translated);
         b.append(richText('u-text', translated || m.original, translated ? null : m));
         if (local) b.append(node('p', 'u-original u-on-device', 'Translated on this device'));
-        if (foreignScript(m.original)) b.append(button(translated ? 'Show original' : 'Translate', () => translate(m), 'u-translate link'));
+        if (foreignScript(m.original)) {
+          const state = translating.get(m.id);
+          if (state === 'busy') {
+            const wait = button('Translating…', null, 'u-translate link busy'); wait.disabled = true; wait.setAttribute('aria-busy', 'true');
+            wait.prepend(node('span', 'u-translate-spin')); b.append(wait);
+          } else {
+            if (state) b.append(node('p', 'u-original error u-translate-error', state));
+            b.append(button(state ? 'Retry' : translated ? 'Show original' : 'Translate', () => translate(m), 'u-translate link'));
+          }
+        }
       }
     }
     if (!m.deleted) for (const photo of m.photos || [m]) if (!photo.deleted && photo.links?.length) for (const [i, l] of photo.links.entries()) b.append(linkCard(photo, l, i));
@@ -4109,15 +4128,29 @@
   }
   const transcriptionText = new Map(); // retain a successful result if saving failed: Retry only saves, never bills twice
   function jumpTo(id) { const post = albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === id || m.photos?.some(p => p.id === id)); const el = view.scroll?.querySelector('[data-id="' + CSS.escape(post?.id || id) + '"]'); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
+  // Issue 530: a tap on Translate registers at once. The message's state ('busy', or the plain error of the last try) is
+  // painted before any await: a spinner + "Translating…" (disabled, so a second tap starts nothing), then the
+  // translation, or the error with Retry. Each message has its own state, so one slow translation holds no other tap.
+  const translating = new Map(); // message id -> 'busy' | error text
   function translate(m) {
-    action(async () => {
-      if (shown[m.id] !== 'translated' && !m.translated && !deviceText(m)) {
-        const local = await deviceTranslate(m.original, 'en', globalThis); // issue 199: always tried first, Tinfoil only as fallback
+    if (translating.get(m.id) === 'busy') return;
+    if (shown[m.id] === 'translated' || m.translated || deviceText(m)) { translating.delete(m.id); shown[m.id] = shown[m.id] === 'translated' ? 'original' : 'translated'; paintThread(); return; }
+    translating.set(m.id, 'busy'); paintThread();
+    (async () => {
+      try {
+        // Issue 199: this device's own translator when its language pack is installed, else the box's model.
+        const local = await deviceTranslate(m.original, 'en', globalThis, {warm: true});
         if (local) onDevice.set(m.id, {original: m.original, text: local.text});
-      }
-      if (shown[m.id] !== 'translated' && !m.translated && !deviceText(m)) { const r = await call('messages/' + encodeURIComponent(m.id) + '/translate', {}); if (r.error) throw new Error(r.error); m.translated = r.translated; }
-      shown[m.id] = shown[m.id] === 'translated' ? 'original' : 'translated'; paintThread();
-    });
+        else {
+          const r = await call('messages/' + encodeURIComponent(m.id) + '/translate', {});
+          if (r?.error) throw new Error(r.error);
+          if (!r?.translated) throw new Error('Could not translate this message.');
+          m.translated = r.translated;
+        }
+        translating.delete(m.id); shown[m.id] = 'translated';
+      } catch (e) { translating.set(m.id, restartError(e) ? RESTARTING : (e?.message || 'Could not translate this message.')); }
+      paintThread();
+    })();
   }
 
   // Shared by both message renderers. Chat-row holdToMenu deliberately stays separate.

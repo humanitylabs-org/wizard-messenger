@@ -33,9 +33,31 @@ test('a region tag is cut to the base language', async () => {
   assert.deepEqual(calls.find(c => c[0] === 'create')[1], {sourceLanguage: 'zh', targetLanguage: 'en'});
 });
 
-test('a language pack still to download is fine (the tap downloads it)', async () => {
-  const {g} = fakeBrowser({availability: 'downloadable'});
-  assert.equal((await deviceTranslate('สวัสดี', 'en', g)).text, 'Hello');
+test('issue 530: a language pack still to download is not waited for (the box answers instead)', async () => {
+  for (const availability of ['downloadable', 'downloading']) {
+    const {g, calls} = fakeBrowser({availability});
+    assert.equal(await deviceTranslate('สวัสดี', 'en', g), null, availability);
+    assert.equal(calls.some(c => c[0] === 'create'), false, 'auto-translate starts no download');
+  }
+});
+
+test('issue 530: a tap (opts.warm) starts the pack download in the background for next time, without waiting', async () => {
+  const {g, calls} = fakeBrowser({availability: 'downloadable'});
+  let finish;
+  g.Translator.create = pair => { calls.push(['create', pair]); return new Promise(r => { finish = r; }); };
+  assert.equal(await deviceTranslate('สวัสดี', 'en', g, {warm: true}), null, 'answers before the download ends');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(calls.filter(c => c[0] === 'create'), [['create', {sourceLanguage: 'th', targetLanguage: 'en'}]]);
+  finish({destroy() { calls.push(['translator.destroy']); }});
+  await new Promise(r => setImmediate(r));
+  assert.ok(calls.some(c => c[0] === 'translator.destroy'), 'the warmed translator is let go');
+});
+
+test('issue 530: a language detector still to download is not waited for either', async () => {
+  const {g, calls} = fakeBrowser();
+  g.LanguageDetector.availability = async () => 'downloadable';
+  assert.equal(await deviceTranslate('สวัสดี', 'en', g), null);
+  assert.equal(calls.length, 0);
 });
 
 test('null whenever this browser cannot, so Translate falls back to the box', async () => {
