@@ -57,7 +57,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-cryptog
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && \
     python3 -m venv /opt/argos && /opt/argos/bin/pip install --no-cache-dir ctranslate2==4.9.0 sentencepiece==0.2.1 && \
     rm -rf /var/lib/apt/lists/* && /opt/argos/bin/python -c "import ctranslate2, sentencepiece"
-COPY connector_setup.py connectors.py connector_inbox.py connector_web.py connector_sender.py browser_signin.py /app/
+COPY connector_setup.py connectors.py bridge_health.py connector_inbox.py connector_web.py connector_sender.py browser_signin.py /app/
 COPY readiness/search.py readiness/__init__.py /app/readiness/
 COPY push_notifications /app/push_notifications
 ARG MESSENGER_BUILD_PUSH=0

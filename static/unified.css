@@ -1010,6 +1010,8 @@ html[data-split][data-private-view] #chat-back { display: none !important; }
 /* The dot's ring is painted with the sheet's own layers, so it matches the background in every skin. */
 .c-tile-dot { position: absolute; right: -4px; bottom: -4px; width: 15px; height: 15px; border-radius: 50%; background: linear-gradient(var(--surface), var(--surface)), var(--sheet-solid); }
 .c-tile-dot::after { content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--ok); }
+.c-tile-dot.warn::after { background: var(--warn); } /* issue 540: signed in but not working */
+.c-tile.c-warn .c-tile-sub { color: var(--warn); white-space: normal; text-align: center; }
 .c-tile.busy { opacity: .6; cursor: progress; }
 .c-tile.c-soon:disabled { opacity: .45; cursor: default; }
 /* The plus at the end of Your accounts: one quiet circle; it turns into a close mark while Add an account is open. */
