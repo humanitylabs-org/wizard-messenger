@@ -51,7 +51,7 @@ TOOLS = [
           'newest first. Needs Read-only or higher.',
           {'network': _string('Only this network, e.g. whatsapp, telegram, instagram, line, slack, wizard'),
            'kind': {'type': 'string', 'enum': ['all', 'person', 'group'], 'description': 'Direct chats, groups or both (default all)'},
-           'query': _string('Only chats whose name contains this text'),
+           'query': _string('Only chats whose name contains this text, or whose phone number matches it in any format'),
            'limit': _int('Max chats, default 50, up to 200')}),
     _tool('messenger_read_thread', 'Read recent messages in one chat (oldest first). Does not mark anything read. '
           'Needs Read-only or higher.',
@@ -292,11 +292,19 @@ def list_chats(handler, caller, args):
             people += unified.store.people(k)
         people.sort(key=lambda p: -(p.get('last') or {}).get('timestamp', 0))
         chats = [_chat(p) for p in people]
+        # Issue 539: a number query matches by its digits, also the number behind a chat titled by a name.
+        for chat, p in zip(chats, people):
+            chat['_numbers'] = [p.get('display_name')] + [i.get('label') for i in p.get('identities') or []] + \
+                               [a.get('phone') for a in p.get('accounts') or []]
     if network:
         wanted = 'Wizard' if network in ('wizard', 'messenger') else _net(network)
         chats = [c for c in chats if any(ch['network'] == wanted for ch in c['channels'])]
     if query:
-        chats = [c for c in chats if query in (c['title'] or '').casefold()]
+        from unified import number_matches
+        chats = [c for c in chats if query in (c['title'] or '').casefold()
+                 or number_matches(query, c.get('_numbers') or [c['title']] + [ch.get('label') for ch in c['channels']])]
+    for c in chats:
+        c.pop('_numbers', None)
     return {'chats': chats[:limit], 'total': len(chats), 'note': UNTRUSTED}
 
 

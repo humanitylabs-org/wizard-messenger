@@ -760,3 +760,123 @@ class BackfillConfigTests(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WhatsAppLidTitleTests(Base):
+    """Issue 539: a WhatsApp contact under a privacy ID (LID) titled with a masked number ('+152****7550')."""
+    LID = 'lid-229021078028486'
+    PEER = '@whatsapp_lid-229021078028486:' + SERVER
+    MASKED = '+152****7550'
+    NUMBER = '+15206687550'
+
+    def test_a_masked_number_is_a_stand_in_and_numbers_read_like_people_write_them(self):
+        from unified import label_rank, label_kind, masked_number, pretty_number, dm_label, number_matches
+        for masked in (self.MASKED, '+1∙∙∙∙∙∙∙∙50', '+1 52∙∙∙∙∙∙50', '***7550'):
+            self.assertTrue(masked_number(masked), masked)
+            self.assertEqual(label_rank(masked), 0, masked)
+            self.assertEqual(label_kind(masked), 'masked')
+        for other in ('Josh', '+1 520-668-7550', 'R2-D2', '*NSYNC'):
+            self.assertFalse(masked_number(other), other)
+        self.assertEqual(pretty_number(self.NUMBER), '+1 520-668-7550')
+        self.assertEqual(pretty_number('+447700900123'), '+447700900123')
+        self.assertEqual(pretty_number('Josh'), 'Josh')
+        # the masked number stays only as the last resort, ahead of the generic stand-in
+        self.assertEqual(dm_label('person', None, [self.MASKED], set(), 'WhatsApp conversation'), self.MASKED)
+        self.assertEqual(dm_label('person', None, [self.NUMBER], set(), 'WhatsApp conversation'), '+1 520-668-7550')
+        for q in ('+1 520-668-7550', self.NUMBER, '520-668-7550', '(520) 668-7550', '5206687550', '0015206687550'):
+            self.assertTrue(number_matches(q, ['Josh', '+1 520-668-7550']), q)
+        self.assertFalse(number_matches('7550', [self.MASKED]))
+
+    def box(self, looked_up, known=True):
+        inbox = self.inbox()
+        inbox.learn_me = lambda: None
+        inbox.mine = {'@whatsapp_447700900999:' + SERVER}
+        dm, group = '!josh:' + SERVER, '!grp:' + SERVER
+        inbox.store.put('sync_token', 'previous')
+        for marker in ('meta_members_v4', 'meta_rescan_v4', 'meta_status_channel_v1'):
+            inbox.store.put(marker, '1')
+        name = {'v': self.MASKED}
+        calls = []
+
+        def state(room):
+            if room == group:
+                return [bridge('whatsapp', 'whatsapp', **{'com.beeper.room_type.v2': 'group'}), member(inbox.owner, 'owner'),
+                        member(self.PEER, name['v']), member('@whatsapp_lid-1:' + SERVER, 'Ann'),
+                        {'type': 'm.room.name', 'content': {'name': 'Hiking'}}]
+            return [bridge('whatsapp', 'whatsapp', **{'com.beeper.room_type.v2': 'dm'}), member(inbox.owner, 'owner'), member(self.PEER, name['v'])]
+
+        def matrix(path, *args, **kw):
+            if path.startswith('/sync?'):
+                return {'next_batch': 'next', 'rooms': {'join': {}}}  # no new message anywhere
+            if path.endswith('/state'):
+                return state(dm if 'josh' in path else group)
+            raise AssertionError(path)
+
+        def bridge_api(network, path, *args, **kw):
+            calls.append((network, path, kw.get('method', args[0] if args else 'GET')))
+            if path == '/contacts':
+                return {'contacts': []}  # not a saved contact
+            if path == '/resolve_identifier/' + self.LID:
+                if not known:  # the bridge's LID map has no number for this contact (yet)
+                    return {'id': self.LID, 'name': self.MASKED, 'mxid': self.PEER}
+                name['v'] = looked_up  # mautrix-whatsapp renames its contact as it answers
+                return {'id': self.LID, 'name': looked_up, 'identifiers': ['tel:' + self.NUMBER], 'mxid': self.PEER}
+            raise AssertionError(path)
+        # what an older release left on the box: both chats seen with the masked name, messages stored under it
+        with patch.object(inbox, 'mx', side_effect=matrix):
+            metas = {room: inbox.room_meta(room, {}) for room in (dm, group)}
+        ids = {room: inbox.store.identity('whatsapp', room, metas[room]['label'], metas[room]['kind']) for room in (dm, group)}
+        for i, room in enumerate((dm, group)):
+            inbox.store.add_message('$m%d' % i, ids[room], self.MASKED, False, 'see you on the 25th', 1766620800000 + i)
+        return inbox, ids, matrix, bridge_api, calls
+
+    def handler(self, inbox):
+        h = Mock()
+        h.service.unified = inbox
+        return h
+
+    def test_masked_title_takes_the_real_number_without_a_message_and_any_format_finds_it(self):
+        import agent_tools
+        inbox, ids, matrix, bridge_api, calls = self.box(self.NUMBER)
+        dm = ids['!josh:' + SERVER]
+        self.assertEqual(inbox.store.person(dm['person_id'])['display_name'], self.MASKED)  # before
+        with patch.object(inbox, 'mx', side_effect=matrix), patch.object(inbox.connectors, 'request', side_effect=bridge_api):
+            inbox.sync()
+        self.assertEqual(inbox.store.person(dm['person_id'])['display_name'], '+1 520-668-7550')
+        self.assertIn(('whatsapp', '/resolve_identifier/' + self.LID, 'GET'), calls)  # a read of the bridge's own store
+        self.assertFalse([c for c in calls if c[2] != 'GET'])
+        for q in ('+1 520-668-7550', self.NUMBER, '520-668-7550', '(520) 668-7550', '5206687550'):
+            got = agent_tools.list_chats(self.handler(inbox), None, {'query': q})['chats']
+            self.assertEqual([c['title'] for c in got], ['+1 520-668-7550'], q)
+            self.assertNotIn('_numbers', got[0])
+        # the shared group: the member and the sender of earlier messages lose the masked number too
+        group = ids['!grp:' + SERVER]
+        rows = inbox.store.messages(group['person_id'], None, 10)
+        self.assertEqual([r['sender'] for r in rows], [self.NUMBER])
+        self.assertEqual(inbox.store.person(group['person_id'])['display_name'], 'Hiking')
+
+    def test_a_push_name_titles_the_chat_and_the_number_still_finds_it(self):
+        import agent_tools
+        inbox, ids, matrix, bridge_api, calls = self.box('Josh')
+        dm = ids['!josh:' + SERVER]
+        with patch.object(inbox, 'mx', side_effect=matrix), patch.object(inbox.connectors, 'request', side_effect=bridge_api):
+            inbox.sync()
+        self.assertEqual(inbox.store.person(dm['person_id'])['display_name'], 'Josh')
+        for q in ('Josh', '+1 520-668-7550', '5206687550', '(520) 668-7550'):
+            got = agent_tools.list_chats(self.handler(inbox), None, {'query': q, 'kind': 'person'})['chats']
+            self.assertEqual([c['title'] for c in got], ['Josh'], q)
+        person = [p for p in inbox.store.people('person') if p['id'] == dm['person_id']][0]
+        self.assertEqual(person['accounts'][0]['phone'], '+1 520-668-7550')
+        for room in ids.values():
+            self.assertEqual([r['sender'] for r in inbox.store.messages(room['person_id'], None, 10)], ['Josh'])
+
+    def test_unknown_number_keeps_the_masked_title_and_asks_again_later_only(self):
+        inbox, ids, matrix, bridge_api, calls = self.box(None, known=False)
+        dm = ids['!josh:' + SERVER]
+        with patch.object(inbox, 'mx', side_effect=matrix), patch.object(inbox.connectors, 'request', side_effect=bridge_api):
+            inbox.sync()
+            inbox.dm_labels_checked -= 16 * 60
+            inbox.sync()
+        self.assertEqual(inbox.store.person(dm['person_id'])['display_name'], self.MASKED)
+        # once per pass for the chat, once an hour for the contact: never a stream of lookups
+        self.assertLessEqual(sum(1 for c in calls if c[1].startswith('/resolve_identifier/')), 3)

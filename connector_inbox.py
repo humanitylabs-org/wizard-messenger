@@ -6,7 +6,7 @@ own-name learning and silent first-discovery history import.
 """
 from unified import *
 from connectors import Connectors, MATRIX_NETWORKS, PROVIDERS, room_network, own_ghost
-from unified import dm_label, dm_more, label_kind, label_rank, topic_number, MXC
+from unified import dm_label, dm_more, label_kind, label_rank, masked_number, pretty_number, topic_number, MXC
 import synapse_postgres
 
 # Cached room_meta written before this version may have dropped a bridged room
@@ -22,7 +22,10 @@ DM_REPAIR_BATCH = 40
 DM_NUMBER_EVERY = 60 * 60
 # Bridges that look a contact up by its own id from their local store (GET resolve_identifier/<id>): the ghost's
 # localpart without the network prefix. Signal ghosts are @signal_<ACI uuid> (MakeUserID = aci.String()).
-RESOLVE_BY_ID = {'signal': re.compile(r'@signal_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):messenger\.internal')}
+# WhatsApp (issue 539): contacts under a privacy ID are ghosts @whatsapp_lid-<digits>; mautrix-whatsapp resolves
+# `lid-<digits>` from its own store (LID map + contacts: push name, else the real number), with no call to WhatsApp.
+RESOLVE_BY_ID = {'signal': re.compile(r'@signal_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):messenger\.internal'),
+                 'whatsapp': re.compile(r'@whatsapp_(lid-\d+):messenger\.internal')}
 
 
 def dm_sources(state, room_name, channel, members, other, own):
@@ -38,7 +41,7 @@ def dm_sources(state, room_name, channel, members, other, own):
             'topic': 'number' if topic_number(topic) else ('present' if isinstance(topic, str) and topic.strip() else 'absent')}
 
 
-def contact_label(entry, own):
+def contact_label(entry, own, pretty=True):
     """A title from the bridge's own contact entry (provisioning /contacts): its name, else a username, else the
     number (tel:), never a stand-in or the owner's own name."""
     if not isinstance(entry, dict):
@@ -49,7 +52,17 @@ def contact_label(entry, own):
     for rank in (2, 1):
         for name in found:
             if label_rank(name, own) == rank:
-                return name.strip()
+                return pretty_number(name.strip()) if pretty else name.strip()
+    return None
+
+
+def contact_phone(entry):
+    """The number in a bridge contact entry or lookup answer (its tel: identifier), else None (issue 539)."""
+    if not isinstance(entry, dict):
+        return None
+    for ident in entry.get('identifiers') or []:
+        if isinstance(ident, str) and ident.startswith('tel:') and label_rank(ident[4:], ()) == 1:
+            return pretty_number(ident[4:].strip())
     return None
 # WhatsApp fetches a contact's profile photo once, when the bridge first meets them. If that one request
 # fails the bridge stores the photo as unknown and does not ask again until something else resyncs that
@@ -195,6 +208,8 @@ class ConnectorInbox(UnifiedInbox):
             if peer:
                 meta['peer_name'] = peer
                 own = own - {peer}
+            if meta['kind'] == 'person' and isinstance(prior.get('peer_phone'), str):
+                meta['peer_phone'] = prior['peer_phone']  # the number the bridge gave earlier (issue 539)
             meta['label'] = dm_label(meta['kind'], label, [(e.get('content') or {}).get('displayname') for e in members],
                                      own, PROVIDERS[network].label + ' conversation', dm_more(state, other))
             if meta['kind'] == 'person':
@@ -204,6 +219,7 @@ class ConnectorInbox(UnifiedInbox):
             with self.store.db() as db:
                 row = db.execute('SELECT json FROM room_meta WHERE room=?', (room,)).fetchone()
             old = json.loads(row[0]) if row else None
+        self.unmask_senders(room, (old or {}).get('names'), meta.get('names'))
         with self.store.db() as db:
             db.execute('INSERT OR REPLACE INTO room_meta VALUES (?,?)', (room, json.dumps(meta, ensure_ascii=False)))
             # A picture that arrives (or changes) later must reach an Inbox that is already open: bump the
@@ -460,8 +476,75 @@ class ConnectorInbox(UnifiedInbox):
             if stuck:
                 self.store.repair_person_titles()
                 self.store.changed()
+            self.refresh_masked_members(now)
         except Exception as error:
             print('messenger: dm-label repair failed: %s' % type(error).__name__, flush=True)
+
+    def unmask_senders(self, room, before, after):
+        """Issue 539: messages stored while a contact was only known by a masked number ('+152****7550') take the name
+        or number the contact has now, in this chat."""
+        if not isinstance(before, dict) or not isinstance(after, dict):
+            return 0
+        moved = 0
+        for user, was in before.items():
+            now = after.get(user)
+            if masked_number(was) and isinstance(now, str) and not masked_number(now) and label_rank(now, ()) >= 1:
+                with self.store.db() as db:
+                    count = db.execute('UPDATE message SET sender=? WHERE sender=? AND identity_id IN '
+                                       '(SELECT id FROM identity WHERE address=?)', (now.strip(), was, room)).rowcount
+                    if count:
+                        db.execute('UPDATE identity SET seq=? WHERE address=?', (self.store.next_seq(), room))
+                moved += count
+        if moved:
+            self.store.changed()
+        return moved
+
+    def refresh_masked_members(self, now):
+        """Issue 539: WhatsApp contacts under a privacy ID that a chat (one-to-one or a group) still knows only by a
+        masked number. Ask mautrix-whatsapp to look each one up in its own store (push name, else the real number from
+        its LID map). That renames the contact on the bridge, and here this pass renames the member in every chat it
+        is in, plus the sender of its earlier messages. Each contact is asked at most every DM_NUMBER_EVERY seconds."""
+        pattern = RESOLVE_BY_ID['whatsapp']
+        tried = self.__dict__.setdefault('masked_tried', {})
+        rooms = {}
+        with self.store.db() as db:
+            rows = db.execute("SELECT room,json FROM room_meta WHERE json LIKE '%\"network\": \"whatsapp\"%'").fetchall()
+        for room, raw in rows:
+            try:
+                meta = json.loads(raw)
+            except ValueError:
+                continue
+            for user, name in (meta.get('names') or {}).items():
+                if isinstance(user, str) and pattern.fullmatch(user) and masked_number(name) and not self.is_me(user):
+                    rooms.setdefault(user, []).append(room)
+        due = sorted((u for u in rooms if now - tried.get(u, 0) >= DM_NUMBER_EVERY), key=lambda u: tried.get(u, 0))
+        for user in due[:DM_REPAIR_BATCH]:
+            tried[user] = now
+            try:
+                found = self.connectors.request('whatsapp', '/resolve_identifier/' + quote(pattern.fullmatch(user).group(1), safe=''),
+                                                timeout=20)
+            except Exception:
+                continue
+            if not isinstance(found, dict) or found.get('mxid') not in (None, user):
+                continue
+            name = contact_label(found, (), pretty=False)  # as the bridge names the member, so later syncs agree
+            if label_rank(name, ()) < 1:
+                continue
+            for room in rooms[user]:
+                with self.store.db() as db:
+                    row = db.execute('SELECT json FROM room_meta WHERE room=?', (room,)).fetchone()
+                meta = json.loads(row[0]) if row else None
+                if not meta or not masked_number((meta.get('names') or {}).get(user)):
+                    continue
+                before = dict(meta['names'])
+                meta['names'][user] = name
+                if meta.get('kind') == 'person' and contact_phone(found):
+                    meta['peer_phone'] = contact_phone(found)
+                with self.store.db() as db:
+                    db.execute('UPDATE room_meta SET json=? WHERE room=?', (json.dumps(meta, ensure_ascii=False), room))
+                if room in self.rooms:
+                    self.rooms[room] = meta
+                self.unmask_senders(room, before, meta['names'])
 
     def better_name(self, network, room, meta, label, here, own, answer, asked=False):
         """A title from the bridge's contact entry or lookup when it ranks above `label` (issue 401). The answer is
@@ -472,6 +555,13 @@ class ConnectorInbox(UnifiedInbox):
         if not isinstance(answer, dict):
             return label, here
         mxid = answer.get('mxid')
+        phone = contact_phone(answer)
+        if phone and meta.get('kind') == 'person' and meta.get('peer_phone') != phone and \
+                (asked or answer.get('dm_room_mxid') == room or mxid in self.bridge_peers(network, meta)):
+            meta['peer_phone'] = phone  # issue 539: the number finds the chat in search, also once a name titles it
+            self.rooms[room] = meta
+            with self.store.db() as db:
+                db.execute('UPDATE room_meta SET json=? WHERE room=?', (json.dumps(meta, ensure_ascii=False), room))
         other = self.knows_own(network) and (isinstance(mxid, str) and mxid.startswith('@%s_' % network) and not self.is_me(mxid)
                                              or asked and not mxid)
         found = contact_label(answer, set() if other else here)
