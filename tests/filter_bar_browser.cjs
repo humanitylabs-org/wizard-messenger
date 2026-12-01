@@ -137,7 +137,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       // 1. One bar, three pills, no rows, no +.
       assert.ok(S.mark && S.bar && !S.rows && !S.fab, skin + ': one bar, no rows, no + ' + JSON.stringify({bar: S.bar, rows: S.rows, fab: S.fab}));
       assert.deepEqual(S.pills.map(p => p.text), ['All', 'Unread', 'Filter'], skin + ': All · Unread · Filter');
-      assert.ok(S.bar.l === 12 && S.bar.r === S.vw - 12 && S.bar.b === S.vh - 12 && S.bar.h === 48 && S.bar.radius === '24px', skin + ': 12 px from the edges and the bottom, 48 px, radius 24 ' + JSON.stringify(S.bar));
+      assert.ok(S.bar.l === 12 && S.bar.r === S.vw - 12 && S.bar.b === S.vh - 12 && S.bar.h === 44 && S.bar.radius === '22px', skin + ': 12 px from the edges and the bottom, AI chats\' bar height 44 px, radius 22 ' + JSON.stringify(S.bar));
       const [a, u, f] = S.pills; assert.ok(Math.abs(a.w - u.w) <= 1 && Math.abs(f.w / a.w - 1.3) < 0.03, skin + ': 1fr 1fr 1.3fr ' + S.pills.map(p => p.w));
       assert.ok(a.on && !u.on && !f.on, skin + ': All is the one shown');
       assert.equal(u.count, '3', skin + ': Unread carries a quiet count of chats that ping (Ana, Chloe, Team lunch; never Medium or Low)');
@@ -145,7 +145,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       assert.ok(opaque(S.bar.bg) && S.bar.img !== 'none', skin + ': the bar is opaque ' + S.bar.bg);
       assert.ok(S.pills.every(p => p.weight === '600' && p.size === '15px' && /Roboto/.test(p.font)), skin + ': equal-weight words in the skin font ' + JSON.stringify(S.pills.map(p => [p.weight, p.size, p.font])));
       assert.notEqual(a.bg, u.bg, skin + ': the shown pill has its tint');
-      assert.deepEqual(S.tools, ['qr', 'agent-rows', 'search', 'settings', 'more'], skin + ': Wizard\'s title bar gets the list\'s ⋯ ' + JSON.stringify(S.tools));
+      assert.deepEqual(S.tools, ['qr', 'agent-rows', 'search', 'more'], skin + ': in Wizard\'s title bar the list\'s ⋯ takes the gear\'s place ' + JSON.stringify(S.tools));
       // 2. Unread, then All.
       await tapPill(r, 'unread');
       let U = await look(r.frame);
@@ -218,7 +218,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       // 6. New chat: first in the ⋯ menu (Wizard's title bar ⋯), and the n key.
       await r.frame().evaluate(() => window.__bar.fn({id: 'more'})); await r.page.waitForTimeout(400);
       const items = await r.app.locator('.u-inbox-menu .u-act').allTextContents();
-      assert.equal(items[0], 'New chat', skin + ': New chat leads ⋯ ' + JSON.stringify(items));
+      assert.deepEqual(items.slice(0, 2), ['New chat', 'Settings'], skin + ': New chat leads ⋯, then Settings ' + JSON.stringify(items));
       await shot(r, `more-menu-${skin}.png`);
       await r.app.locator('.u-inbox-menu .u-act', {hasText: 'New chat'}).click(); await r.page.waitForTimeout(500);
       assert.equal((await look(r.frame)).overlay, 'New chat', skin + ': it opens the new-chat sheet');

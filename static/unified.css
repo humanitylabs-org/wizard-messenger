@@ -1531,7 +1531,7 @@ html[data-bottom-tabs]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(-
 
 /* ---- Issue 547 (switch filter-bar; unified.js sets html[data-filter-bar] only at phone width outside the desktop shell):
  * the list's bottom is one floating bar of three pills, All · Unread · Filter ▴, the same component as AI chats' pill
- * bar (wizard-ux issue 2235: 48 px, round, opaque, three equal-weight words, the one shown in a soft accent tint with a
+ * bar (wizard-ux issue 2235: its phone height of 44 px, round, opaque, three equal-weight words, the one shown in a soft accent tint with a
  * thin accent ring, over a fade of the list), and no + button. Filter opens one short menu in the phone apps menu's
  * panel look (wizard-ux core/phone-sections.css .ap-panel: radius, 44 px rows, 14 px names, quiet 12.5 px headers) with
  * a pointer on the pill. Every colour is a skin token, so a live skin change repaints; bar and menu stay opaque. */
@@ -1539,13 +1539,13 @@ html[data-filter-bar] #unified-inbox[data-view=list] > .u-list:not(#_) { padding
 html[data-filter-bar] #unified-inbox[data-view=list] > .u-fbar-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); height: calc(6.5rem + max(0px, env(safe-area-inset-bottom) - var(--u-fbar-lift, 0px))); pointer-events: none; }
 html[data-filter-bar] .u-fbar-dock::before { content: ""; position: absolute; inset: 0; z-index: 4;
   background: linear-gradient(to bottom, transparent 0, color-mix(in srgb, var(--wz-base, var(--bg)) 82%, transparent) 46%, var(--wz-base, var(--bg)) 78%); }
-html[data-filter-bar] .u-fbar { position: absolute; left: .75rem; right: .75rem; bottom: calc(.75rem + max(0px, env(safe-area-inset-bottom) - var(--u-fbar-lift, 0px))); z-index: 5; height: 3rem;
-  display: grid; grid-template-columns: 1fr 1fr 1.3fr; align-items: stretch; box-sizing: border-box; margin: 0; padding: 0; border-radius: 1.5rem; overflow: hidden; pointer-events: auto;
+html[data-filter-bar] .u-fbar { position: absolute; left: .75rem; right: .75rem; bottom: calc(.75rem + max(0px, env(safe-area-inset-bottom) - var(--u-fbar-lift, 0px))); z-index: 5; height: 2.75rem;
+  display: grid; grid-template-columns: 1fr 1fr 1.3fr; align-items: stretch; box-sizing: border-box; margin: 0; padding: 0; border-radius: 1.375rem; overflow: hidden; pointer-events: auto;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--wz-surface-raised, var(--raised)), var(--wz-surface-raised, var(--raised)));
   box-shadow: inset 0 0 0 1px var(--wz-border, var(--line-2)), 0 .375rem 1.25rem color-mix(in srgb, black 32%, transparent); }
 html[data-color-scheme=light][data-filter-bar] .u-fbar { box-shadow: inset 0 0 0 1px var(--wz-border, var(--line-2)), 0 .375rem 1.25rem color-mix(in srgb, black 14%, transparent); }
-html[data-filter-bar] .u-fbar > .u-fpill:not(#_) { display: flex; align-items: center; justify-content: center; gap: .375rem; min-width: 0; height: 3rem; min-height: 0; margin: 0; padding: 0 .875rem;
-  border: 0; border-radius: 1.5rem; background: none; color: var(--wz-text-secondary, var(--ink-2)); font: 600 .9375rem/1 var(--wz-font-ui, inherit); letter-spacing: 0; white-space: nowrap;
+html[data-filter-bar] .u-fbar > .u-fpill:not(#_) { display: flex; align-items: center; justify-content: center; gap: .375rem; min-width: 0; height: 2.75rem; min-height: 0; margin: 0; padding: 0 .875rem;
+  border: 0; border-radius: 1.375rem; background: none; color: var(--wz-text-secondary, var(--ink-2)); font-weight: 600; font-size: .9375rem; line-height: 1; font-family: var(--wz-font-ui, inherit); letter-spacing: 0; white-space: nowrap;
   cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .16s ease-out, color .16s ease-out; }
 html[data-filter-bar] .u-fbar > .u-fpill.on:not(#_) { color: var(--wz-accent, var(--accent));
   background-color: color-mix(in srgb, var(--wz-accent, var(--accent)) 24%, var(--wz-surface-raised, var(--raised)));
@@ -1553,7 +1553,7 @@ html[data-filter-bar] .u-fbar > .u-fpill.on:not(#_) { color: var(--wz-accent, va
 html[data-filter-bar] .u-fbar > .u-fp-pick[aria-expanded=true]:not(.on):not(#_) { background-color: color-mix(in srgb, var(--wz-text, var(--ink)) 10%, transparent); }
 html[data-filter-bar] .u-fbar > .u-fpill:focus-visible { outline: 2px solid var(--wz-accent, var(--accent)); outline-offset: -2px; }
 html[data-filter-bar] .u-fbar .u-fp-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-html[data-filter-bar] .u-fbar .u-fp-count { flex: none; color: var(--wz-text-muted, var(--ink-3)); font: 600 .75rem/1 var(--wz-font-ui, inherit); font-variant-numeric: tabular-nums; }
+html[data-filter-bar] .u-fbar .u-fp-count { flex: none; color: var(--wz-text-muted, var(--ink-3)); font-weight: 600; font-size: .75rem; line-height: 1; font-family: var(--wz-font-ui, inherit); font-variant-numeric: tabular-nums; }
 html[data-filter-bar] .u-fbar .on .u-fp-count { color: inherit; opacity: .8; }
 html[data-filter-bar] .u-fbar .u-fp-count[hidden], html[data-filter-bar] .u-fbar .u-fp-ic[hidden] { display: none; }
 html[data-filter-bar] .u-fbar svg.u-fp-chev { flex: none; width: 1rem; height: 1rem; stroke-width: 2.4; opacity: .7; }
@@ -1578,10 +1578,10 @@ html[data-filter-bar] .u-fmenu.more-below .u-fm-body { -webkit-mask-image: linea
 html[data-filter-bar] .u-fm-caret { position: absolute; bottom: -.4375rem; width: .875rem; height: .875rem; box-sizing: border-box; transform: rotate(45deg);
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--panel-solid), var(--panel-solid));
   border-right: 1px solid var(--wz-border, var(--line-2)); border-bottom: 1px solid var(--wz-border, var(--line-2)); }
-html[data-filter-bar] .u-fm-h { display: flex; align-items: center; min-height: 2.25rem; padding: 0 .5rem; color: var(--wz-text-muted, var(--ink-3)); font: 600 .78125rem/1.3 var(--wz-font-ui, inherit); }
+html[data-filter-bar] .u-fm-h { display: flex; align-items: center; min-height: 2.25rem; padding: 0 .5rem; color: var(--wz-text-muted, var(--ink-3)); font-weight: 600; font-size: .78125rem; line-height: 1.3; font-family: var(--wz-font-ui, inherit); }
 html[data-filter-bar] .u-fm-h.sep { margin-top: .125rem; border-top: 1px solid color-mix(in srgb, var(--wz-border, var(--line-2)) 60%, transparent); }
 html[data-filter-bar] .u-fmenu :is(.u-fm-row, .u-fm-back):not(#_) { display: flex; align-items: center; gap: .625rem; width: 100%; height: 2.75rem; min-height: 0; min-width: 0; margin: 0; padding: 0 .5rem;
-  border: 0; border-radius: .625rem; background: none; color: var(--wz-text, var(--ink)); text-align: left; font: 400 .875rem/1.3 var(--wz-font-ui, inherit); -webkit-tap-highlight-color: transparent; }
+  border: 0; border-radius: .625rem; background: none; color: var(--wz-text, var(--ink)); text-align: left; font-weight: 400; font-size: .875rem; line-height: 1.3; font-family: var(--wz-font-ui, inherit); -webkit-tap-highlight-color: transparent; }
 html[data-filter-bar] .u-fmenu :is(.u-fm-row, .u-fm-back):not(#_):active { background: color-mix(in srgb, var(--wz-text, var(--ink)) 8%, transparent); }
 html[data-filter-bar] .u-fmenu .u-fm-row.on:not(#_) { background: color-mix(in srgb, var(--wz-accent, var(--accent)) 16%, transparent); }
 html[data-filter-bar] .u-fm-row.on .u-fm-nm { color: var(--wz-accent, var(--accent)); font-weight: 600; }
@@ -1589,7 +1589,7 @@ html[data-filter-bar] .u-fm-ic { flex: none; display: grid; place-items: center;
 html[data-filter-bar] .u-fm-ic svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.9; }
 html[data-filter-bar] .u-fm-ic .net-badge { width: 1.375rem; height: 1.375rem; }
 html[data-filter-bar] .u-fm-nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-html[data-filter-bar] .u-fm-n { flex: none; min-width: 1.5rem; text-align: right; color: var(--wz-text-muted, var(--ink-3)); font: 600 .75rem/1 var(--wz-font-ui, inherit); font-variant-numeric: tabular-nums; }
+html[data-filter-bar] .u-fm-n { flex: none; min-width: 1.5rem; text-align: right; color: var(--wz-text-muted, var(--ink-3)); font-weight: 600; font-size: .75rem; line-height: 1; font-family: var(--wz-font-ui, inherit); font-variant-numeric: tabular-nums; }
 html[data-filter-bar] .u-fm-ck { flex: none; display: grid; place-items: center; width: 1.125rem; height: 1.125rem; color: var(--wz-accent, var(--accent)); }
 html[data-filter-bar] .u-fm-ck svg { width: 1.125rem; height: 1.125rem; stroke-width: 2.2; }
 html[data-filter-bar] .u-fm-add, html[data-filter-bar] .u-fm-add .u-fm-ic { color: var(--wz-accent, var(--accent)); }

@@ -1503,7 +1503,7 @@
     else if (id === 'agent-rows') flipAgentRows();
     else if (id === 'search') { s.search = ''; renderList(); }
     else if (id === 'settings') accounts();
-    else if (id === 'more') inboxMenu(barAnchor());
+    else if (id === 'more') inboxMenu(barAnchor(), true);
   }
   // Issue 547: the title bar's ⋯ sits outside Messenger, so its menu hangs from Messenger's top right corner.
   function barAnchor() {
@@ -1529,8 +1529,9 @@
       let tools = want ? BAR_TOOLS.map(([id, name, text]) => ({id, kind: 'button', icon: id, text, label: id === 'settings' ? label : name, ...(id === 'settings' && warn ? {dot: true} : {})})) : null;
       // Issue 291: the Agent/Reports toggle rides right after QR. The shell has no eye icon, so it shows as text.
       if (tools) { const t = agentRowsToggle(agentRowsHidden()); tools.splice(1, 0, {id: 'agent-rows', kind: 'button', icon: '', text: t.text, label: t.label}); }
-      // Issue 547: with the one filter bar the list's ⋯ (New chat first) rides the bar too; the shell has no ⋯ icon.
-      if (tools && filterBarOn()) tools.push({id: 'more', kind: 'button', icon: '', text: '⋯', label: 'Inbox options'});
+      // Issue 547: with the one filter bar the list's ⋯ (New chat first, then Settings) takes the gear's place, so the
+      // bar keeps four tools; the shell has no ⋯ icon. It carries the gear's reconnect dot.
+      if (tools && filterBarOn()) tools.splice(tools.findIndex(t => t.id === 'settings'), 1, {id: 'more', kind: 'button', icon: '', text: '⋯', label: warn ? 'Inbox options, ' + label.replace(/^Settings, /, '') : 'Inbox options', ...(warn ? {dot: true} : {})});
       const key = JSON.stringify(tools); if (key === bar.key) return; bar.key = key;
       const gen = ++bar.gen;
       let pending; try { pending = Promise.resolve(tb.set(tools, onBarTool)); } catch { pending = Promise.resolve(false); }
@@ -7522,7 +7523,7 @@
     return box;
   }
   // Issue 202: the inbox list's own ⋯ menu holds what acts on the list.
-  async function inboxMenu(anchor) {
+  async function inboxMenu(anchor, fromBar = false) {
     const [merges, push] = await Promise.all([call('merge-suggestions').then(r => (r.suggestions || []).length).catch(() => 0), api('api/view/push').then(r => r?.enabled === true).catch(() => false)]);
     const shown = inboxView();
     const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
@@ -7532,6 +7533,8 @@
       {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}] : [];
     // Issue 547: with the one filter bar there is no + on the list, so New chat leads this menu.
     const fresh = filterBarOn() ? [{label: 'New chat', icon: 'compose', run: () => split.on ? newMessagePane() : newChat()}] : [];
+    // From Wizard's title bar the ⋯ stands in for the gear, so Settings follows New chat.
+    if (fromBar && !hcRow()) fresh.push({label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()});
     actionMenu(anchor, 'Inbox options', [
       ...fresh,
       ...top,
