@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.161
+
+- Tabs at the bottom (issue 528, switch `bottom-tabs`, off by default; also on while Wizard's `wizard/phone-bottom-tabs` is; PR #529). On a phone, Human chats' All / Unread / Medium / Low tabs leave the top and sit in one slim row at the bottom, right above Wizard's bar, with AI chats' bottom-tab look (wizard-ux issue 2220): a 44 px row, 32 px pills of the word and its count badge, the one shown in the bar's accent capsule. The top keeps the title and the icons on one line; the networks stay in Filters. Desktop and wide windows are unchanged.
+
 ## 0.2.0-unified.16.160
 
 - Translate gives feedback and answers fast (issue 530, bug fix, on for everyone; PR #532). A tap on Translate shows a spinner and "Translating…" at once (disabled against double taps), a failure shows one plain error with Retry, and the on-device translator is used only when its language pack is already installed, otherwise the box's own model answers instead of waiting for a pack download.
