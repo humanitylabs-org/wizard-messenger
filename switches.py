@@ -56,10 +56,10 @@ SWITCHES = (
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#525']},
     {'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
-     'description': 'On a phone, the All / Unread / Medium / Low tabs move from the top of Human chats to one slim row '
-                    'at the bottom of the screen, right above Wizard\'s bar, in thumb reach: the word and its count, '
-                    'the one you are on in a soft accent capsule like the bar\'s, the same look as AI chats\' tabs at '
-                    'the bottom. The top keeps only the title and the icons. The desktop is unchanged.',
+     'description': 'On a phone, Human chats\' whole top menu (the All / Unread / Medium / Low tabs, search, filters '
+                    'and the other icons) moves to the bottom of the screen, right above Wizard\'s bar, in thumb '
+                    'reach, looking exactly as it does at the top. Only the title stays on top. The desktop is '
+                    'unchanged.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#528']},
 )

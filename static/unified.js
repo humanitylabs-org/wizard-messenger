@@ -904,8 +904,8 @@
   // title (the shell names it Human chats), so Messenger draws no title of its own, just the one row of controls.
   const TWIN_SWITCH = 'wizard/twin-chats';
   function twinTweak(tweaks, windowed) { return !!windowed && String(tweaks || '').split(/\s+/).includes(TWIN_SWITCH); }
-  // Issue 528 (app switch bottom-tabs, off by default): on a phone the All / Unread / Medium / Low tabs sit in one slim
-  // row at the bottom, above Wizard's bar, in the look of AI chats' bottom tabs (wizard-ux issue 2220). Also on while
+  // Issue 528 (app switch bottom-tabs, off by default): on a phone Human chats' whole top menu (the tabs, Search, Filters,
+  // QR, ⋯) moves to the bottom, above Wizard's bar, exactly as it looks at the top (issue 542). Also on while
   // Wizard's own switch for that AI chats half (wizard/phone-bottom-tabs, read from the page around Messenger) is, so
   // the pair flips together. Phone width only (under 600 px) and never in the desktop shell.
   const BOTTOM_TABS_TWEAK = 'wizard/phone-bottom-tabs';
@@ -1368,7 +1368,7 @@
     readBottomTabs();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
-  // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the tabs sit
+  // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the menu sits
   // at the bottom (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
   const BOTTOM_TABS_SWITCH = 'bottom-tabs', BOTTOM_TABS_KEY = 'messenger.bottomTabs';
   let bottomTabsBox = false;
@@ -1828,9 +1828,7 @@
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
       // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
-      // Issue 528: with the tabs at the bottom, the title and the four icons share one line (no row of icons alone).
-      const title = node('h1', '', 'Human chats'), oneLine = bottomTabs() && !phoneBar() && !twinned();
-      head.classList.add('u-hc-head'); if (!oneLine) head.append(title); if (!phoneBar() && !oneLine) root.append(head); // (issue 2163: Wizard's bar names it)
+      head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); if (!phoneBar()) root.append(head); // (issue 2163: Wizard's bar names it)
       const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
       const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter u-hc-filter');
@@ -1839,8 +1837,10 @@
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
       const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
       if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
-      if (oneLine) { row.classList.add('u-hc-titled'); row.append(title); }
       row.append(actions); root.append(row);
+      // Issue 542: with the tabs at the bottom this whole row sits under the list (unified.css), unchanged; the + button
+      // and toasts stand on its real height.
+      try { new ResizeObserver(() => { if (row.isConnected && bottomTabs()) $('messenger')?.style.setProperty('--u-hc-row-h', row.offsetHeight + 'px'); }).observe(row); } catch { /* old browsers: the CSS fallback */ }
       const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
     } else {
       // On a phone-width window these controls sit at the bottom, in thumb reach (unified.css @container messenger).
@@ -2121,7 +2121,7 @@
     const was = split.on && s.search == null ? $('u-pane-list')?.querySelector(':scope > .u-list')?.scrollTop || 0 : 0;
     const root = listBase('Inbox');
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
-    if (s.search == null) { const chips = filterChips(), row = hcRow() && !bottomTabs() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
+    if (s.search == null) { const chips = filterChips(), row = hcRow() ? root.querySelector('.u-hc-row') : null; if (row) { row.prepend(chips); fitMarks(row); } else root.append(chips); } // account status lives in Settings, not on top of the Inbox
     const list = node('div', 'u-list'); list.addEventListener('filter', drawList); root.append(list);
     if (was) list.dataset.keepTop = String(Math.round(was));
     if (s.search == null) { const fab = iconButton(hcRow() ? 'plus' : 'compose', 'New chat', () => split.on ? newMessagePane() : newChat(), 'u-fab'); fab.dataset.wzKey = 'n'; fab.dataset.wzKeyLabel = 'New chat'; root.append(fab); }

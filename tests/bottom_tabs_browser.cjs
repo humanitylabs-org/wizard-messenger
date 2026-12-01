@@ -1,10 +1,10 @@
-// Issue 528 (app switch bottom-tabs, off by default; also on while Wizard's own wizard/phone-bottom-tabs is): on a
-// phone, Human chats' All / Unread / Medium / Low tabs sit in one slim row at the very bottom of Messenger's screen
-// (inside Wizard: right above its bar), the word and its count with no icon, the one shown in the capsule look of
-// Wizard's selected bar tile (accent fill and ring, accent bold word), the others muted; one line at every phone width.
-// The top keeps the title and the icons on one line (no tabs there). The tabs do what they did (Unread shows the
-// unread chats). The + button stands above the row. Flipping the box's switch off live brings today's list back; the
-// desktop shell and a wide window are never touched; with the switch off nothing changes.
+// Issue 528 / 542 (app switch bottom-tabs, off by default; also on while Wizard's own wizard/phone-bottom-tabs is): on a
+// phone, Human chats' WHOLE top menu (the one row: All / Unread / Medium / Low tabs, Search, Filters, QR, ⋯) moves to the
+// very bottom of Messenger's screen (inside Wizard: right above its bar), exactly as it looks at the top: the row is
+// pixel-identical to the switch-off top row (the Human chats header switch on), only its hairline faces the chats. The
+// title stays alone at the top. The tabs do what they did. The + button stands above the row. Flipping the box's
+// switch off live brings the menu back to the top; the desktop shell and a wide window are never touched; with the
+// switch off nothing changes.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/bottom_tabs_browser.cjs [outdir]
 // SHOTS_ONLY=1 writes the 412 px pitch shots (off.png, on.png) and stops.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -12,7 +12,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'bottom-tabs-shots');
 const L = require(path.join(root, 'app.js'));
 fs.mkdirSync(out, {recursive: true});
-const SWITCH = 'bottom-tabs', TWEAK = 'wizard/phone-bottom-tabs', PHONE_BAR = 'wizard/phone-chat-bar';
+const SWITCH = 'bottom-tabs', HEADER = 'human-chats-header', TWEAK = 'wizard/phone-bottom-tabs', PHONE_BAR = 'wizard/phone-chat-bar';
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml'};
 const now = Date.now(), min = 60e3;
 const base = (id, name, net, text, unread, ago) => ({id, display_name: name, avatar: null, identities: [{id: id + '-i', network: net, kind: 'person', label: name}], labels: [], unread, muted: false, low_priority: false, last: {text, timestamp: now - ago * min, outgoing: false}, language: '', peer_read_ts: 0});
@@ -22,8 +22,8 @@ const PEOPLE = [base('ana', 'Ana Silva', 'whatsapp', 'Are we still on for dinner
   base('gia', 'Gia Rossi', 'telegram', 'Photos are up', 0, 400), base('hal', 'Hal Moore', 'line', 'On my way', 0, 500),
   base('ivy', 'Ivy Chen', 'whatsapp', 'Call me later', 0, 600), base('jon', 'Jon Park', 'signal', 'Sounds good', 0, 700)];
 
-async function open(browser, {w, h, shell, tweaks = '', on}) {
-  const mobile = w < 600, state = {on};
+async function open(browser, {w, h, shell, tweaks = '', on, header = false}) {
+  const mobile = w < 600, state = {on, header};
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: 'dark'});
   await ctx.addInitScript(() => {
     if (window === top) return; // the stand-in Wizard page
@@ -41,8 +41,10 @@ async function open(browser, {w, h, shell, tweaks = '', on}) {
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}" data-tweaks="${tweaks}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
     if (p === 'api/view/switches') {
-      if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === SWITCH && 'on' in b) state.on = b.on; }
-      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [{id: SWITCH, name: 'Tabs at the bottom', description: '', on: state.on, default: false, issues: ['humanitylabs-org/wizard-messenger#528'], tried: false, vote: null}]})});
+      if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === SWITCH && 'on' in b) state.on = b.on; if (b.id === HEADER && 'on' in b) state.header = b.on; }
+      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [
+        {id: HEADER, name: 'Human chats header', description: '', on: state.header, default: false, issues: ['humanitylabs-org/wizard-messenger#514'], tried: false, vote: null},
+        {id: SWITCH, name: 'Tabs at the bottom', description: '', on: state.on, default: false, issues: ['humanitylabs-org/wizard-messenger#528'], tried: false, vote: null}]})});
     }
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
@@ -78,101 +80,124 @@ async function look(frame) {
         badge: c && seen(c) ? {h: Math.round(c.getBoundingClientRect().height), bg: ccs.backgroundColor, color: ccs.color, size: ccs.fontSize} : null, ...box(b)};
     }) : [];
     const row = document.querySelector('.u-hc-row'), head = document.querySelector('.u-hc-head');
-    const ctl = row && seen(row) ? [...row.querySelectorAll('button')].filter(seen).map(n => (n.getAttribute('aria-label') || '').trim()) : [];
+    const ctl = row && seen(row) ? [...row.querySelectorAll('button')].filter(seen).map(n => (n.getAttribute('aria-label') || n.textContent || '').trim()) : [];
+    // Every visible thing in the row, placed relative to the row, with the style that makes its look (issue 542: identical top or bottom).
+    const rb = row && row.getBoundingClientRect();
+    const print = row && seen(row) ? [...row.querySelectorAll('*')].filter(seen).map(n => { const b = n.getBoundingClientRect(), cs = getComputedStyle(n), ps = getComputedStyle(n, '::after');
+      return [n.tagName, n.className?.baseVal ?? n.className, n.textContent.trim().slice(0, 20), Math.round(b.left - rb.left), Math.round(b.top - (row.getBoundingClientRect().top + parseFloat(getComputedStyle(row).borderTopWidth))), Math.round(b.width), Math.round(b.height),
+        cs.color, cs.backgroundColor, cs.backgroundImage, cs.boxShadow, cs.fontSize, cs.fontWeight, cs.opacity, cs.borderRadius, cs.padding, ps.content, ps.backgroundColor, ps.height].join('|'); }) : [];
     const people = [...document.querySelectorAll('.u-list .u-person')].filter(seen), list = document.querySelector('.u-list'), fab = document.querySelector('.u-fab');
     return {marks: {low: document.documentElement.hasAttribute('data-bottom-tabs'), one: document.documentElement.hasAttribute('data-human-chats'), bar: document.documentElement.hasAttribute('data-phone-chat-bar')},
       accent: accentOf(), vh: innerHeight, filters: f && seen(f) ? {...box(f), inRow: !!f.closest('.u-hc-row'), nets: !!f.querySelector('.u-netrow') && seen(f.querySelector('.u-netrow')), sw: seg.scrollWidth, cw: seg.clientWidth} : null, tabs,
       titles: [...document.querySelectorAll('h1')].filter(seen).map(n => ({text: n.textContent.trim(), inRow: !!n.closest('.u-hc-row'), ...box(n)})), head: head && seen(head) ? box(head) : null,
-      row: row && seen(row) ? {...box(row), ctl} : null, people: people.map(n => n.querySelector('.u-name, .u-person-name, strong, b')?.textContent.trim() || n.textContent.trim().slice(0, 12)),
+      row: row && seen(row) ? {...box(row), ctl, print, bg: getComputedStyle(row).backgroundColor, bt: getComputedStyle(row).borderTopWidth, bb: getComputedStyle(row).borderBottomWidth} : null, people: people.map(n => n.querySelector('.u-name, .u-person-name, strong, b')?.textContent.trim() || n.textContent.trim().slice(0, 12)),
       first: people[0] ? box(people[0]) : null, list: list ? box(list) : null, fab: fab && seen(fab) ? box(fab) : null};
   });
 }
 const shot = (r, name) => r.page.screenshot({path: path.join(out, name)});
 const names = L => L.tabs.map(t => t.name);
+// The row's pixels, without its 1 px hairline (it sits under the row at the top and over it at the bottom).
+// How many pixels differ by more than 2 levels between two same-size PNGs (decoded in the page). The edge of a round
+// badge or corner may anti-alias a little differently on another GPU tile; a moved, restyled or missing item changes
+// hundreds or thousands.
+async function pixelDiff(page, a, b) {
+  return page.evaluate(async ([a, b]) => {
+    const load = async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height); };
+    const [p, q] = [await load(a), await load(b)];
+    if (p.width !== q.width || p.height !== q.height) return Infinity;
+    let off = 0; for (let i = 0; i < p.data.length; i += 4) if (Math.max(...[0, 1, 2].map(k => Math.abs(p.data[i + k] - q.data[i + k]))) > 2) off++;
+    return off;
+  }, [a, b].map(x => 'data:image/png;base64,' + x.toString('base64')));
+}
+const rowPixels = (r, row, at) => r.page.screenshot({clip: {x: row.l, y: at === 'top' ? row.t : row.t + 1, width: row.w, height: row.h - 1}});
 
 (async () => {
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
     if (process.env.SHOTS_ONLY) {
-      for (const on of [false, true]) { const r = await open(browser, {w: 412, h: 860, shell: 'phone', on}); await shot(r, on ? 'on.png' : 'off.png'); await r.ctx.close(); }
+      for (const on of [false, true]) { const r = await open(browser, {w: 412, h: 860, shell: 'phone', on, header: true}); await shot(r, on ? 'on.png' : 'off.png'); await r.ctx.close(); }
       console.log('bottom tabs: pitch shots in', out); return;
     }
-    // 1./2./3. The switch on, Wizard's phone: the tabs at the very bottom, one slim line, the capsule on the one shown.
+    // 1.-3. The switch on, Wizard's phone: the whole one-row menu at the very bottom, exactly the switch-off top row.
     for (const w of [412, 360, 320, 280]) {
+      const ref = await open(browser, {w, h: 860, shell: 'phone', on: false, header: true});
+      const T = await look(ref.frame); await shot(ref, `top-${w}.png`);
+      assert.ok(T.row && T.row.t <= 80 && T.filters && T.filters.inRow, w + ': reference: the one row on top ' + JSON.stringify(T.row));
+      const topPx = await rowPixels(ref, T.row, 'top'); await ref.ctx.close();
       const r = await open(browser, {w, h: 860, shell: 'phone', on: true});
       const S = await look(r.frame);
       await shot(r, `on-${w}.png`);
-      assert.deepEqual(S.marks, {low: true, one: true, bar: false}, w + ': the bottom tabs and the one-row header ' + JSON.stringify(S.marks));
-      assert.ok(S.filters && !S.filters.inRow && !S.filters.nets, w + ': the tabs left the top row, no network chips row ' + JSON.stringify(S.filters));
-      assert.ok(Math.abs(S.filters.b - S.vh) <= 1, w + ': the row is the very bottom of the screen (right above Wizard\'s bar) ' + JSON.stringify({filters: S.filters, vh: S.vh}));
-      // AI chats' bottom tab numbers (wizard-ux issue 2220): a 44 px row, the tabs centred 6 px apart, each 32 px tall
-      // with 14 px words and 14 px side padding, counts in an 18 px badge; the one shown bold (700) in the capsule.
-      assert.equal(S.filters.h, 44, w + ': a 44 px row ' + JSON.stringify(S.filters));
-      assert.ok(S.tabs.every(t => t.h === 32 && t.size === '14px' && t.pad === '14px 14px' && t.radius === '16px'), w + ': 32 px pills of 14 px words ' + JSON.stringify(S.tabs));
-      for (let i = 1; i < S.tabs.length; i++) assert.ok(Math.abs(S.tabs[i].l - S.tabs[i - 1].r - 6) <= 1, w + ': 6 px apart ' + JSON.stringify(S.tabs));
-      assert.ok(Math.abs((S.tabs[0].l - S.filters.l) - (S.filters.r - S.tabs.at(-1).r)) <= 2, w + ': centred ' + JSON.stringify({filters: S.filters, tabs: S.tabs}));
-      const badge = S.tabs.find(t => t.name === 'Unread').badge;
-      assert.ok(badge && badge.h === 18 && badge.size === '12px' && badge.bg !== 'rgba(0, 0, 0, 0)' && badge.color === 'rgb(255, 255, 255)', w + ': the count is a badge ' + JSON.stringify(badge));
+      assert.deepEqual(S.marks, {low: true, one: true, bar: false}, w + ': the bottom menu and the one-row header ' + JSON.stringify(S.marks));
+      assert.ok(S.row && Math.abs(S.row.b - S.vh) <= 1, w + ': the whole row is the very bottom of the screen (right above Wizard\'s bar) ' + JSON.stringify({row: S.row, vh: S.vh}));
+      assert.ok(S.filters && S.filters.inRow && !S.filters.nets, w + ': the tabs stay inside that row ' + JSON.stringify(S.filters));
+      assert.deepEqual(S.row.ctl, T.row.ctl, w + ': same items in the same order');
       assert.deepEqual(names(S), ['All', 'Unread', 'Medium', 'Low'], w + ': the four tabs');
-      assert.ok(S.tabs.every(t => t.t === S.tabs[0].t && t.r <= S.filters.r && t.l >= S.filters.l) && S.filters.sw <= S.filters.cw + 1, w + ': one line, nothing spills or scrolls ' + JSON.stringify(S.tabs));
-      assert.ok(S.tabs.every(t => t.icons === 0), w + ': words and counts only, no icon');
-      assert.equal(S.tabs.find(t => t.name === 'Unread').count, '2', w + ': Unread keeps its count');
-      const on = S.tabs.filter(t => t.on), off = S.tabs.filter(t => !t.on);
-      assert.ok(on.length === 1 && on[0].name === 'All' && on[0].capsule && on[0].color === S.accent && on[0].weight === 700, w + ': the one shown sits in the accent capsule, accent and bold ' + JSON.stringify({on, accent: S.accent}));
-      assert.ok(off.every(t => !t.capsule && t.color !== S.accent && t.weight === 500), w + ': the others are muted ' + JSON.stringify(off));
-      // The top: the title and the icons on one line; no tabs there; the chats right under it, the last one above the tabs.
-      assert.ok(S.row && S.row.t <= 2 && S.titles.length === 1 && S.titles[0].text === 'Human chats' && S.titles[0].inRow && !S.head, w + ': title and icons on one top line ' + JSON.stringify({row: S.row, titles: S.titles, head: S.head}));
-      assert.deepEqual(S.row.ctl, ['Search', 'Filters', 'My QR codes', 'Inbox options'], w + ': the top keeps only its icons');
-      assert.ok(S.first && S.first.t - S.row.b <= 12 && S.list.b <= S.filters.t + 1, w + ': the list fills the room between ' + JSON.stringify({row: S.row, list: S.list, filters: S.filters}));
-      assert.ok(S.fab && S.fab.b <= S.filters.t - 8, w + ': the + stands above the tabs ' + JSON.stringify({fab: S.fab, filters: S.filters}));
+      assert.equal(S.row.h, T.row.h, w + ': same height');
+      assert.equal(S.row.bg, T.row.bg, w + ': same background');
+      assert.deepEqual(S.row.print, T.row.print, w + ': every item placed and styled as at the top');
+      assert.ok(!S.tabs.some(t => t.capsule), w + ': no capsule look');
+      assert.ok(S.row.bt === '1px' && S.row.bb === '0px' && T.row.bt === '0px' && T.row.bb === '1px', w + ': the hairline faces the chats ' + JSON.stringify({top: [T.row.bt, T.row.bb], bottom: [S.row.bt, S.row.bb]}));
+      const botPx = await rowPixels(r, S.row, 'bottom');
+      fs.writeFileSync(path.join(out, `row-top-${w}.png`), topPx); fs.writeFileSync(path.join(out, `row-bottom-${w}.png`), botPx);
+      const diff = await pixelDiff(r.page, topPx, botPx); assert.ok(diff <= 24, w + ': the bottom row is pixel-identical to the top row (' + diff + ' pixels differ)');
+      // The top keeps only the title; the chats fill the room between; the + stands above the row.
+      assert.ok(S.titles.length === 1 && S.titles[0].text === 'Human chats' && !S.titles[0].inRow && S.head && S.head.t <= 2, w + ': only the title on top ' + JSON.stringify({titles: S.titles, head: S.head}));
+      assert.ok(S.first && S.first.t - S.head.b <= 12 && S.list.b <= S.row.t + 1, w + ': the list fills the room between ' + JSON.stringify({head: S.head, list: S.list, row: S.row}));
+      assert.ok(S.fab && S.fab.b <= S.row.t - 8, w + ': the + stands above the menu ' + JSON.stringify({fab: S.fab, row: S.row}));
       if (w === 412) {
         // 4. Same behaviour: Unread shows the unread chats; All brings everyone back.
         await r.app.locator('#u-filters .u-seg-btn[data-seg=unread]').click(); await r.page.waitForTimeout(500);
         const U = await look(r.frame); await shot(r, 'on-unread.png');
-        assert.ok(U.tabs.find(t => t.name === 'Unread').on && U.tabs.find(t => t.name === 'Unread').capsule, 'Unread is the one shown');
+        assert.ok(U.tabs.find(t => t.name === 'Unread').on, 'Unread is the one shown');
         assert.deepEqual(U.people.filter(n => /Ana|Ben|Chloe|Dan/.test(n)).map(n => n.split(' ')[0]), ['Ana', 'Chloe'], 'Unread lists the unread chats ' + JSON.stringify(U.people));
         await r.app.locator('#u-filters .u-seg-btn[data-seg=all]').click(); await r.page.waitForTimeout(400);
-        // Filters (top row) still holds the networks.
+        // Filters (now at the bottom) still holds the networks; Search still opens search.
         await r.app.locator('.u-hc-row .u-hc-filter').click();
         const menu = r.app.locator('.u-filter-menu'); await menu.waitFor({timeout: 5000});
         const items = await menu.locator('.u-act').allTextContents();
         assert.ok(['WhatsApp', 'Signal', 'Telegram', 'LINE'].every(n => items.some(t => t.includes(n))), 'Filters lists the networks ' + items);
         await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(300);
-        // 5. Switch off live (the box answers off on the next check): today's list.
+        await r.app.locator('.u-hc-row .u-hc-search').click(); await r.page.waitForTimeout(400);
+        assert.ok(await r.app.locator('input[type=search], .u-search input').first().isVisible(), 'Search opens');
+        await shot(r, 'on-search.png');
+        await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(300);
+        // 5. Switch off live (the box answers off on the next check): the menu goes back to the top.
         r.state.on = false;
         await r.frame().evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await r.page.waitForTimeout(1200);
         const O = await look(r.frame); await shot(r, 'flipped-off.png');
         assert.deepEqual(O.marks, {low: false, one: false, bar: false}, 'flipped off: today\'s list ' + JSON.stringify(O.marks));
-        assert.ok(O.filters && O.filters.nets && !O.tabs.some(t => t.capsule), 'flipped off: today\'s filter rows ' + JSON.stringify(O.filters));
       }
       assert.deepEqual(r.errors, [], w + ': no page errors');
       await r.ctx.close();
     }
-    // Wizard's own switch for the AI chats half turns it on too; with the AI and Humans bar on, the top row has no title.
-    for (const tweaks of [TWEAK, TWEAK + ' ' + PHONE_BAR, PHONE_BAR]) {
-      const r = await open(browser, {w: 412, h: 860, shell: 'phone', tweaks, on: tweaks === PHONE_BAR});
+    // Wizard's own switch for the AI chats half turns it on too; with the AI and Humans bar on there is no title and the
+    // bottom row is that bar's top row, unchanged.
+    for (const tweaks of [TWEAK, TWEAK + ' ' + PHONE_BAR]) {
+      const ref = await open(browser, {w: 412, h: 860, shell: 'phone', tweaks: tweaks.replace(TWEAK, '').trim(), on: false, header: true});
+      const T = await look(ref.frame); const topPx = await rowPixels(ref, T.row, 'top'); await ref.ctx.close();
+      const r = await open(browser, {w: 412, h: 860, shell: 'phone', tweaks, on: false});
       const S = await look(r.frame); await shot(r, `with-${tweaks.replace(/\W+/g, '-')}.png`);
-      assert.ok(S.marks.low && S.filters && !S.filters.inRow && Math.abs(S.filters.b - S.vh) <= 1, tweaks + ': tabs at the bottom ' + JSON.stringify(S.marks));
-      assert.deepEqual(names(S), ['All', 'Unread', 'Medium', 'Low'], tweaks + ': the four tabs');
-      if (tweaks.includes(PHONE_BAR)) {
-        assert.ok(S.marks.bar && !S.titles.length && S.row && S.row.t <= 2, tweaks + ': no title, the icons row on top ' + JSON.stringify({titles: S.titles, row: S.row}));
-        assert.deepEqual(S.row.ctl, ['My QR codes', 'Search', 'Filters', 'Inbox options'], tweaks + ': AI chats\' order of icons');
-      }
+      assert.ok(S.marks.low && S.row && Math.abs(S.row.b - S.vh) <= 1 && S.filters.inRow, tweaks + ': the whole menu at the bottom ' + JSON.stringify({marks: S.marks, row: S.row}));
+      assert.deepEqual(S.row.ctl, T.row.ctl, tweaks + ': same items in the same order');
+      assert.deepEqual(S.row.print, T.row.print, tweaks + ': every item placed and styled as at the top');
+      const botPx = await rowPixels(r, S.row, 'bottom'), tag = tweaks.replace(/\W+/g, '-'); fs.writeFileSync(path.join(out, `row-top-${tag}.png`), topPx); fs.writeFileSync(path.join(out, `row-bottom-${tag}.png`), botPx);
+      const diff = await pixelDiff(r.page, topPx, botPx); assert.ok(diff <= 24, tweaks + ': pixel-identical to the top row (' + diff + ' pixels differ)');
+      if (tweaks.includes(PHONE_BAR)) assert.ok(S.marks.bar && !S.titles.length, tweaks + ': no title ' + JSON.stringify(S.titles));
       assert.deepEqual(r.errors, [], tweaks + ': no page errors');
       await r.ctx.close();
     }
     // Phone only: the desktop shell and a wide window are untouched; the switch off changes nothing.
-    for (const [shell, w, on, tweaks] of [['desktop', 412, true, TWEAK], ['phone', 800, true, TWEAK], ['phone', 412, false, '']]) {
-      const r = await open(browser, {w, h: 860, shell, tweaks, on});
+    for (const [shell, w, on, tweaks, header] of [['desktop', 412, true, TWEAK, false], ['phone', 800, true, TWEAK, false], ['phone', 412, false, '', false], ['phone', 412, false, '', true]]) {
+      const r = await open(browser, {w, h: 860, shell, tweaks, on, header});
       const S = await look(r.frame);
-      await shot(r, `untouched-${shell}-${w}-${on ? 'on' : 'off'}.png`);
-      assert.deepEqual(S.marks, {low: false, one: false, bar: false}, `${shell} ${w} ${on ? 'on' : 'off'}: untouched ` + JSON.stringify(S.marks));
-      assert.ok(!S.tabs.some(t => t.capsule), `${shell} ${w}: no capsule`);
+      await shot(r, `untouched-${shell}-${w}-${on ? 'on' : 'off'}${header ? '-header' : ''}.png`);
+      assert.deepEqual(S.marks, {low: false, one: header, bar: false}, `${shell} ${w} ${on ? 'on' : 'off'}: untouched ` + JSON.stringify(S.marks));
+      if (header) assert.ok(S.row && S.row.t <= 80, 'switch off, header on: the menu on top ' + JSON.stringify(S.row));
       if (w === 800) {
-        // A phone-width window that grows past 600 px leaves the bottom tabs (and comes back when it narrows).
+        // A phone-width window that grows past 600 px leaves the bottom menu (and comes back when it narrows).
         await r.page.setViewportSize({width: 412, height: 860}); await r.page.evaluate(() => { document.getElementById('app').style.width = '412px'; }); await r.page.waitForTimeout(900);
         const N = await look(r.frame);
-        assert.ok(N.marks.low && N.filters && Math.abs(N.filters.b - N.vh) <= 1, 'narrowed to a phone: the bottom tabs ' + JSON.stringify(N.marks));
+        assert.ok(N.marks.low && N.row && Math.abs(N.row.b - N.vh) <= 1, 'narrowed to a phone: the bottom menu ' + JSON.stringify(N.marks));
       }
       assert.deepEqual(r.errors, [], `${shell} ${w}: no page errors`);
       await r.ctx.close();
