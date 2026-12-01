@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.169
+
+- One filter bar (issue 547, feature behind the switch `filter-bar`, off by default; PR #555). On a phone, Human chats' two bottom filter rows and the + become one floating bar of three pills, All · Unread · Filter ▴, built like AI chats' pill bar. One filter is on at a time; Filter opens one short menu with your labels (each its own colour dot, + New label), your connected networks, and More filters › with Priority and Type. New chat is the first item of the list's ⋯ (inside Wizard a ⋯ takes the gear's place in the title bar, holding New chat and Settings), and the n key still opens it. Off, a browser on a computer or the desktop: as before.
+
 ## 0.2.0-unified.16.168
 
 - One app header (humanitylabs-org/wizard-os#1205, Wizard's switch `wizard/app-header`, off by default; PR #553). With it on in Wizard's phone, Wizard's header names Messenger and Messenger draws no title of its own (no "Human chats" or "Inbox" under it), and its header buttons are Search and ⋯ (QR, Settings and the Agent/Reports eye are in ⋯). Off, a browser tab or the desktop: as before.
