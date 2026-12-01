@@ -102,7 +102,7 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.165
 
-- A message its network never took no longer looks sent (issue 541, bug fix, on for everyone; PR #548). The bridges now answer each send (message_status_events), a message waits with a clock until its network has it, and a refusal or no answer within 60 s (3 min for media) shows "Not delivered · <why> · Retry" in the chat, "Not delivered:" with a red "!" in the chat list, and `not_delivered` to agents. Retry sends it again..
+- A message its network never took no longer looks sent (issue 541, bug fix, on for everyone; PR #548). The bridges now answer each send (message_status_events), a message waits with a clock until its network has it, and a refusal or no answer within 60 s (3 min for media) shows "Not delivered · <why> · Retry" in the chat, "Not delivered:" with a red "!" in the chat list, and `not_delivered` to agents. Retry sends it again.
 
 ## 0.2.0-unified.16.164
 
