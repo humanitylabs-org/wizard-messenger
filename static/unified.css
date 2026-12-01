@@ -1543,3 +1543,8 @@ html[data-bottom-tabs]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(-
 /* The top: the title and the icons on one line (no row of icons alone under the title). */
 html[data-bottom-tabs] .u-hc-row.u-hc-titled:not(#_) { padding-top: .625rem; }
 html[data-bottom-tabs] .u-hc-row.u-hc-titled > h1 { flex: 1 1 auto; min-width: 0; margin: 0 0 0 .25rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.25rem; font-weight: 700; letter-spacing: 0; }
+/* wizard-os issue 1205 (Wizard's switch wizard/app-header; unified.js sets html[data-app-header] on Wizard's phone only):
+ * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"), and the ⋯ menu of
+ * that header opens from the top right. */
+html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }
+.u-bar-anchor { position: fixed; top: 0; right: 12px; width: 1px; height: 1px; pointer-events: none; }

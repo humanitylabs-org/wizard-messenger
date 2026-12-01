@@ -904,6 +904,11 @@
   // title (the shell names it Human chats), so Messenger draws no title of its own, just the one row of controls.
   const TWIN_SWITCH = 'wizard/twin-chats';
   function twinTweak(tweaks, windowed) { return !!windowed && String(tweaks || '').split(/\s+/).includes(TWIN_SWITCH); }
+  // wizard-os issue 1205 (Wizard's switch wizard/app-header): on only on Wizard's phone (never its desktop shell) while the
+  // page around Messenger lists the switch. Under it Wizard's header carries the name, and these two buttons are the right side.
+  const APP_HEADER = 'wizard/app-header';
+  function appHeaderTweak(tweaks, shell, desktop) { return !desktop && shell !== 'desktop' && String(tweaks || '').split(/\s+/).includes(APP_HEADER); }
+  function appHeaderTools(warn) { return [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'more', kind: 'button', icon: 'more', text: 'More', label: 'Inbox options', ...(warn ? {dot: true} : {})}]; }
   // Issue 528 (app switch bottom-tabs, off by default): on a phone the All / Unread / Medium / Low tabs sit in one slim
   // row at the bottom, above Wizard's bar, in the look of AI chats' bottom tabs (wizard-ux issue 2220). Also on while
   // Wizard's own switch for that AI chats half (wizard/phone-bottom-tabs, read from the page around Messenger) is, so
@@ -996,7 +1001,7 @@
     const values = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label), ...(p.accounts || []).map(a => a.phone)];
     return values.some(v => { const d = numberDigits(v); return !!d && d.includes(want); });
   }
-  if (typeof module !== 'undefined') module.exports = {numberDigits, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {numberDigits, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1326,15 +1331,15 @@
     return true;
   }
   function watchMatched() {
-    readMatched();
+    readMatched(); readAppHeader();
     // Issue 528: the bottom tabs are for phone widths only, so a window that grows past 600 px (or shrinks under it) repaints.
     try { window.addEventListener('resize', () => { bottomTabsChanged(); }); } catch { /* no window events: the width at mount stays */ }
     let root = null; try { root = window.parent !== window ? window.parent.document?.documentElement : null; } catch { /* another origin */ }
     if (!root || typeof MutationObserver !== 'function') return;
     try {
       new MutationObserver(() => {
-        const bar = readPhoneBar(), low = readBottomTabs(); if (bar || low) applyOneRow(); // (issue 2163: the phone bar brings the one row along; issue 528 the bottom tabs)
-        if (!readMatched() && !bar && !low) return;
+        const bar = readPhoneBar(), low = readBottomTabs(), head = readAppHeader(); if (bar || low) applyOneRow(); // (issue 2163: the phone bar brings the one row along; issue 528 the bottom tabs)
+        if (!readMatched() && !bar && !low && !head) return;
         syncBar();
         if (s.ready && !s.person && !split.on) renderList(); else if (s.ready && split.on) renderList();
       }).observe(root, {attributes: true, attributeFilter: ['data-tweaks', 'data-shell']});
@@ -1391,6 +1396,19 @@
   // AI / Humans, so this list draws no "Human chats" title; its one row is AI chats' twin (same height, spacing and
   // order: tabs, QR, Search, Filters, ⋯) and fits one line at any width (fitRow). Follows the shell's data-tweaks live,
   // like the matched pair. Off, a browser tab or the desktop shell: nothing changes.
+  // wizard-os issue 1205 (Wizard's switch wizard/app-header, off by default): on Wizard's phone every app opens under
+  // the same header, the app's name at the top left and its own one or two buttons on the right. Messenger then draws
+  // no title of its own (no "Human chats" or "Inbox" under Wizard's "Messenger"), and its title-bar buttons are Search
+  // and ⋯ (QR, Settings and the Agent/Reports eye move into ⋯). Read from the page around Messenger, live, like the
+  // matched pair. Off, a browser tab or the desktop shell: nothing changes.
+  const appHeader = () => 'appHeader' in document.documentElement.dataset;
+  function readAppHeader() {
+    let on = false;
+    try { const r = window.parent && window.parent !== window ? window.parent.document?.documentElement : null; on = !!r && appHeaderTweak(r.dataset.tweaks, r.dataset.shell, onDesktop); } catch { /* another origin: off */ }
+    if (on === appHeader()) return false;
+    document.documentElement.toggleAttribute('data-app-header', on);
+    return true;
+  }
   const PHONE_BAR = 'wizard/phone-chat-bar';
   const phoneBar = () => 'phoneChatBar' in document.documentElement.dataset;
   function readPhoneBar() {
@@ -1440,6 +1458,13 @@
     else if (id === 'agent-rows') flipAgentRows();
     else if (id === 'search') { s.search = ''; renderList(); }
     else if (id === 'settings') accounts();
+    else if (id === 'more') inboxMenu(barAnchor());
+  }
+  // The ⋯ in Wizard's header is outside Messenger's page: its menu opens from this spot at the top right instead.
+  function barAnchor() {
+    let a = $('u-bar-anchor');
+    if (!a) { a = node('span', 'u-bar-anchor'); a.id = 'u-bar-anchor'; a.setAttribute('aria-hidden', 'true'); $('messenger').append(a); }
+    return a;
   }
   function wantBar() {
     const inbox = $('unified-inbox');
@@ -1459,6 +1484,8 @@
       let tools = want ? BAR_TOOLS.map(([id, name, text]) => ({id, kind: 'button', icon: id, text, label: id === 'settings' ? label : name, ...(id === 'settings' && warn ? {dot: true} : {})})) : null;
       // Issue 291: the Agent/Reports toggle rides right after QR. The shell has no eye icon, so it shows as text.
       if (tools) { const t = agentRowsToggle(agentRowsHidden()); tools.splice(1, 0, {id: 'agent-rows', kind: 'button', icon: '', text: t.text, label: t.label}); }
+      // wizard-os issue 1205: under Wizard's one app header, two buttons: Search and ⋯ (it carries Settings' reconnect dot).
+      if (tools && appHeader()) tools = appHeaderTools(warn);
       const key = JSON.stringify(tools); if (key === bar.key) return; bar.key = key;
       const gen = ++bar.gen;
       let pending; try { pending = Promise.resolve(tb.set(tools, onBarTool)); } catch { pending = Promise.resolve(false); }
@@ -1830,7 +1857,7 @@
       // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
       // Issue 528: with the tabs at the bottom, the title and the four icons share one line (no row of icons alone).
       const title = node('h1', '', 'Human chats'), oneLine = bottomTabs() && !phoneBar() && !twinned();
-      head.classList.add('u-hc-head'); if (!oneLine) head.append(title); if (!phoneBar() && !oneLine) root.append(head); // (issue 2163: Wizard's bar names it)
+      head.classList.add('u-hc-head'); if (!oneLine) head.append(title); if (!phoneBar() && !appHeader() && !oneLine) root.append(head); // (issue 2163: Wizard's bar names it; wizard-os issue 1205: so does Wizard's header)
       const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
       const filters = iconButton('filter', 'Filters', e => filterMenu(e.currentTarget, false), 'u-mc-filter u-hc-filter');
@@ -1839,7 +1866,7 @@
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
       const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
       if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
-      if (oneLine) { row.classList.add('u-hc-titled'); row.append(title); }
+      if (oneLine && !appHeader()) { row.classList.add('u-hc-titled'); row.append(title); }
       row.append(actions); root.append(row);
       const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
     } else {
@@ -7285,8 +7312,10 @@
     const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
     // Issue 514: with the one-row header, Settings and the Agent/Reports eye are the first items here.
     const moved = fitMoved(); // issue 2163: what did not fit the row comes first
-    const top = hcRow() ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
-      {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}] : [];
+    // wizard-os issue 1205: under Wizard's one app header (Search and ⋯ only) QR, Settings and the eye are here too.
+    const barMenu = appHeader() && !hcRow() && bar.ok;
+    const top = hcRow() || barMenu ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
+      {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}, ...(barMenu ? [{label: 'My QR codes', icon: 'qr', run: () => myCodes()}] : [])] : [];
     actionMenu(anchor, 'Inbox options', [
       ...top,
       {head: 'Inbox view'},
