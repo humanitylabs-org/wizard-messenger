@@ -90,6 +90,10 @@
     connected: ['Connected', 'on'], disconnected: ['Not connected', 'off'], degraded: ['Needs reconnecting', 'warn'],
     not_configured: ['Needs one-time setup', 'off'], unavailable: ['Bridge offline', 'warn'], unsupported: ['Not available yet', 'off'],
   };
+  // Issue 562: what a signed-in account that isn't connected really is, from the bridge's own state (connectors.py
+  // login_condition): signed out, reconnecting by itself, or stuck and not receiving.
+  const CONNECTION = {signin: ['Needs sign-in', 'warn'], reconnecting: ['Reconnecting', 'warn'], not_receiving: ['Not receiving', 'warn']};
+  const stateOf = p => (p.state === 'degraded' && CONNECTION[p.connection]) || STATE[p.state] || [p.state, 'off'];
   const isQR = flow => /(^|[._])qr($|[._])/.test(flow.id);
   // On a phone the owner can't scan their own screen (James, 28 Oct 2026): lead with same-phone routes,
   // keep QR codes for a second device. A wide screen or a mouse is a computer.
@@ -641,7 +645,7 @@
       } finally { global.clearTimeout?.(timer); }
     }
     function card(provider) {
-      const [stateText, tone] = STATE[provider.state] || [provider.state, 'off'];
+      const [stateText, tone] = stateOf(provider);
       const section = element('section', 'c-card ' + tone); section.dataset.network = provider.network;
       const top = element('div', 'c-card-top'); top.append(mark(provider.network));
       const text = element('div', 'c-card-text'); text.append(element('strong', '', provider.label), element('span', 'c-pill ' + tone, stateText));
@@ -716,7 +720,7 @@
       if (broken) t.classList.add('c-warn');
       t.append(icon, element('span', 'c-tile-name', p.label));
       if (broken) {
-        const [stateText] = STATE[p.state] || [p.state];
+        const [stateText] = stateOf(p);
         t.append(element('small', 'c-tile-sub', stateText));
         t.title = p.message || stateText;
         t.setAttribute('aria-label', p.label + ', ' + stateText.toLowerCase() + (p.message ? '. ' + p.message : ''));
@@ -785,7 +789,7 @@
       const icon = element('span', 'c-row-icon'); icon.append(mark(p.network));
       const text = element('span', 'c-row-text'), who = (p.logins || []).map(l => l.name).filter(Boolean).join(', ');
       text.append(element('span', 'c-row-name', p.label));
-      const broken = kind === 'on' && p.state !== 'connected', [stateText] = STATE[p.state] || [p.state];
+      const broken = kind === 'on' && p.state !== 'connected', [stateText] = stateOf(p);
       if (who) text.append(element('span', 'c-row-sub', who));
       else if (broken && p.message) text.append(element('span', 'c-row-sub', p.message));
       r.append(icon, text);

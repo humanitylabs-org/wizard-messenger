@@ -1037,6 +1037,13 @@
     const values = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label), ...(p.accounts || []).map(a => a.phone)];
     return values.some(v => { const d = numberDigits(v); return !!d && d.includes(want); });
   }
+  // Issue 562: what a signed-in account that isn't working really is (connectors.py login_condition): the network signed
+  // it out, the bridge is reconnecting by itself, or it is stuck and not receiving. Older boxes send no connection.
+  function accountTrouble(p, short = false) {
+    const words = {signin: ['needs sign-in', 'needs sign-in'], reconnecting: ['is reconnecting', 'reconnecting'], not_receiving: ['isn’t receiving messages', 'not receiving']}[p && p.connection];
+    return words ? words[short ? 1 : 0] : 'needs reconnecting';
+  }
+  const accountsTroubleText = list => (list || []).map(p => p.label + ' ' + accountTrouble(p)).join(', ');
   // Issue 544 (switch network-warnings): the bar in an open chat when one of its networks stopped working for the
   // owner's account (Settings shows it as Needs reconnecting). providers: /api/unified/connectors' list.
   // name: the chat's own word for a network (Instagram, not the bridge's "Instagram DMs").
@@ -1050,7 +1057,7 @@
   function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr' && t.id !== 'agent-rows') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  if (typeof module !== 'undefined') module.exports = {settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2284,7 +2291,7 @@
     const on = accountsSeen.filter(p => p.state === 'connected'), broken = accountsBroken();
     // The Inbox only carries a small dot on Settings when an account needs reconnecting (issue 514: on the ⋯ holding it).
     for (const b of document.querySelectorAll('.u-hc-more')) b.classList.toggle('warn', broken.length > 0);
-    for (const b of document.querySelectorAll('.u-settings-btn')) { b.classList.toggle('warn', broken.length > 0); b.setAttribute('aria-label', broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings'); }
+    for (const b of document.querySelectorAll('.u-settings-btn')) { b.classList.toggle('warn', broken.length > 0); b.setAttribute('aria-label', broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings'); }
     syncBar();
     if (!box) return;
     box.replaceChildren();
@@ -2292,9 +2299,9 @@
     // Connected accounts first, in full colour; the rest are dimmed so the strip reads as status at a glance.
     for (const p of [...accountsSeen].sort((a, b) => (b.state === 'connected') - (a.state === 'connected'))) {
       const m = netBadge(p.network, 'u-acct-dot' + (p.state === 'connected' ? ' on' : p.state === 'degraded' ? ' warn' : ''));
-      m.title = p.label + ': ' + (p.state === 'connected' ? 'connected' : p.state === 'degraded' ? 'needs reconnecting' : 'not connected'); strip.append(m);
+      m.title = p.label + ': ' + (p.state === 'connected' ? 'connected' : p.state === 'degraded' ? accountTrouble(p, true) : 'not connected'); strip.append(m);
     }
-    const text = broken.length ? broken.map(p => p.label).join(', ') + ' needs reconnecting'
+    const text = broken.length ? accountsTroubleText(broken)
       : on.length ? on.map(p => p.label).join(', ') : 'No accounts connected yet';
     const open = node('div', 'u-acct-open' + (broken.length ? ' warn' : ''));
     open.append(strip, node('span', 'u-acct-text', text));
@@ -7609,12 +7616,12 @@
     const moved = fitMoved(); // issue 2163: what did not fit the row comes first
     // wizard-os issue 1205: under Wizard's one app header (Search and ⋯ only) QR, Settings and the eye are here too.
     const barMenu = appHeader() && !hcRow() && bar.ok;
-    const top = hcRow() || barMenu ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()},
+    const top = hcRow() || barMenu ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
       {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}, ...(barMenu ? [{label: 'My QR codes', icon: 'qr', run: () => myCodes()}] : [])] : [];
     // Issue 547: with the one filter bar there is no + on the list, so New chat leads this menu.
     const fresh = filterBarOn() ? [{label: 'New chat', icon: 'compose', run: () => split.on ? newMessagePane() : newChat()}] : [];
     // From Wizard's title bar the ⋯ stands in for the gear, so Settings follows New chat.
-    if (fromBar && !hcRow() && !barMenu) fresh.push({label: broken.length ? 'Settings, ' + broken.map(p => p.label).join(', ') + ' needs reconnecting' : 'Settings', icon: 'settings', run: () => accounts()});
+    if (fromBar && !hcRow() && !barMenu) fresh.push({label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()});
     actionMenu(anchor, 'Inbox options', [
       ...fresh,
       ...top,

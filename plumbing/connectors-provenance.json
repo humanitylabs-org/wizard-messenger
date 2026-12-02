@@ -95,8 +95,8 @@
     }
   },
   "slack": {
-    "tag": "v0.2610.0",
-    "image": "dock.mau.dev/mautrix/slack@sha256:0de822d47926b7077322a4fa9f349cd024af13107ab4bc63a0962dc53ef72a63",
+    "tag": "v0.2611.0",
+    "image": "dock.mau.dev/mautrix/slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e",
     "manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -104,7 +104,7 @@
         {
           "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
           "size": 1364,
-          "digest": "sha256:1195ea6a0ab18a00642441e5d473065696418c0f1506d626b908f0480ef320b2",
+          "digest": "sha256:2196b2c8e2a2ba5e5f66af8067d3d4099c223a4459075b9f2f7c015a0162b1b6",
           "platform": {
             "architecture": "amd64",
             "os": "linux"
@@ -113,7 +113,7 @@
         {
           "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
           "size": 1364,
-          "digest": "sha256:57ff2a6fae4298dd66a2e00ba252c427b7d5b705a2cd3f5b7b39cda1d70b5246",
+          "digest": "sha256:ef62dd3e0c18459cb94468b2b6686ee8aac416493c227d780b954cf5e44249b5",
           "platform": {
             "architecture": "arm64",
             "os": "linux"
@@ -121,9 +121,9 @@
         }
       ]
     },
-    "binary_sha256": "f3efbd43081f313b8ab458c0f14c250e60cca899dfac045213a5ee4828ff83f8",
-    "template_sha256": "fde88ed2d060cd88d4c2bd98aaa7b7c6c9d21097b296ddf4b4af66962cd3fa63",
-    "source": "https://github.com/mautrix/slack/tree/v0.2610.0"
+    "binary_sha256": "d6bb33245a88e6d95d89f022ef3c4031e3a186bfb5f7d6f41084e61a591cc4c8",
+    "template_sha256": "0f1fd848c514d38faa2ebbd6cdb8b9274acef06b6e973f82b751e13587470153",
+    "source": "https://github.com/mautrix/slack/tree/v0.2611.0"
   },
   "instagram": {
     "tag": "v0.2610.0",
