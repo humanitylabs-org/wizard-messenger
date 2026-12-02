@@ -250,6 +250,10 @@ class ViewServer(MessengerServer):
                 calls.set_running(data,on)
                 keeper.kick()
             self.switches.changed[calls.SWITCH]=calls_changed
+            # Issue 563: the lean-backups switch marks the rebuildable caches so the App Manager's backups leave them out.
+            import lean_backups
+            lean_backups.sync(data)
+            self.switches.changed[lean_backups.SWITCH]=lambda on, data=data: lean_backups.apply(data,on)
         from private_unread import PrivateUnread
         self.private_unread=PrivateUnread(Path(data)/'private-seen.json' if data else None)
         # One transaction for provider proof, engine transition and verifier issuance.
