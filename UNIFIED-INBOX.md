@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.174
+
+- Any emoji as a reaction is on for everyone (issue 471, switch `full-reactions` removed: a stored value is ignored and cleared on the next switches write; PR #575). The ＋ next to a message's reactions always opens the full emoji panel, the quick row leads with the most-used reactions, and a reaction outside what the chat's bridge allows is refused before sending. The old 72-emoji grid is gone. Image built from main 3960397 (PR #575): `sha-3960397203ae0f18b038fcf17d69cbd4ad21421d@sha256:986a3681f30de9abb746834243428cbbf69191071b164d687c100c4a480a994d`.
+
 ## 0.2.0-unified.16.173
 
 - Old Telegram "Too large file" lines always open as the real file (issue 525, switch `telegram-originals` removed: on for everyone, a stored off is ignored; PR #570).
