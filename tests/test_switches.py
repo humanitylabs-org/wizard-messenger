@@ -94,7 +94,14 @@ class SwitchEndpoint(unittest.TestCase):
                                'with Connected or a Connect pill), Agent access (what each agent may do) and More (My QR '
                                'codes, Suggested merges, Notifications, Inbox view). Swipe it down to close. The header '
                                'keeps only Search and Settings, so the Messenger title fits on a phone.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#559']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#559']}, {
+                'id': 'lean-backups', 'name': 'Faster updates',
+                'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again '
+                               '(its photo and video cache and the chat server\'s thumbnails), so backups leave them '
+                               'out, including the one taken before every update. Updates keep Messenger offline for a '
+                               'shorter time and backups get smaller. After restoring a backup, older photos load once '
+                               'more from where they came from.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#563']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -539,7 +546,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs', 'network-warnings', 'filter-bar', 'settings-sheet'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs', 'network-warnings', 'filter-bar', 'settings-sheet', 'lean-backups'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

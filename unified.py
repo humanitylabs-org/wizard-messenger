@@ -4527,7 +4527,8 @@ class UnifiedInbox:
         files = []
         for p in cache.iterdir():
             # Part files are downloads still running (issue 524), never evicted under a reader.
-            if not p.is_file() or p.name.endswith(('.type', '.thumb', '.view')) or '.part-' in p.name:
+            # Issue 563: the lean-backups marker is not a cached file.
+            if not p.is_file() or p.name.endswith(('.type', '.thumb', '.view')) or '.part-' in p.name or p.name == '.wizard-no-backup':
                 continue
             try:
                 st = p.stat()
