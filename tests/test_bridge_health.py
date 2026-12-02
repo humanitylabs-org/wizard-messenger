@@ -140,10 +140,11 @@ class ConnectorStatusTests(unittest.TestCase):
         setup_connectors(self.root, ('instagram',))
 
     def test_every_bridge_also_writes_its_errors_where_messenger_reads_them(self):
-        for name in ('instagram', 'facebook', 'whatsapp', 'signal', 'line'):
+        for name in ('instagram', 'facebook', 'whatsapp', 'signal', 'line', 'slack'):
             logging = json.loads((self.root / name / 'config.yaml').read_text())['logging']
-            self.assertEqual(logging['min_level'], 'error')
-            self.assertIn({'type': 'stdout', 'format': 'json'}, logging['writers'])
+            # Issue 562: the capped file keeps warnings too (disconnects, failed reconnects); the container log stays errors.
+            self.assertEqual(logging['min_level'], 'warn')
+            self.assertIn({'type': 'stdout', 'format': 'json', 'min_level': 'error'}, logging['writers'])
             writer = next(w for w in logging['writers'] if w['type'] == 'file')
             self.assertEqual(writer['filename'], '/data/' + BRIDGE_ERROR_LOG)  # the bridge's /data is <data>/<name>
             self.assertEqual((writer['format'], writer['max_size'], writer['max_backups']), ('json', 1, 1))
@@ -168,6 +169,19 @@ class ConnectorStatusTests(unittest.TestCase):
         # A message from Instagram after the refusals: it works again.
         ident = inbox.store.identity('instagram', '!ig', 'Ana')
         inbox.store.add_message('$new', ident, '@instagram_1:messenger.internal', False, 'hi', int((now + 1) * 1000))
+        self.assertEqual(inbox.connectors.status('instagram')['state'], 'connected')
+
+    def test_warning_lines_in_the_file_are_not_refusals(self):
+        inbox = ConnectorInbox(self.root, Mock(), sender=Mock())
+        self.addCleanup(inbox.close)
+        inbox.connectors.reader = Mock(return_value={'logins': [{'id': '1', 'state': {'state_event': 'CONNECTED'}}], 'login_flows': []})
+        log = self.root / 'instagram' / BRIDGE_ERROR_LOG
+        log.parent.mkdir()
+        import time
+        now = time.time()
+        lines = [frame_error(now - 300 + i * 20, str(1000 + i)).replace('"level": "error"', '"level": "warn"') for i in range(10)]
+        self.assertTrue(all('"warn"' in l for l in lines))
+        log.write_text('\n'.join(lines) + '\n')
         self.assertEqual(inbox.connectors.status('instagram')['state'], 'connected')
 
     def test_a_finished_sign_in_clears_it(self):

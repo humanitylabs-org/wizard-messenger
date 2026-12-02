@@ -161,6 +161,41 @@ class ConnectorTests(unittest.TestCase):
         self.assertFalse(status['capabilities']['live_parity_verified'])
         self.assertEqual(status['flows'], [{'id': 'qr', 'name': 'qr'}])
 
+    def test_owner_sees_the_bridges_real_state(self):
+        # Issue 562: signed out, reconnecting by itself, or stuck and not receiving; each with the bridge's own words.
+        setup_connectors(self.root, ('slack',))
+        state = {'state_event': 'UNKNOWN_ERROR', 'error': 'slack-unknown-fetch-error',
+                 'message': 'Unknown error from Slack: Post "https://slack.com/api/client.userBoot": EOF'}
+        reader = Mock(return_value={'logins': [{'id': 'T1-U1', 'state': state}], 'login_flows': [{'id': 'token'}]})
+        p = Connectors(self.root / 'unified', reader=reader)
+        s = p.status('slack')
+        self.assertEqual((s['state'], s['connection']), ('degraded', 'not_receiving'))
+        self.assertEqual(s['message'], 'Not receiving Slack messages: Unknown error from Slack: Post "https://slack.com/api/client.userBoot": EOF. Sign in again to restart it.')
+        state.update(state_event='TRANSIENT_DISCONNECT', error='slack-connection-error', message='Failed to connect to Slack, retrying')
+        s = p.status('slack')
+        self.assertEqual((s['state'], s['connection']), ('degraded', 'reconnecting'))
+        self.assertEqual(s['message'], 'Failed to connect to Slack, retrying. Reconnecting to Slack by itself; messages that came in meanwhile follow once it is back.')
+        state.update(state_event='BAD_CREDENTIALS', error='slack-invalid-auth', message='Invalid credentials, please log in again')
+        s = p.status('slack')
+        self.assertEqual((s['state'], s['connection'], s['message']), ('degraded', 'signin', 'Invalid credentials, please log in again'))
+        state.update(state_event='LOGGED_OUT', message=None)
+        self.assertEqual(p.status('slack')['message'], 'Slack signed this account out. Sign in again.')
+        state.update(state_event='CONNECTED')
+        s = p.status('slack')
+        self.assertEqual((s['state'], s['connection'], s['message']), ('connected', 'connected', ''))
+        reader.return_value = {'logins': [], 'login_flows': [{'id': 'token'}]}
+        self.assertNotIn('connection', p.status('slack'))
+
+    def test_slack_bridge_retries_and_catches_up(self):
+        # Issue 562: v0.2610.0 gave up for good after one failed start-up request and lost what came in while its
+        # socket reconnected; v0.2611.0 retries and fetches the gap. Pinned by digest in the recipe and provenance.
+        root = Path(__file__).resolve().parents[1]
+        pin = json.loads((root / 'plumbing/connectors-provenance.json').read_text())['slack']
+        self.assertEqual(pin['tag'], 'v0.2611.0')
+        compose = (root / 'runtipi/docker-compose.yml').read_text()
+        self.assertIn('image: ' + pin['image'], compose)
+        self.assertEqual(compose.count('mautrix/slack@'), 1)
+
     def test_slack_personal_flow_not_bot_app(self):
         setup_connectors(self.root, ('slack',))
         writer = Mock()

@@ -7,7 +7,7 @@ HTTP liveness is a separate claim, recorded in `evidence/five-network-real-http.
 
 | Network | Pinned bridge | Owner flow in private Messenger Settings |
 | --- | --- | --- |
-| Slack personal | mautrix/slack v0.2610.0 | `email`: email → emailed code → workspace → MFA if required. Not bot/app tokens. |
+| Slack personal | mautrix/slack v0.2611.0 | `email`: email → emailed code → workspace → MFA if required. Not bot/app tokens. |
 | Telegram | Existing pinned mautrix/telegram service | QR or phone; requires operator-supplied Telegram API ID/hash before running. |
 | WhatsApp | mautrix/whatsapp v0.2610.0 | Linked-device QR or phone pairing. |
 | LINE | beeper/line `72c7a51a44f344966b916bd2f42a734381061186` (MIT) | QR (`network.qr_login: true`) or email/password + phone confirmation. |

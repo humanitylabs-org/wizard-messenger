@@ -96,8 +96,10 @@ def setup_connectors(root, enabled=()):
         config['encryption'].update(allow=False, default=False, require=False)
         config['double_puppet'].update(servers={}, secrets={'messenger.internal': 'as_token:' + old_keys['doublepuppet']})
         # Issue 540: the error lines also go to a small file Messenger reads (bridge_health), because a bridge can stay
-        # CONNECTED while the network refuses every request for the account.
-        config['logging'] = {'min_level': 'error', 'writers': [{'type': 'stdout', 'format': 'json'}, dict(LOG_WRITER)]}
+        # CONNECTED while the network refuses every request for the account. Issue 562: that capped file (1 MB x 2) also
+        # keeps the bridge's warnings (disconnects, failed reconnects; never message text), so a stall can be diagnosed;
+        # stdout (the container log) stays errors only.
+        config['logging'] = {'min_level': 'warn', 'writers': [{'type': 'stdout', 'format': 'json', 'min_level': 'error'}, dict(LOG_WRITER)]}
         apply_history_settings(name, config, synapse_postgres.history(root))
         write(folder / 'config.yaml', config)
         write(root / 'matrix' / (name + '-registration.yaml'), {

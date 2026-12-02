@@ -114,6 +114,34 @@ def ghost_mxid(network, user_id):
     return '@%s_%s:%s' % (network, _escape_localpart(user_id), SERVER)
 
 
+# Issue 562: a signed-in account that isn't CONNECTED is one of three things for the owner, in the bridge's own state
+# words (mautrix bridgev2 BridgeState.state_event). A bridge reconnecting by itself is not something to fix.
+SIGN_IN_STATES = ('BAD_CREDENTIALS', 'LOGGED_OUT')
+RECONNECTING_STATES = ('CONNECTING', 'BACKFILLING', 'TRANSIENT_DISCONNECT')
+
+
+def login_condition(label, states):
+    """{'connection', 'message'} for the owner from the bridge state of each signed-in login (none of them CONNECTED).
+
+    connection: 'signin' (the network signed the account out), 'reconnecting' (the bridge is retrying by itself and
+    fetches what it missed once back) or 'not_receiving' (stuck: anything else, e.g. UNKNOWN_ERROR). The message is
+    the bridge's own human words when it gave some, cut to one line."""
+    states = [s if isinstance(s, dict) else {} for s in states] or [{}]
+    events = [str(s.get('state_event') or '') for s in states]
+    worst = next((i for i, e in enumerate(events) if e in SIGN_IN_STATES), None)
+    if worst is None:
+        worst = next((i for i, e in enumerate(events) if e not in RECONNECTING_STATES), 0)
+    event, said = events[worst], states[worst].get('message')
+    said = ' '.join(said.split())[:160] if isinstance(said, str) else ''
+    if event in SIGN_IN_STATES:
+        return {'connection': 'signin', 'message': said or '%s signed this account out. Sign in again.' % label}
+    if event in RECONNECTING_STATES:
+        why = (said.rstrip('.') + '. ') if said else ''
+        return {'connection': 'reconnecting', 'message': '%sReconnecting to %s by itself; messages that came in meanwhile follow once it is back.' % (why, label)}
+    why = (': ' + said.rstrip('.')) if said else ''
+    return {'connection': 'not_receiving', 'message': 'Not receiving %s messages%s. Sign in again to restart it.' % (label, why)}
+
+
 def own_ghost(network, login_id):
     """The owner's own ghost from a provisioning /whoami login id.
 
@@ -229,6 +257,10 @@ class Connectors:
                 connected = False
                 base.update(message=refused['reason'], refused={'since': refused['since'], 'last': refused['last']})
             base['capabilities'].update(bridge_live=True, account_connected=connected)
+            if connected:
+                base['connection'] = 'connected'
+            elif logins and not refused:
+                base.update(login_condition(p.label, [l.get('state') or l for l in logins]))
             base.update(state='connected' if connected else ('degraded' if logins else 'disconnected'),
                         flows=[{'id': f['id'], 'name': f.get('name', f['id'])} for f in result.get('login_flows', []) if f.get('id') in p.flows],
                         logins=[{'id': l.get('id'), 'name': l.get('name'), 'state': (l.get('state') or {}).get('state_event', l.get('state_event'))} for l in logins])

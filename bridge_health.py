@@ -5,7 +5,7 @@ locked or checkpointed Instagram account makes mautrix-meta log "Failed to handl
 for <thread>: 1357031: The content you requested cannot be displayed right now" for every incoming frame, and nothing
 is bridged, but the bridge never changes its state (it only maps 1357001/1357004 to BAD_CREDENTIALS).
 
-Each bridge also writes its error lines (min_level error, json) to BRIDGE_ERROR_LOG in its own data folder
+Each bridge also writes its warning and error lines (min_level warn since issue 562, json) to BRIDGE_ERROR_LOG in its own data folder
 (connector_setup). BridgeHealth reads the new lines of that file and calls a network *refused* once REFUSALS lines
 match the network's refusal patterns within WINDOW seconds, on at least two different chats. It stays refused until
 one of these says the account works again:

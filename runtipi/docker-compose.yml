@@ -360,7 +360,8 @@ services:
       retries: 10
     restart: unless-stopped
   slack:
-    image: dock.mau.dev/mautrix/slack@sha256:0de822d47926b7077322a4fa9f349cd024af13107ab4bc63a0962dc53ef72a63
+    # Issue 562: v0.2611.0 retries a failed start and fetches what came in while its live socket was down.
+    image: dock.mau.dev/mautrix/slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e
     user: 1000:1000
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:

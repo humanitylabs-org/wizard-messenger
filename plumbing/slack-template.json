@@ -20,6 +20,7 @@
     "async_events": false,
     "split_portals": false,
     "resend_bridge_info": false,
+    "cleanup_unknown_rooms": false,
     "no_bridge_info_state_key": false,
     "bridge_status_notices": "errors",
     "transient_state_debounce": "0s",
@@ -27,6 +28,7 @@
     "unknown_error_auto_reconnect": null,
     "unknown_error_max_auto_reconnects": 10,
     "bridge_matrix_leave": false,
+    "drop_matrix_profile_changes": false,
     "bridge_notices": false,
     "tag_only_on_create": true,
     "only_bridge_tags": [
@@ -113,7 +115,8 @@
     "async_media": false,
     "websocket": false,
     "ping_interval_seconds": 0,
-    "retry_limit": 4
+    "retry_limit": 4,
+    "max_connections": 0
   },
   "appservice": {
     "address": "http://localhost:29335",
@@ -139,7 +142,8 @@
     "sync_direct_chat_list": true,
     "federate_rooms": true,
     "upload_file_threshold": 5242880,
-    "ghost_extra_profile_info": false
+    "ghost_extra_profile_info": false,
+    "max_download_size": -1
   },
   "analytics": {
     "token": null,
@@ -150,7 +154,6 @@
     "shared_secret": "generate",
     "allow_matrix_auth": true,
     "debug_endpoints": false,
-    "enable_session_transfers": false,
     "fail_on_webauthn": false,
     "request_id_header": "Request-Id",
     "trust_incoming_request_id": false
@@ -165,6 +168,8 @@
   },
   "direct_media": {
     "enabled": false,
+    "encrypted": false,
+    "serve_only": false,
     "server_name": "discord-media.example.com",
     "well_known_response": null,
     "media_id_prefix": null,
