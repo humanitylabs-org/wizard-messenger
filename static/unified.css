@@ -1529,7 +1529,7 @@ html[data-bottom-tabs] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-hc
 html[data-bottom-tabs] #unified-inbox[data-view=list] > .u-fab:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 1rem); }
 html[data-bottom-tabs]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 5.25rem); }
 
-/* ---- Issue 547 (switch filter-bar; unified.js sets html[data-filter-bar] only at phone width outside the desktop shell):
+/* ---- Issue 547 (on for everyone; unified.js sets html[data-filter-bar] only at phone width outside the desktop shell):
  * the list's bottom is one floating bar of three pills, All · Unread · Filter ▴, the same component as AI chats' pill
  * bar (wizard-ux issue 2235: its phone height of 44 px, round, opaque, three equal-weight words, the one shown in a soft accent tint with a
  * thin accent ring, over a fade of the list), and no + button. Filter opens one short menu in the phone apps menu's

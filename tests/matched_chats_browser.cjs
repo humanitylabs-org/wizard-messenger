@@ -87,10 +87,11 @@ async function listOn(frame, label, w) {
   assert.ok(rows.length >= PEOPLE.length, label + ': every chat is listed');
   assert.ok(rows.every(r => r.av === 54 && r.h === 70 && r.name === 16 && r.snip === 15), label + ': 54 px avatars on 70 px rows, 16 px names, 15 px previews: ' + JSON.stringify(rows));
 }
-async function listOff(frame, label) {
+async function listOff(frame, label, w) {
   assert.equal(await frame().evaluate(() => document.documentElement.hasAttribute('data-matched-chats')), false, label + ': not marked');
   assert.equal(await box(frame, '.u-mc-find'), null, label + ': no search bar row');
   const seg = await box(frame, '.u-seg-btn[aria-checked=true]', ['backgroundColor']), list = await box(frame, '.u-list');
+  if (w < 600) { const bar = await box(frame, '#u-fbar'); assert.ok(!seg && bar && bar.top > list.top, label + ': under 600 px the one filter bar of issue 547 sits at the bottom'); return; }
   assert.notEqual(seg.backgroundColor, 'rgba(0, 0, 0, 0)', label + ': the folders stay a filled segmented control');
   assert.ok(seg.top > list.top, label + ': the folders stay under the list, at the bottom');
 }
@@ -112,10 +113,10 @@ async function threadOn(app, frame, page, label) {
 (async () => {
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
-    // Phone, switch on.
-    let r = await open(browser, {w: 412, h: 915, shell: 'phone', tweaks: 'wizard/tg-sizing ' + SWITCH});
+    // A window 620 px wide, switch on (under 600 px the one filter bar of issue 547 replaces the tabs and Filters).
+    let r = await open(browser, {w: 620, h: 915, shell: 'phone', tweaks: 'wizard/tg-sizing ' + SWITCH});
     await r.page.screenshot({path: path.join(out, 'phone-on-list.png')});
-    await listOn(r.frame, 'phone on', 412);
+    await listOn(r.frame, 'phone on', 620);
     // Filters, beside the search bar, holds the networks too.
     await r.app.locator('.u-mc-filter').click();
     const menu = r.app.locator('.u-filter-menu');
@@ -143,15 +144,15 @@ async function threadOn(app, frame, page, label) {
     await r.app.locator('.u-mc-search').waitFor({timeout: 5000});
     // Flip the switch off on the Wizard page: Messenger is back as it was at once; on again, matched again.
     await flip(r.page, false); await r.page.waitForTimeout(600);
-    await listOff(r.frame, 'phone flipped off');
+    await listOff(r.frame, 'phone flipped off', 620);
     await flip(r.page, true); await r.page.waitForTimeout(600);
-    await listOn(r.frame, 'phone flipped on', 412);
+    await listOn(r.frame, 'phone flipped on', 620);
     assert.deepEqual(r.errors, [], 'phone on: page errors');
     await r.ctx.close();
     // Phone, switch off: nothing changes.
     r = await open(browser, {w: 412, h: 915, shell: 'phone', tweaks: 'wizard/tg-sizing'});
     await r.page.screenshot({path: path.join(out, 'phone-off-list.png')});
-    await listOff(r.frame, 'phone off');
+    await listOff(r.frame, 'phone off', 412);
     assert.equal((await box(r.frame, '.u-header h1')), null, 'phone off: no title on the phone list, as before');
     await r.app.locator('.u-person', {hasText: 'Ana Silva'}).first().click();
     await r.app.locator('.u-row.outgoing .u-message').first().waitFor({timeout: 10000});

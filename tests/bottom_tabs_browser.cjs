@@ -4,7 +4,8 @@
 // pixel-identical to the switch-off top row (the Human chats header switch on), only its hairline faces the chats. The
 // title stays alone at the top. The tabs do what they did. The + button stands above the row. Flipping the box's
 // switch off live brings the menu back to the top; the desktop shell and a wide window are never touched; with the
-// switch off nothing changes.
+// switch off nothing changes. Under 600 px the tabs, Filters and + live in the one filter bar of issue 547 (on for
+// everyone), which floats just above this row.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/bottom_tabs_browser.cjs [outdir]
 // SHOTS_ONLY=1 writes the 412 px pitch shots (off.png, on.png) and stops.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -91,7 +92,8 @@ async function look(frame) {
       accent: accentOf(), vh: innerHeight, filters: f && seen(f) ? {...box(f), inRow: !!f.closest('.u-hc-row'), nets: !!f.querySelector('.u-netrow') && seen(f.querySelector('.u-netrow')), sw: seg.scrollWidth, cw: seg.clientWidth} : null, tabs,
       titles: [...document.querySelectorAll('h1')].filter(seen).map(n => ({text: n.textContent.trim(), inRow: !!n.closest('.u-hc-row'), ...box(n)})), head: head && seen(head) ? box(head) : null,
       row: row && seen(row) ? {...box(row), ctl, print, bg: getComputedStyle(row).backgroundColor, bt: getComputedStyle(row).borderTopWidth, bb: getComputedStyle(row).borderBottomWidth} : null, people: people.map(n => n.querySelector('.u-name, .u-person-name, strong, b')?.textContent.trim() || n.textContent.trim().slice(0, 12)),
-      first: people[0] ? box(people[0]) : null, list: list ? box(list) : null, fab: fab && seen(fab) ? box(fab) : null};
+      first: people[0] ? box(people[0]) : null, list: list ? box(list) : null, fab: fab && seen(fab) ? box(fab) : null,
+      fbar: seen(document.getElementById('u-fbar')) ? {...box(document.getElementById('u-fbar')), pills: [...document.querySelectorAll('#u-fbar .u-fpill')].map(p => ({kind: p.dataset.kind, on: p.classList.contains('on')}))} : null};
   });
 }
 const shot = (r, name) => r.page.screenshot({path: path.join(out, name)});
@@ -122,16 +124,15 @@ const rowPixels = (r, row, at) => r.page.screenshot({clip: {x: row.l, y: at === 
     for (const w of [412, 360, 320, 280]) {
       const ref = await open(browser, {w, h: 860, shell: 'phone', on: false, header: true});
       const T = await look(ref.frame); await shot(ref, `top-${w}.png`);
-      assert.ok(T.row && T.row.t <= 80 && T.filters && T.filters.inRow, w + ': reference: the one row on top ' + JSON.stringify(T.row));
+      assert.ok(T.row && T.row.t <= 80 && !T.filters && T.fbar, w + ': reference: the one row on top, the filter bar at the bottom ' + JSON.stringify(T.row));
       const topPx = await rowPixels(ref, T.row, 'top'); await ref.ctx.close();
       const r = await open(browser, {w, h: 860, shell: 'phone', on: true});
       const S = await look(r.frame);
       await shot(r, `on-${w}.png`);
       assert.deepEqual(S.marks, {low: true, one: true, bar: false}, w + ': the bottom menu and the one-row header ' + JSON.stringify(S.marks));
       assert.ok(S.row && Math.abs(S.row.b - S.vh) <= 1, w + ': the whole row is the very bottom of the screen (right above Wizard\'s bar) ' + JSON.stringify({row: S.row, vh: S.vh}));
-      assert.ok(S.filters && S.filters.inRow && !S.filters.nets, w + ': the tabs stay inside that row ' + JSON.stringify(S.filters));
+      assert.ok(!S.filters && S.fbar && S.fbar.b <= S.row.t, w + ': the filter bar floats above that row ' + JSON.stringify({fbar: S.fbar, row: S.row}));
       assert.deepEqual(S.row.ctl, T.row.ctl, w + ': same items in the same order');
-      assert.deepEqual(names(S), ['All', 'Unread', 'Medium', 'Low'], w + ': the four tabs');
       assert.equal(S.row.h, T.row.h, w + ': same height');
       assert.equal(S.row.bg, T.row.bg, w + ': same background');
       assert.deepEqual(S.row.print, T.row.print, w + ': every item placed and styled as at the top');
@@ -140,22 +141,22 @@ const rowPixels = (r, row, at) => r.page.screenshot({clip: {x: row.l, y: at === 
       const botPx = await rowPixels(r, S.row, 'bottom');
       fs.writeFileSync(path.join(out, `row-top-${w}.png`), topPx); fs.writeFileSync(path.join(out, `row-bottom-${w}.png`), botPx);
       const diff = await pixelDiff(r.page, topPx, botPx); assert.ok(diff <= 24, w + ': the bottom row is pixel-identical to the top row (' + diff + ' pixels differ)');
-      // The top keeps only the title; the chats fill the room between; the + stands above the row.
+      // The top keeps only the title; the chats fill the room between; no + (New chat is in ⋯).
       assert.ok(S.titles.length === 1 && S.titles[0].text === 'Human chats' && !S.titles[0].inRow && S.head && S.head.t <= 2, w + ': only the title on top ' + JSON.stringify({titles: S.titles, head: S.head}));
       assert.ok(S.first && S.first.t - S.head.b <= 12 && S.list.b <= S.row.t + 1, w + ': the list fills the room between ' + JSON.stringify({head: S.head, list: S.list, row: S.row}));
-      assert.ok(S.fab && S.fab.b <= S.row.t - 8, w + ': the + stands above the menu ' + JSON.stringify({fab: S.fab, row: S.row}));
+      assert.ok(!S.fab, w + ': no + ' + JSON.stringify(S.fab));
       if (w === 412) {
         // 4. Same behaviour: Unread shows the unread chats; All brings everyone back.
-        await r.app.locator('#u-filters .u-seg-btn[data-seg=unread]').click(); await r.page.waitForTimeout(500);
+        await r.app.locator('#u-fbar .u-fpill[data-kind=unread]').click(); await r.page.waitForTimeout(500);
         const U = await look(r.frame); await shot(r, 'on-unread.png');
-        assert.ok(U.tabs.find(t => t.name === 'Unread').on, 'Unread is the one shown');
+        assert.ok(U.fbar.pills.find(t => t.kind === 'unread').on, 'Unread is the one shown');
         assert.deepEqual(U.people.filter(n => /Ana|Ben|Chloe|Dan/.test(n)).map(n => n.split(' ')[0]), ['Ana', 'Chloe'], 'Unread lists the unread chats ' + JSON.stringify(U.people));
-        await r.app.locator('#u-filters .u-seg-btn[data-seg=all]').click(); await r.page.waitForTimeout(400);
-        // Filters (now at the bottom) still holds the networks; Search still opens search.
-        await r.app.locator('.u-hc-row .u-hc-filter').click();
-        const menu = r.app.locator('.u-filter-menu'); await menu.waitFor({timeout: 5000});
-        const items = await menu.locator('.u-act').allTextContents();
-        assert.ok(['WhatsApp', 'Signal', 'Telegram', 'LINE'].every(n => items.some(t => t.includes(n))), 'Filters lists the networks ' + items);
+        await r.app.locator('#u-fbar .u-fpill[data-kind=all]').click(); await r.page.waitForTimeout(400);
+        // Filter (the bar's third pill) holds the networks; Search still opens search.
+        await r.app.locator('#u-fbar .u-fpill[data-kind=filter]').click();
+        const menu = r.app.locator('.u-fmenu'); await menu.waitFor({timeout: 5000});
+        const items = await menu.locator('.u-fm-row').allTextContents();
+        assert.ok(items.some(t => t.includes('More filters')), 'Filter opens its menu ' + items);
         await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(300);
         await r.app.locator('.u-hc-row .u-hc-search').click(); await r.page.waitForTimeout(400);
         assert.ok(await r.app.locator('input[type=search], .u-search input').first().isVisible(), 'Search opens');
@@ -177,7 +178,7 @@ const rowPixels = (r, row, at) => r.page.screenshot({clip: {x: row.l, y: at === 
       const T = await look(ref.frame); const topPx = await rowPixels(ref, T.row, 'top'); await ref.ctx.close();
       const r = await open(browser, {w: 412, h: 860, shell: 'phone', tweaks, on: false});
       const S = await look(r.frame); await shot(r, `with-${tweaks.replace(/\W+/g, '-')}.png`);
-      assert.ok(S.marks.low && S.row && Math.abs(S.row.b - S.vh) <= 1 && S.filters.inRow, tweaks + ': the whole menu at the bottom ' + JSON.stringify({marks: S.marks, row: S.row}));
+      assert.ok(S.marks.low && S.row && Math.abs(S.row.b - S.vh) <= 1 && S.fbar, tweaks + ': the whole menu at the bottom ' + JSON.stringify({marks: S.marks, row: S.row}));
       assert.deepEqual(S.row.ctl, T.row.ctl, tweaks + ': same items in the same order');
       assert.deepEqual(S.row.print, T.row.print, tweaks + ': every item placed and styled as at the top');
       const botPx = await rowPixels(r, S.row, 'bottom'), tag = tweaks.replace(/\W+/g, '-'); fs.writeFileSync(path.join(out, `row-top-${tag}.png`), topPx); fs.writeFileSync(path.join(out, `row-bottom-${tag}.png`), botPx);

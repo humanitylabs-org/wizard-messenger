@@ -915,9 +915,9 @@
   // the pair flips together. Phone width only (under 600 px) and never in the desktop shell.
   const BOTTOM_TABS_TWEAK = 'wizard/phone-bottom-tabs';
   function bottomTabsWanted(box, tweaks, desktop, width) { return !desktop && width > 0 && width < 600 && (box === true || String(tweaks || '').split(/\s+/).includes(BOTTOM_TABS_TWEAK)); }
-  // Issue 547 (app switch filter-bar, off by default): on a phone the list's bottom is one floating bar of three pills,
-  // All, Unread and Filter, and exactly one filter is on at a time. Phone width only (under 600 px), never the desktop shell.
-  function filterBarWanted(box, desktop, width) { return box === true && !desktop && width > 0 && width < 600; }
+  // Issue 547 (on for everyone, the switch filter-bar is gone): on a phone the list's bottom is one floating bar of three
+  // pills, All, Unread and Filter, and exactly one filter is on at a time. Phone width only (under 600 px), never the desktop shell.
+  function filterBarWanted(desktop, width) { return !desktop && width > 0 && width < 600; }
   // The one choice the bar shows, read from the list's filter state (seg all|unread|medium|low, f {net, type, label}).
   // A mix left from the two rows (a network AND Unread) keeps only the narrowest: label, network, type, priority, Unread.
   function filterChoice(seg, f) {
@@ -1435,7 +1435,7 @@
     oneRowBox = on; readPhoneBar();
     try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
     readBottomTabs();
-    try { filterBarBox = localStorage.getItem(FILTER_BAR_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
+    try { localStorage.removeItem(FILTER_BAR_OLD_KEY); } catch { /* no storage: nothing stored */ }
     readFilterBar();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
@@ -1451,18 +1451,17 @@
     document.documentElement.toggleAttribute('data-bottom-tabs', on);
     return true;
   }
-  // Issue 547 (app switch filter-bar): html[data-filter-bar] while the one bar of three pills replaces the filter rows
-  // and the + (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
-  const FILTER_BAR_SWITCH = 'filter-bar', FILTER_BAR_KEY = 'messenger.filterBar';
+  // Issue 547: html[data-filter-bar] while the one bar of three pills replaces the filter rows and the + (unified.css,
+  // end), at phone width. Its switch is gone; the value this device stored for it is cleared at mount.
+  const FILTER_BAR_OLD_KEY = 'messenger.filterBar';
   // Issue 559 (app switch settings-sheet): Settings is one list in the apps-menu look, and the header keeps only Search
   // and Settings. This device keeps the box's last answer so a reload paints the right header at once.
   const SETTINGS_SHEET_SWITCH = 'settings-sheet', SETTINGS_SHEET_KEY = 'messenger.settingsSheet';
   let settingsSheetBox = (() => { try { return localStorage.getItem(SETTINGS_SHEET_KEY) === '1'; } catch { return false; } })();
   const settingsSheetOn = () => settingsSheetBox;
-  let filterBarBox = false;
   const filterBarOn = () => 'filterBar' in document.documentElement.dataset;
   function readFilterBar() {
-    const on = filterBarWanted(filterBarBox, onDesktop, $('messenger')?.clientWidth || innerWidth);
+    const on = filterBarWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
     if (on === filterBarOn()) return false;
     document.documentElement.toggleAttribute('data-filter-bar', on);
     return true;
@@ -2401,7 +2400,7 @@
     const seg = s.seg || 'all';
     return (seg === 'low' ? all.filter(isLow) : all.filter(p => !isLow(p))).filter(p => narrowed(p) && inSegment(p, seg));
   }
-  // ---------- Issue 547 (switch filter-bar): one bar, All · Unread · Filter ▴, and one Filter menu ----------
+  // ---------- Issue 547: one bar, All · Unread · Filter ▴, and one Filter menu ----------
   // The bar looks like AI chats' pill bar (wizard-ux issue 2235): one opaque rounded bar floating over the list's fade,
   // three equal-weight words, the one shown in a soft accent tint. Exactly one filter is on: All, Unread, or one label,
   // network, priority or type, which the third pill then names.
@@ -7033,12 +7032,6 @@
     const on = switchState.on[BOTTOM_TABS_SWITCH] === true;
     try { if (on) localStorage.setItem(BOTTOM_TABS_KEY, '1'); else localStorage.removeItem(BOTTOM_TABS_KEY); } catch { /* this visit only */ }
     bottomTabsBox = on; bottomTabsChanged();
-  };
-  // Issue 547: the one filter bar follows the box's switch live too.
-  switchState.paints[FILTER_BAR_SWITCH] = () => {
-    const on = switchState.on[FILTER_BAR_SWITCH] === true;
-    try { if (on) localStorage.setItem(FILTER_BAR_KEY, '1'); else localStorage.removeItem(FILTER_BAR_KEY); } catch { /* this visit only */ }
-    filterBarBox = on; filterBarChanged();
   };
   // Issue 559: Settings as one list follows the box's switch live (the header drops QR and the Agent toggle at once).
   switchState.paints[SETTINGS_SHEET_SWITCH] = () => {

@@ -74,6 +74,7 @@ async function checkOn(r, label, w) {
   assert.deepEqual(await boxes(frame, 'input.u-search, .u-mc-search'), [], label + ': no search bar, only the icon');
   const [find] = await boxes(frame, '.u-hc-row [aria-label=Search]');
   assert.ok(find && find.w <= 40 && find.h <= 40, label + ': Search is a small magnifying-glass icon: ' + JSON.stringify(find));
+  if (w < 600) return checkPhoneBar(r, label, w, h1, find);
   const parts = {tabs: await boxes(frame, '.u-hc-row .u-seg-btn'), search: [find], filters: await boxes(frame, '.u-hc-row .u-hc-filter'), qr: await boxes(frame, '.u-hc-row [aria-label="My QR codes"]'), more: await boxes(frame, '.u-hc-row .u-hc-more')};
   for (const [k, v] of Object.entries(parts)) assert.ok(v.length >= 1, label + ': ' + k + ' is on the row');
   assert.deepEqual(parts.tabs.map(t => t.label.split(',')[0]), ['All', 'Unread', 'Medium', 'Low'], label + ': all four tabs show');
@@ -91,10 +92,23 @@ async function checkOn(r, label, w) {
   assert.ok(fab.radius === '50%' && fab.w === 52, label + ': round 52 px like Chats: ' + JSON.stringify(fab));
   assert.ok(fab.right <= 20 && fab.bottom <= 20, label + ': bottom right: ' + JSON.stringify(fab));
 }
-async function checkOff(r, label) {
+// Issue 547 (on for everyone): at phone width the tabs, Filters and + live in the one bottom bar, All · Unread · Filter;
+// the row under the title keeps Search, QR and ⋯.
+async function checkPhoneBar(r, label, w, h1, find) {
+  const {frame} = r;
+  const parts = {search: [find], qr: await boxes(frame, '.u-hc-row [aria-label="My QR codes"]'), more: await boxes(frame, '.u-hc-row .u-hc-more')};
+  for (const [k, v] of Object.entries(parts)) assert.ok(v.length >= 1, label + ': ' + k + ' is on the row');
+  const all = Object.values(parts).flat(), mid = all[0].mid;
+  assert.ok(all.every(b => Math.abs(b.mid - mid) <= 4 && b.left >= 0 && b.right <= w), label + ': Search, QR and ⋯ share one row that fits: ' + JSON.stringify(all.map(b => [b.label, b.mid, b.left, b.right])));
+  assert.deepEqual(await boxes(frame, '.u-hc-row .u-seg-btn, .u-hc-filter, .u-fab, .u-netrow'), [], label + ': no tabs, Filters, + or network row up top');
+  const pills = await boxes(frame, '#u-fbar .u-fpill');
+  assert.deepEqual(pills.map(p => p.label.split(',')[0]), ['All', 'Unread', 'Filter'], label + ': the one bottom bar ' + JSON.stringify(pills.map(p => p.label)));
+}
+async function checkOff(r, label, w) {
   const {frame} = r;
   assert.equal(await frame().evaluate(() => document.documentElement.hasAttribute('data-human-chats')), false, label + ': not marked');
   assert.deepEqual(await boxes(frame, '.u-hc-row, .u-hc-head'), [], label + ': no one-row header');
+  if (w < 600) { assert.ok((await boxes(frame, '#u-fbar')).length, label + ': the one bottom bar (issue 547)'); return; }
   const d = await frame().evaluate(() => [...document.querySelector('.u-fab').querySelectorAll('path')].map(p => p.getAttribute('d')).join(' '));
   assert.doesNotMatch(d, /^M12 5v14 M5 12h14$/, label + ': the pencil stays');
   assert.ok((await boxes(frame, '#u-filters .u-netrow')).length, label + ': the network row stays');
@@ -107,10 +121,11 @@ async function checkOff(r, label) {
       for (const on of [false, true]) { const r = await open(browser, {w: 412, h: 860, shell: 'phone', on}); await r.page.screenshot({path: path.join(out, on ? 'on.png' : 'off.png')}); await r.ctx.close(); }
       console.log('shots in', out); return;
     }
-    // Phone, inside Wizard, switch on.
-    let r = await open(browser, {w: 412, h: 860, shell: 'phone', on: true});
-    await r.page.screenshot({path: path.join(out, 'phone-on.png')});
-    await checkOn(r, 'phone on', 412);
+    // A window 620 px wide, inside Wizard, switch on (under 600 px the one filter bar of issue 547 holds the tabs,
+    // Filters and +; checked below).
+    let r = await open(browser, {w: 620, h: 860, shell: 'phone', on: true});
+    await r.page.screenshot({path: path.join(out, 'wide-on.png')});
+    await checkOn(r, 'wide on', 620);
     // ⋯ holds Settings and the Agent/Reports eye.
     await r.app.locator('.u-hc-more').click();
     const menu = r.app.locator('.u-inbox-menu');
@@ -150,18 +165,22 @@ async function checkOff(r, label) {
     r.state.on = false;
     await r.frame().evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await r.page.waitForTimeout(1200);
-    await checkOff(r, 'phone flipped off');
+    await checkOff(r, 'wide flipped off', 620);
     r.state.on = true;
     await r.frame().evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await r.page.waitForTimeout(1200);
-    await checkOn(r, 'phone flipped on', 412);
-    assert.deepEqual(r.errors, [], 'phone on: page errors');
+    await checkOn(r, 'wide flipped on', 620);
+    assert.deepEqual(r.errors, [], 'wide on: page errors');
+    await r.ctx.close();
+    r = await open(browser, {w: 412, h: 860, shell: 'phone', on: true});
+    await r.page.screenshot({path: path.join(out, 'phone-on.png')});
+    await checkOn(r, 'phone on', 412);
     await r.ctx.close();
     // A reload paints the one-row header before the box answers (the device keeps the last answer).
     // Phone, switch off: nothing changes.
     r = await open(browser, {w: 412, h: 860, shell: 'phone', on: false});
     await r.page.screenshot({path: path.join(out, 'phone-off.png')});
-    await checkOff(r, 'phone off');
+    await checkOff(r, 'phone off', 412);
     assert.deepEqual(r.errors, [], 'phone off: page errors');
     await r.ctx.close();
     // Phone with the Wizard's matched-chats switch on as well: still one row.

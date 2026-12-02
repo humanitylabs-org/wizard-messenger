@@ -1,18 +1,19 @@
-// Issue 547 (app switch filter-bar, off by default): on a phone, Human chats' two bottom filter rows (All / Unread /
+// Issue 547 (on for everyone; the switch filter-bar is gone): on a phone, Human chats' two bottom filter rows (All / Unread /
 // Medium / Low, then the network icons and Filters) and the floating + become ONE opaque bar of three pills, All ·
 // Unread · Filter ▴, floating 12 px from the edges over a fade of the list. Exactly one filter is on at a time: All,
 // Unread, or one label / network / priority / type, which the third pill then names ("Family ▴"). Filter opens one short
 // menu (Labels with colour dots and + New label, Networks with brand marks, then More filters › with Priority and Type),
 // anchored above the bar at its right edge with a pointer on the pill, at most half the screen tall. New chat is the first
-// item of the list's ⋯ menu (also the title bar's ⋯ inside Wizard), and the n key still opens it. Switch off: today.
+// item of the list's ⋯ menu (also the title bar's ⋯ inside Wizard), and the n key still opens it. A stale stored
+// off (this device's old messenger.filterBar or an old box's filter-bar entry) changes nothing.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/filter_bar_browser.cjs [outdir]
-// SHOTS_ONLY=1 writes the 390 px pitch shots (off.png, on.png, menu.png, chosen.png) in two skins and stops.
+// SHOTS_ONLY=1 writes the 390 px pitch shots (on.png, menu.png, chosen.png, more.png) in two skins and stops.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'filter-bar-shots');
 const L = require(path.join(root, 'app.js'));
 fs.mkdirSync(out, {recursive: true});
-const SWITCH = 'filter-bar';
+const SWITCH = 'filter-bar'; // gone; served only as an old box's stale entry
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml'};
 const now = Date.now(), min = 60e3;
 const base = (id, name, net, text, unread, ago, extra = {}) => ({id, display_name: name, avatar: null, identities: [{id: id + '-i', network: net, kind: 'person', label: name}], labels: [], unread, muted: false, low_priority: false, last: {text, timestamp: now - ago * min, outgoing: false}, language: '', peer_read_ts: 0, ...extra});
@@ -30,11 +31,12 @@ const SKINS = {
   light: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': 'Roboto, system-ui, sans-serif'}},
 };
 
-async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'nebula', barTools = true, tweaks = ''}) {
+async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'nebula', barTools = true, tweaks = '', stored = false}) {
   const mobile = w < 600, state = {on};
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
-  await ctx.addInitScript(({skin, barTools}) => {
+  await ctx.addInitScript(({skin, barTools, stored}) => {
     if (window === top) return; // the stand-in Wizard page
+    if (stored && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('messenger.filterBar', '0'); }
     const noop = () => {};
     window.__bar = {tools: null, fn: null};
     window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop},
@@ -46,7 +48,7 @@ async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'neb
       return true;
     };
     if (!mark()) new MutationObserver((_, o) => { if (mark()) o.disconnect(); }).observe(document, {childList: true});
-  }, {skin: SKINS[skin], barTools});
+  }, {skin: SKINS[skin], barTools, stored});
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const ownKey = '11'.repeat(32), identity = {account_id: ownKey, npub: L.encodePublic(ownKey), display_name: 'Owner'};
@@ -57,7 +59,7 @@ async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'neb
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
     if (p === 'api/view/switches') {
       if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === SWITCH && 'on' in b) state.on = b.on; }
-      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [
+      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: state.on === undefined ? [] : [
         {id: SWITCH, name: 'One filter bar', description: '', on: state.on, default: false, issues: ['humanitylabs-org/wizard-messenger#547'], tried: false, vote: null}]})});
     }
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
@@ -116,8 +118,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
   try {
     if (process.env.SHOTS_ONLY) {
       for (const skin of Object.keys(SKINS)) {
-        const off = await open(browser, {on: false, skin}); await shot(off, `off-${skin}.png`); await off.ctx.close();
-        const r = await open(browser, {on: true, skin}); await shot(r, `on-${skin}.png`);
+        const r = await open(browser, {skin}); await shot(r, `on-${skin}.png`);
         await tapPill(r, 'filter'); await shot(r, `menu-${skin}.png`);
         await pickRow(r, 'Family'); await shot(r, `chosen-${skin}.png`);
         await tapPill(r, 'filter'); await r.app.locator('.u-fm-more').click(); await r.page.waitForTimeout(400); await shot(r, `more-${skin}.png`);
@@ -125,14 +126,15 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       }
       console.log('filter bar: pitch shots in', out); return;
     }
-    // 0. Switch off: today's two rows and the + stay, no bar.
-    const off = await open(browser, {on: false});
-    const O = await look(off.frame); await shot(off, 'off.png');
-    assert.ok(!O.mark && !O.bar && O.rows?.seg && O.rows?.nets && O.fab, 'switch off: today\'s rows and + ' + JSON.stringify({mark: O.mark, rows: O.rows, fab: O.fab}));
-    assert.ok(!O.nkey, 'switch off: the quiet row carries no n (the + does)');
+    // 0. No switch any more: an old box still answering filter-bar off and this device's stored value change nothing,
+    // and the stored value is cleared.
+    const off = await open(browser, {on: false, stored: true});
+    const O = await look(off.frame); await shot(off, 'stale-off.png');
+    assert.ok(O.mark && O.bar && !O.rows && !O.fab, 'stale off: still the one bar ' + JSON.stringify({mark: O.mark, bar: O.bar, rows: O.rows, fab: O.fab}));
+    assert.equal(await off.frame().evaluate(() => localStorage.getItem('messenger.filterBar')), null, 'stale off: the stored value is cleared');
     await off.ctx.close();
     for (const skin of Object.keys(SKINS)) {
-      const r = await open(browser, {on: true, skin});
+      const r = await open(browser, {skin});
       const S = await look(r.frame); await shot(r, `on-${skin}.png`);
       // 1. One bar, three pills, no rows, no +.
       assert.ok(S.mark && S.bar && !S.rows && !S.fab, skin + ': one bar, no rows, no + ' + JSON.stringify({bar: S.bar, rows: S.rows, fab: S.fab}));
@@ -229,18 +231,17 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       assert.equal((await look(r.frame)).overlay, 'New chat', skin + ': n opens the new-chat sheet');
       await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(400);
       if (skin === 'nebula') {
-        // 7. Flipped off live: today's rows and + come back.
+        // 7. An old box answering filter-bar off on a later poll: the bar stays.
         r.state.on = false;
         await r.frame().evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await r.page.waitForTimeout(1200);
         const X = await look(r.frame);
-        assert.ok(!X.mark && !X.bar && X.rows?.seg && X.fab, 'flipped off: today\'s list ' + JSON.stringify({mark: X.mark, rows: X.rows}));
-        assert.deepEqual(X.tools, ['qr', 'agent-rows', 'search', 'settings'], 'flipped off: today\'s title bar');
+        assert.ok(X.mark && X.bar && !X.rows && !X.fab, 'stale off live: still the one bar ' + JSON.stringify({mark: X.mark, rows: X.rows}));
       }
       assert.deepEqual(r.errors, [], skin + ': no page errors');
       await r.ctx.close();
     }
     // A browser tab (no Wizard title bar): the list's own ⋯ leads with New chat.
-    const tab = await open(browser, {on: true, barTools: false});
+    const tab = await open(browser, {barTools: false});
     const TB = await look(tab.frame), head = await tab.frame().evaluate(() => { const b = document.querySelector('#unified-inbox > .u-header').getBoundingClientRect(); return {t: Math.round(b.top), b: Math.round(b.bottom)}; });
     assert.ok(TB.bar && TB.bar.b === head.t - 12 && head.b === TB.vh, 'browser tab: the bar floats 12 px above Messenger\'s own bottom toolbar ' + JSON.stringify({bar: TB.bar, head}));
     await shot(tab, 'tab.png');
@@ -249,7 +250,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
     assert.equal(items[0], 'New chat', 'own ⋯ leads with New chat ' + JSON.stringify(items));
     await shot(tab, 'tab-more.png'); await tab.ctx.close();
     // Under Wizard's one app header (wizard/app-header: Search and ⋯ in the header) the ⋯ still leads with New chat.
-    const hdr = await open(browser, {on: true, tweaks: 'wizard/app-header'});
+    const hdr = await open(browser, {tweaks: 'wizard/app-header'});
     const HD = await look(hdr.frame);
     assert.ok(HD.bar && !HD.fab, 'app header: the one bar ' + JSON.stringify(HD.bar));
     assert.deepEqual(HD.tools, ['search', 'more'], 'app header: Search and ⋯ ' + JSON.stringify(HD.tools));
@@ -260,7 +261,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
     assert.deepEqual(hdr.errors, [], 'app header: no page errors'); await hdr.ctx.close();
     // Phone only: the desktop shell and a wide window are untouched.
     for (const [shell, w] of [['desktop', 390], ['phone', 800]]) {
-      const r = await open(browser, {w, h: 844, shell, on: true});
+      const r = await open(browser, {w, h: 844, shell});
       const S = await look(r.frame); await shot(r, `untouched-${shell}-${w}.png`);
       assert.ok(!S.mark && !S.bar && S.rows?.seg && S.fab, `${shell} ${w}: untouched ` + JSON.stringify({mark: S.mark, bar: S.bar}));
       await r.ctx.close();
