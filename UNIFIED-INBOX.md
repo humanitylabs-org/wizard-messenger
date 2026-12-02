@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.173
+
+- Old Telegram "Too large file" lines always open as the real file (issue 525, switch `telegram-originals` removed: on for everyone, a stored off is ignored; PR #570).
+
 ## 0.2.0-unified.16.172
 
 - Faster updates (issue 563, feature behind the switch `lean-backups`, off by default; PR #568, with wizard-app-manager#1254). With it on, Messenger puts a `.wizard-no-backup` file in its photo/video cache (data/unified/media-cache) and in Synapse's generated thumbnails (data/matrix/media/local_thumbnails), and the App Manager's backups leave those folders out, including the one taken before every update. On a test Wizard with 3.7 GB of Messenger data the update outage went from 112 s to 81 s (the stopped backup copy from 54 s to 7 s) and the backup from 3.5 GB to 1.45 GB. After a restore Messenger fetches photos again when shown and Synapse makes its thumbnails again. Off: the files are removed and backups are as before.
