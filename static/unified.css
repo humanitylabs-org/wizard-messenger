@@ -393,8 +393,6 @@ button { touch-action: manipulation; }
 .u-qr-btn { width: 44px; height: 44px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; font-size: 24px; background: none; }
 .u-qr-btn.mine { background: var(--accent-soft); }
 .u-qr-btn.more { font-size: 20px; color: var(--ink-2); background: var(--raised-2); }
-.u-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 44px)); gap: 2px; padding: 8px; border-radius: 20px; background: linear-gradient(var(--wz-panel, var(--panel-tint)), var(--wz-panel, var(--panel-tint))) var(--panel-solid); box-shadow: 0 8px 24px color-mix(in srgb, var(--wz-base, var(--bg)) 50%, transparent); box-sizing: border-box; width: min(382px, calc(100vw - 24px)); max-height: min(50vh, 360px); overflow-y: auto; overflow-x: hidden; }
-.u-grid .u-qr-btn { width: 100%; min-width: 0; }
 .u-actions { display: flex; flex-direction: column; min-width: 220px; padding: 6px 0; border-radius: 16px; background: #2b2b30; box-shadow: 0 8px 24px rgba(0,0,0,.5); align-self: flex-start; }
 .u-menu.right .u-quick, .u-menu.right .u-actions { align-self: flex-end; }
 .u-act { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 0 18px; border-radius: 0; justify-content: flex-start; background: none; color: var(--ink); font-size: 15px; }
@@ -574,7 +572,7 @@ html[data-color-scheme=light] {
 }
 html[data-color-scheme=light] .u-day { background: rgba(242,243,245,.95); }
 html[data-color-scheme=light] .u-overlay, html[data-color-scheme=light] .sheet-layer { background: rgba(0,0,0,.4); }
-html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions, html[data-color-scheme=light] .u-grid { background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions { background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 html[data-color-scheme=light] .u-toast { background: #2a2b30; color: #fff; }
 html[data-color-scheme=light] .u-acct-cta, html[data-color-scheme=light] .c-link, html[data-color-scheme=light] .u-person.unread .u-when,
 html[data-color-scheme=light] .u-snippet.typing, html[data-color-scheme=light] .u-message .u-translate, html[data-color-scheme=light] .u-ticks.read { color: var(--link); }
@@ -1361,7 +1359,7 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-ac-dot { width: .625rem; height: .625rem; border-radius: 50%; background: var(--err); }
 .u-ac-mic.on { background: var(--err); }
 .u-ac-log { padding-bottom: .5rem; }
-/* Issue 471 (switch full-reactions): the composer's emoji panel as a reaction picker inside the message menu. */
+/* Issue 471: the composer's emoji panel as a reaction picker inside the message menu. */
 .u-menu.u-react-full { width: min(360px, calc(100% - 24px)); max-width: none; }
 .u-menu.u-react-full .u-react-picker { width: 100%; height: min(52vh, 380px); box-sizing: border-box; box-shadow: 0 8px 24px color-mix(in srgb, var(--wz-base, var(--bg)) 50%, transparent); }
 .u-react-picker .u-pick-search { -webkit-user-select: text; user-select: text; }

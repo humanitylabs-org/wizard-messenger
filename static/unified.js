@@ -2845,9 +2845,9 @@
   // One small action menu under a held row; used by Chats/Groups rows here and the Messenger tab's rows (app.js).
   // A tap anywhere outside an open menu closes it (no Back needed); the tap is consumed so it never lands on the chat beneath.
   // "Inside" is the visible boxes only (actions list, emoji strip, emoji grid), not the panel's empty width beside them.
-  // closest() also works for a control the tap itself just replaced (the emoji ＋ swaps the strip for the grid).
+  // closest() also works for a control the tap itself just replaced (the emoji ＋ swaps the strip for the emoji panel).
   function outsideCloses(layer, panel) {
-    const inside = t => !!t?.closest?.('.u-actions,.u-quick,.u-grid,.u-react-picker');
+    const inside = t => !!t?.closest?.('.u-actions,.u-quick,.u-react-picker');
     layer.addEventListener('pointerdown', e => { if (inside(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
     layer.addEventListener('click', e => { if (!inside(e.target)) closeOverlay(); });
   }
@@ -2880,20 +2880,15 @@
     const panel = node('div', 'u-menu ' + (opts.side === 'right' ? 'right' : 'left') + (opts.cls ? ' ' + opts.cls : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', title);
     s.menuClosed = opts.onClose || null;
     const pick = k => {
-      if (fullReactions() && opts.quick.mine !== k) rememberEmoji(k); else recent = [k, ...recent.filter(x => x !== k)].slice(0, 8);
+      if (opts.quick.mine !== k) rememberEmoji(k); else recent = [k, ...recent.filter(x => x !== k)].slice(0, 8);
       closeOverlay(); opts.quick.pick(k);
     };
-    if (opts.quick && fullReactions()) {
+    if (opts.quick) {
       // Issue 471: the same most-used row and full emoji panel as a bridged message's menu.
       const strip = node('div', 'u-quick');
       for (const k of reactionQuick(emojiRanked(emojiUsageNow(), Date.now(), 24), QUICK, null)) strip.append(button(k, () => pick(k), 'u-qr-btn' + (opts.quick.mine === k ? ' mine' : '')));
       const more = button('＋', () => fullReactionPanel(panel, card, opts.side === 'right', pick, null), 'u-qr-btn more');
       more.setAttribute('aria-label', 'More reactions'); strip.append(more);
-      panel.append(strip);
-    } else if (opts.quick) {
-      const strip = node('div', 'u-quick');
-      for (const k of [...new Set([...recent.slice(0, 2), ...QUICK])].slice(0, 6)) strip.append(button(k, () => pick(k), 'u-qr-btn' + (opts.quick.mine === k ? ' mine' : '')));
-      strip.append(button('＋', () => { const box = node('div', 'u-grid'); for (const k of [...QUICK, ...MORE]) box.append(button(k, () => pick(k), 'u-qr-btn')); panel.replaceChildren(box); }, 'u-qr-btn more'));
       panel.append(strip);
     }
     const list = node('div', 'u-actions');
@@ -4578,7 +4573,7 @@
     const layer = node('div', 'u-overlay u-menu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-menu'); panel.setAttribute('role', 'menu');
     const telegram = bridged(m.network);
-    if (telegram && fullReactions()) {
+    if (telegram) {
       // Issue 471: most-used reactions first, ＋ opens the full emoji panel, both narrowed to what the chat takes.
       const strip = node('div', 'u-quick');
       const mine = m.reactions?.find(r => r.mine)?.key;
@@ -4591,13 +4586,6 @@
       };
       paintStrip(reactionRulesNow(m));
       reactionRulesFor(m).then(rules => { if (strip.isConnected && rules) { const had = strip.contains(document.activeElement); paintStrip(rules); if (had) strip.querySelector('button')?.focus(); } });
-      panel.append(strip);
-    } else if (telegram) {
-      const strip = node('div', 'u-quick');
-      const mine = m.reactions?.find(r => r.mine)?.key;
-      for (const k of [...new Set([...recent.slice(0, 2), ...QUICK])].slice(0, 6)) strip.append(button(k, () => { closeOverlay(); react(m, k); }, 'u-qr-btn' + (mine === k ? ' mine' : '')));
-      const more = button('＋', () => { panel.replaceChildren(grid(m)); placeMenu(panel, b, m.outgoing); panel.querySelector('button')?.focus(); }, 'u-qr-btn more');
-      more.setAttribute('aria-label', 'More reactions'); strip.append(more);
       panel.append(strip);
     }
     const list = node('div', 'u-actions');
@@ -4619,8 +4607,7 @@
     b.closest('.u-row')?.classList.add('lifted'); layer.addEventListener('remove', () => {}); view.lifted = b.closest('.u-row');
     panel.querySelector('button')?.focus(); hold();
   }
-  // Issue 471 (switch full-reactions): the full emoji panel as a reaction picker, in place of the open menu.
-  const fullReactions = () => switchState.on['full-reactions'] === true;
+  // Issue 471: the full emoji panel as a reaction picker, in place of the open menu.
   function fullReactionPanel(panel, anchor, right, pick, allowed) {
     const p = picker({react: true, pick, allowed: Array.isArray(allowed) ? allowed : null});
     panel.classList.add('u-react-full'); panel.replaceChildren(p.panel); p.open();
@@ -4641,11 +4628,6 @@
       .catch(() => { reactionRules.delete(m.id); return null; });
     reactionRules.set(m.id, entry);
     return entry.ask;
-  }
-  function grid(m) {
-    const box = node('div', 'u-grid');
-    for (const k of [...QUICK, ...MORE]) box.append(button(k, () => { closeOverlay(); react(m, k); }, 'u-qr-btn'));
-    return box;
   }
   // File attachments (issue 157): a tap shows Downloading at once, then progress, and further taps on the same file
   // do nothing until it is saved. The state lives here, not on the bubble, so a repaint keeps it.
@@ -4723,8 +4705,8 @@
   }
   async function react(m, key) {
     const pid = view.id, t = store.threads[pid]; if (!t) return;
-    // Issue 471: with full-reactions on, a new reaction counts in the same usage ranking as the composer's emoji.
-    if (typeof fullReactions === 'function' && fullReactions() && !(m.photos || [m]).some(p => (t.messages.find(row => row.id === p.id) || p).reactions?.some(r => r.mine && r.key === key))) rememberEmoji(key);
+    // Issue 471: a new reaction counts in the same usage ranking as the composer's emoji.
+    if (typeof rememberEmoji === 'function' && !(m.photos || [m]).some(p => (t.messages.find(row => row.id === p.id) || p).reactions?.some(r => r.mine && r.key === key))) rememberEmoji(key);
     else recent = [key, ...recent.filter(k => k !== key)].slice(0, 8);
     // Album posts are projections, not store rows. Change the canonical part, including
     // an own reaction on a later photo, so paintThread's next projection sees it now.
@@ -5822,7 +5804,7 @@
   }
   const pickerCache = {stickers: null, packs: Object.create(null), gifs: Object.create(null)};
   const pickURL = (pid, full) => ticketed('api/unified/picker/media/' + encodeURIComponent(pid) + (full ? '?kind=full' : ''));
-  // Issue 471 (switch full-reactions): with o.react the same panel picks a reaction for a message: emoji only, no text
+  // Issue 471: with o.react the same panel picks a reaction for a message: emoji only, no text
   // box, tabs or delete key; o.pick(k) gets the emoji and o.allowed (a list, or null for any) narrows the choice.
   function picker(o) {
     const reacting = !!o.react;

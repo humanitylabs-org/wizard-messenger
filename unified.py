@@ -4562,9 +4562,7 @@ class UnifiedInbox:
         return rules
 
     def reaction_choices(self, message_id):
-        """Issue 471 (switch full-reactions): which reactions this message's chat accepts, for the view's picker."""
-        if not self.switch_on('full-reactions'):
-            fail('not_found', 'Not found', 404)
+        """Issue 471: which reactions this message's chat accepts, for the view's picker."""
         message = self.store.message(message_id)
         message = self.store.message(message.get('source_event') or message_id)
         if message['network'] not in MATRIX_NETWORKS:
@@ -4584,7 +4582,7 @@ class UnifiedInbox:
         with self.store.db() as db:
             mine = db.execute('SELECT event_id,key FROM reaction WHERE message_id=? AND outgoing=1', (message_id,)).fetchall()
         removing = payload.get('remove') is True or any(reaction_key(r[1], self.store.image_reactions()) == key for r in mine)
-        if not removing and self.switch_on('full-reactions'):
+        if not removing:
             # Issue 471: never send a reaction the chat's network has said it refuses; the owner gets one plain line.
             rules = self.room_reaction_rules(message['address'])
             if not reaction_allowed(rules, key):

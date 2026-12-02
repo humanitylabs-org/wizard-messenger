@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 """
 import json
 import os
@@ -23,12 +23,6 @@ SWITCHES = (
                     'your box (LiveKit); turning it off stops it again.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#445']},
-    {'id': 'full-reactions', 'name': 'Any emoji as a reaction',
-     'description': 'The ＋ next to the reactions on a message opens the full emoji panel (search, categories, Recent), '
-                    'so any emoji can be a reaction, like Telegram. The quick row shows the reactions you use most. '
-                    'Chats that only allow some reactions show only those.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#471']},
     {'id': 'spam-block', 'name': 'Report spam & block',
      'description': 'Hold a one-to-one chat (or open its ⋯) and pick Report spam & block: Messenger blocks them on the '
                     'network, reports them as spam where the network takes a report (Telegram, Signal), and takes the '
