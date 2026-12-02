@@ -142,7 +142,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.screenshot({path: path.join(out, '4-not-receiving-card.png')});
 
     // 5. Logs.
-    const file = fs.readFileSync(path.join(data, 'slack/logs/wizard-errors.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    const file = fs.readFileSync(path.join(data, 'slack/logs/wizard-errors.log'), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
     check(file.some(l => l.level === 'warn'), '5. the capped bridge log file keeps warnings (' + file.filter(l => l.level === 'warn').map(l => l.message).slice(0, 3).join(' | ') + ')');
     check(!file.some(l => /Sent during|Live message|connection dropped/.test(JSON.stringify(l))), '5. no message text in the bridge log file');
     const stdout = execFileSync('docker', ['logs', 'slack-562'], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});

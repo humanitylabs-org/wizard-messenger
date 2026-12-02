@@ -11,8 +11,6 @@ Docker network and trusts a throwaway CA made for the rig. Every container is na
   python tests/slack_rig/rig.py whoami <root> | texts <root> | info <root> | down
 Images: the pinned Synapse from runtipi/docker-compose.yml, `fake-slack-562` (built from this folder on `up`).
 """
-import hashlib
-import hmac
 import json
 import os
 import subprocess
@@ -141,20 +139,21 @@ def info(root):
 
 
 def owner_token(root):
-    """The owner's Matrix account, registered the way Messenger's engine does (shared-secret HMAC)."""
+    """The owner's Matrix account, registered by Messenger's own code (UnifiedInbox._matrix_token, shared secret)."""
     root = Path(root)
     tok = root / 'rig-owner-token'
     if tok.exists():
         return tok.read_text()
+    sys.path.insert(0, str(SRC))
+    from unified import UnifiedInbox
+
+    class Store(dict):
+        def put(self, key, value): self[key] = value
     keys = json.loads((root / 'unified' / 'secrets.json').read_text())
-    base = 'http://%s:8008' % ip('matrix-562')
-    _, n = http('GET', base + '/_synapse/admin/v1/register')
-    mac = hmac.new(keys['registration'].encode(), b'\x00'.join([n['nonce'].encode(), b'owner', keys['owner_password'].encode(), b'notadmin']), hashlib.sha1).hexdigest()
-    code, r = http('POST', base + '/_synapse/admin/v1/register', {'nonce': n['nonce'], 'username': 'owner', 'password': keys['owner_password'], 'admin': False, 'mac': mac})
-    if code != 200:
-        code, r = http('POST', base + '/_matrix/client/v3/login', {'type': 'm.login.password', 'identifier': {'type': 'm.id.user', 'user': 'owner'}, 'password': keys['owner_password']})
-    tok.write_text(r['access_token'])
-    return r['access_token']
+    owner = type('Owner', (), {'store': Store(), 'keys': lambda self: keys, 'matrix': 'http://%s:8008' % ip('matrix-562'), 'owner': OWNER})()
+    token = UnifiedInbox._matrix_token(owner)
+    tok.write_text(token)
+    return token
 
 
 def prov(root, method, path, body=None):
