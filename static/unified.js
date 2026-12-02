@@ -510,6 +510,26 @@
     return [watched ? {label: 'Stop keeping a draft ready', icon: 'sparkle', run: () => watch(p, false)}
       : {label: 'Agent keeps a draft ready', icon: 'sparkle', run: () => watch(p, true)}];
   }
+  // Issue 566 (switch draft-a-reply): ask the agent for ONE reply draft in this chat now, without watching it.
+  // st: {on: the switch, pending: a request is open, can: some agent may draft (false greys it, null = not known yet)}.
+  const DRAFT_ACCESS_HINT = 'Give your agent Draft-only in Settings → Agent access';
+  function draftReplyItems(p, st, ask) {
+    if (!p || p.native || !st?.on) return [];
+    if (st.pending) return [{label: 'Cancel Draft a reply', icon: 'close', run: () => ask(p, false)}];
+    if (st.can === false) return [{label: 'Draft a reply', icon: 'sparkle', disabled: true, hint: DRAFT_ACCESS_HINT, run: () => {}}];
+    return [{label: 'Draft a reply', icon: 'sparkle', run: () => ask(p, true)}];
+  }
+  // api/view/agents -> may any agent the owner set up write drafts (Draft-only or Draft & send)? null when unknown.
+  function agentsCanDraft(r) {
+    if (!r || typeof r !== 'object') return null;
+    const all = [...(Array.isArray(r.wizard_agents) ? r.wizard_agents : []), ...(Array.isArray(r.agents) ? r.agents : []), r.app_key];
+    return all.some(a => a && (a.level === 'draft_only' || a.level === 'draft_and_send'));
+  }
+  // The open one-off request for chat `id` (its request time), or 0 once answered, cancelled or past its ttl.
+  function draftPending(requested, id, now, ttl) {
+    const at = Number(requested?.[id]) || 0;
+    return at && (!ttl || now - at < ttl) ? at : 0;
+  }
   // Merge server rows into a thread's message list (issue 228). A row replaces the entry with its id or its client id
   // (the send's pending bubble). Live sync can deliver an outgoing row before the send answers (a file plus its
   // caption takes two sends), so the list may already hold the synced row AND the pending bubble: the row replaces
@@ -1057,7 +1077,7 @@
   function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr' && t.id !== 'agent-rows') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  if (typeof module !== 'undefined') module.exports = {accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2894,15 +2914,19 @@
     for (const a of actions) {
       // {head} is a small sentence-case section title; {checked} makes a radio item (Filters, Priority).
       if (a.head) { const h = node('div', 'u-menu-head', a.head); h.setAttribute('role', 'presentation'); list.append(h); continue; }
-      const it = button('', () => { closeOverlay(); a.run(); }, 'u-act' + (a.danger ? ' danger' : '') + (a.checked ? ' checked' : ''));
+      const it = button('', () => { closeOverlay(); a.run(); }, 'u-act' + (a.danger ? ' danger' : '') + (a.checked ? ' checked' : '') + (a.hint ? ' with-hint' : ''));
       it.setAttribute('role', 'checked' in a ? 'menuitemradio' : 'menuitem'); if ('checked' in a) it.setAttribute('aria-checked', String(!!a.checked));
-      it.append(icon(a.icon), node('span', '', a.label)); list.append(it);
+      // {disabled, hint}: shown greyed with the reason under it (issue 566), never run.
+      if (a.disabled) { it.disabled = true; it.setAttribute('aria-disabled', 'true'); }
+      if (a.hint) { const words = node('span', 'u-act-words'); words.append(node('span', '', a.label), node('small', 'u-act-hint', a.hint)); it.append(icon(a.icon), words); if (a.disabled) it.setAttribute('aria-label', a.label + '. ' + a.hint); }
+      else it.append(icon(a.icon), node('span', '', a.label));
+      list.append(it);
     }
     panel.append(list); layer.append(panel);
     outsideCloses(layer, panel);
     $('messenger').append(layer);
     placeMenu(panel, card, opts.side === 'right', opts.flip);
-    (panel.querySelector('button.checked') || panel.querySelector('button'))?.focus(); hold();
+    (panel.querySelector('button.checked') || panel.querySelector('button:not([disabled])'))?.focus(); hold();
   }
   const muteAction = (muted, run) => ({label: muted ? 'Unmute' : 'Mute', icon: muted ? 'bell' : 'belloff', run});
   // Priority (Miguel, 2 Nov 2026): Normal, Medium (listed, never pings) or Low (out of the Inbox). One choice.
@@ -2919,6 +2943,7 @@
       ...(contacts.ok && !p.native && listKey(p) !== 'groups' && !p.contact && p.accounts?.length ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : []),
       ...(p.native || !p.last ? [] : [p.unread ? {label: 'Mark as read', icon: 'check', run: () => setUnread(p, false)} : {label: 'Mark as unread', icon: 'unread', run: () => setUnread(p, true)}]),
       ...draftReadyItems(p, draftWatch.watched.has(p.id), watchChat),
+      ...draftReplyItems(p, draftReplyState(p.id), askDraft),
       ...blockItems(p),
     ]);
   }
@@ -3585,6 +3610,7 @@
       priorityAction(cur, anchor, 'right'),
       ...(cur.native ? [] : [{label: 'Labels', icon: 'tag', run: () => labelsSheet(cur)}]),
       ...(callsOn() && !cur.native ? [{label: 'Call link', icon: 'video', run: () => callLinkSheet(false)}] : []),
+      ...draftReplyItems(cur, draftReplyState(cur.id), askDraft),
       ...blockItems(cur),
     ], {side: 'right'}); };
     if (p.id) { // Catch me up: next to the chat options, never replaces them
@@ -5746,7 +5772,7 @@
       while (wave.children.length > 40) wave.firstChild.remove();
     };
     Object.assign(view, {draft, grow, paintBar, paintRecording, paintRecordingTick, stageFiles});
-    form.append(bar, via, channel, mediaPicker.panel, row, notice); grow(); paintBar(); paintRecording();
+    form.append(...(p.native ? [] : [draftingLine(p.id || id)]), bar, via, channel, mediaPicker.panel, row, notice); grow(); paintBar(); paintRecording();
     // Switching chats in the split (or redrawing on resize) must not drop a save that is still waiting.
     const prev = view.sd, flushing = prev?.timer ? prev.save() : prev?.saving || prev?.busy;
     prev?.stop?.(); view.sd = serverDraft(id, {form, draft, channel, grow, paintBar, paintVia, submit, reviewed}, prev?.id === id ? flushing : null);
@@ -7517,13 +7543,54 @@
   }
   // Issue 178: the owner picks chats (header ⋯) or every unread chat; his agent keeps a reply drafted there, never sends.
   // The choices and the sent/edited/discarded counts live on the box (api/unified/draft-watch).
-  const draftWatch = {watched: new Set(), all_unread: false, stats: null, paints: []};
+  const draftWatch = {watched: new Set(), all_unread: false, stats: null, requested: {}, ttl: 0, canDraft: null, paints: [], poll: null};
   function paintDraftWatch() { draftWatch.paints = draftWatch.paints.filter(p => p()); }
   async function loadDraftWatch() {
-    try { const r = await call('draft-watch'); Object.assign(draftWatch, {watched: new Set(r.watched || []), all_unread: r.all_unread === true, stats: r.stats || null}); paintDraftWatch(); }
+    try { applyDraftWatch(await call('draft-watch')); }
     catch { /* an older box: no draft watch */ }
   }
-  function applyDraftWatch(r) { Object.assign(draftWatch, {watched: new Set(r.watched || []), all_unread: r.all_unread === true, stats: r.stats || null}); paintDraftWatch(); }
+  function applyDraftWatch(r) {
+    const before = draftWatch.requested;
+    Object.assign(draftWatch, {watched: new Set(r.watched || []), all_unread: r.all_unread === true, stats: r.stats || null,
+      requested: r.requested && typeof r.requested === 'object' ? r.requested : {}, ttl: Number(r.request_ttl) || 0});
+    // Issue 566: the open chat's one-off request was just answered: fetch the agent's draft into the composer now.
+    if (s.person && before[s.person] && !draftWatch.requested[s.person]) view.sd?.check?.(false);
+    paintDraftWatch(); draftRequestPoll();
+  }
+  // Issue 566 (switch draft-a-reply): one-off Draft a reply. While a request is open, re-read the box every 3 s so the
+  // "Agent is drafting…" line goes and the draft lands in the composer within seconds of the agent saving it.
+  const draftReplyOn = () => switchState.on['draft-a-reply'] === true;
+  const draftReplyState = id => ({on: draftReplyOn(), pending: !!draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl), can: draftWatch.canDraft});
+  function draftRequestPoll() {
+    clearTimeout(draftWatch.poll); draftWatch.poll = null;
+    const open = Object.keys(draftWatch.requested).some(id => draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl));
+    if (open && draftReplyOn()) draftWatch.poll = setTimeout(() => { if (!document.hidden) loadDraftWatch(); else draftRequestPoll(); }, 3000);
+  }
+  async function loadDraftAccess() {
+    if (!draftReplyOn()) return;
+    try { draftWatch.canDraft = agentsCanDraft(await api('api/view/agents')); } catch { /* unknown: leave it enabled */ }
+  }
+  async function askDraft(p, on) {
+    try {
+      applyDraftWatch(await call('draft-watch', {person_id: p.id, once: on}));
+      toast(on ? 'Your agent is drafting a reply. It never sends.' : 'Draft request cancelled');
+    } catch (e) { toast(e.message || 'Couldn’t ask for a draft. Try again.', 3000); }
+    loadDraftAccess();
+  }
+  // The small line above the composer while the agent drafts (Cancel takes the request back).
+  function draftingLine(id) {
+    const line = node('div', 'u-drafting'); line.setAttribute('role', 'status');
+    const words = node('span', 'u-drafting-words', 'Agent is drafting…');
+    const cancel = button('Cancel', () => askDraft({id}, false), 'u-drafting-cancel'); cancel.type = 'button';
+    line.append(node('span', 'u-draft-dot'), words, cancel);
+    const paint = () => {
+      line.hidden = !(draftReplyOn() && draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl));
+      return line.isConnected || !line.parentNode;
+    };
+    draftWatch.paints.push(paint);
+    paint(); return line;
+  }
+  switchState.paints['draft-a-reply'] = () => { paintDraftWatch(); if (draftReplyOn()) { loadDraftAccess(); loadDraftWatch(); } else draftRequestPoll(); };
   // Issue 201: a one-tap Drafts toggle in the open chat's header, next to Catch me up. It shows at a glance whether
   // the agent keeps a draft ready in this chat (it replaces the old item in the chat's ⋯ menu).
   function draftToggle(id, p) {

@@ -70,6 +70,13 @@ SWITCHES = (
                     'After restoring a backup, older photos load once more from where they came from.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#563']},
+    {'id': 'draft-a-reply', 'name': 'Draft a reply',
+     'description': 'A chat\'s ⋯ menu (and holding it in the list) gets Draft a reply: your agent writes one reply '
+                    'draft for that chat right away, without keeping drafts ready there from then on. While it works '
+                    'the chat says "Agent is drafting…" with Cancel, and the draft lands in the message box like any '
+                    'agent draft. Needs an agent with Draft-only access.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#566']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

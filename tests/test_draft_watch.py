@@ -206,6 +206,106 @@ class DraftWatch(unittest.TestCase):
         self.assertEqual(draft_watch.feedback(self.inbox.store), [])
 
 
+class DraftAReply(DraftWatch):
+    """Issue 566 (switch draft-a-reply): one-off Draft a reply in a chat."""
+
+    def on(self, value=True):
+        self.inbox.switches.set('draft-a-reply', value)
+
+    def ask(self, ident, once=True, headers=None):
+        return self.watch({'person_id': ident['person_id'], 'once': once}, headers)
+
+    def state(self):
+        return self.request('GET', '/api/unified/draft-watch', None, self.owner)[2]['result']
+
+    def test_switched_off_changes_nothing(self):
+        a = self.chat('Anna')
+        self.say(a, 'Hi', outgoing=True)
+        status, _, data = self.ask(a)
+        self.assertEqual(status, 404, data)
+        self.assertNotIn('requested', self.state())
+        # A request stored while it was on is ignored once it is off again.
+        self.inbox.store.put(draft_watch.REQUESTS_KEY, json.dumps({a['person_id']: NOW()}))
+        self.assertEqual(self.needing()['chats'], [])
+        self.assertNotIn('draft_requests', self.mcp('messenger_agent_chat_inbox')[0])
+
+    def test_one_draft_now_whoever_wrote_last_then_it_clears(self):
+        self.on()
+        a, b = self.chat('Anna'), self.chat('Ben')
+        self.say(a, 'Can you do Tuesday?')
+        self.say(b, 'See you then', outgoing=True)  # the owner wrote last: the watch would never list this chat
+        woke = []
+        import agent_chat
+        real = agent_chat.wake
+        agent_chat.wake = lambda unified, reason: woke.append(reason)
+        self.addCleanup(setattr, agent_chat, 'wake', real)
+        status, _, data = self.ask(b)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(list(data['result']['requested']), [b['person_id']])
+        self.assertEqual(data['result']['watched'], [])  # never turns the watch on
+        self.assertEqual(woke, ['draft'])
+        # Agents can never ask or cancel.
+        self.assertEqual(self.ask(a, headers=self.key)[0], 403)
+        out = self.needing()
+        self.assertEqual([x['id'] for x in out['chats']], [b['person_id']])
+        self.assertIs(out['chats'][0]['one_off'], True)
+        self.assertEqual(out['chats'][0]['reason'], 'one_off')
+        self.assertTrue(out['chats'][0]['requested_at'])
+        inbox = self.mcp('messenger_agent_chat_inbox')[0]
+        self.assertEqual([x['chat_id'] for x in inbox['draft_requests']], [b['person_id']])
+        made, error = self.mcp('messenger_create_draft', {'chat_id': b['person_id'], 'text': 'Great, see you!'})
+        self.assertFalse(error, made)
+        self.assertEqual(self.state()['requested'], {})
+        self.assertEqual(self.needing()['chats'], [])
+        self.assertNotIn('draft_requests', self.mcp('messenger_agent_chat_inbox')[0])
+        # Asking again hands the agent its waiting draft to rewrite (never a second one); an update clears it too.
+        self.assertEqual(self.ask(b)[0], 200)
+        out = self.needing()
+        self.assertEqual(out['chats'][0]['draft']['id'], made['draft']['id'])
+        updated, error = self.mcp('messenger_update_draft', {'draft_id': made['draft']['id'],
+                                                             'revision': out['chats'][0]['draft']['revision'],
+                                                             'text': 'Great, see you at 3!'})
+        self.assertFalse(error, updated)
+        self.assertEqual(self.state()['requested'], {})
+        self.inbox.mx.assert_not_called()
+
+    def test_cancel_send_and_expiry_end_a_request(self):
+        self.on()
+        a = self.chat('Anna')
+        self.say(a, 'Hello?')
+        self.assertEqual(self.ask(a)[0], 200)
+        status, _, data = self.ask(a, once=False)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data['result']['requested'], {})
+        # The owner sends in that chat himself.
+        self.assertEqual(self.ask(a)[0], 200)
+        self.inbox._send = lambda person_id, payload, review=True: {'state': 'sent'}
+        self.inbox.send(a['person_id'], {'client_id': 'abcdefgh1', 'text': 'Hi'})
+        self.assertEqual(self.state()['requested'], {})
+        # A request nobody answered stops after REQUEST_TTL.
+        self.inbox.store.put(draft_watch.REQUESTS_KEY,
+                             json.dumps({a['person_id']: NOW() - draft_watch.REQUEST_TTL - 1000}))
+        self.assertEqual(self.state()['requested'], {})
+        self.assertEqual(self.needing()['chats'], [])
+        # An unknown chat is refused.
+        self.assertEqual(self.watch({'person_id': 'nobody', 'once': True})[0], 404)
+
+    def test_the_wake_counts_draft_requests(self):
+        self.on()
+        import agent_chat
+        a = self.chat('Anna')
+        self.say(a, 'Hi')
+        self.inbox.store.put(draft_watch.REQUESTS_KEY, json.dumps({a['person_id']: NOW()}))
+        posted = []
+        self.inbox.wake_levels = lambda: {'k1': 'draft_only'}
+        self.inbox.store.put(agent_chat.WAKE_KEY, json.dumps({'subs': {'k1': {'url': 'http://127.0.0.1:9/x', 'secret': 's' * 20}}}))
+        self.inbox.__dict__['agent_chat_box'] = agent_chat.BoxWake(call=lambda m, p, b=None: (404, None))
+        waker = agent_chat.Waker(self.inbox, post=lambda url, secret, payload: posted.append(payload) or True)
+        self.assertEqual(waker.wake(['draft']), 1)
+        self.assertEqual(posted[0]['reason'], 'draft')
+        self.assertEqual(posted[0]['waiting'], {'notes': 0, 'sweep_requests': 0, 'answers': 0, 'draft_requests': 1})
+
+
 class ToolList(unittest.TestCase):
     def test_every_tool_is_listed_with_no_switch_on(self):
         handler = Mock(); handler.service.unified.switches.is_on = lambda sid: False

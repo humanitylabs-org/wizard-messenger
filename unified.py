@@ -3449,7 +3449,8 @@ class UnifiedInbox:
             result = self._send(person_id, payload)
             if isinstance(payload.get('thumb_upload_id'), str):
                 self.drop_upload(payload['thumb_upload_id'])  # a video's first frame, sent with it (issue 402)
-            return result
+        self.agent_drafted(person_id)  # issue 566: the owner answered himself, so a one-off draft request is over
+        return result
 
     def _send(self, person_id, payload, review=True):
         """One-call send for chats that need no translation review; the client id is the Matrix
@@ -4675,6 +4676,14 @@ class UnifiedInbox:
             phone_notify.incoming(self, message_id)
         except Exception:
             pass  # never let a notification stall the room's sync
+
+    def agent_drafted(self, person_id):
+        """Issue 566: an agent saved a draft in this chat (or the owner sent there): its one-off request is done."""
+        try:
+            import draft_watch
+            draft_watch.request_done(self, person_id)
+        except Exception:
+            pass
 
     def drafts_changed(self, person_id):
         """A draft was created or closed: a started chat (no messages) shows or leaves the list with it."""
