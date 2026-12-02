@@ -99,7 +99,7 @@ provisioning route (same shared secret) gives the file back:
   `Content-Disposition`. Nothing is written to the homeserver or to /tmp. `M_NOT_FOUND` ("Telegram no longer has this
   file") when the message or its file is gone; `M_FORBIDDEN` when Telegram is not connected.
 
-Messenger streams it on to the phone (telegram_originals.py, switch `telegram-originals`). Tests:
+Messenger streams it on to the phone (telegram_originals.py). Tests:
 `wizardoriginals_test.go` (which file and headers a message gives) and Messenger's tests/test_telegram_originals.py.
 
 ## Out of space (`space.patch`, applied after `originals.patch`; Messenger issue 524)

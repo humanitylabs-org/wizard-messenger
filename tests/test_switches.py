@@ -70,11 +70,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'arrives as a normal message marked Forwarded; photos, videos, voice notes and files go '
                                'from your Wizard at full quality and an album stays one album.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}, {
-                'id': 'telegram-originals', 'name': 'Old "Too large file" messages open',
-                'description': 'Telegram files that arrived only as a "Too large file" line show as the real file '
-                               'again (name and size). Tap it and Messenger downloads it straight from Telegram, as '
-                               'long as Telegram still has it. Nothing is kept on your Wizard.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#525']}, {
                 'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
                 'description': 'On a phone, Human chats\' whole top menu (the All / Unread / Medium / Low tabs, '
                                'search, filters and the other icons) moves to the bottom of the screen, right above '
@@ -546,13 +541,14 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"full-reactions": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('full-reactions'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'telegram-originals', 'bottom-tabs', 'network-warnings', 'filter-bar', 'settings-sheet', 'lean-backups'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'full-reactions', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'filter-bar', 'settings-sheet', 'lean-backups'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
         # photo download are on for everyone; stored values and feedback from before are ignored and dropped on the
         # next write. Photo timings stays a switch. Issue 451: the same for synapse-postgres.
-        gone = ('photo-warm', 'photo-instant', 'viewer-placeholder', 'photo-prefetch', 'synapse-postgres')
+        gone = ('photo-warm', 'photo-instant', 'viewer-placeholder', 'photo-prefetch', 'synapse-postgres',
+                'telegram-originals')  # issue 525: old "Too large file" lines always open as the file
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},

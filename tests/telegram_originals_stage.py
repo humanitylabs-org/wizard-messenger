@@ -1,5 +1,5 @@
-"""Usage: AGENT_STAGE_DIR=<dir> [ORIGINALS_ON=1] python tests/telegram_originals_stage.py <port>, then
-node tests/telegram_originals_browser.cjs. Issue 525 (switch telegram-originals).
+"""Usage: AGENT_STAGE_DIR=<dir> python tests/telegram_originals_stage.py <port>, then
+node tests/telegram_originals_browser.cjs. Issue 525 (always on).
 
 A real ViewServer + real UnifiedInbox store with one Telegram chat holding three bridge "Too large file" lines, plus a
 stand-in for the patched Telegram bridge (plumbing/telegram-bridge/originals.patch) on its own port. It answers
@@ -8,6 +8,7 @@ download from Telegram), '$gone' is M_NOT_FOUND (Telegram no longer has it). Eve
 """
 import hashlib, json, os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, 'tests'))
@@ -86,8 +87,10 @@ inbox.store.add_message('$big', alice, '@telegram_1:messenger.internal', False,
                         'Too large file Bitcoin Bold Case — X long cut (noir gold).mp4 (%.2f MiB)' % (SIZE / 1048576), now - 500000)
 inbox.store.add_message('$gone', alice, '@telegram_1:messenger.internal', False, 'Too large file old-trip.zip (64.20 MiB)', now - 400000)
 inbox.store.add_message('$a4', alice, '@telegram_1:messenger.internal', False, 'Did it come through?', now - 300000)
-if os.environ.get('ORIGINALS_ON') == '1':
-    inbox.switches.set('telegram-originals', True)
+# A box that had the old switch off keeps that value in switches.json: it must change nothing (switch-default).
+with open(os.path.join(tmp, 'switches.json'), 'w') as f:
+    json.dump({'switches': {'telegram-originals': False}}, f)
+inbox.switches = type(inbox.switches)(Path(tmp) / 'switches.json')
 token, session = server.auth.create()
 state = {'port': port, 'origin': origin, 'cookie': token, 'alice': alice['person_id'], 'data': tmp,
          'size': SIZE, 'sha256': digest.hexdigest()}
