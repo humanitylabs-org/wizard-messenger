@@ -1,16 +1,14 @@
-// Issue 547 (app switch filter-bar): the pure parts of the one filter bar. node --test tests/test_filter_bar.cjs
+// Issue 547 (on for everyone): the pure parts of the one filter bar. node --test tests/test_filter_bar.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {filterBarWanted, filterChoice, choiceState, labelTones} = require('../static/unified.js');
 
-test('the bar is for phone widths with the box switch on, never the desktop shell', () => {
-  assert.equal(filterBarWanted(true, false, 390), true);
-  assert.equal(filterBarWanted(true, false, 599), true);
-  assert.equal(filterBarWanted(true, false, 600), false, 'a wide window keeps the rows');
-  assert.equal(filterBarWanted(true, true, 390), false, 'the desktop shell is never touched');
-  assert.equal(filterBarWanted(false, false, 390), false, 'switch off: nothing changes');
-  assert.equal(filterBarWanted(undefined, false, 390), false);
-  assert.equal(filterBarWanted(true, false, 0), false, 'no width yet: off');
+test('the bar is on for every phone width, never the desktop shell (no switch since it went on for everyone)', () => {
+  assert.equal(filterBarWanted(false, 390), true);
+  assert.equal(filterBarWanted(false, 599), true);
+  assert.equal(filterBarWanted(false, 600), false, 'a wide window keeps the rows');
+  assert.equal(filterBarWanted(true, 390), false, 'the desktop shell is never touched');
+  assert.equal(filterBarWanted(false, 0), false, 'no width yet: off');
 });
 
 test('one choice from the list state: the narrowest filter wins a mix left from the two rows', () => {

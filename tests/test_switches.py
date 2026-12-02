@@ -75,9 +75,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'the account), that network\'s chats show a bar saying messages won\'t be delivered, '
                                'and you get one Notifications alert when it starts and one when it works again.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#544']}, {
-                'id': 'filter-bar', 'name': 'One filter bar',
-                'description': "On a phone, Human chats' bottom becomes one floating bar of three pills: All, Unread and Filter. Filter opens one short list with your labels and networks (Priority and Type under More filters), and one filter is on at a time. The + button goes; New chat is the first item in the list's ⋯ menu. The desktop is unchanged.",
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#547']}, {
                 'id': 'settings-sheet', 'name': 'Settings in one list',
                 'description': 'Settings opens as one sheet in the look of the apps menu: Accounts (one row per network, '
                                'with Connected or a Connect pill), Agent access (what each agent may do) and More (My QR '
@@ -535,7 +532,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'filter-bar', 'settings-sheet', 'lean-backups'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -543,7 +540,8 @@ class SwitchStorage(unittest.TestCase):
         # next write. Photo timings stays a switch. Issue 451: the same for synapse-postgres.
         gone = ('photo-warm', 'photo-instant', 'viewer-placeholder', 'photo-prefetch', 'synapse-postgres',
                 'telegram-originals',  # issue 525: old "Too large file" lines always open as the file
-                'full-reactions')  # issue 471: any emoji as a reaction
+                'full-reactions',  # issue 471: any emoji as a reaction
+                'filter-bar')  # issue 547: one phone filter bar
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},
