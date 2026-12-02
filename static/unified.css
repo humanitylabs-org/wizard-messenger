@@ -572,7 +572,7 @@ html[data-color-scheme=light] {
 }
 html[data-color-scheme=light] .u-day { background: rgba(242,243,245,.95); }
 html[data-color-scheme=light] .u-overlay, html[data-color-scheme=light] .sheet-layer { background: rgba(0,0,0,.4); }
-html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions { background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions { background: white; box-shadow: 0 8px 24px color-mix(in srgb, black 18%, transparent); }
 html[data-color-scheme=light] .u-toast { background: #2a2b30; color: #fff; }
 html[data-color-scheme=light] .u-acct-cta, html[data-color-scheme=light] .c-link, html[data-color-scheme=light] .u-person.unread .u-when,
 html[data-color-scheme=light] .u-snippet.typing, html[data-color-scheme=light] .u-message .u-translate, html[data-color-scheme=light] .u-ticks.read { color: var(--link); }
