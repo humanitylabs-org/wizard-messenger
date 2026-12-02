@@ -1,4 +1,4 @@
-"""Issue 525 (switch telegram-originals): an old Telegram "Too large file" line opens as the real file.
+"""Issue 525 (always on since switch-default): an old Telegram "Too large file" line opens as the real file.
 
 The bridge side (plumbing/telegram-bridge/originals.patch) is a real HTTP server here that answers the way the patched
 bridge does: GET /_matrix/provision/v3/wizard/original?room_id=&event_id=&user_id= streams the file with its type,
@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import telegram_originals
 from engine import EngineError
+from switches import SwitchStore
 from unified import UnifiedInbox
 
 LINE = 'Too large file Bitcoin Bold Case — X long cut (noir gold).mp4 (177.09 MiB)'
@@ -91,9 +92,6 @@ class Base(unittest.TestCase):
     def row(self, identity, eid):
         return next(m for m in self.inbox.timeline(identity['person_id'])['messages'] if m['id'] == eid)
 
-    def on(self, value=True):
-        self.inbox.switches.set('telegram-originals', value)
-
 
 class Lines(unittest.TestCase):
     def test_the_bridge_line_gives_name_and_size(self):
@@ -106,17 +104,18 @@ class Lines(unittest.TestCase):
 
 
 class Timeline(Base):
-    def test_switch_off_leaves_the_line_as_text(self):
+    def test_a_stored_off_from_the_old_switch_changes_nothing(self):
+        # The switch is gone (switch-default): a value a box stored for it is ignored and dropped on the next write.
+        path = Path(self.tmp.name) / 'switches.json'
+        path.write_text(json.dumps({'switches': {'telegram-originals': False}}))
+        self.inbox.switches = SwitchStore(path)
         self.line(self.tg, '$big', LINE)
-        row = self.row(self.tg, '$big')
-        self.assertEqual((row['msgtype'], row['original'], row['media']), ('m.text', LINE, None))
-        with self.assertRaises(EngineError) as err:
-            self.inbox.dispatch('GET', '/api/unified/media/$big', {}, {})
-        self.assertEqual((err.exception.status, err.exception.message), (404, 'No media on that message'))
-        self.assertEqual(self.bridge.calls, [])
+        self.assertEqual(self.row(self.tg, '$big')['msgtype'], 'm.file')
+        self.assertNotIn('telegram-originals', [s['id'] for s in self.inbox.switches.listing()['switches']])
+        self.inbox.switches.set('calls', True)
+        self.assertNotIn('telegram-originals', json.loads(path.read_text())['switches'])
 
-    def test_switch_on_shows_a_telegram_line_as_the_file(self):
-        self.on()
+    def test_a_telegram_line_shows_as_the_file(self):
         self.line(self.tg, '$big', LINE)
         row = self.row(self.tg, '$big')
         self.assertEqual(row['msgtype'], 'm.file')
@@ -126,22 +125,16 @@ class Timeline(Base):
         # The live feed carries the same row.
         fed = self.inbox.updates(0, 0)['messages'][self.tg['person_id']]
         self.assertEqual([m['msgtype'] for m in fed if m['id'] == '$big'], ['m.file'])
-        # Off again: back to the text line.
-        self.on(False)
-        self.assertEqual(self.row(self.tg, '$big')['msgtype'], 'm.text')
 
     def test_the_chat_list_line_matches_the_chat(self):
         self.line(self.tg, '$big', LINE)
         last = lambda: next(p for p in self.inbox.store.people() if p['id'] == self.tg['person_id'])['last']
-        self.assertEqual((last()['text'], last().get('msgtype')), (LINE, None))
-        self.on()
         self.assertEqual((last()['text'], last()['msgtype']), ('Bitcoin Bold Case — X long cut (noir gold).mp4', 'm.file'))
         self.line(self.wa, '$wa', LINE, sender='@whatsapp_1:messenger.internal')
         wa = next(p for p in self.inbox.store.people() if p['id'] == self.wa['person_id'])['last']
         self.assertEqual((wa['text'], wa.get('msgtype')), (LINE, None))
 
     def test_other_lines_and_networks_stay_as_they_are(self):
-        self.on()
         self.line(self.tg, '$say', 'I said: ' + LINE, msgtype='m.text')
         self.line(self.wa, '$wa', LINE, sender='@whatsapp_1:messenger.internal')
         self.assertEqual(self.row(self.tg, '$say')['msgtype'], 'm.text')
@@ -159,7 +152,6 @@ class Download(Base):
             stream.close()
 
     def test_streams_the_real_file_from_the_bridge(self):
-        self.on()
         self.line(self.tg, '$big', LINE)
         stream = self.inbox.dispatch('GET', '/api/unified/media/$big', {}, {})
         self.assertIsInstance(stream, telegram_originals.Stream)
@@ -173,7 +165,6 @@ class Download(Base):
         self.assertFalse((Path(self.inbox.root) / 'media-cache').exists() and any((Path(self.inbox.root) / 'media-cache').iterdir()))
 
     def test_thumbnails_never_reach_telegram(self):
-        self.on()
         self.line(self.tg, '$big', LINE)
         for kind in ('thumb', 'view'):
             with self.assertRaises(EngineError):
@@ -181,7 +172,6 @@ class Download(Base):
         self.assertEqual(self.bridge.calls, [])
 
     def test_plain_words_when_telegram_no_longer_has_it(self):
-        self.on()
         self.line(self.tg, '$big', LINE)
         for answer, status, message in (((404, 'M_NOT_FOUND'), 404, 'Telegram no longer has this file'),
                                         ((403, 'M_FORBIDDEN'), 409, 'Telegram is not connected. Connect it again to open this file.'),
@@ -197,7 +187,6 @@ class Download(Base):
             self.assertEqual(self.read(self.inbox.media('$big', 'full')), b'%PDF-1.7 hello')
 
     def test_an_older_bridge_without_the_route_says_update(self):
-        self.on()
         self.line(self.tg, '$big', LINE)
         self.inbox.bridge = self.bridge.url + '/nothing-here'
         with self.assertRaises(EngineError) as err:
@@ -205,7 +194,6 @@ class Download(Base):
         self.assertEqual(err.exception.code, 'original_unsupported')
 
     def test_at_most_three_at_once(self):
-        self.on()
         self.line(self.tg, '$big', LINE)
         open_ = [self.inbox.media('$big', 'full') for _ in range(telegram_originals.STREAMS)]
         with self.assertRaises(EngineError) as err:
@@ -217,7 +205,6 @@ class Download(Base):
             s.close()
 
     def test_a_declared_type_never_decides_alone(self):
-        self.on()
         self.line(self.tg, '$doc', 'Too large file page.html (80.00 MiB)')
         self.bridge.answer = ('file', b'<html><script>alert(1)</script>' * 10)
         stream = self.inbox.media('$doc', 'full')
@@ -231,7 +218,6 @@ class EndToEnd(Base):
     def test_the_phone_downloads_the_whole_file_with_its_name(self):
         from test_web import FakeEngine, ORIGIN, TOKEN as VIEW_TOKEN
         from web import ViewServer
-        self.on()
         self.line(self.tg, '$big', LINE)
         server = ViewServer(('127.0.0.1', 0), FakeEngine(), VIEW_TOKEN, [ORIGIN])
         server.unified = self.inbox

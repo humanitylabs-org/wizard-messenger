@@ -1,14 +1,13 @@
-"""Old Telegram "Too large file" lines open as the real file (issue 525, switch telegram-originals).
+"""Old Telegram "Too large file" lines open as the real file (issue 525).
 
 When the private homeserver refused a big upload (its 50 MB default before issue 524), the Telegram bridge posted
 "Too large file <name> (<size> MiB)" in place of the media (mautrix-telegram tomatrix.go). The bridge still knows which
-Telegram message that line stands for, so with the switch on:
+Telegram message that line stands for, so:
 - the line comes to the view as a file attachment (its name and size from the line), so the usual file bubble shows,
   and a tap downloads it with progress (the Android app hands it to its download manager);
 - its media address streams the file from the bridge (plumbing/telegram-bridge/originals.patch:
   GET /v3/wizard/original?room_id=&event_id=, which fetches the Telegram message again) straight to the phone. Nothing
   is written to the box: no copy in the homeserver, none in Messenger's media cache.
-Switch off, the line stays the plain text it always was and the address answers "No media on that message".
 """
 import mimetypes
 import re
@@ -20,7 +19,6 @@ from urllib.request import Request, urlopen
 
 from engine import EngineError
 
-SWITCH = 'telegram-originals'
 # The bridge's own words (tomatrix.go: fmt.Sprintf("Too large file %s (%.2f MiB)", name, size/1024/1024)).
 TOO_LARGE = re.compile(r'Too large file (.*) \((\d{1,7}\.\d{2}) MiB\)', re.S)
 MIB = 1024 * 1024
@@ -129,7 +127,7 @@ def open_original(inbox, message, timeout=60):
     """A Stream of the real file behind one "Too large file" line, or EngineError in plain words."""
     from unified import INLINE_MIME, download_mime, sniff  # late: unified imports this module
     found = too_large_file(message.get('original')) if message.get('msgtype') == 'm.text' and not message.get('deleted') else None
-    if message.get('network') != 'telegram' or found is None or not inbox.switch_on(SWITCH):
+    if message.get('network') != 'telegram' or found is None:
         _fail('not_found', 'No media on that message', 404)
     room, event = message.get('address') or '', message.get('id') or ''
     if not room.startswith('!') or not event.startswith('$'):

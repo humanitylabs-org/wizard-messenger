@@ -1,13 +1,13 @@
-// Issue 525 (switch telegram-originals): an old Telegram "Too large file" line opens as the real file.
-// Usage: AGENT_STAGE_DIR=<dir> [ORIGINALS_ON=1] python tests/telegram_originals_stage.py <port> &   (venv python, PYTHONPATH=.:tests)
-//        AGENT_STAGE_DIR=<dir> SHELL_DIR=<wizard-ux>/web [OFF=1] [ANDROID=1] node tests/telegram_originals_browser.cjs
-// OFF=1 runs against a stage started without ORIGINALS_ON (switch off: the line stays text, nothing reaches the bridge).
+// Issue 525 (always on, switch removed): an old Telegram "Too large file" line opens as the real file.
+// Usage: AGENT_STAGE_DIR=<dir> python tests/telegram_originals_stage.py <port> &   (venv python, PYTHONPATH=.:tests)
+//        AGENT_STAGE_DIR=<dir> SHELL_DIR=<wizard-ux>/web [ANDROID=1] node tests/telegram_originals_browser.cjs
+// The stage keeps a stale stored off for the removed switch telegram-originals: the line must still open as the file.
 // SHOTS=<dir> saves phone shots. ANDROID=1 uses the Wizard Android app's user agent (real URL to the download manager).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), assert = require('node:assert/strict');
 const dir = process.env.AGENT_STAGE_DIR;
 const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
-const OFF = process.env.OFF === '1', ANDROID = process.env.ANDROID === '1', width = +(process.env.WIDTH || 412), phone = width < 600;
+const ANDROID = process.env.ANDROID === '1', width = +(process.env.WIDTH || 412), phone = width < 600;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const bridge = () => JSON.parse(fs.readFileSync(path.join(dir, 'bridge.json')));
 const NAME = 'Bitcoin Bold Case — X long cut (noir gold).mp4';
@@ -31,17 +31,6 @@ const NAME = 'Bitcoin Bold Case — X long cut (noir gold).mp4';
   await page.locator('.u-row', {hasText: 'Did it come through?'}).waitFor({timeout: 15000});
   await page.locator('.u-row', {hasText: 'Did it come through?'}).scrollIntoViewIfNeeded();
   await sleep(500);
-  if (OFF) {
-    await page.locator('.u-row', {hasText: 'Too large file Bitcoin Bold Case'}).waitFor();
-    assert.equal(await page.locator('.u-file').count(), 0, 'switch off: no file bubble');
-    await shot('originals-off');
-    const r = await ctx.request.get(st.origin + '/api/unified/media/%24big');
-    assert.equal(r.status(), 404, 'switch off: the line has no media');
-    assert.deepEqual(bridge(), [], 'switch off: nothing asks the bridge');
-    assert.deepEqual(errors, []);
-    console.log('PASS issue 525 (switch off): the line stays text, nothing reaches Telegram');
-    return browser.close();
-  }
   assert.equal(await page.locator('.u-row', {hasText: 'Too large file'}).count(), 0, 'no "Too large file" text left in the chat');
   const file = page.locator('.u-file', {hasText: NAME});
   await file.waitFor();
