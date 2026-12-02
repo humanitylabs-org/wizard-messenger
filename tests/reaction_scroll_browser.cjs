@@ -71,7 +71,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
       assert.ok(target, 'a message in the middle of the view');
       const msg = page.locator('.u-message .u-text', {hasText: target}).first();
       if (mobile) await msg.tap(); else await msg.click({button: 'right'});
-      await page.getByRole('button', {name: 'More reactions', exact: true}).click(); await page.locator('.u-grid').waitFor();
+      await page.getByRole('button', {name: 'More reactions', exact: true}).click(); await page.locator('.u-react-picker').waitFor();
       await page.getByRole('button', {name: '😁', exact: true}).click();
       await page.waitForFunction(() => [...document.querySelectorAll('.u-react.mine')].some(e => e.textContent.includes('😁')), {}, {timeout: 2000});
       await page.waitForTimeout(600);

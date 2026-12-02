@@ -1,7 +1,6 @@
-// Issue 471 (switch full-reactions): any emoji as a reaction, like Telegram.
+// Issue 471: any emoji as a reaction, like Telegram (on for everyone; the full-reactions switch is removed).
 // On a fresh pickers stage (real ViewServer + UnifiedInbox, one Telegram chat Zoe, one WhatsApp chat Bram):
-//   - switch off: the message menu's ＋ still shows the old 72-emoji grid and Messenger never asks for reaction rules;
-//   - switch on (set through the box's own switches route): ＋ opens the full emoji panel (Search emoji, every
+//   - the box refuses the old switch id, and with no switch at all ＋ opens the full emoji panel (Search emoji, every
 //     category); "zap" and "lightning" find ⚡; picking it sends an m.reaction with ⚡ and the bubble shows it;
 //   - the next menu leads with ⚡ (most used) and the panel's Recent holds it;
 //   - an outside tap and Back close the panel without leaving the chat (Escape too on a computer);
@@ -11,7 +10,7 @@
 // Run (fresh stage per viewport, each run reacts once):
 //   AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web python tests/pickers_stage.py <port> &
 //   AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web VIEWPORT=phone|desktop node tests/full_reactions_browser.cjs
-// SHOTS=<dir> writes off/on screenshots; OFF_ONLY=1 stops after the switch-off case.
+// SHOTS=<dir> writes screenshots.
 const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright'), engine = pw[process.env.BROWSER || 'chromium'];
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const dir = process.env.AGENT_STAGE_DIR;
@@ -75,22 +74,8 @@ const reactionSends = () => sends().filter(x => /\/send\/m\.reaction\//.test(x.p
   await page.goto(st.origin + '/');
   await page.locator('.u-person').first().waitFor({timeout: 20000});
 
-  // Switch off: nothing changes.
-  await openChat('Zoe'); await openMenu();
-  assert.deepEqual(await quick(), ['❤️', '👍', '👎', '😂', '😮', '😢']);
-  await tap(page.locator('.u-menu .u-quick .more')); await page.waitForTimeout(300);
-  assert.equal(await page.locator('.u-menu .u-grid .u-qr-btn').count(), 72, 'off: the old grid');
-  assert.equal(await page.locator('.u-menu .u-react-picker, .u-menu .u-pick-search').count(), 0, 'off: no full panel');
-  assert.equal(await page.locator('.u-menu .u-grid').getByText('⚡', {exact: true}).count(), 0);
-  await shot('off');
-  assert.equal(rulesAsked.length, 0, 'off: never asks the box for reaction rules');
-  await page.keyboard.press('Escape'); await page.evaluate(() => window.MessengerUnified.back()); await page.waitForTimeout(300);
-  if (await menuOpen()) await page.mouse.click(5, 5);
-  console.log('ok switch off: old 72 grid, no rules asked');
-  if (process.env.OFF_ONLY) { await browser.close(); return; }
-
-  assert.equal(await setSwitch(true), 200);
-  await page.reload(); await page.locator('.u-person').first().waitFor({timeout: 20000});
+  // The switch is gone (issue 471 approved): the box no longer knows it, and the full panel is the only one.
+  assert.notEqual(await setSwitch(false), 200, 'full-reactions is no longer a switch');
 
   // Any emoji on a chat whose network takes any (WhatsApp here).
   await openChat('Bram'); await openMenu();

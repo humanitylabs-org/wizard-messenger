@@ -783,11 +783,13 @@ class SignalMvpTests(unittest.TestCase):
 
     def test_react_replaces_own_reaction(self):
         self.ingest(self.event('$q', {'msgtype': 'm.text', 'body': 'hi'}))
-        self.inbox.mx = Mock(side_effect=[{'event_id': '$r1'}, {}, {'event_id': '$r2'}, {}])
+        # Issue 471: react() first reads the room's reaction rules (state; none here, so any reaction goes).
+        sends = iter([{'event_id': '$r1'}, {}, {'event_id': '$r2'}, {}])
+        self.inbox.mx = Mock(side_effect=lambda path, *a, **k: [] if path.endswith('/state') else next(sends))
         self.inbox.react('$q', {'key': '👍'})
         out = self.inbox.react('$q', {'key': '❤️'})
         self.assertEqual(out['message']['reactions'], [{'key': '❤️', 'count': 1, 'mine': True, 'reactors': [{'id': '@owner:messenger.internal', 'name': 'You', 'mine': True, 'avatar': None}], 'identities_complete': True}])
-        self.assertIn('/redact/%24r1/', self.inbox.mx.call_args_list[1].args[0])
+        self.assertIn('/redact/%24r1/', [c.args[0] for c in self.inbox.mx.call_args_list if not c.args[0].endswith('/state')][1])
         self.inbox.react('$q', {'key': '❤️'})  # tapping the same one again removes it
         self.assertEqual(self.inbox.row('$q')['reactions'], [])
         # a late sync echo of the removed reaction must not resurrect it

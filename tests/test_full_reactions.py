@@ -1,4 +1,5 @@
-"""Issue 471 (switch full-reactions): the box keeps reactions inside what the chat's network takes."""
+"""Issue 471 (always on since the switch was removed): the box keeps reactions inside what the chat's network takes."""
+import json
 import tempfile
 import unittest
 from unittest.mock import Mock
@@ -56,16 +57,18 @@ class ReactTests(unittest.TestCase):
     def sent(self):
         return [c for c in self.calls if c[0] == 'PUT' and '/send/m.reaction/' in c[1]]
 
-    def test_switch_off_sends_any_reaction_as_before(self):
-        self.inbox.react('$m', {'key': '\u26a1'})
-        self.assertEqual([c[2]['m.relates_to']['key'] for c in self.sent()], ['\u26a1'])
-        self.assertFalse(any(c[1].endswith('/state') for c in self.calls), 'off: never reads the rules')
+    def test_a_stale_stored_off_value_changes_nothing(self):
+        # The full-reactions switch is gone: a value a box still holds for it is ignored.
+        self.inbox.switches.path.write_text(json.dumps({'switches': {'full-reactions': False}}))
+        self.assertNotIn('full-reactions', [s['id'] for s in self.inbox.switches.listing()['switches']])
         with self.assertRaises(EngineError) as e:
-            self.inbox.dispatch('GET', '/api/unified/messages/$m/reactions', {})
-        self.assertEqual(e.exception.status, 404)
+            self.inbox.react('$m', {'key': '\u26a1'})
+        self.assertEqual((e.exception.code, e.exception.status), ('reaction_not_allowed', 409))
+        self.assertEqual(self.sent(), [])
+        r = self.inbox.dispatch('GET', '/api/unified/messages/$m/reactions', {})
+        self.assertEqual(r['allowed'], LIMITED)
 
-    def test_switch_on_refuses_one_the_chat_does_not_take_before_sending(self):
-        self.inbox.switches.set('full-reactions', True)
+    def test_refuses_one_the_chat_does_not_take_before_sending(self):
         with self.assertRaises(EngineError) as e:
             self.inbox.react('$m', {'key': '\u26a1'})
         self.assertEqual((e.exception.code, e.exception.status), ('reaction_not_allowed', 409))
@@ -80,20 +83,17 @@ class ReactTests(unittest.TestCase):
         self.assertEqual(self.inbox.row('$m')['reactions'], [])
 
     def test_rules_are_read_once_per_room_for_a_while(self):
-        self.inbox.switches.set('full-reactions', True)
         for key in ('\U0001F525', '\U0001F44D', '\u2764'):
             self.inbox.react('$m', {'key': key})
         self.assertEqual(sum(1 for c in self.calls if c[1].endswith('/state')), 1)
 
     def test_no_reactions_at_all(self):
-        self.inbox.switches.set('full-reactions', True)
         self.state = [dict(FEATURES, content={'reaction': -2})]
         with self.assertRaises(EngineError) as e:
             self.inbox.react('$m', {'key': '\U0001F44D'})
         self.assertEqual(e.exception.message, "Telegram doesn't allow reactions in this chat")
 
     def test_the_view_gets_the_chats_rules(self):
-        self.inbox.switches.set('full-reactions', True)
         r = self.inbox.dispatch('GET', '/api/unified/messages/$m/reactions', {})
         self.assertEqual(r, {'reactions': True, 'allowed': LIMITED, 'custom': False, 'network': 'Telegram'})
         self.state = []
@@ -101,7 +101,6 @@ class ReactTests(unittest.TestCase):
         self.assertIsNone(self.inbox.dispatch('GET', '/api/unified/messages/$m/reactions', {})['allowed'])
 
     def test_an_unreadable_room_state_lets_reactions_through(self):
-        self.inbox.switches.set('full-reactions', True)
 
         def broken(path, method='GET', body=None, timeout=15):
             if method == 'GET':
