@@ -107,8 +107,9 @@ TOOLS = [
           'every unread chat) and someone wrote last, with no draft of yours since. For each: read it with '
           'messenger_read_thread, then save a reply with messenger_create_draft, or, when `draft` is given, rewrite that '
           'waiting draft with messenger_update_draft (never a second draft). Match the owner\'s own messages in that chat '
-          'and messenger_draft_feedback. Check about every minute or two. Never sends. Needs Read-only or higher (drafting '
-          'needs Draft-only).',
+          'and messenger_draft_feedback. A chat with `one_off: true` is one the owner just asked ONE reply draft for '
+          '(Draft a reply): it comes first, whoever wrote last; draft it now, once. Check about every minute or two. '
+          'Never sends. Needs Read-only or higher (drafting needs Draft-only).',
           {'limit': _int('Max chats, default 20, up to 100')}),
     _tool('messenger_draft_feedback', 'How the owner handled your drafts, newest first: what you drafted, what he actually '
           'sent, and the outcome (sent_as_drafted, edited or discarded). Use the edited pairs as style examples so your '
@@ -121,7 +122,8 @@ TOOLS = [
           'with messenger_agent_chat_ack (the owner sees a check) and then act on it in the background. '
           '`sweep_requests`: the owner tapped Sweep; answer with ONE messenger_agent_chat_post kind sweep listing only what '
           'needs the owner since `since`. `answers`: the owner tapped a button on a sweep item; ack it, carry it out, then '
-          'messenger_agent_chat_done. A turn that starts "App wake: ... messenger.agent_chat" means something waits '
+          'messenger_agent_chat_done. `draft_requests` (when present): chats where the owner tapped Draft a reply; '
+          'call messenger_chats_needing_draft and draft them now. A turn that starts "App wake: ... messenger.agent_chat" means something waits '
           'here: call this first. Call messenger_agent_chat_wake_me once so Messenger wakes you when something waits '
           'here (no setup when its check says `box`); otherwise check it on your schedule. Needs Read-only or higher.'),
     # Issue 266: photos and voice notes in the Agent chat, and waking the agent.
@@ -719,9 +721,11 @@ def chats_needing_draft(handler, caller, args):
     rows = handler.service.drafts.dispatch('GET', [], {}, unified, owner=False, actor=_actor(caller))['drafts']
     found, total = draft_watch.needing(unified, rows, _limit(args.get('limit'), 20, 100))
     chats = []
-    for person, draft, reason in found:
+    for person, draft, reason, asked in found:
         item = _chat(person)
         item['reason'] = reason
+        if asked is not None:  # issue 566: the owner tapped Draft a reply here, whoever wrote last
+            item.update(one_off=True, requested_at=_when(asked))
         if draft:
             item['draft'] = _draft(draft)
         chats.append(item)

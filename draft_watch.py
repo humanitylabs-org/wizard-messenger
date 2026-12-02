@@ -7,6 +7,11 @@ updates the draft that is already waiting). Nothing is ever sent by the agent.
 Learning loop: when the owner sends or discards a draft an agent wrote, the pair (what the agent drafted, what was
 actually sent) is kept here, newest first, and handed back through messenger_draft_feedback, so the agent's drafts
 come closer to how the owner writes. Everything lives in the people store's kv table on the box, never on a device.
+
+Draft a reply (issue 566, switch draft-a-reply): the owner asks for ONE draft in a chat right now (chat ⋯ > Draft a
+reply), without watching it. The request is kept here (kv `draft_requests`, chat -> time), puts the chat at the top of
+messenger_chats_needing_draft marked `one_off`, wakes the agent through the Agent chat wake, and clears itself when an
+agent saves a draft in that chat, when the owner sends there, when he cancels, or after REQUEST_TTL.
 """
 import json
 import time
@@ -18,6 +23,14 @@ FEEDBACK_KEY = 'draft_feedback'
 WATCH_MAX = 500
 FEEDBACK_MAX = 300
 TEXT_MAX = 4000
+REQUESTS_KEY = 'draft_requests'
+REQUEST_SWITCH = 'draft-a-reply'
+REQUEST_TTL = 30 * 60 * 1000   # ms: a request nobody answered stops showing "Agent is drafting…" after this
+REQUESTS_MAX = 100
+
+
+def _ms():
+    return int(time.time() * 1000)
 
 
 def _load(store, key, default):
@@ -48,16 +61,79 @@ def stats(store):
             'total': len(rows)}
 
 
+def requests_on(unified):
+    switch_on = getattr(unified, 'switch_on', None)
+    return bool(callable(switch_on) and switch_on(REQUEST_SWITCH))
+
+
+def requests(store, now=None):
+    """Open one-off requests: chat id -> request time (ms). Expired ones are left out."""
+    raw = _load(store, REQUESTS_KEY, {})
+    now = _ms() if now is None else now
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
+            and 0 <= now - v < REQUEST_TTL}
+
+
 def state(unified):
     data = settings(unified.store)
-    return {'on': True, 'watched': sorted(data['watched']), 'all_unread': data['all_unread'],
-            'stats': stats(unified.store)}
+    out = {'on': True, 'watched': sorted(data['watched']), 'all_unread': data['all_unread'],
+           'stats': stats(unified.store)}
+    if requests_on(unified):
+        out['requested'] = requests(unified.store)
+        out['request_ttl'] = REQUEST_TTL
+    return out
+
+
+def request(unified, person_id, on):
+    """Owner only: ask for one draft in this chat now (on=True), or cancel that ask. Never watches the chat."""
+    if not requests_on(unified):
+        raise EngineError('not_found', 'Draft a reply is switched off', 404)
+    store = unified.store
+    with store.lock:
+        current = requests(store)
+        if on:
+            store.person(person_id)  # not_found for an unknown chat
+            current[person_id] = _ms()
+            if len(current) > REQUESTS_MAX:
+                raise EngineError('request_limit', 'Up to %d chats can wait for a draft at once' % REQUESTS_MAX, 409)
+        else:
+            current.pop(person_id, None)
+        store.put(REQUESTS_KEY, json.dumps(current))
+    if on:
+        import agent_chat
+        agent_chat.wake(unified, 'draft')
+    return state(unified)
+
+
+def request_done(unified, person_id):
+    """An agent saved a draft in this chat, or the owner sent there: its one-off request is answered."""
+    store = getattr(unified, 'store', None)
+    if store is None or not isinstance(person_id, str):
+        return False
+    with store.lock:
+        raw = _load(store, REQUESTS_KEY, {})
+        if person_id not in raw:
+            return False
+        raw.pop(person_id)
+        store.put(REQUESTS_KEY, json.dumps(raw))
+    return True
+
+
+def waiting_requests(unified):
+    """For the agent's Agent chat inbox (what a wake is about): chats with an open one-off request, oldest first."""
+    if not requests_on(unified):
+        return []
+    return [{'chat_id': k, 'chat': _title(unified, k), 'at': v}
+            for k, v in sorted(requests(unified.store).items(), key=lambda kv: kv[1])]
 
 
 def configure(unified, payload):
-    """Owner only (no agent capability maps to /api/unified/draft-watch): watch one chat, or every unread chat."""
+    """Owner only (no agent capability maps to /api/unified/draft-watch): watch one chat, or every unread chat, or
+    (issue 566) ask once for a draft in one chat: {person_id, once: true|false}."""
     if not isinstance(payload, dict):
         raise EngineError('invalid_watch', 'Choose a chat or the every-unread option', 400)
+    if isinstance(payload.get('person_id'), str) and isinstance(payload.get('once'), bool) and 'all_unread' not in payload:
+        return request(unified, payload['person_id'], payload['once'])
     store = unified.store
     with store.lock:
         data = settings(store)
@@ -124,9 +200,13 @@ def closed(unified, row, outcome, sent_text=None):
 def needing(unified, drafts, limit=20):
     """Watched chats (and, with every-unread on, unread chats that are not muted or low priority) whose newest message
     is from someone else and which have no agent draft written since that message. A chat where the owner is writing
-    his own draft, or has sent or discarded an agent draft since that message, is left alone."""
+    his own draft, or has sent or discarded an agent draft since that message, is left alone.
+
+    Issue 566: a chat the owner asked a one-off draft for comes first, whoever wrote last, as (person, draft,
+    'one_off', requested_at); every other entry is (person, draft, reason, None)."""
     store = unified.store
     data = settings(store)
+    asked = requests(store) if requests_on(unified) else {}
     waiting = {}
     for d in drafts:
         if d.get('state') != 'draft':
@@ -143,6 +223,14 @@ def needing(unified, drafts, limit=20):
             answered[chat] = at
     out = []
     for p in store.people('person') + store.people('group'):
+        if p['id'] in asked:
+            draft = waiting.get(p['id'])
+            if draft:  # hand over the agent's own waiting draft, or an empty composer draft, to rewrite
+                by = (draft.get('updated_by') or draft.get('created_by') or {}).get('id')
+                if by == 'owner' and (str(draft.get('text') or '').strip() or draft.get('attachments')):
+                    draft = None
+            out.append((p, draft, 'one_off', asked[p['id']]))
+            continue
         watched = p['id'] in data['watched']
         busy_unread = data['all_unread'] and p.get('unread') and not p.get('muted') and not p.get('low_priority')
         if not (watched or busy_unread):
@@ -157,6 +245,6 @@ def needing(unified, drafts, limit=20):
             by = (draft.get('updated_by') or draft.get('created_by') or {}).get('id')
             if by == 'owner' or (draft.get('updated') or 0) >= (last.get('timestamp') or 0):
                 continue
-        out.append((p, draft, 'watched' if watched else 'unread'))
-    out.sort(key=lambda x: -((x[0].get('last') or {}).get('timestamp') or 0))
+        out.append((p, draft, 'watched' if watched else 'unread', None))
+    out.sort(key=lambda x: (x[3] is None, -((x[0].get('last') or {}).get('timestamp') or 0)))
     return out[:limit], len(out)

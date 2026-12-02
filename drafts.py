@@ -77,6 +77,13 @@ class Drafts:
         if callable(hook):
             try: hook(row.get('person_id'))
             except Exception: pass
+    @staticmethod
+    def agent_drafted(unified, row):
+        # Issue 566: an agent saved a draft in this chat, which answers the owner's one-off Draft a reply.
+        hook = getattr(unified, 'agent_drafted', None)
+        if callable(hook):
+            try: hook(row.get('person_id'))
+            except Exception: pass
     def drop_files(self, ident):
         shutil.rmtree(self.files / ident, ignore_errors=True)
     @staticmethod
@@ -249,6 +256,7 @@ class Drafts:
                         else: self.rows[ident] = previous
                         raise
                     if previous is None: self.changed(unified, row)
+                    if not owner: self.agent_drafted(unified, row)
                     return {'draft': copy.deepcopy(row)}
             if len(suffix) == 2 and method == 'POST' and (owner or (can_send and suffix[1] in ('preview', 'send'))):
                 self.check(row, payload)

@@ -658,7 +658,16 @@ def inbox(unified):
                 if a and not a.get('seen') and not i.get('result'):
                     answers.append({'id': '%s/%d' % (e['id'], i['n']), 'post_id': e['id'], 'item': i['n'],
                                     'item_text': i['text'], 'answer': a['value'], 'label': a['label'], 'at': a['at']})
-    return {'notes': notes, 'sweep_requests': sweeps, 'answers': answers}
+    out = {'notes': notes, 'sweep_requests': sweeps, 'answers': answers}
+    # Issue 566 (switch draft-a-reply): chats where the owner tapped Draft a reply, so a woken agent finds them.
+    try:
+        import draft_watch
+        asked = draft_watch.waiting_requests(unified)
+    except Exception:
+        asked = []
+    if asked:
+        out['draft_requests'] = asked
+    return out
 
 
 def ack(unified, agent, ids):
@@ -976,6 +985,8 @@ class Waker:
             return 0
         waiting = inbox(unified)
         counts = {k: len(waiting[k]) for k in ('notes', 'sweep_requests', 'answers')}
+        if waiting.get('draft_requests'):
+            counts['draft_requests'] = len(waiting['draft_requests'])
         if not any(counts.values()):
             return 0
         now = _now()
