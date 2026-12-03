@@ -711,6 +711,29 @@
     const late = new Promise((_, no) => { timer = timers.setTimeout(() => { const e = new Error(message); e.code = 'voice_timeout'; no(e); ctl.abort(); }, ms); });
     return Promise.race([Promise.resolve().then(() => work(ctl.signal)), late]).finally(() => timers.clearTimeout(timer));
   }
+  // Issue 567: an app update takes Messenger away for up to about a minute, and meanwhile the gateway answers
+  // 502/503/504 or the connection drops. Work that only reads (or saves the same thing again) waits that out with
+  // backoff (0.5 s doubling to 3 s) for about a minute in total, then throws the last error. Anything else throws at once.
+  const RESTART_WAIT_MS = 60000;
+  const restartBlip = e => e?.code === 'server_restarting' || [502, 503, 504].includes(e?.status) || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || ''));
+  async function outlastRestart(work, {budget = RESTART_WAIT_MS, transient = restartBlip, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now} = {}) {
+    const end = now() + budget;
+    for (let i = 0; ; i++) {
+      try { return await work(); }
+      catch (e) {
+        const wait = Math.min(3000, 500 * 2 ** i), left = end - now();
+        if (e?.name === 'AbortError' || !transient(e) || left <= 0) throw e;
+        await sleep(Math.min(wait, left));
+      }
+    }
+  }
+  // A failed media answer as an Error: its status, and the box's own sentence when it sent one (JSON
+  // {error: {message}}); a gateway page or an empty body leaves only the status, never shown as is.
+  async function mediaError(r) {
+    let said = '';
+    try { const j = await r.json(); said = typeof j?.error === 'object' ? j.error?.message || '' : j?.message || ''; } catch { /* a gateway page */ }
+    const e = new Error(said || 'Could not load this voice message.'); e.status = r.status; e.said = !!said; return e;
+  }
   // Issue 285: + opens a small attach menu like Telegram's paperclip, because one bare file input sends an Android
   // WebView straight to the photo gallery (it reads only the first accept type) with no camera and no files.
   // Camera shows only on touch screens. The Agent chat takes photos and voice notes only, so its File is audio.
@@ -1077,7 +1100,7 @@
   function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr' && t.id !== 'agent-rows') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3131,7 +3154,8 @@
     const finished = () => { halt(); offset = 0; waiting = false; show(''); paint(); };
     const fetchNote = u => {
       if (!fetched.has(u)) {
-        fetched.set(u, fetch(u, {credentials: 'same-origin'}).then(r => { if (!r.ok) throw new Error('media ' + r.status); noteTypes.set(u, r.headers.get('Content-Type')); return r.arrayBuffer(); }));
+        // Issue 567: a note asked for during an app update waits for Messenger to come back.
+        fetched.set(u, outlastRestart(async () => { const r = await fetch(u, {credentials: 'same-origin'}); if (!r.ok) throw await mediaError(r); noteTypes.set(u, r.headers.get('Content-Type')); return r.arrayBuffer(); }));
         fetched.get(u).catch(() => fetched.delete(u));
         while (fetched.size > 16) fetched.delete(fetched.keys().next().value);
       }
@@ -3227,7 +3251,8 @@
         a.play().catch(e => { clearTimeout(cap); fail(e); });
       });
     }
-    const gaveUp = mine => { if (mine !== attempt) return; halt(); waiting = false; show(''); box = key = null; error(new Error('Could not play this voice message')); };
+    // Issue 567: a note that could not be fetched because Messenger stayed away (an update) says so in plain words.
+    const gaveUp = (mine, why) => { if (mine !== attempt) return; halt(); waiting = false; show(''); box = key = null; error(new Error(why?.said ? why.message : restartError(why) ? UPDATING : 'Could not play this voice message')); };
     // Web Audio didn't make sound after all: carry on from the same spot through the element.
     async function rescue(mine) {
       offset = pos(); halt(); const old = ctx; ctx = null; old?.close?.().catch(() => {});
@@ -3243,11 +3268,11 @@
         if (!running) throw new Error('audio context will not run');
         if (!whole) { buf = first.b; whole = first.whole; }
         begin();
-      } catch {
+      } catch (e) {
         if (mine !== attempt) return;
         // This browser cannot decode or run the note for Web Audio: play it with a plain audio element instead.
-        if (elementTried) return gaveUp(mine);
-        try { await element(u, mine); } catch { gaveUp(mine); }
+        if (elementTried) return gaveUp(mine, e);
+        try { await element(u, mine); } catch { gaveUp(mine, e); }
       }
     }
     return {
@@ -4464,14 +4489,17 @@
             text = String(result.text || '').trim(); if (!text) throw new Error('No speech found');
             transcriptionText.set(m.id, text);
           }
-          const saved = await call('messages/' + encodeURIComponent(m.id) + '/transcript', {text});
+          const saved = await outlastRestart(() => call('messages/' + encodeURIComponent(m.id) + '/transcript', {text}));
           m.transcript = saved.text; transcriptionText.delete(m.id); persist();
           transcript.textContent = m.transcript; transcript.hidden = false; transcribe.remove();
-        } catch (e) { transcribe.disabled = false; transcribe.textContent = 'Retry transcription'; toast((e.message || 'Could not transcribe') + ' · Tap Retry transcription', 4500); }
+        } catch (e) { transcribe.disabled = false; transcribe.textContent = 'Retry transcription'; toast(transcribeProblem(e) + ' · Tap Retry transcription', 4500); }
       }, 'u-transcribe link'); wrap.append(transcribe);
     }
     return wrap;
   }
+  // Issue 567: the box's own sentence when it gave one; a restart that outlasted the wait in plain words, never a code.
+  const UPDATING = 'Messenger is updating. Try again in a moment.';
+  const transcribeProblem = e => e?.said ? e.message : restartError(e) ? UPDATING : e?.message || 'Could not transcribe';
   const transcriptionText = new Map(); // retain a successful result if saving failed: Retry only saves, never bills twice
   function jumpTo(id) { const post = albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === id || m.photos?.some(p => p.id === id)); const el = view.scroll?.querySelector('[data-id="' + CSS.escape(post?.id || id) + '"]'); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
   // Issue 530: a tap on Translate registers at once. The message's state ('busy', or the plain error of the last try) is
