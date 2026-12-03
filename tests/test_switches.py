@@ -55,8 +55,8 @@ class SwitchEndpoint(unittest.TestCase):
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#511']}, {
                 'id': 'human-chats-header', 'name': 'Human chats header',
                 'description': 'The chat list is called Human chats and its header is one row: the All / Unread / '
-                               'Medium / Low tabs, Search, Filters, your QR codes and ⋯ (which holds Settings and Hide '
-                               'Agent), then the chats straight away. The new-chat button is a + like in AI chats.',
+                               'Medium / Low tabs, Search, Filters, your QR codes and ⋯ (which holds Settings), then '
+                               'the chats straight away. The new-chat button is a + like in AI chats.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#514']}, {
                 'id': 'forward-to-chat', 'name': 'Forward to a person or chat',
                 'description': 'Messages get Forward next to Forward to Wizard (hold a message, or Select several): '
@@ -312,7 +312,8 @@ class SwitchStorage(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
 
     def test_agent_chat_is_gone_and_its_stored_value_cleared(self):
-        # Issue 265: the Agent chat is on for everyone now; a stored value and its feedback are dropped on the next write.
+        # Issue 265 removed the agent-chat switch (issue 571 then removed the Agent chat itself); a stored value and its
+        # feedback are dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text('{"switches": {"agent-chat": false, "spam-block": true}, '

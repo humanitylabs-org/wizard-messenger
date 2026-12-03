@@ -1,8 +1,7 @@
 """Messages on the phone (issue 308, on for everyone).
 
-Messenger posts one item to the Notifications app for each new incoming message, and one for
-each urgent Agent chat ping. Each item is tagged `app:messenger` (the Notifications `notify` tool's `app`), so the
-Wizard phone app (wizard-ux switch wizard/phone-app-notifications) shows it as a Messenger notification on its own
+Messenger posts one item to the Notifications app for each new incoming message. Each item is tagged
+`app:messenger` (the Notifications `notify` tool's `app`), so the Wizard phone app (wizard-ux switch wizard/phone-app-notifications) shows it as a Messenger notification on its own
 Android channel, and a tap opens the item's link: this Wizard's Messenger at `#chat=<chat id>`.
 
 - Quiet chats never notify: muted, Medium and Low priority chats, and WhatsApp Status updates (the same rule as the
@@ -35,8 +34,7 @@ TEXT_MAX = 200
 MAX_AGE_MS = 10 * 60 * 1000
 QUEUE_MAX = 100
 SENT_MAX = 500
-AGENT_CHAT = 'agent:notes'
-CHAT_ID = re.compile(r'[A-Za-z0-9_-]{1,64}|agent:notes|agent:reports')
+CHAT_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 
 ROW_SQL = '''
 SELECT m.id, m.outgoing, m.deleted, m.original, m.msgtype, m.media, m.sender, m.timestamp,
@@ -94,12 +92,6 @@ def message_note(store, message_id, now_ms=None):
     text = preview(dict(row, status_chat=False))
     return {'key': row['id'], 'chat': row['person_id'], 'title': clip(row['display_name'] or 'Messenger', TITLE_MAX),
             'message': clip(text, TEXT_MAX) or 'New message', 'priority': 'default'}
-
-
-def ping_note(text, key, name=None):
-    """An urgent Agent chat ping: high priority, opens the Agent chat."""
-    return {'key': key, 'chat': AGENT_CHAT, 'title': clip(name or 'Agent', TITLE_MAX),
-            'message': clip(text, TEXT_MAX) or 'Urgent', 'priority': 'high'}
 
 
 def arguments(note, base):
@@ -197,11 +189,6 @@ def notifier(unified):
 def incoming(unified, message_id):
     """A live incoming message was stored: post it when the chat isn't quiet."""
     return notifier(unified).add(message_note(unified.store, message_id))
-
-
-def urgent(unified, entry_id, text, name=None):
-    """The agent posted an urgent ping in the Agent chat."""
-    return notifier(unified).add(ping_note(text, 'agent-chat:' + str(entry_id), name))
 
 
 def dispatch(unified, method, payload):

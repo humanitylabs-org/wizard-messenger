@@ -857,6 +857,9 @@ class PeopleStore:
         with self.db() as db:
             # Issue 368: the dropped draft wake (issue 223) kept agents' event-inbox urls and secrets here; drop them.
             db.execute("DELETE FROM kv WHERE key='draft_wake'")
+            # Issue 571: the Agent and Reports chats are gone; drop what they kept (notes, reports, sweep cards and
+            # the agents' wake subscriptions). Their photo and voice files go in UnifiedInbox (drop_agent_chat_files).
+            db.execute("DELETE FROM kv WHERE key IN ('agent_chat','agent_chat_wake')")
         self.search_index = SearchStore(self.path, connection=self._conn, lock=self.lock)
         self.install_search()
         os.chmod(self.path, 0o600)
@@ -2204,6 +2207,14 @@ def substitute_mentions(body, pills, resolve):
     return ''.join(out), mentions
 
 
+def drop_agent_chat_files(root):
+    """Issue 571: the removed Agent chat kept its photo and voice notes in <data>/unified/agent-chat/; delete them.
+    Only that folder: nothing else under the data dir is touched."""
+    folder = Path(root) / 'agent-chat'
+    if folder.is_dir() and not folder.is_symlink():
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 class UnifiedInbox:
     HOLD_MAX = 25
     WAITERS_MAX = 8
@@ -2212,6 +2223,7 @@ class UnifiedInbox:
     def __init__(self, data, engine):
         self.root = Path(data) / 'unified'
         self.store = PeopleStore(self.root / 'people.sqlite3')
+        drop_agent_chat_files(self.root)
         self.store.confirming = confirming_networks(data) if data else frozenset()
         self.engine = engine
         self.tinfoil = tinfoil_link.TinfoilLink(self.root)
@@ -2308,12 +2320,6 @@ class UnifiedInbox:
                 self.warm_photo_now(*item)
         for n in range(2):
             threading.Thread(target=photos, name='photo-warm-%d' % n, daemon=True).start()
-        try:
-            # Issue 325: the Agent chat's door to the box's agent inbox runs with Messenger closed too.
-            import agent_inbox_door
-            agent_inbox_door.watch(self)
-        except Exception:
-            pass
         if getattr(self, 'connectors', None) is not None:
             # Issue 544 (switch network-warnings): one Notifications alert when a network starts or stops refusing.
             import account_alerts
@@ -2322,9 +2328,6 @@ class UnifiedInbox:
     def close(self):
         self.stop.set()
         self.notify()
-        waker = getattr(self, 'agent_chat_waker', None)
-        if waker is not None:
-            waker.close()
         notifier = self.__dict__.get('phone_notifier')
         if notifier is not None:
             notifier.close()
@@ -4764,11 +4767,6 @@ class UnifiedInbox:
             # Issue 308, owner session only: no agent capability maps here.
             import phone_notify
             return phone_notify.dispatch(self, method, payload)
-        if suffix[:1] == ['agent-chat']:
-            # Issue 265, owner session only: no agent capability maps here. Agents use the
-            # messenger_agent_chat_* MCP tools instead.
-            import agent_chat
-            return agent_chat.dispatch(self, method, suffix[1:], payload, query, raw)
         if suffix == ['forward']:
             # Issue 521 (switch forward-to-chat), owner session only: no agent capability maps here and there is no MCP tool.
             import forward

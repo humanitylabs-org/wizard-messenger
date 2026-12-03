@@ -138,7 +138,7 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.170
 
-- Settings in one list (issue 559, feature behind the switch `settings-sheet`, off by default; PR #560). Settings opens as one bottom sheet in the look of Wizard's apps menu: "Settings" and a round X stay on top while the list scrolls, then Accounts (one row per network with its account line, Connected or a Connect pill), Agent access (one row per agent with what it may do, › to its page; the Agent drafts choice), and More (My QR codes, Suggested merges with what it does, Notifications, Inbox view, Agent and Reports in the list), then Blocked and Try new features. Swipe down from the top, a tap outside, X or Back close it. The header keeps only Search and Settings, so "Messenger" fits on a phone. Off: as before.
+- Settings in one list (issue 559, feature behind the switch `settings-sheet`, off by default; PR #560). Settings opens as one bottom sheet in the look of Wizard's apps menu: "Settings" and a round X stay on top while the list scrolls, then Accounts (one row per network with its account line, Connected or a Connect pill), Agent access (one row per agent with what it may do, › to its page; the Agent drafts choice), and More (My QR codes, Suggested merges with what it does, Notifications, Inbox view), then Blocked and Try new features. Swipe down from the top, a tap outside, X or Back close it. The header keeps only Search and Settings, so "Messenger" fits on a phone. Off: as before.
 
 ## 0.2.0-unified.16.169
 
@@ -202,7 +202,7 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.154
 
-- Human chats header (issue 514, switch `human-chats-header`, off by default; PR #515). The chat list is titled Human chats and its header is one row: the All / Unread / Medium / Low tabs, a Search magnifying glass, Filters (which also holds the networks), My QR codes and ⋯ (Settings and Hide Agent and Reports now sit in it), then the chats straight away, on a phone, inside Wizard and in the desktop split. The new-chat button is a round + like Chats'. Image built from main bf71d95 (PR #515): `sha-bf71d95e0d403abe2b85757e1e850d1bc3b81180@sha256:f86cfeb56642ecaabc2e85f61c101258565833ecfd3e058a22a2a8a4f39ead12`.
+- Human chats header (issue 514, switch `human-chats-header`, off by default; PR #515). The chat list is titled Human chats and its header is one row: the All / Unread / Medium / Low tabs, a Search magnifying glass, Filters (which also holds the networks), My QR codes and ⋯ (Settings now sits in it), then the chats straight away, on a phone, inside Wizard and in the desktop split. The new-chat button is a round + like Chats'. Image built from main bf71d95 (PR #515): `sha-bf71d95e0d403abe2b85757e1e850d1bc3b81180@sha256:f86cfeb56642ecaabc2e85f61c101258565833ecfd3e058a22a2a8a4f39ead12`.
 
 ## 0.2.0-unified.16.153
 
@@ -348,7 +348,6 @@ Messenger already cleared a chat when the network reported the owner's read (Tel
 
 ## 0.2.0-unified.16.123
 
-- Agent chat through your agent inbox is on for everyone (issue 325): when Messenger has its Agent Service app token and the box's agent inbox is on (`wizard/agent-inbox`, now the only off switch), each note becomes a task in the box's inbox, Sweep shows the same card as Daily with one-tap answers, and urgent alerts arrive as one-line pings. The door now runs on the box itself every 15 s, so pings (unread, badge, phone notification) come with Messenger closed too. Any probe answer other than 200 `on: true`, or no token, keeps today's Agent chat. The `agent-inbox-door` switch is removed and a stored value for it is ignored. Guards: `tests/test_agent_inbox_door.py`, `tests/agent_inbox_door_browser.cjs`. Image built from main e5d50b9 (PR #431): `sha-e5d50b964e34a8dd40534b9228c2d6fa8dcb26ea@sha256:b5be25ea2df13f613b562742d6deffc67926dcce0a0243bbecc30ce2af5afdbe`.
 
 ## 0.2.0-unified.16.122
 

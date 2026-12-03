@@ -10,7 +10,7 @@ come closer to how the owner writes. Everything lives in the people store's kv t
 
 Draft a reply (issue 566, switch draft-a-reply): the owner asks for ONE draft in a chat right now (chat ⋯ > Draft a
 reply), without watching it. The request is kept here (kv `draft_requests`, chat -> time), puts the chat at the top of
-messenger_chats_needing_draft marked `one_off`, wakes the agent through the Agent chat wake, and clears itself when an
+messenger_chats_needing_draft marked `one_off`, wakes Draft-only agents through the box's wake (app_wake.py, event messenger.draft_request), and clears itself when an
 agent saves a draft in that chat, when the owner sends there, when he cancels, or after REQUEST_TTL.
 """
 import json
@@ -27,6 +27,7 @@ REQUESTS_KEY = 'draft_requests'
 REQUEST_SWITCH = 'draft-a-reply'
 REQUEST_TTL = 30 * 60 * 1000   # ms: a request nobody answered stops showing "Agent is drafting…" after this
 REQUESTS_MAX = 100
+WAKE_EVENT = 'draft_request'   # the box wakes Draft-only agents with messenger.draft_request (app_wake.py)
 
 
 def _ms():
@@ -100,8 +101,8 @@ def request(unified, person_id, on):
             current.pop(person_id, None)
         store.put(REQUESTS_KEY, json.dumps(current))
     if on:
-        import agent_chat
-        agent_chat.wake(unified, 'draft')
+        import app_wake
+        app_wake.wake(unified, WAKE_EVENT, {'reason': 'draft', 'draft_requests': len(current)})
     return state(unified)
 
 
@@ -117,14 +118,6 @@ def request_done(unified, person_id):
         raw.pop(person_id)
         store.put(REQUESTS_KEY, json.dumps(raw))
     return True
-
-
-def waiting_requests(unified):
-    """For the agent's Agent chat inbox (what a wake is about): chats with an open one-off request, oldest first."""
-    if not requests_on(unified):
-        return []
-    return [{'chat_id': k, 'chat': _title(unified, k), 'at': v}
-            for k, v in sorted(requests(unified.store).items(), key=lambda kv: kv[1])]
 
 
 def configure(unified, payload):

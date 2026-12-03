@@ -34,8 +34,8 @@ services:
       MESSENGER_COOKIE_SECURE: "1"
       MESSENGER_DATA: /data
       MESSENGER_PORT: "8765"
-      # Issue 325: Messenger's own Agent Service app token (app-tokens/messenger), handed
-      # over by the App Manager (wizard-app-manager 804). Without it the Agent chat keeps its own list.
+      # Messenger's own Agent Service app token (app-tokens/messenger), handed over by the App Manager
+      # (wizard-app-manager 804). Draft a reply wakes agents through the box with it (app_wake.py).
       MESSENGER_AGENT_INBOX_TOKEN: ${MESSENGER_AGENT_INBOX_TOKEN:-}
       MESSENGER_AGENT_SERVICE: ${MESSENGER_AGENT_SERVICE:-http://wizard-agent-service:8787}
       # Issue 234: what /healthz and MCP report. The release bumps it with config.json and wizard.md.
@@ -55,8 +55,6 @@ services:
       matrix: {condition: service_healthy}
       connector-init: {condition: service_completed_successfully}
     networks: [matrix-lane, model-lane, relay-egress, signin-lane, call-lane, tunnel-lane]
-    # Issue 266: for the Agent chat wake, the owner's agent can name its event inbox on this Wizard as host.docker.internal.
-    extra_hosts: ["host.docker.internal:host-gateway"]
     # Loopback-only host port for the Wizard gateway, as in 0.1.x.
     ports:
       - 127.0.0.1:${APP_PORT}:8765

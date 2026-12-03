@@ -1,4 +1,4 @@
-// Issue 285: + in a chat's composer (and in the Agent chat) used to open one bare file input, which an Android
+// Issue 285: + in a chat's composer used to open one bare file input, which an Android
 // WebView turns straight into the photo gallery: no camera, no files. Now + opens a small attach menu like
 // Telegram's paperclip (Camera on touch screens, Photo or video, File), and each item opens the matching picker.
 // Synthetic API, no container and no shell:
@@ -37,7 +37,6 @@ async function open(browser, label, phone) {
     if (p === 'api/contacts') return ok({contacts: []});
     if (p === 'api/invites') return ok({invites: []});
     if (p === 'api/dms') return ok({dms: []});
-    if (p.startsWith('api/unified/agent-chat')) return ok({entries: [], unread: 0, urgent: false, reports_unread: 0, sweep_open: false, read_at: 0});
     if (p === 'api/unified/people') return ok({people: [person], seq: 5});
     if (p === 'api/unified/groups') return ok({groups: [], seq: 5});
     if (p === 'api/unified/people/ann') return ok({person, messages: [{id: '$hi', identity_id: 'ann-i', network: 'whatsapp', sender: 'Ann Lee', outgoing: false, original: 'Hi', msgtype: 'm.text', timestamp: now - min, reactions: []}], has_more: false, next_cursor: null, seq: 5, typing: []});
@@ -124,27 +123,6 @@ async function choose(page, button, item) {
     await ctx.close();
   }
 
-  // Phone, the Agent chat: photos and voice notes only.
-  {
-    const {ctx, page, errors, shot} = await open(browser, 'agent', true);
-    await page.locator('.u-agent-row[data-mode="chat"]').click();
-    await page.locator('.u-thread-head.u-agent-head').waitFor({timeout: 5000});
-    const plus = page.locator('.u-ac-attach');
-    await plus.click();
-    const menu = page.locator('.u-menu.u-attach-menu'); await menu.waitFor({timeout: 5000});
-    result.agentItems = (await menu.getByRole('menuitem').allInnerTexts()).map(s => s.trim());
-    assert.deepEqual(result.agentItems, ['Camera', 'Photo', 'Voice note file']);
-    await shot('menu');
-    await page.mouse.click(200, 200); await page.waitForTimeout(600);
-    result.agentCamera = await choose(page, plus, 'Camera');
-    assert.deepEqual(result.agentCamera, {multiple: false, accept: 'image/*', capture: 'environment'});
-    result.agentPhoto = await choose(page, plus, 'Photo');
-    assert.deepEqual(result.agentPhoto, {multiple: true, accept: 'image/*', capture: null});
-    result.agentFile = await choose(page, plus, 'Voice note file');
-    assert.deepEqual(result.agentFile, {multiple: true, accept: 'audio/*', capture: null});
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  }
   await browser.close();
   console.log(JSON.stringify(result, null, 2));
   console.log('attach menu: ok');

@@ -1,4 +1,4 @@
-// Issue 409: on the desktop shell, Messenger's Inbox row (QR, Agent/Reports, Search, Settings) stays on top at every
+// Issue 409: on the desktop shell, Messenger's Inbox row (QR, Search, Settings) stays on top at every
 // window width and never moves into the window title bar (that row holds the desktop width buttons). The filter rows
 // (All / Unread / ... and the network icons) sit at the bottom of the chat list at every width, desktop and phone,
 // so resizing across 600 px moves nothing between top and bottom. The phone shell keeps its title-bar tools.
@@ -45,7 +45,6 @@ async function open(browser, {width, height = 800, shell = 'desktop', mobile = f
     const req = route.request(), url = new URL(req.url()), p = url.pathname.slice(1);
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#222"><iframe id="app" src="/" style="border:0;width:100vw;height:100vh;display:block"></iframe></body></html>`});
-    if (p === 'notifications/api/items') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({items: []})});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
     if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
@@ -53,7 +52,6 @@ async function open(browser, {width, height = 800, shell = 'desktop', mobile = f
     if (p === 'api/contacts') return ok({contacts: []});
     if (p === 'api/invites') return ok({invites: []});
     if (p === 'api/dms') return ok({dms: []});
-    if (p.startsWith('api/unified/agent-chat')) return ok({entries: [], unread: 0, urgent: false, sweep_open: false, read_at: 0, agent: {woken: false, checked: true}, reports_unread: 0, reports_read_at: 0});
     if (p === 'api/unified/people') return ok({people: PEOPLE, seq: 5});
     if (p === 'api/unified/groups') return ok({groups: [], seq: 5});
     if (p.startsWith('api/unified/people/')) { const who = PEOPLE.find(x => p === 'api/unified/people/' + x.id); if (who) return ok({person: who, messages: [], has_more: false, seq: 5}); }
@@ -160,7 +158,7 @@ function desktopRow(g, where) {
       await t.page.screenshot({path: path.join(out, 'phone-412.png')});
       if (!BEFORE) {
         assert.equal(g.bar, true, 'phone: title-bar mode'); assert.equal(g.header, null, 'phone: own row hidden as today');
-        assert.deepEqual(g.titlebar, ['qr', 'agent-rows', 'search', 'settings'], 'phone: tools in the title bar as today');
+        assert.deepEqual(g.titlebar, ['qr', 'search', 'settings'], 'phone: tools in the title bar as today');
         filtersAtBottom(g, 'phone 412');
       }
       await t.ctx.close(); console.log('ok phone 412');

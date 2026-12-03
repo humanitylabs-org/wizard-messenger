@@ -11,7 +11,6 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import Mock
 
-import agent_chat
 import phone_notify
 from engine import EngineError
 from unified import UnifiedInbox
@@ -156,13 +155,11 @@ class PhoneNotify(unittest.TestCase):
         self.assertLessEqual(len(got[0]['message']), phone_notify.TEXT_MAX)
         self.assertTrue(got[0]['message'].endswith('…'))
 
-    def test_an_urgent_agent_ping_is_high_and_opens_the_agent_chat(self):
-        self.on()
-        self.inbox.dispatch('POST', '/api/unified/phone-notify', {'base': BASE})
-        agent_chat.post(self.inbox, 'hermes', 'report', 'A long report')
-        agent_chat.post(self.inbox, 'hermes', 'ping', 'Your flight moved to 9:40')
-        self.assertEqual(self.wait(1), [{'title': 'Agent', 'message': 'Your flight moved to 9:40', 'priority': 'high',
-                                         'app': 'messenger', 'link': BASE + '#chat=agent:notes'}])
+    def test_the_removed_agent_chats_get_no_link(self):
+        # Issue 571: the Agent and Reports chats are gone, so their pseudo ids are not chats any more.
+        self.assertEqual(phone_notify.chat_link(BASE, 'agent:notes'), '')
+        self.assertEqual(phone_notify.chat_link(BASE, 'agent:reports'), '')
+        self.assertFalse(hasattr(phone_notify, 'urgent'))
 
     def test_a_failed_post_is_counted_and_never_blocks_the_next(self):
         bad = FakeNotifications(fail=True)

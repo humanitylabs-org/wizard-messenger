@@ -227,7 +227,6 @@ class DraftAReply(DraftWatch):
         # A request stored while it was on is ignored once it is off again.
         self.inbox.store.put(draft_watch.REQUESTS_KEY, json.dumps({a['person_id']: NOW()}))
         self.assertEqual(self.needing()['chats'], [])
-        self.assertNotIn('draft_requests', self.mcp('messenger_agent_chat_inbox')[0])
 
     def test_one_draft_now_whoever_wrote_last_then_it_clears(self):
         self.on()
@@ -235,15 +234,15 @@ class DraftAReply(DraftWatch):
         self.say(a, 'Can you do Tuesday?')
         self.say(b, 'See you then', outgoing=True)  # the owner wrote last: the watch would never list this chat
         woke = []
-        import agent_chat
-        real = agent_chat.wake
-        agent_chat.wake = lambda unified, reason: woke.append(reason)
-        self.addCleanup(setattr, agent_chat, 'wake', real)
+        import app_wake
+        real = app_wake.wake
+        app_wake.wake = lambda unified, event, data: woke.append((event, data))
+        self.addCleanup(setattr, app_wake, 'wake', real)
         status, _, data = self.ask(b)
         self.assertEqual(status, 200, data)
         self.assertEqual(list(data['result']['requested']), [b['person_id']])
         self.assertEqual(data['result']['watched'], [])  # never turns the watch on
-        self.assertEqual(woke, ['draft'])
+        self.assertEqual(woke, [('draft_request', {'reason': 'draft', 'draft_requests': 1})])
         # Agents can never ask or cancel.
         self.assertEqual(self.ask(a, headers=self.key)[0], 403)
         out = self.needing()
@@ -251,13 +250,10 @@ class DraftAReply(DraftWatch):
         self.assertIs(out['chats'][0]['one_off'], True)
         self.assertEqual(out['chats'][0]['reason'], 'one_off')
         self.assertTrue(out['chats'][0]['requested_at'])
-        inbox = self.mcp('messenger_agent_chat_inbox')[0]
-        self.assertEqual([x['chat_id'] for x in inbox['draft_requests']], [b['person_id']])
         made, error = self.mcp('messenger_create_draft', {'chat_id': b['person_id'], 'text': 'Great, see you!'})
         self.assertFalse(error, made)
         self.assertEqual(self.state()['requested'], {})
         self.assertEqual(self.needing()['chats'], [])
-        self.assertNotIn('draft_requests', self.mcp('messenger_agent_chat_inbox')[0])
         # Asking again hands the agent its waiting draft to rewrite (never a second one); an update clears it too.
         self.assertEqual(self.ask(b)[0], 200)
         out = self.needing()
@@ -290,33 +286,42 @@ class DraftAReply(DraftWatch):
         # An unknown chat is refused.
         self.assertEqual(self.watch({'person_id': 'nobody', 'once': True})[0], 404)
 
-    def test_the_wake_counts_draft_requests(self):
-        self.on()
-        import agent_chat
-        a = self.chat('Anna')
-        self.say(a, 'Hi')
-        self.inbox.store.put(draft_watch.REQUESTS_KEY, json.dumps({a['person_id']: NOW()}))
-        posted = []
-        self.inbox.wake_levels = lambda: {'k1': 'draft_only'}
-        self.inbox.store.put(agent_chat.WAKE_KEY, json.dumps({'subs': {'k1': {'url': 'http://127.0.0.1:9/x', 'secret': 's' * 20}}}))
-        self.inbox.__dict__['agent_chat_box'] = agent_chat.BoxWake(call=lambda m, p, b=None: (404, None))
-        waker = agent_chat.Waker(self.inbox, post=lambda url, secret, payload: posted.append(payload) or True)
-        self.assertEqual(waker.wake(['draft']), 1)
-        self.assertEqual(posted[0]['reason'], 'draft')
-        self.assertEqual(posted[0]['waiting'], {'notes': 0, 'sweep_requests': 0, 'answers': 0, 'draft_requests': 1})
+    def test_the_box_wakes_draft_only_agents_with_a_draft_request(self):
+        # Issue 571: the Agent chat (and its wake) is gone; Draft a reply wakes agents through the box itself.
+        import app_wake
+        calls = []
+
+        def box(method, path, body=None):
+            calls.append((method, path, body))
+            if method == 'GET':
+                return 200, {'on': True, 'contract': 'wizard.app-wake/1', 'app': 'messenger', 'agents': ['main', 'ro']}
+            return 200, {'woken': True}
+        self.inbox.__dict__['app_wake'] = app_wake.BoxWake(call=box)
+        self.inbox.wake_levels = lambda: {'wizard-main': 'draft_only', 'wizard-ro': 'read_only', 'k1': 'draft_only',
+                                          'wizard-gone': 'draft_only'}
+        self.assertEqual(app_wake.wake_now(self.inbox, draft_watch.WAKE_EVENT, {'reason': 'draft', 'draft_requests': 1}), 1)
+        self.assertEqual(calls[-1], ('POST', '/wizard/v1/agent-events',
+                                     {'event': 'draft_request', 'agent': 'main', 'data': {'reason': 'draft', 'draft_requests': 1}}))
+        # The box's wake switched off (404): nobody is woken and the next wake asks again.
+        self.inbox.__dict__['app_wake'] = app_wake.BoxWake(call=lambda m, p, b=None: (404, None))
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), 0)
+        # No app token at all: nothing is even tried.
+        self.inbox.__dict__['app_wake'] = app_wake.BoxWake()
+        self.assertFalse(app_wake.box(self.inbox).possible())
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), 0)
 
 
 class ToolList(unittest.TestCase):
     def test_every_tool_is_listed_with_no_switch_on(self):
         handler = Mock(); handler.service.unified.switches.is_on = lambda sid: False
         names = {t['name'] for t in agent_tools.listed(handler)}
-        # Issue 368: the dropped draft wake (issue 223) and its messenger_wake_me tool are gone; issue 265: the agent
-        # chat tools are always on.
+        # Issue 368: the dropped draft wake (issue 223) and its messenger_wake_me tool are gone; issue 571: so are the
+        # Agent chat's tools.
         self.assertEqual(agent_tools.SWITCHED, {})
         self.assertNotIn('messenger_wake_me', names)
         self.assertNotIn('messenger_wake_me', agent_tools.ROUTES)
-        self.assertTrue({'messenger_chats_needing_draft', 'messenger_draft_feedback', 'messenger_start_draft',
-                         'messenger_agent_chat_inbox', 'messenger_agent_chat_wake_me'} <= names)
+        self.assertTrue({'messenger_chats_needing_draft', 'messenger_draft_feedback', 'messenger_start_draft'} <= names)
+        self.assertEqual([n for n in names | set(agent_tools.ROUTES) | set(agent_tools.BODIES) if 'agent_chat' in n], [])
         self.assertEqual(agent_tools.ROUTES['messenger_chats_needing_draft'], ('GET', '/api/unified/people'))
         self.assertEqual(agent_tools.ROUTES['messenger_draft_feedback'], ('GET', '/api/drafts'))
 

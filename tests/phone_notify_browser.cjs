@@ -1,6 +1,7 @@
 // Issue 308 (on for everyone, the switch was removed): the view tells the box its own Messenger address once per page
 // (so a phone notification can link to the chat), also with no switch listed or a stale stored off; and the link a notification
-// carries (`#chat=<id>`, also `#chat=agent:notes` for an urgent Agent chat ping) opens that chat.
+// carries (`#chat=<id>`) opens that chat. Issue 571: an old `#chat=agent:notes` link (the removed Agent chat) opens
+// nothing and leaves the chat list as it is.
 // Synthetic API, no container and no shell:
 //   PLAYWRIGHT_MODULE=... node tests/phone_notify_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -25,8 +26,6 @@ async function open(browser, {stale = false, hash = '', viewport = {width: 390, 
   const page = await ctx.newPage(), errors = [], posts = [];
   page.on('pageerror', e => errors.push(e.message));
   const ownKey = '11'.repeat(32), identity = {account_id: ownKey, npub: L.encodePublic(ownKey), display_name: 'Owner'};
-  const agentState = {entries: [{id: 'p1', kind: 'ping', by: 'agent', agent: 'Oscar', text: 'Your flight moved to 9:40', link: null, items: [], at: now}],
-    unread: 1, urgent: true, reports_unread: 0, sweep_open: false, read_at: 0, agent: {woken: false, checked: true}};
   await page.route('https://messenger.test/**', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname.slice(1);
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
@@ -38,7 +37,6 @@ async function open(browser, {stale = false, hash = '', viewport = {width: 390, 
     if (p === 'api/invites') return ok({invites: []});
     if (p === 'api/dms') return ok({dms: []});
     if (p === 'api/unified/phone-notify') { posts.push({method: req.method(), body: JSON.parse(req.postData() || 'null')}); return ok({ok: true}); }
-    if (p.startsWith('api/unified/agent-chat')) return ok(agentState);
     if (p === 'api/unified/people') return ok({people: PEOPLE, seq: 5});
     if (p.startsWith('api/unified/people/')) { const who = PEOPLE.find(x => p.startsWith('api/unified/people/' + x.id)); if (who && !p.includes('/', 'api/unified/people/'.length)) return ok({person: who, messages: [], has_more: false, seq: 5}); }
     if (p === 'api/unified/groups') return ok({groups: [], seq: 5});
@@ -77,10 +75,12 @@ async function open(browser, {stale = false, hash = '', viewport = {width: 390, 
     await r.page.screenshot({path: path.join(out, 'chat-link.png')});
     await r.ctx.close();
 
-    // An urgent ping's link opens the Agent chat.
+    // Issue 571: an old link to the removed Agent chat opens nothing; the list shows only the human chats.
     r = await open(browser, {hash: '#chat=agent:notes'});
-    await r.page.locator('#unified-inbox .u-thread-head.u-agent-head').waitFor({timeout: 20000});
-    await r.page.locator('#unified-inbox', {hasText: 'Your flight moved to 9:40'}).waitFor({timeout: 5000});
+    await r.page.locator('.u-person', {hasText: 'Anna Lee'}).first().waitFor({timeout: 20000});
+    await r.page.waitForTimeout(1000);
+    assert.equal(await r.page.locator('#unified-inbox .u-thread-head').count(), 0, 'no chat opens');
+    assert.deepEqual(await r.page.locator('.u-list > .u-person strong').allInnerTexts(), ['Anna Lee', 'Ben Ito']);
     await r.page.screenshot({path: path.join(out, 'agent-link.png')});
     assert.deepEqual(r.errors, []);
     await r.ctx.close();
