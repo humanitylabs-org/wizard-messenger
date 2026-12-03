@@ -156,7 +156,7 @@ const rowPixels = (r, row, at) => r.page.screenshot({clip: {x: row.l, y: at === 
         await r.app.locator('#u-fbar .u-fpill[data-kind=filter]').click();
         const menu = r.app.locator('.u-fmenu'); await menu.waitFor({timeout: 5000});
         const items = await menu.locator('.u-fm-row').allTextContents();
-        assert.ok(items.some(t => t.includes('More filters')), 'Filter opens its menu ' + items);
+        assert.ok(items.some(t => t.includes('All chats')), 'Filter opens its sheet ' + items);
         await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(300);
         await r.app.locator('.u-hc-row .u-hc-search').click(); await r.page.waitForTimeout(400);
         assert.ok(await r.app.locator('input[type=search], .u-search input').first().isVisible(), 'Search opens');

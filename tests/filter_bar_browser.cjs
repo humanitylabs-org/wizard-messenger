@@ -1,13 +1,13 @@
 // Issue 547 (on for everyone; the switch filter-bar is gone): on a phone, Human chats' two bottom filter rows (All / Unread /
 // Medium / Low, then the network icons and Filters) and the floating + become ONE opaque bar of three pills, All ·
 // Unread · Filter ▴, floating 12 px from the edges over a fade of the list. Exactly one filter is on at a time: All,
-// Unread, or one label / network / priority / type, which the third pill then names ("Family ▴"). Filter opens one short
-// menu (Labels with colour dots and + New label, Networks with brand marks, then More filters › with Priority and Type),
-// anchored above the bar at its right edge with a pointer on the pill, at most half the screen tall. New chat is the first
+// Unread, or one label / network / priority / type, which the third pill then names ("Family ▴"). Filter opens one sheet
+// (issue 574: AI chats' switcher sheet, full width above the bar; All chats · Unread, then Labels with colour dots and
+// + New label, Networks with brand marks, Priority and Type as tiles; tests/filter_sheet_browser.cjs). New chat is the first
 // item of the list's ⋯ menu (also the title bar's ⋯ inside Wizard), and the n key still opens it. A stale stored
 // off (this device's old messenger.filterBar or an old box's filter-bar entry) changes nothing.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/filter_bar_browser.cjs [outdir]
-// SHOTS_ONLY=1 writes the 390 px pitch shots (on.png, menu.png, chosen.png, more.png) in two skins and stops.
+// SHOTS_ONLY=1 writes the 390 px pitch shots (on.png, menu.png, chosen.png) in two skins and stops.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'filter-bar-shots');
@@ -121,7 +121,6 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
         const r = await open(browser, {skin}); await shot(r, `on-${skin}.png`);
         await tapPill(r, 'filter'); await shot(r, `menu-${skin}.png`);
         await pickRow(r, 'Family'); await shot(r, `chosen-${skin}.png`);
-        await tapPill(r, 'filter'); await r.app.locator('.u-fm-more').click(); await r.page.waitForTimeout(400); await shot(r, `more-${skin}.png`);
         await r.ctx.close();
       }
       console.log('filter bar: pitch shots in', out); return;
@@ -154,27 +153,22 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       assert.ok(U.pills[1].on && !U.pills[0].on, skin + ': Unread is the one shown');
       assert.deepEqual(U.people.filter(n => !/^(Agent|Reports)/.test(n)).sort(), ['Ana Silva', 'Chloe Martin', 'Team lunch'], skin + ': Unread lists the unread chats ' + JSON.stringify(U.people));
       await tapPill(r, 'all');
-      // 3. The menu: above the bar at its right edge, the pointer on the Filter pill, half the screen at most.
+      // 3. The sheet (issue 574): AI chats' switcher sheet, 8 px from both edges, right above the bar, no pointer.
       await tapPill(r, 'filter');
       const M = await look(r.frame); await shot(r, `menu-${skin}.png`);
-      assert.ok(M.menu, skin + ': Filter opens the menu');
+      assert.ok(M.menu, skin + ': Filter opens the sheet');
       assert.ok(M.pills.length === 3 && M.bar, skin + ': the bar stays in front of the scrim');
-      assert.ok(Math.abs(M.menu.r - M.bar.r) <= 1 && Math.abs(M.menu.b - (M.bar.t - 10)) <= 1, skin + ': right edge on the bar\'s, 10 px above it ' + JSON.stringify({menu: M.menu, bar: M.bar}));
-      assert.ok(M.menu.t >= 40 && M.menu.h <= M.vh * 0.5 + 1, skin + ': at most half the screen, never clipped at the top ' + JSON.stringify(M.menu));
-      const fc = (M.pills[2].l + M.pills[2].r) / 2, cc = (M.menu.caret.l + M.menu.caret.r) / 2;
-      assert.ok(Math.abs(fc - cc) <= 2 && M.menu.caret.t > M.menu.b - 12, skin + ': the pointer sits on the Filter pill\'s centre ' + JSON.stringify({fc, caret: M.menu.caret}));
-      assert.deepEqual(M.menu.heads, ['Labels', 'Networks'], skin + ': Labels, then Networks');
-      assert.equal(M.menu.seps, 1, skin + ': one divider at the top level');
+      assert.ok(M.menu.l === 8 && M.menu.r === M.vw - 8 && Math.abs(M.menu.b - (M.bar.t - 6)) <= 1, skin + ': full width, 6 px above the bar ' + JSON.stringify({menu: M.menu, bar: M.bar}));
+      assert.ok(M.menu.t >= 0 && !M.menu.caret && M.menu.scroll[0] <= M.menu.scroll[1] + 1, skin + ': on screen, no pointer, nothing hidden behind a scroll ' + JSON.stringify(M.menu));
+      assert.deepEqual(M.menu.heads, ['Labels', 'Networks', 'Priority', 'Type'], skin + ': Labels, Networks, Priority, Type');
       const names = M.menu.rows.map(x => x.name);
-      assert.deepEqual(names, ['Family', 'Friends', LONG, 'Work', 'New label', 'LINE', 'Signal', 'Telegram', 'WhatsApp', 'More filters'], skin + ': labels, + New label, connected networks, More filters ' + JSON.stringify(names));
-      const labelRows = M.menu.rows.slice(0, 4);
+      assert.deepEqual(names, ['All chats', 'Unread', 'Family', 'Friends', LONG, 'Work', 'New label', 'LINE', 'Signal', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups'], skin + ': All chats, Unread, labels, + New label, connected networks, priority, type ' + JSON.stringify(names));
+      const labelRows = M.menu.rows.slice(2, 6);
       assert.ok(labelRows.every(x => /tone-\d+/.test(x.dot) && !x.tag) && new Set(labelRows.map(x => x.dot)).size === 4, skin + ': each label its own colour dot, no tag icon ' + JSON.stringify(labelRows.map(x => x.dot)));
-      assert.ok(M.menu.rows.slice(5, 9).every(x => x.brand), skin + ': networks show their brand marks');
-      assert.ok(M.menu.rows.filter(x => !/More filters|Back/.test(x.name)).every(x => x.h === 44), skin + ': 44 px rows');
-      assert.ok(new Set(M.menu.rows.filter(x => x.n).map(x => x.nr)).size === 1, skin + ': counts right-aligned in one column ' + JSON.stringify(M.menu.rows.map(x => [x.name, x.n, x.nr])));
-      assert.deepEqual(M.menu.rows.filter(x => x.n).map(x => [x.name, x.n]), [['Family', '1'], ['Friends', '1'], ['Telegram', '2'], ['WhatsApp', '1']], skin + ': unread-chat counts');
-      assert.ok(!M.menu.rows.some(x => x.check), skin + ': no check while All is shown');
-      assert.ok(opaque(M.menu.bg) && M.menu.radius === '18px', skin + ': opaque apps-menu panel ' + JSON.stringify([M.menu.bg, M.menu.radius]));
+      assert.ok(M.menu.rows.slice(7, 11).every(x => x.brand), skin + ': networks show their brand marks');
+      assert.deepEqual(M.menu.rows.filter(x => x.n).map(x => [x.name, x.n]), [['Unread', '3'], ['Family', '1'], ['Friends', '1'], ['Telegram', '2'], ['WhatsApp', '1'], ['Low', '1'], ['Direct', '2'], ['Groups', '1']], skin + ': unread-chat counts');
+      assert.deepEqual(M.menu.rows.filter(x => x.checked).map(x => x.name), ['All chats'], skin + ': All chats is the one shown');
+      assert.ok(opaque(M.menu.bg) && M.menu.radius === '22px', skin + ': opaque switcher panel ' + JSON.stringify([M.menu.bg, M.menu.radius]));
       // 4. Pick Family: only Family, "Family ▴" shown; All clears it; the chosen pill reopens with its row checked.
       await pickRow(r, 'Family');
       const F = await look(r.frame); await shot(r, `chosen-${skin}.png`);
@@ -184,7 +178,6 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       await tapPill(r, 'filter');
       const F2 = await look(r.frame);
       assert.deepEqual(F2.menu.rows.filter(x => x.checked).map(x => x.name), ['Family'], skin + ': reopens with Family checked');
-      assert.deepEqual(F2.menu.rows.filter(x => x.check).map(x => x.name), ['Family'], skin + ': the check on the chosen row only');
       // Tapping Filter again closes it; an outside tap and Back do too.
       await tapPill(r, 'filter'); assert.ok(!(await look(r.frame)).menu, skin + ': Filter again closes');
       await tapPill(r, 'filter'); await r.page.mouse.click(40, 120); await r.page.waitForTimeout(500); assert.ok(!(await look(r.frame)).menu, skin + ': an outside tap closes');
@@ -201,20 +194,11 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       await tapPill(r, 'filter'); await pickRow(r, LONG);
       const G = await look(r.frame); await shot(r, `long-${skin}.png`);
       assert.ok(G.pills[2].clipped && G.pills[2].chev.r <= G.pills[2].r - 4 && G.pills[2].chev.w === 16, skin + ': a long name ellipsizes, the chevron stays whole ' + JSON.stringify(G.pills[2]));
-      await tapPill(r, 'filter'); await r.app.locator('.u-fm-more').click(); await r.page.waitForTimeout(400);
-      const P = await look(r.frame); await shot(r, `more-${skin}.png`);
-      assert.deepEqual(P.menu.heads, ['Priority', 'Type'], skin + ': More filters holds Priority and Type');
-      assert.deepEqual(P.menu.rows.map(x => x.name), ['More filters', 'Medium', 'Low', 'Direct', 'Groups'], skin + ': Medium, Low, Direct, Groups ' + JSON.stringify(P.menu.rows.map(x => x.name)));
-      await pickRow(r, 'Low');
+      await tapPill(r, 'filter'); await pickRow(r, 'Low');
       const W = await look(r.frame);
       assert.ok(W.pills[2].text === 'Low' && W.pills[2].on && W.pills[2].mark, skin + ': Low ▴');
       assert.deepEqual(W.people, ['Finn Berg'], skin + ': only Low chats');
-      await tapPill(r, 'filter');
-      const W2 = await look(r.frame);
-      assert.deepEqual(W2.menu.heads, ['Priority', 'Type'], skin + ': a chosen priority reopens its own level');
-      await r.app.locator('.u-fm-back').click(); await r.page.waitForTimeout(300);
-      assert.deepEqual((await look(r.frame)).menu.heads, ['Labels', 'Networks'], skin + ': the back row returns to labels and networks');
-      await r.app.locator('.u-fm-more').click(); await pickRow(r, 'Groups');
+      await tapPill(r, 'filter'); await pickRow(r, 'Groups');
       assert.deepEqual((await look(r.frame)).people, ['Team lunch'], skin + ': Groups');
       await tapPill(r, 'all');
       // 6. New chat: first in the ⋯ menu (Wizard's title bar ⋯), and the n key.
