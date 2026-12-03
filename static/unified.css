@@ -1564,7 +1564,7 @@ html[data-filter-bar] .u-fmenu[data-ptr]::before { left: calc(var(--u-fm-ptr, 50
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-line), var(--fm-line)), linear-gradient(var(--fm-fill), var(--fm-fill)); }
 html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%) - 6px); width: 12px; height: 7px; margin-top: -1px;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill)); }
-/* wizard-os issue 1205 (Wizard's switch wizard/app-header; unified.js sets html[data-app-header] on Wizard's phone only):
+/* wizard-os issue 1205 (on for everyone; unified.js sets html[data-app-header] on Wizard's phone only):
  * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"), and the ⋯ menu of
  * that header opens from the top right. */
 html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }

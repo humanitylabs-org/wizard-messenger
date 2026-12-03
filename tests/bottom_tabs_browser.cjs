@@ -1,8 +1,8 @@
 // Issue 528 / 542 (app switch bottom-tabs, off by default; also on while Wizard's own wizard/phone-bottom-tabs is): on a
 // phone, Human chats' WHOLE top menu (the one row: All / Unread / Medium / Low tabs, Search, Filters, QR, ⋯) moves to the
 // very bottom of Messenger's screen (inside Wizard: right above its bar), exactly as it looks at the top: the row is
-// pixel-identical to the switch-off top row (the Human chats header switch on), only its hairline faces the chats. The
-// title stays alone at the top. The tabs do what they did. The + button stands above the row. Flipping the box's
+// pixel-identical to the switch-off top row (the Human chats header switch on), only its hairline faces the chats. In
+// Wizard's phone there is no title of its own (Wizard's one app header names it, wizard-os issue 1205). The tabs do what they did. The + button stands above the row. Flipping the box's
 // switch off live brings the menu back to the top; the desktop shell and a wide window are never touched; with the
 // switch off nothing changes. Under 600 px the tabs, Filters and + live in the one filter bar of issue 547 (on for
 // everyone), which floats just above this row.
@@ -141,9 +141,10 @@ const rowPixels = (r, row, at) => r.page.screenshot({clip: {x: row.l, y: at === 
       const botPx = await rowPixels(r, S.row, 'bottom');
       fs.writeFileSync(path.join(out, `row-top-${w}.png`), topPx); fs.writeFileSync(path.join(out, `row-bottom-${w}.png`), botPx);
       const diff = await pixelDiff(r.page, topPx, botPx); assert.ok(diff <= 24, w + ': the bottom row is pixel-identical to the top row (' + diff + ' pixels differ)');
-      // The top keeps only the title; the chats fill the room between; no + (New chat is in ⋯).
-      assert.ok(S.titles.length === 1 && S.titles[0].text === 'Human chats' && !S.titles[0].inRow && S.head && S.head.t <= 2, w + ': only the title on top ' + JSON.stringify({titles: S.titles, head: S.head}));
-      assert.ok(S.first && S.first.t - S.head.b <= 12 && S.list.b <= S.row.t + 1, w + ': the list fills the room between ' + JSON.stringify({head: S.head, list: S.list, row: S.row}));
+      // Nothing stays on top: Wizard's one app header names Messenger (wizard-os issue 1205, on for everyone), so there is
+      // no title of its own; the chats fill the room down to the row; no + (New chat is in ⋯).
+      assert.ok(S.titles.length === 0 && !S.head, w + ': no title of its own on top ' + JSON.stringify({titles: S.titles, head: S.head}));
+      assert.ok(S.first && S.first.t <= 12 && S.list.b <= S.row.t + 1, w + ': the list fills the room ' + JSON.stringify({first: S.first, list: S.list, row: S.row}));
       assert.ok(!S.fab, w + ': no + ' + JSON.stringify(S.fab));
       if (w === 412) {
         // 4. Same behaviour: Unread shows the unread chats; All brings everyone back.

@@ -1,6 +1,6 @@
 // wizard-ux issue 2088: Chats and Messenger as a matched pair (the Wizard's switch wizard/matched-chats, off by default).
 // Messenger runs framed in a page that stands in for the Wizard: its html data-tweaks is what the shell sets. With the
-// switch on the list reads like Chats (title and actions on top, a full-width search bar with Filters beside it, the
+// switch on the list reads like Chats (title and actions on top; in Wizard's phone its one app header is the title, a full-width search bar with Filters beside it, the
 // folders as a tab row, 54 px avatars on 70 px rows), the open chat has 36 px actions at the top right and 15.5 px
 // bubbles in skin colours; flipping it on the Wizard page follows live; with it off nothing moves.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/matched_chats_browser.cjs [outdir]
@@ -70,15 +70,24 @@ const box = (frame, sel, props = []) => frame().evaluate(([sel, props]) => {
 }, [sel, props]);
 const flip = (page, on) => page.evaluate(([id, on]) => { const r = document.documentElement, t = new Set((r.dataset.tweaks || '').split(' ').filter(Boolean)); on ? t.add(id) : t.delete(id); r.dataset.tweaks = [...t].join(' '); }, [SWITCH, on]);
 
-async function listOn(frame, label, w) {
+async function listOn(frame, label, w, phone = false) {
   const head = await box(frame, '#unified-inbox .u-header, .u-pane-list > .u-header'), h1 = await box(frame, '.u-header h1', ['fontSize', 'fontWeight']);
   const search = await box(frame, '.u-mc-search'), filters = await box(frame, '.u-mc-filter'), tabs = await box(frame, '#u-filters'), list = await box(frame, '.u-list');
   const tab = await box(frame, '.u-seg-btn[aria-checked=true]', ['fontSize', 'fontWeight', 'backgroundColor']);
-  assert.ok(head && h1 && search && filters && tabs && list, label + ': header, search bar, Filters, tabs and list are all on screen');
-  assert.equal(head.top, 0, label + ': the header is at the top');
-  assert.equal(h1.fontSize, '18px', label + ': the title is 18 px like Chats'); assert.equal(h1.fontWeight, '600');
-  assert.equal(head.h, 56, label + ': the header is 56 px like Chats');
-  assert.ok(head.bottom <= search.top && search.bottom <= tabs.top + 4 && tabs.bottom <= list.top + 2, label + ': title, search bar, tabs, then the chats');
+  assert.ok(search && filters && tabs && list, label + ': search bar, Filters, tabs and list are all on screen');
+  if (phone) {
+    // wizard-os issue 1205 (on for everyone): in Wizard's phone, Wizard's one app header names Messenger, so the list
+    // draws no "Inbox" title of its own; the search bar comes first.
+    assert.equal(h1, null, label + ': no title of its own under Wizard\'s app header');
+    assert.ok((!head || head.bottom <= search.top) && search.top <= 64, label + ': the search bar is at the top: ' + JSON.stringify({head, search}));
+  } else {
+    assert.ok(head && h1, label + ': the header is on screen');
+    assert.equal(head.top, 0, label + ': the header is at the top');
+    assert.equal(h1.fontSize, '18px', label + ': the title is 18 px like Chats'); assert.equal(h1.fontWeight, '600');
+    assert.equal(head.h, 56, label + ': the header is 56 px like Chats');
+    assert.ok(head.bottom <= search.top, label + ': title, then the search bar');
+  }
+  assert.ok(search.bottom <= tabs.top + 4 && tabs.bottom <= list.top + 2, label + ': search bar, tabs, then the chats');
   assert.equal(search.h, 44, label + ': the search bar is 44 px tall');
   assert.ok(search.w + filters.w >= list.w - 40, label + ': the search bar and Filters run the width of the list');
   assert.equal(await frame().evaluate(() => [...document.querySelectorAll('.u-netrow')].some(n => n.getClientRects().length)), false, label + ': no network row (networks are in Filters)');
@@ -116,7 +125,7 @@ async function threadOn(app, frame, page, label) {
     // A window 620 px wide, switch on (under 600 px the one filter bar of issue 547 replaces the tabs and Filters).
     let r = await open(browser, {w: 620, h: 915, shell: 'phone', tweaks: 'wizard/tg-sizing ' + SWITCH});
     await r.page.screenshot({path: path.join(out, 'phone-on-list.png')});
-    await listOn(r.frame, 'phone on', 620);
+    await listOn(r.frame, 'phone on', 620, true);
     // Filters, beside the search bar, holds the networks too.
     await r.app.locator('.u-mc-filter').click();
     const menu = r.app.locator('.u-filter-menu');
@@ -146,7 +155,7 @@ async function threadOn(app, frame, page, label) {
     await flip(r.page, false); await r.page.waitForTimeout(600);
     await listOff(r.frame, 'phone flipped off', 620);
     await flip(r.page, true); await r.page.waitForTimeout(600);
-    await listOn(r.frame, 'phone flipped on', 620);
+    await listOn(r.frame, 'phone flipped on', 620, true);
     assert.deepEqual(r.errors, [], 'phone on: page errors');
     await r.ctx.close();
     // Phone, switch off: nothing changes.

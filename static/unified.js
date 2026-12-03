@@ -813,10 +813,11 @@
   // title (the shell names it Human chats), so Messenger draws no title of its own, just the one row of controls.
   const TWIN_SWITCH = 'wizard/twin-chats';
   function twinTweak(tweaks, windowed) { return !!windowed && String(tweaks || '').split(/\s+/).includes(TWIN_SWITCH); }
-  // wizard-os issue 1205 (Wizard's switch wizard/app-header): on only on Wizard's phone (never its desktop shell) while the
-  // page around Messenger lists the switch. Under it Wizard's header carries the name, and these two buttons are the right side.
-  const APP_HEADER = 'wizard/app-header';
-  function appHeaderTweak(tweaks, shell, desktop) { return !desktop && shell !== 'desktop' && String(tweaks || '').split(/\s+/).includes(APP_HEADER); }
+  // wizard-os issue 1205 (on for everyone; Wizard's switch wizard/app-header is gone): on whenever Messenger sits in
+  // Wizard's phone (a window or a home-screen icon), never in its desktop shell or a plain browser tab. There Wizard's
+  // header carries the name, and these two buttons are the right side. `hosted` is true when the page around Messenger
+  // is a Wizard page Messenger can read.
+  function appHeaderWanted(hosted, shell, desktop) { return !!hosted && !desktop && shell !== 'desktop'; }
   function appHeaderTools(warn) { return [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'more', kind: 'button', icon: 'more', text: 'More', label: 'Inbox options', ...(warn ? {dot: true} : {})}]; }
   // Issue 528 (app switch bottom-tabs, off by default): on a phone Human chats' whole top menu (the tabs, Search, Filters,
   // QR, ⋯) moves to the bottom, above Wizard's bar, exactly as it looks at the top (issue 542). Also on while
@@ -966,7 +967,7 @@
   function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1410,15 +1411,14 @@
   // AI / Humans, so this list draws no "Human chats" title; its one row is AI chats' twin (same height, spacing and
   // order: tabs, QR, Search, Filters, ⋯) and fits one line at any width (fitRow). Follows the shell's data-tweaks live,
   // like the matched pair. Off, a browser tab or the desktop shell: nothing changes.
-  // wizard-os issue 1205 (Wizard's switch wizard/app-header, off by default): on Wizard's phone every app opens under
-  // the same header, the app's name at the top left and its own one or two buttons on the right. Messenger then draws
-  // no title of its own (no "Human chats" or "Inbox" under Wizard's "Messenger"), and its title-bar buttons are Search
-  // and ⋯ (QR and Settings move into ⋯). Read from the page around Messenger, live, like the
-  // matched pair. Off, a browser tab or the desktop shell: nothing changes.
+  // wizard-os issue 1205 (on for everyone): on Wizard's phone every app opens under the same header, the app's name at
+  // the top left and its own one or two buttons on the right. Messenger then draws no title of its own (no "Human chats"
+  // or "Inbox" under Wizard's "Messenger"), and its title-bar buttons are Search and ⋯ (QR and Settings move into ⋯).
+  // A browser tab or the desktop shell: nothing changes.
   const appHeader = () => 'appHeader' in document.documentElement.dataset;
   function readAppHeader() {
     let on = false;
-    try { const r = window.parent && window.parent !== window ? window.parent.document?.documentElement : null; on = !!r && appHeaderTweak(r.dataset.tweaks, r.dataset.shell, onDesktop); } catch { /* another origin: off */ }
+    try { const r = window.parent && window.parent !== window ? window.parent.document?.documentElement : null; on = appHeaderWanted(!!r, r?.dataset.shell, onDesktop); } catch { /* another origin: off */ }
     if (on === appHeader()) return false;
     document.documentElement.toggleAttribute('data-app-header', on);
     return true;
