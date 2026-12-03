@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 env:
   # Upstream source pins (full commit ids). LINE: plumbing/connectors-provenance.json "line".
-  LINE_COMMIT: 72c7a51a44f344966b916bd2f42a734381061186
+  LINE_COMMIT: 6ea0619b1b51c8f613a2b450b583facc9ac8b5b7
   DOTS_COMMIT: 265398af80d5f75c6ee0d9ff835fcffcd8afabc0
   # Signal: plumbing/connectors-provenance.json "signal" (upstream_commit + patch); the Dockerfile fetches it itself.
   SIGNAL_COMMIT: d129f0ecc6bd29cfb5e54b18e025bd0c8a20a4bf
@@ -57,7 +57,7 @@ jobs:
           fetch() { git init -q "$1"; git -C "$1" fetch -q --depth 1 "https://github.com/$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; test "$(git -C "$1" rev-parse HEAD)" = "$3"; }
           fetch "$RUNNER_TEMP/line" beeper/line "$LINE_COMMIT"
           fetch "$RUNNER_TEMP/dots" beeper/chatgpt-dots "$DOTS_COMMIT"
-          # LINE: our one patch on the pinned commit (owner reads in the LINE app -> Matrix read receipt).
+          # LINE: our one patch on the pinned commit (photo groups, issues 187/188; upstream bridges own reads itself since #317).
           test "$(sha256sum plumbing/line-own-read-sync.patch | cut -d' ' -f1)" = "$(python3 -c "import json;print(json.load(open('plumbing/connectors-provenance.json'))['line']['patches'][0]['sha256'])")"
           git -C "$RUNNER_TEMP/line" apply --check "$GITHUB_WORKSPACE/plumbing/line-own-read-sync.patch"
           git -C "$RUNNER_TEMP/line" apply "$GITHUB_WORKSPACE/plumbing/line-own-read-sync.patch"

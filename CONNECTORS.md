@@ -10,7 +10,7 @@ HTTP liveness is a separate claim, recorded in `evidence/five-network-real-http.
 | Slack personal | mautrix/slack v0.2611.0 | `email`: email → emailed code → workspace → MFA if required. Not bot/app tokens. |
 | Telegram | Existing pinned mautrix/telegram service | QR or phone; requires operator-supplied Telegram API ID/hash before running. |
 | WhatsApp | mautrix/whatsapp v0.2610.0 | Linked-device QR or phone pairing. |
-| LINE | beeper/line `72c7a51a44f344966b916bd2f42a734381061186` (MIT) | QR (`network.qr_login: true`) or email/password + phone confirmation. |
+| LINE | beeper/line `6ea0619b1b51c8f613a2b450b583facc9ac8b5b7` (MIT) | QR (`network.qr_login: true`) or email/password + phone confirmation. |
 | Instagram DMs | mautrix/meta Instagram binary v0.2610.0 | Recommended `instagram` browser cookies; `android` native or `instagram-password` web password alternative, resumable codes/approval/checkpoints where supported. |
 
 Signal remains available as an additional opt-in bridge. KakaoTalk remains
@@ -161,7 +161,7 @@ requires Beeper batch sending; stock Synapse cannot insert older history).
   unlinked and re-paired once** to receive history.
 - Telegram, Instagram (mautrix/meta), Slack: forward backfill for each new
   portal and catch-up after restarts. Rooms created earlier only gain catch-up.
-- LINE (beeper/line 72c7a51): fetches the newest 50 messages per chat at login
+- LINE (beeper/line 6ea0619): fetches the newest 50 messages per chat at login
   itself; `FetchMessages` is forward-only with no older pagination.
 
 ## Verified candidate results
@@ -215,7 +215,7 @@ The owner's read in a network's own app reaches Messenger as a Matrix read recei
 double-puppet user (or the owner's own ghost, learned by `learn_me`); `UnifiedInbox.ephemeral` moves the chat's
 `last_read_ts` to that message (never backwards), which clears the unread count, app badge, inbox feed item and
 "N new messages" divider together. Peer receipts only move `peer_read_ts`. Checked against the pinned upstream
-connectors, read from source (mautrix repos at `v0.2610.0` or, where that archive was unavailable, `main`; LINE `72c7a51`); not exercised against live accounts:
+connectors, read from source (mautrix repos at `v0.2610.0` or, where that archive was unavailable, `main`; LINE `6ea0619`); not exercised against live accounts:
 
 | Network | Native read -> Messenger | Upstream signal |
 | --- | --- | --- |
