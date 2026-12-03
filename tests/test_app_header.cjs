@@ -1,21 +1,20 @@
-// wizard-os issue 1205: under Wizard's one app header (its switch wizard/app-header, read from the page around
-// Messenger) Messenger draws no title of its own and its header buttons are Search and ⋯. On only on Wizard's phone:
-// the desktop shell, a browser tab, another switch or a look-alike id read as off. Browser proof: wizard-ux
+// wizard-os issue 1205 (on for everyone; Wizard's switch wizard/app-header is gone): under Wizard's one app header
+// Messenger draws no title of its own and its header buttons are Search and ⋯. On whenever Messenger sits in Wizard's
+// phone (a window or a home-screen icon); the desktop shell and a plain browser tab read as off. Browser proof: wizard-ux
 // tests/qa-app-header.cjs with QA_MESSENGER=<this checkout>.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {appHeaderTweak, appHeaderTools} = require('../static/unified.js');
+const {appHeaderWanted, appHeaderTools} = require('../static/unified.js');
 
-test('on when the phone Wizard around Messenger lists the switch', () => {
-  assert.equal(appHeaderTweak('wizard/app-header', 'phone', false), true);
-  assert.equal(appHeaderTweak('wizard/unified-inbox wizard/app-header wizard/phone-chat-bar', 'phone', false), true);
-  assert.equal(appHeaderTweak('  wizard/twin-chats\twizard/app-header ', undefined, false), true, 'a pinned home-screen page has no data-shell');
+test('on in Wizard\'s phone, with no switch to read', () => {
+  assert.equal(appHeaderWanted(true, 'phone', false), true);
+  assert.equal(appHeaderWanted(true, undefined, false), true, 'a pinned home-screen page has no data-shell');
 });
 
-test('off on the desktop shell, for another switch or a look-alike id', () => {
-  assert.equal(appHeaderTweak('wizard/app-header', 'desktop', false), false);
-  assert.equal(appHeaderTweak('wizard/app-header', 'phone', true), false, 'Messenger itself knows it is on the desktop');
-  for (const t of [undefined, null, '', 'wizard/twin-chats', 'wizard/app-header-old', 'x-wizard/app-header', 'wizard/app']) assert.equal(appHeaderTweak(t, 'phone', false), false, String(t));
+test('off on the desktop shell and in a plain browser tab', () => {
+  assert.equal(appHeaderWanted(true, 'desktop', false), false);
+  assert.equal(appHeaderWanted(true, 'phone', true), false, 'Messenger itself knows it is on the desktop');
+  assert.equal(appHeaderWanted(false, undefined, false), false, 'a browser tab has no Wizard page around it');
 });
 
 test('the header gets two buttons, Search and ⋯, and ⋯ carries the reconnect dot', () => {

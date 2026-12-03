@@ -146,7 +146,7 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       assert.ok(opaque(S.bar.bg) && S.bar.img !== 'none', skin + ': the bar is opaque ' + S.bar.bg);
       assert.ok(S.pills.every(p => p.weight === '600' && p.size === '15px' && /Roboto/.test(p.font)), skin + ': equal-weight words in the skin font ' + JSON.stringify(S.pills.map(p => [p.weight, p.size, p.font])));
       assert.notEqual(a.bg, u.bg, skin + ': the shown pill has its tint');
-      assert.deepEqual(S.tools, ['qr', 'search', 'more'], skin + ': in Wizard\'s title bar the list\'s ⋯ takes the gear\'s place ' + JSON.stringify(S.tools));
+      assert.deepEqual(S.tools, ['search', 'more'], skin + ': in Wizard\'s app header (wizard-os issue 1205) the bar has Search and ⋯ ' + JSON.stringify(S.tools));
       // 2. Unread, then All.
       await tapPill(r, 'unread');
       let U = await look(r.frame);
@@ -234,7 +234,8 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
     const items = await tab.app.locator('.u-inbox-menu .u-act').allTextContents();
     assert.equal(items[0], 'New chat', 'own ⋯ leads with New chat ' + JSON.stringify(items));
     await shot(tab, 'tab-more.png'); await tab.ctx.close();
-    // Under Wizard's one app header (wizard/app-header: Search and ⋯ in the header) the ⋯ still leads with New chat.
+    // Under Wizard's one app header (wizard-os issue 1205, on for everyone: Search and ⋯ in the header) the ⋯ still
+    // leads with New chat, also with a stale wizard/app-header id still listed by an older Wizard.
     const hdr = await open(browser, {tweaks: 'wizard/app-header'});
     const HD = await look(hdr.frame);
     assert.ok(HD.bar && !HD.fab, 'app header: the one bar ' + JSON.stringify(HD.bar));

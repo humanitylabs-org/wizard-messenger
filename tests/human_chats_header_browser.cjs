@@ -56,7 +56,7 @@ async function open(browser, {w, h, shell, tweaks = '', on}) {
   const app = page.frameLocator('#app'), frame = () => page.frames().find(f => f !== page.mainFrame());
   await app.locator('.u-person', {hasText: 'Ana Silva'}).first().waitFor({timeout: 20000});
   await page.waitForTimeout(1200); // the box's switch answer (300 ms after mount) and a repaint
-  return {ctx, page, app, frame, errors, state};
+  return {ctx, page, app, frame, errors, state, shell};
 }
 // Every visible element's box in the Messenger frame for a selector.
 const boxes = (frame, sel) => frame().evaluate(sel => [...document.querySelectorAll(sel)].filter(x => x.getClientRects().length && x.getBoundingClientRect().width > 0 && getComputedStyle(x).visibility !== 'hidden').map(n => {
@@ -68,8 +68,12 @@ async function checkOn(r, label, w) {
   const {frame} = r;
   assert.equal(await frame().evaluate(() => document.documentElement.hasAttribute('data-human-chats')), true, label + ': marked');
   const [h1] = await boxes(frame, ':is(#unified-inbox, .u-pane-list) > .u-header h1');
-  assert.ok(h1 && h1.label === 'Human chats', label + ': the title reads Human chats: ' + JSON.stringify(h1));
-  assert.ok(h1.top < 40, label + ': the title is at the top: ' + h1.top);
+  // wizard-os issue 1205 (on for everyone): in Wizard's phone, Wizard's one app header names the app, so Messenger draws
+  // no title of its own; the desktop shell keeps "Human chats".
+  if (r.shell === 'desktop') {
+    assert.ok(h1 && h1.label === 'Human chats', label + ': the title reads Human chats: ' + JSON.stringify(h1));
+    assert.ok(h1.top < 40, label + ': the title is at the top: ' + h1.top);
+  } else assert.equal(h1, undefined, label + ': no title of its own under Wizard\'s app header: ' + JSON.stringify(h1));
   assert.doesNotMatch(await visibleText(frame), /\bInbox\b/, label + ': no Inbox label above the chats');
   assert.deepEqual(await boxes(frame, 'input.u-search, .u-mc-search'), [], label + ': no search bar, only the icon');
   const [find] = await boxes(frame, '.u-hc-row [aria-label=Search]');
@@ -84,7 +88,8 @@ async function checkOn(r, label, w) {
   const [seg] = await boxes(frame, '.u-hc-row .u-seg');
   assert.ok(parts.tabs.every(t => t.left >= seg.left && t.right <= seg.right + 1) && seg.right <= find.left, label + ': no tab is cut off: ' + JSON.stringify([seg, parts.tabs.map(t => [t.left, t.right])]));
   const [row] = await boxes(frame, '.u-hc-row'), rows = await boxes(frame, '.u-list .u-person');
-  assert.ok(row.top >= h1.bottom - 2 && row.top - h1.bottom <= 12, label + ': the row is right under the title');
+  const above = h1 ? h1.bottom : 0;
+  assert.ok(row.top >= above - 2 && row.top - above <= 12, label + ': the row is right under the title (or at the top under Wizard\'s header)');
   assert.ok(rows[0].top >= row.bottom - 1 && rows[0].top - row.bottom <= 10, label + ': the chats start right after the row: ' + rows[0].top + ' vs ' + row.bottom);
   assert.deepEqual(await boxes(frame, '.u-netrow, .u-settings-btn, .u-mc-find'), [], label + ': no network row, bottom toolbar or search bar row');
   const fab = await frame().evaluate(() => { const f = document.querySelector('.u-fab'), c = getComputedStyle(f), b = f.getBoundingClientRect(); return {d: [...f.querySelectorAll('path')].map(p => p.getAttribute('d')).join(' '), radius: c.borderRadius, w: Math.round(b.width), right: Math.round(innerWidth - b.right), bottom: Math.round(innerHeight - b.bottom), bg: c.backgroundColor}; });
