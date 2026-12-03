@@ -1,13 +1,15 @@
-// Issue 574 (bug, no switch): on a phone, Human chats' Filter ▴ opens AI chats' Chats switcher sheet (wizard-ux
-// core/chats-switcher.css .cs-scrim / .cs-sheet), not a narrow one-off panel: a dim scrim, the panel 8 px from both
-// edges with 22 px corners, the skin's hairline, opaque, rising from the bar, no pointer; All chats · Unread as the
-// switcher's big tiles, then Labels, Networks, Priority and Type as its grid of four tiles (icon over name, count badge,
-// the shown one outlined). With 2 labels and 6 networks on a 390×844 phone every choice shows without scrolling.
-// Tap outside or Back closes it; a tap paints the choice in the same frame; exactly one filter at a time.
-// Issue 587 (same sheet): three ways back to every chat after picking Slack: tap Slack again, tap All chats, tap the
-// bar's All pill while the sheet is open.
+// Issue 574 (bug, no switch; James, 3 Dec 2026: "the same as the app switcher in WizardOS"): on a phone, Human chats'
+// Filter ▴ opens the phone bar's app menu panel (wizard-ux core/phone-sections.css .ap-scrim / .ap-panel, as AI chats'
+// menu draws it with wizard/slot-menus + wizard/menu-pointer): at the right right above the bar, 18 px corners, the
+// skin's hairline, opaque, the same shadow and rise, a pointer to the Filter pill; 44 px rows with a 24 px icon tile and
+// a 14 px name, quiet heads (Labels, Networks, Priority, Type), the count at the row's end, the shown row in the accent
+// with a check, New label as an accent row. All chats is the first row; Unread stays on the bar. With 2 labels and 6
+// networks on a 390×844 phone every label and network shows without scrolling. Tap outside or Back closes it; a tap
+// paints the choice in the same frame; exactly one filter at a time.
+// Issue 587 (same menu): three ways back to every chat after picking Slack: tap Slack again, tap All chats, tap the
+// bar's All pill while the menu is open.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/filter_sheet_browser.cjs [outdir]
-// SHELL_DIR=<wizard-ux>/web also compares the sheet with the real switcher sheet's CSS, side by side.
+// SHELL_DIR=<wizard-ux>/web also compares the menu with the real app menu panel's CSS, side by side (side-<skin>.png).
 // SHOTS_ONLY=1 writes the 412 px pitch shots (sheet-<skin>.png) and stops; STATIC_DIR=<main>/static for before shots.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -79,25 +81,26 @@ async function open(browser, {w = 390, h = 844, skin = 'nebula'}) {
 async function look(frame) {
   return frame().evaluate(() => {
     const box = n => { const b = n.getBoundingClientRect(); return {t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), h: Math.round(b.height), w: Math.round(b.width)}; };
-    const bar = document.getElementById('u-fbar'), sheet = document.querySelector('.u-fmenu'), layer = document.querySelector('.u-fmenu-layer');
+    const bar = document.getElementById('u-fbar'), menu = document.querySelector('.u-fmenu'), layer = document.querySelector('.u-fmenu-layer');
     const pick = bar.querySelector('.u-fp-pick');
     const people = [...document.querySelectorAll('.u-list .u-person')].filter(n => n.getBoundingClientRect().height > 0).map(n => (n.querySelector('strong, .u-name')?.textContent || n.textContent).trim().split('\n')[0]).filter(n => !/^(Agent|Reports)/.test(n));
     const pills = [...bar.querySelectorAll('.u-fpill')].map(b => ({kind: b.dataset.kind, on: b.classList.contains('on'), text: b.querySelector('.u-fp-text').textContent}));
-    if (!sheet) return {bar: box(bar), pills, pick: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight};
-    const cs = getComputedStyle(sheet), body = sheet.querySelector('.u-fm-body');
-    const tiles = [...sheet.querySelectorAll('.u-fm-row')].map(t => {
+    if (!menu) return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight};
+    const cs = getComputedStyle(menu), body = menu.querySelector('.u-fm-body'), mb = menu.getBoundingClientRect();
+    const rows = [...menu.querySelectorAll('.u-fm-row, .u-fm-add')].map(t => {
       const ic = t.querySelector('.u-fm-ic'), nm = t.querySelector('.u-fm-nm'), b = t.getBoundingClientRect();
-      const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-      return {name: nm.textContent, n: t.querySelector('.u-fm-n')?.textContent || '', on: t.getAttribute('aria-checked') === 'true', outline: getComputedStyle(t).borderTopColor, ...box(t),
-        stacked: ic.getBoundingClientRect().bottom <= nm.getBoundingClientRect().top + 1, visible: b.top >= sheet.getBoundingClientRect().top && b.bottom <= sheet.getBoundingClientRect().bottom && t.contains(hit),
-        big: t.classList.contains('u-fm-big'), brand: !!t.querySelector('.net-badge'), dot: !!t.querySelector('.u-fdot')};
+      const hit = document.elementFromPoint(b.left + 40, b.top + b.height / 2);
+      return {name: nm.textContent, n: t.querySelector('.u-fm-n')?.textContent || '', on: t.getAttribute('aria-checked') === 'true', check: !!t.querySelector('.u-fm-ck svg'), add: t.classList.contains('u-fm-add'),
+        nameColor: getComputedStyle(nm).color, nameWeight: getComputedStyle(nm).fontWeight, nameSize: getComputedStyle(nm).fontSize, ...box(t), ic: ic ? box(ic) : null,
+        nRight: t.querySelector('.u-fm-n') ? Math.round(t.querySelector('.u-fm-n').getBoundingClientRect().right) : 0,
+        visible: b.top >= mb.top && b.bottom <= mb.bottom && t.contains(hit), brand: !!t.querySelector('.net-badge'), dot: !!t.querySelector('.u-fdot')};
     });
-    const grid = sheet.querySelector('.u-fm-grid');
-    return {bar: box(bar), pills, pick: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight,
-      sheet: {...box(sheet), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, img: cs.backgroundImage, shadow: cs.boxShadow, transition: cs.transitionProperty,
-        scroll: [body.scrollHeight, body.clientHeight], caret: !!sheet.querySelector('.u-fm-caret'), cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, rowH: getComputedStyle(grid).gridAutoRows,
-        heads: [...sheet.querySelectorAll('.u-fm-h')].map(h => h.textContent)},
-      scrim: layer ? {bg: getComputedStyle(layer).backgroundColor, ...box(layer)} : null, tiles};
+    const after = getComputedStyle(menu, '::after');
+    return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight,
+      menu: {...box(menu), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, img: cs.backgroundImage, shadow: cs.boxShadow, transition: cs.transitionProperty, origin: cs.transformOrigin,
+        scroll: [body.scrollHeight, body.clientHeight], ptr: menu.hasAttribute('data-ptr') && after.content !== 'none' ? Math.round(mb.left + menu.clientLeft + parseFloat(after.left) + parseFloat(after.width) / 2) : null, ptrTip: Math.round(mb.bottom + parseFloat(after.height) - 1),
+        heads: [...menu.querySelectorAll('.u-fm-h')].map(h => ({text: h.textContent, size: getComputedStyle(h.firstChild).fontSize, weight: getComputedStyle(h.firstChild).fontWeight, line: getComputedStyle(h).borderTopWidth, h: Math.round(h.getBoundingClientRect().height)}))},
+      scrim: layer ? {bg: getComputedStyle(layer).backgroundColor, ...box(layer)} : null, rows};
   });
 }
 const shot = (r, name) => r.page.screenshot({path: path.join(out, name)});
@@ -106,22 +109,29 @@ const tapPill = async (r, kind) => tapAt(r, await r.app.locator(`#u-fbar .u-fpil
 const tapTile = async (r, name) => tapAt(r, await r.app.locator('.u-fmenu .u-fm-row', {has: r.app.locator('.u-fm-nm', {hasText: new RegExp('^' + name + '$')})}).boundingBox());
 const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
 
-// The real switcher sheet's rules (wizard-ux core/chats-switcher.css) on the same skin tokens and phone width.
-async function switcherSheet(browser, skin, w, h) {
-  const css = fs.readFileSync(path.join(process.env.SHELL_DIR, 'core/chats-switcher.css'), 'utf8');
+// The real app menu panel (wizard-ux core/phone-sections.css + the slot-menus and menu-pointer tweaks), as AI chats'
+// menu draws it (app-chatsswitch.js csPanelHtml), on the same skin tokens and phone size, the bar 66 px tall.
+async function appMenu(browser, skin, w, h) {
+  const read = f => fs.readFileSync(path.join(process.env.SHELL_DIR, f), 'utf8');
+  const css = read('core/phone-sections.css') + read('tweaks/wizard/slot-menus/tweak.css') + read('tweaks/wizard/menu-pointer/tweak.css');
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1}), page = await ctx.newPage();
   const vars = Object.entries(SKINS[skin].tokens).map(([k, v]) => `--wz-${k}:${v}`).join(';');
-  const tiles = ['Work', 'Family', 'Research', 'Ideas'].map(t => `<button class="cs-tile"><span class="cs-ic">#</span><span class="cs-nm">${t}</span></button>`).join('');
-  await page.setContent(`<html style="${vars};--wz-panel:var(--wz-base)"><style>${css}</style><body style="margin:0;background:var(--wz-base)"><div id="device" style="position:relative;width:${w}px;height:${h}px"><div class="cs-scrim open"></div><section class="cs-sheet open" style="--cs-above:66px"><div class="cs-grid">${tiles}</div><div class="cs-base"><button class="cs-big cur">Inbox</button><button class="cs-big">Sent</button><button class="cs-big">Archived</button></div></section></div></body></html>`);
+  const row = (name, cur, tail = '') => `<div class="ap-row${cur ? ' ap-cur' : ''}"><button class="ap-open"><span class="ap-ic cs-api"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></span><span class="ap-nm">${name}</span>${tail}</button></div>`;
+  const list = (head, names) => `<div class="ap-h"><span class="ap-ht">${head}</span></div><div class="ap-list">${names.map(n => row(n)).join('')}</div>`;
+  await page.setContent(`<html data-tweaks="wizard/slot-menus wizard/menu-pointer" style="${vars};--wz-panel:var(--wz-base);--bg:var(--wz-base);--amber:#ffbe55"><style>${css}</style><body style="margin:0;background:var(--wz-base);font-family:var(--wz-font-ui)"><div id="device" style="position:relative;width:${w}px;height:${h}px;overflow:hidden"><div class="ap-scrim open"></div>`
+    + `<section class="ap-panel cs-ap open" id="chatsSwitch" data-ptr style="--ap-above:70px;--menu-ptr-x:60px;left:auto;right:6px;transform-origin:100% 100%"><div class="ap-body"><div class="ap-list">${row('Inbox', true, '<b class="cs-apn">4</b>')}${row('Sent')}${row('Archived')}</div>${list('Tags', ['Work', 'Family', 'Research'])}${list('Agents', ['Wizard', 'Helper'])}</div></section></div></body></html>`);
   const v = await page.evaluate(() => {
-    const s = document.querySelector('.cs-sheet'), cs = getComputedStyle(s), b = s.getBoundingClientRect(), g = getComputedStyle(document.querySelector('.cs-grid'));
-    return {l: Math.round(b.left), r: Math.round(innerWidth - b.right), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, img: cs.backgroundImage, shadow: cs.boxShadow, cols: g.gridTemplateColumns.split(' ').length, rowH: g.gridAutoRows,
-      tileRadius: getComputedStyle(document.querySelector('.cs-tile')).borderTopLeftRadius, bigRadius: getComputedStyle(document.querySelector('.cs-big')).borderTopLeftRadius, bigH: getComputedStyle(document.querySelector('.cs-big')).height,
-      cur: getComputedStyle(document.querySelector('.cs-big.cur')).borderTopColor, scrim: getComputedStyle(document.querySelector('.cs-scrim')).backgroundColor};
+    const p = document.querySelector('.ap-panel'), cs = getComputedStyle(p), b = p.getBoundingClientRect(), r = document.querySelector('.ap-row'), ic = document.querySelector('.ap-ic'), nm = document.querySelector('.ap-nm'), ht = document.querySelector('.ap-ht'), apn = document.querySelector('.cs-apn');
+    return {right: Math.round(innerWidth - b.right), width: Math.round(b.width), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, shadow: cs.boxShadow, transition: cs.transitionProperty,
+      rowH: Math.round(r.getBoundingClientRect().height), ic: Math.round(ic.getBoundingClientRect().width) + 'x' + Math.round(ic.getBoundingClientRect().height), icRadius: getComputedStyle(ic).borderTopLeftRadius,
+      nameSize: getComputedStyle(nm).fontSize, nameWeight: getComputedStyle(document.querySelectorAll('.ap-nm')[1]).fontWeight, curWeight: getComputedStyle(nm).fontWeight, curColor: getComputedStyle(nm).color,
+      headSize: getComputedStyle(ht).fontSize, headWeight: getComputedStyle(ht).fontWeight, headH: Math.round(document.querySelector('.ap-h').getBoundingClientRect().height), headLine: getComputedStyle(document.querySelector('.ap-h')).borderTopWidth,
+      countH: Math.round(apn.getBoundingClientRect().height), ptr: getComputedStyle(p, '::after').width + ' ' + getComputedStyle(p, '::after').height,
+      scrim: getComputedStyle(document.querySelector('.ap-scrim')).backgroundColor};
   });
-  await page.screenshot({path: path.join(out, `switcher-${skin}.png`)});
+  const file = path.join(out, `app-menu-${skin}.png`); await page.screenshot({path: file});
   await ctx.close();
-  return v;
+  return {v, file};
 }
 
 (async () => {
@@ -138,72 +148,91 @@ async function switcherSheet(browser, skin, w, h) {
       const A0 = await look(r.frame), everyone = A0.people.slice().sort();
       await tapPill(r, 'filter');
       const S = await look(r.frame); await shot(r, `sheet-${skin}.png`);
-      // 1. The switcher sheet's shape and look.
-      assert.ok(S.sheet, tag + 'Filter opens the sheet');
-      assert.ok(S.sheet.l === 8 && S.sheet.r === S.vw - 8, tag + 'full width, 8 px from both edges ' + JSON.stringify(S.sheet));
-      assert.ok(Math.abs(S.sheet.b - (S.bar.t - 6)) <= 1 && !S.sheet.caret, tag + 'right above the bar, no pointer ' + JSON.stringify({sheet: S.sheet, bar: S.bar}));
-      assert.equal(S.sheet.radius, '22px', tag + '22 px corners'); assert.equal(S.sheet.border, '1px solid', tag + 'hairline border');
-      assert.ok(opaque(S.sheet.bg) && S.sheet.img !== 'none' && S.sheet.shadow !== 'none', tag + 'opaque panel with the switcher shadow ' + JSON.stringify(S.sheet));
-      assert.ok(/transform/.test(S.sheet.transition), tag + 'rises from the bar (transform transition) ' + S.sheet.transition);
+      const M = S.menu;
+      // 1. The app menu panel's shape and look.
+      assert.ok(M, tag + 'Filter opens the menu');
+      assert.ok(Math.abs(S.vw - M.r - 6) <= 1, tag + 'at the right, 6 px in ' + JSON.stringify(M));
+      assert.ok(Math.abs(M.w - Math.max(190, S.vw * 0.54)) <= 1, tag + 'the app menu width, max(190px, 54%) ' + M.w);
+      assert.ok(M.b < S.bar.t && S.bar.t - M.b <= 12, tag + 'right above the bar ' + JSON.stringify({menu: M, bar: S.bar}));
+      assert.equal(M.radius, '18px', tag + '18 px corners'); assert.equal(M.border, '1px solid', tag + 'hairline border');
+      assert.ok(opaque(M.bg) && M.img !== 'none' && M.shadow !== 'none', tag + 'opaque panel with the shadow ' + JSON.stringify(M));
+      assert.ok(/transform/.test(M.transition) && /opacity/.test(M.transition), tag + 'rises and fades in ' + M.transition);
       assert.ok(S.scrim && S.scrim.bg !== 'rgba(0, 0, 0, 0)' && S.scrim.t === 0 && S.scrim.l === 0, tag + 'a dim scrim over the list ' + JSON.stringify(S.scrim));
-      assert.equal(S.sheet.cols, 4, tag + 'grid of four'); assert.equal(S.sheet.rowH, '74px', tag + '74 px tiles, as the switcher');
-      assert.deepEqual(S.sheet.heads, ['Labels', 'Networks', 'Priority', 'Type'], tag + 'section heads');
-      assert.deepEqual(S.tiles.map(t => t.name), ['All chats', 'Unread', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups'], tag + 'every choice ' + JSON.stringify(S.tiles.map(t => t.name)));
-      assert.ok(S.tiles.every(t => t.stacked), tag + 'icon over name in every tile');
-      assert.ok(S.tiles.slice(0, 2).every(t => t.big) && S.tiles.slice(2).every(t => !t.big), tag + 'All chats · Unread are the big tiles');
-      assert.ok(S.tiles.slice(2, 4).every(t => t.dot) && S.tiles.slice(5, 11).every(t => t.brand), tag + 'label dots and network brand marks');
-      assert.deepEqual(S.tiles.filter(t => t.n).map(t => [t.name, t.n]), [['Unread', '4'], ['Family', '1'], ['WizardOS', '1'], ['Slack', '1'], ['Telegram', '2'], ['WhatsApp', '1'], ['Low', '1'], ['Direct', '3'], ['Groups', '1']], tag + 'count badges ' + JSON.stringify(S.tiles.map(t => [t.name, t.n])));
-      const cur = S.tiles.filter(t => t.on);
+      const pillMid = S.pick.l + S.pick.w / 2;
+      assert.ok(M.ptr !== null && Math.abs(M.ptr - pillMid) <= 2 && M.ptrTip < S.bar.t + 2, tag + 'a pointer at the Filter pill ' + JSON.stringify({ptr: M.ptr, tip: M.ptrTip, pillMid, bar: S.bar.t}));
+      // 2. Rows, not tiles.
+      assert.deepEqual(M.heads.map(h => h.text), ['Labels', 'Networks', 'Priority', 'Type'], tag + 'section heads');
+      assert.ok(M.heads.every(h => h.size === '12.5px' && h.weight === '600' && h.line === '1px' && h.h >= 36), tag + 'quiet heads with a hairline ' + JSON.stringify(M.heads));
+      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups'], tag + 'every choice, All chats first, no Unread ' + JSON.stringify(S.rows.map(t => t.name)));
+      assert.ok(S.rows.every(t => t.h === 44), tag + '44 px rows ' + JSON.stringify(S.rows.map(t => t.h)));
+      assert.ok(S.rows.filter(t => !t.add).every(t => t.ic && t.ic.w === 24 && t.ic.h === 24 && t.nameSize === '14px'), tag + '24 px icon tile and 14 px name in every row');
+      assert.ok(S.rows.slice(1, 3).every(t => t.dot) && S.rows.slice(4, 10).every(t => t.brand), tag + 'label dots and network brand marks');
+      assert.ok(S.rows[3].add && S.rows[3].nameWeight === '600', tag + 'New label is an accent row');
+      assert.deepEqual(S.rows.filter(t => t.n).map(t => [t.name, t.n]), [['Family', '1'], ['WizardOS', '1'], ['Slack', '1'], ['Telegram', '2'], ['WhatsApp', '1'], ['Low', '1'], ['Direct', '3'], ['Groups', '1']], tag + 'counts ' + JSON.stringify(S.rows.map(t => [t.name, t.n])));
+      assert.ok(S.rows.filter(t => t.n).every(t => Math.abs(t.nRight - (M.r - 1 - 6 - 8)) <= 1), tag + 'counts right-aligned in the row');
+      // 3. All chats is the one shown: accent name and a check.
+      const cur = S.rows.filter(t => t.on);
       assert.deepEqual(cur.map(t => t.name), ['All chats'], tag + 'All chats is the one shown');
-      assert.notEqual(cur[0].outline, S.tiles[1].outline, tag + 'the shown tile is outlined');
-      // 2. Everything visible without scrolling.
-      assert.ok(S.sheet.scroll[0] <= S.sheet.scroll[1] + 1 && S.tiles.every(t => t.visible), tag + 'every tile visible, no scroll ' + JSON.stringify({scroll: S.sheet.scroll, hidden: S.tiles.filter(t => !t.visible).map(t => t.name)}));
+      assert.ok(cur[0].check && cur[0].nameWeight === '600' && cur[0].nameColor !== S.rows[1].nameColor, tag + 'the shown row is the accent one with a check');
+      // 4. Every label and network without scrolling; the rest scrolls only when it does not fit.
+      assert.ok(S.rows.slice(0, 10).every(t => t.visible), tag + 'every label and network visible ' + JSON.stringify(S.rows.filter(t => !t.visible).map(t => t.name)));
+      assert.ok(M.scroll[0] <= M.scroll[1] + 1 || M.t <= 12, tag + 'it scrolls only when it reached the top ' + JSON.stringify(M));
       if (process.env.SHELL_DIR) {
-        const C = await switcherSheet(browser, skin, S.vw, S.vh);
-        const mine = {l: S.sheet.l, r: S.vw - S.sheet.r, radius: S.sheet.radius, border: S.sheet.border, img: S.sheet.img, shadow: S.sheet.shadow, cols: S.sheet.cols, rowH: S.sheet.rowH};
-        for (const k of Object.keys(mine)) assert.equal(mine[k], C[k], tag + 'same as the switcher sheet: ' + k + ' ' + JSON.stringify({mine: mine[k], switcher: C[k]}));
-        const tb = await r.frame().evaluate(() => { const t = getComputedStyle(document.querySelector('.u-fm-tile')), b = getComputedStyle(document.querySelector('.u-fm-big')), s = getComputedStyle(document.querySelector('.u-fmenu-layer')); return {tileRadius: t.borderTopLeftRadius, bigRadius: b.borderTopLeftRadius, bigH: b.height, cur: getComputedStyle(document.querySelector('.u-fm-row.on')).borderTopColor, scrim: s.backgroundColor}; });
-        for (const k of Object.keys(tb)) assert.equal(tb[k], C[k], tag + 'same tiles and scrim as the switcher: ' + k + ' ' + JSON.stringify({mine: tb[k], switcher: C[k]}));
+        const {v: C, file} = await appMenu(browser, skin, S.vw, S.vh);
+        const mine = {right: S.vw - M.r, width: M.w, radius: M.radius, border: M.border, shadow: M.shadow, transition: M.transition, rowH: S.rows[0].h, ic: S.rows[1].ic.w + 'x' + S.rows[1].ic.h, nameSize: S.rows[1].nameSize, nameWeight: S.rows[1].nameWeight,
+          curWeight: cur[0].nameWeight, curColor: cur[0].nameColor, headSize: M.heads[0].size, headWeight: M.heads[0].weight, headH: M.heads[0].h, headLine: M.heads[0].line, scrim: S.scrim.bg};
+        Object.assign(mine, await r.frame().evaluate(() => { const ic = document.querySelector('.u-fm-row:not(.on) .u-fm-ic'), n = document.querySelector('.u-fm-n'), m = document.querySelector('.u-fmenu'); return {icRadius: getComputedStyle(ic).borderTopLeftRadius, countH: Math.round(n.getBoundingClientRect().height), ptr: getComputedStyle(m, '::after').width + ' ' + getComputedStyle(m, '::after').height}; }));
+        for (const k of Object.keys(C)) assert.equal(mine[k], C[k], tag + 'same as the app menu panel: ' + k + ' ' + JSON.stringify({mine: mine[k], appMenu: C[k]}));
+        // Side by side, for the eye.
+        const pg = await (await browser.newContext({viewport: {width: S.vw * 2 + 12, height: S.vh}})).newPage();
+        const b64 = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
+        await pg.setContent(`<body style="margin:0;display:flex;gap:12px;background:#000"><img src="${b64(path.join(out, `sheet-${skin}.png`))}"><img src="${b64(file)}"></body>`);
+        await pg.screenshot({path: path.join(out, `side-${skin}.png`)}); await pg.context().close();
       }
-      // 3. Outside tap and Back close it; nothing changes.
-      await r.page.touchscreen.tap(200, 40); await r.page.waitForTimeout(500);
-      let X = await look(r.frame); assert.ok(!X.sheet && X.pick === 'Filter', tag + 'an outside tap closes it, nothing chosen');
+      // 5. Outside tap and Back close it; nothing changes.
+      await r.page.touchscreen.tap(60, 40); await r.page.waitForTimeout(500);
+      let X = await look(r.frame); assert.ok(!X.menu && X.pickText === 'Filter', tag + 'an outside tap closes it, nothing chosen');
       await tapPill(r, 'filter'); await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(400);
-      X = await look(r.frame); assert.ok(!X.sheet && X.pills[0].on, tag + 'Back closes it');
-      // A tap paints the choice in the same frame: the sheet is gone and the bar names Slack before any await.
+      X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on, tag + 'Back closes it');
+      // A tap paints the choice in the same frame: the menu is gone and the bar names Slack before any await.
       await tapPill(r, 'filter');
-      const same = await r.frame().evaluate(() => { const t = [...document.querySelectorAll('.u-fmenu .u-fm-row')].find(b => b.querySelector('.u-fm-nm').textContent === 'Slack'); t.click(); return {sheet: !!document.querySelector('.u-fmenu'), pick: document.querySelector('.u-fp-pick .u-fp-text').textContent, rows: [...document.querySelectorAll('.u-list .u-person')].length}; });
-      assert.ok(!same.sheet && same.pick === 'Slack', tag + 'the choice shows in the same frame ' + JSON.stringify(same));
-      // 4. One filter at a time; the list is Slack's chats only.
+      const same = await r.frame().evaluate(() => { const t = [...document.querySelectorAll('.u-fmenu .u-fm-row')].find(b => b.querySelector('.u-fm-nm').textContent === 'Slack'); t.click(); return {menu: !!document.querySelector('.u-fmenu'), pick: document.querySelector('.u-fp-pick .u-fp-text').textContent}; });
+      assert.ok(!same.menu && same.pick === 'Slack', tag + 'the choice shows in the same frame ' + JSON.stringify(same));
+      // One filter at a time; the list is Slack's chats only.
       X = await look(r.frame); await shot(r, `slack-${skin}.png`);
       assert.deepEqual(X.people.sort(), ['Eve Adams', 'Finn Berg'], tag + 'only Slack chats ' + JSON.stringify(X.people));
       assert.ok(X.pills[2].on && !X.pills[0].on && !X.pills[1].on, tag + 'Filter (Slack) is the one on');
-      // 5. Three ways back (issue 587): Slack again, All chats, the All pill with the sheet open.
+      // Three ways back (issue 587): Slack again, All chats, the All pill with the menu open.
       await tapPill(r, 'filter');
-      const R = await look(r.frame);
-      assert.deepEqual(R.tiles.filter(t => t.on).map(t => t.name), ['Slack'], tag + 'reopens with Slack outlined');
+      const R = await look(r.frame); await shot(r, `slack-menu-${skin}.png`);
+      assert.deepEqual(R.rows.filter(t => t.on).map(t => t.name), ['Slack'], tag + 'reopens with Slack marked');
+      assert.ok(R.rows.find(t => t.name === 'Slack').check && !R.rows[0].check, tag + 'the check moved to Slack');
       await tapTile(r, 'Slack');
-      X = await look(r.frame); assert.ok(!X.sheet && X.pills[0].on && X.pick === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'Slack again shows every chat ' + JSON.stringify(X.people));
+      X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.pickText === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'Slack again shows every chat ' + JSON.stringify(X.people));
       await tapPill(r, 'filter'); await tapTile(r, 'Slack'); await tapPill(r, 'filter'); await tapTile(r, 'All chats');
-      X = await look(r.frame); assert.ok(!X.sheet && X.pills[0].on && X.people.sort().join() === everyone.join(), tag + 'All chats shows every chat');
+      X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.people.sort().join() === everyone.join(), tag + 'All chats shows every chat');
       await tapPill(r, 'filter'); await tapTile(r, 'Slack'); await tapPill(r, 'filter');
-      assert.ok((await look(r.frame)).sheet, tag + 'sheet open again');
+      assert.ok((await look(r.frame)).menu, tag + 'menu open again');
       await tapPill(r, 'all');
-      X = await look(r.frame); assert.ok(!X.sheet && X.pills[0].on && X.pick === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'the All pill works with the sheet open');
-      // Unread and Low, then Unread again goes back to all.
+      X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.pickText === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'the All pill works with the menu open');
+      // Low from the menu; the bar's Unread is untouched by it.
       await tapPill(r, 'filter'); await tapTile(r, 'Low');
       X = await look(r.frame); assert.deepEqual(X.people, ['Hal Moore'], tag + 'Low');
-      await tapPill(r, 'filter'); await tapTile(r, 'Unread');
-      X = await look(r.frame); assert.ok(X.pills[1].on && X.pick === 'Filter', tag + 'Unread from the sheet is the bar\'s Unread');
-      await tapPill(r, 'filter'); await tapTile(r, 'Unread');
-      X = await look(r.frame); assert.ok(X.pills[0].on, tag + 'Unread again goes back to all');
+      await tapPill(r, 'unread');
+      X = await look(r.frame); assert.ok(X.pills[1].on && X.pickText === 'Filter', tag + 'Unread on the bar replaces Low');
       assert.deepEqual(r.errors, [], tag + 'no page errors');
       await r.ctx.close();
     }
-    // A small phone: the sheet stops below the top and scrolls only then.
+    // Messenger's area inside Wizard's phone shell on a 390×844 phone (730 px under the header, above Wizard's bar):
+    // every label and network still shows; Priority and Type may need a scroll.
+    const w = await open(browser, {w: 390, h: 730}); await tapPill(w, 'filter');
+    const W = await look(w.frame); await shot(w, 'in-shell.png');
+    assert.ok(W.rows.slice(0, 10).every(t => t.visible) && W.menu.t >= 8, 'in the shell: every label and network visible ' + JSON.stringify(W.rows.filter(t => !t.visible).map(t => t.name)));
+    await w.ctx.close();
+    // A small phone: the menu stops below the top and scrolls only then.
     const s = await open(browser, {w: 360, h: 520}); await tapPill(s, 'filter');
     const Q = await look(s.frame); await shot(s, 'small-phone.png');
-    assert.ok(Q.sheet.t >= 8 && Q.sheet.scroll[0] > Q.sheet.scroll[1], 'small phone: on screen, scrolls inside ' + JSON.stringify(Q.sheet));
+    assert.ok(Q.menu.t >= 8 && Q.menu.scroll[0] > Q.menu.scroll[1], 'small phone: on screen, scrolls inside ' + JSON.stringify(Q.menu));
     await s.ctx.close();
     console.log('filter sheet: all checks passed; shots in', out);
   } finally { await browser.close(); }
