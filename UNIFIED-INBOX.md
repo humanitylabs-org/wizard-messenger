@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.186
+
+- The call helper containers `call-auth` and `call-tunnel` no longer show as unhealthy (issue 583, PR #611, bug fix, no switch). Each has its own health check: healthy while calls are off or idle, and with calls on it checks the service it runs (lk-jwt-service `/healthz`, cloudflared `/ready` on loopback port 20241). The one-shot `unified-init` and `connector-init` jobs report no health. Recipe-only change; the image stays the one built from main 434e702 (PR #609): `sha-434e70279b024f7dfd4764c10cc65954cb4e6939@sha256:d51ce8ca0db9b067ee794a7ac217cde53c0047dd67a49ac2281b86d59ff049e8`.
+
 ## 0.2.0-unified.16.185
 
 - The + attach menu in a chat lists Photo or video first, then Camera (touch screens only), then File, the same order as the WizardOS Chats attach menu (issue 582, PR #609, bug fix, no switch). Image built from main 434e702 (PR #609): `sha-434e70279b024f7dfd4764c10cc65954cb4e6939@sha256:d51ce8ca0db9b067ee794a7ac217cde53c0047dd67a49ac2281b86d59ff049e8`.
