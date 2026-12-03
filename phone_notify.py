@@ -8,6 +8,8 @@ Android channel, and a tap opens the item's link: this Wizard's Messenger at `#c
   unread count and the Wizard inbox feed). A message already read (last_read_ts) or older than MAX_AGE (a backlog
   after a reconnect) does not notify either.
 - The item carries the chat name as title and the start of the message (the inbox feed's preview line), never more.
+- One notification per chat burst (issue 580): after a chat posts, further messages from that chat within
+  CHAT_QUIET_S (an album, a quick run of messages) stay quiet. Notes with no chat (account alerts) never wait.
 - Delivery is best effort and off the sync thread: a bounded queue and one worker thread call the Notifications
   app's MCP `notify` tool on the box (uses: notifications in wizard.md, so the App Manager links the two apps).
   A failed post is dropped, never retried into a flood.
@@ -34,6 +36,7 @@ TEXT_MAX = 200
 MAX_AGE_MS = 10 * 60 * 1000
 QUEUE_MAX = 100
 SENT_MAX = 500
+CHAT_QUIET_S = 60
 CHAT_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 
 ROW_SQL = '''
@@ -117,14 +120,16 @@ def post(args, url=NOTIFY_URL, timeout=10):
 class Notifier:
     """One worker thread and a bounded queue, so the sync thread never waits on Notifications."""
 
-    def __init__(self, unified, send=None):
+    def __init__(self, unified, send=None, clock=None):
         self.unified = unified
         self.send = send or post
+        self.clock = clock or time.monotonic
         self.queue = queue.Queue(maxsize=QUEUE_MAX)
         self.sent = []
+        self.chat_posted = {}  # chat id -> clock() of its last posted note (issue 580)
         self.lock = threading.Lock()
         self.thread = None
-        self.stats = {'posted': 0, 'failed': 0, 'dropped': 0}
+        self.stats = {'posted': 0, 'failed': 0, 'dropped': 0, 'quiet': 0}
 
     def base(self):
         try:
@@ -139,6 +144,9 @@ class Notifier:
             if note['key'] in self.sent:
                 return False
             self.sent = (self.sent + [note['key']])[-SENT_MAX:]
+            if self.quiet(note.get('chat')):
+                self.stats['quiet'] += 1
+                return False
             if self.thread is None or not self.thread.is_alive():
                 self.thread = threading.Thread(target=self.run, name='phone-notify', daemon=True)
                 self.thread.start()
@@ -150,6 +158,19 @@ class Notifier:
         except queue.Full:
             self.stats['dropped'] += 1
             return False
+
+    def quiet(self, chat):
+        """True when this chat already posted less than CHAT_QUIET_S ago (the rest of an album or a burst); else
+        remembers now as the chat's last post. Call with the lock held."""
+        if not chat:
+            return False
+        now = self.clock()
+        last = self.chat_posted.get(chat)
+        if last is not None and now - last < CHAT_QUIET_S:
+            return True
+        self.chat_posted = {c: t for c, t in self.chat_posted.items() if now - t < CHAT_QUIET_S}
+        self.chat_posted[chat] = now
+        return False
 
     def close(self, timeout=2):
         # Stop the worker before the store's connection closes (a test teardown closing it under a running

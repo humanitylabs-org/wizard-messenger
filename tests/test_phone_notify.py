@@ -68,7 +68,9 @@ class PhoneNotify(unittest.TestCase):
         self.inbox.rooms['!a'] = {'telegram': True, 'kind': 'person', 'label': 'Alice', 'names': {ME: 'Alice'}}
         self.fake = FakeNotifications()
         self.addCleanup(self.fake.close)
-        self.inbox.phone_notifier = phone_notify.Notifier(self.inbox, send=lambda args: phone_notify.post(args, self.fake.url))
+        self.now = 1000.0
+        self.inbox.phone_notifier = phone_notify.Notifier(self.inbox, send=lambda args: phone_notify.post(args, self.fake.url),
+                                                          clock=lambda: self.now)
         self.n = 0
 
     def on(self):
@@ -116,11 +118,56 @@ class PhoneNotify(unittest.TestCase):
     def test_one_item_per_message_and_never_twice(self):
         self.on()
         first = self.message('one')
+        self.now += phone_notify.CHAT_QUIET_S
         self.message('two')
-        # The same event seen again (a resync) is not a new message.
+        # The same event seen again (a resync) is not a new message, even after the quiet window.
+        self.now += phone_notify.CHAT_QUIET_S
         self.inbox.ingest(self.a, self.inbox.rooms['!a'], {'event_id': first, 'type': 'm.room.message', 'sender': ME,
                           'origin_server_ts': int(time.time() * 1000), 'content': {'msgtype': 'm.text', 'body': 'one'}}, live=True)
         self.assertEqual([a['message'] for a in self.wait(2)], ['one', 'two'])
+
+    def test_an_album_or_burst_from_one_chat_is_one_notification(self):
+        # Issue 580: a WhatsApp album (caption + 3 photos) and a quick run of messages gave one item per message.
+        self.on()
+        self.message('Sent an album with 3 images:')
+        for i in range(3):
+            self.now += 0.5
+            self.message('IMG_%d.jpg' % i, msgtype='m.image')
+        self.now += 50
+        self.message('and one more thing')
+        self.assertEqual([a['message'] for a in self.wait(1)], ['Sent an album with 3 images:'])
+        self.assertEqual(self.inbox.phone_notifier.stats['quiet'], 4)
+
+    def test_the_same_chat_notifies_again_after_the_quiet_window(self):
+        self.on()
+        self.message('first')
+        self.now += phone_notify.CHAT_QUIET_S - 1
+        self.message('still the same burst')
+        self.now += 1
+        self.message('a minute later')
+        self.assertEqual([a['message'] for a in self.wait(2)], ['first', 'a minute later'])
+
+    def test_another_chat_is_never_held_back(self):
+        self.on()
+        b = self.inbox.store.identity('telegram', '!b', 'Bob')
+        self.inbox.rooms['!b'] = {'telegram': True, 'kind': 'person', 'label': 'Bob', 'names': {ME: 'Bob'}}
+        self.message('from Alice')
+        self.message('Alice again')
+        self.n += 1
+        self.inbox.ingest(b, self.inbox.rooms['!b'], {'event_id': '$b%d' % self.n, 'type': 'm.room.message', 'sender': ME,
+                          'origin_server_ts': int(time.time() * 1000), 'content': {'msgtype': 'm.text', 'body': 'from Bob'}},
+                          live=True)
+        self.assertEqual(sorted((a['title'], a['message']) for a in self.wait(2)),
+                         [('Alice', 'from Alice'), ('Bob', 'from Bob')])
+
+    def test_items_without_a_chat_never_wait(self):
+        # Account alerts (issue 544) carry no chat: each one still posts.
+        self.on()
+        notifier = self.inbox.phone_notifier
+        for i in range(3):
+            self.assertTrue(notifier.add({'key': 'account:%d' % i, 'chat': None, 'home': True, 'title': 'WhatsApp',
+                                          'message': 'alert %d' % i, 'priority': 'default'}))
+        self.assertEqual(len(self.wait(3)), 3)
 
     def test_quiet_cases_post_nothing(self):
         self.on()
@@ -164,9 +211,11 @@ class PhoneNotify(unittest.TestCase):
     def test_a_failed_post_is_counted_and_never_blocks_the_next(self):
         bad = FakeNotifications(fail=True)
         self.addCleanup(bad.close)
-        self.inbox.phone_notifier = phone_notify.Notifier(self.inbox, send=lambda args: phone_notify.post(args, bad.url))
+        self.inbox.phone_notifier = phone_notify.Notifier(self.inbox, send=lambda args: phone_notify.post(args, bad.url),
+                                                          clock=lambda: self.now)
         self.on()
         self.message('one')
+        self.now += phone_notify.CHAT_QUIET_S
         self.message('two')
         until = time.time() + 5
         while len(bad.calls) < 2 and time.time() < until:
