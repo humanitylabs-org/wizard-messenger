@@ -32,7 +32,7 @@ SWITCHES = (
      'issues': ['humanitylabs-org/wizard-messenger#511']},
     {'id': 'human-chats-header', 'name': 'Human chats header',
      'description': 'The chat list is called Human chats and its header is one row: the All / Unread / Medium / Low '
-                    'tabs, Search, Filters, your QR codes and ⋯ (which holds Settings and Hide Agent), then the '
+                    'tabs, Search, Filters, your QR codes and ⋯ (which holds Settings), then the '
                     'chats straight away. The new-chat button is a + like in AI chats.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#514']},
