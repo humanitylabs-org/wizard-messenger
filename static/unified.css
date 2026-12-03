@@ -1565,48 +1565,58 @@ html[data-filter-bar] .u-fdot { display: block; width: .625rem; height: .625rem;
 /* The list's own Filters buttons go: every filter is in the bar's menu. Toasts stand above the bar. */
 html[data-filter-bar] :is(.u-hc-filter, .u-mc-filter):not(#_) { display: none; }
 html[data-filter-bar]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.25rem + env(safe-area-inset-bottom)); }
-/* The Filter sheet (issue 574): AI chats' Chats switcher sheet (wizard-ux core/chats-switcher.css .cs-scrim / .cs-sheet /
- * .cs-grid / .cs-tile / .cs-big), the same rules on Messenger's --wz-* tokens so a live skin repaints it: the scrim, the
- * panel 8 px from both edges, 22 px corners, the skin's hairline, opaque, the same shadow and rise from the bar; tiles
- * (icon over name) in a grid of four, the shown one outlined in the accent. The bar stays above the scrim. */
-html[data-filter-bar] .u-fmenu-layer:not(#_) { display: block; background: color-mix(in srgb, black 34%, transparent); opacity: 0; transition: opacity 180ms; animation: none; }
+/* The Filter menu (issue 574): the phone bar's app menu panel (wizard-ux core/phone-sections.css .ap-scrim / .ap-panel /
+ * .ap-body / .ap-h / .ap-ht / .ap-list / .ap-row / .ap-open / .ap-ic / .ap-nm / .ap-add, with the wizard/slot-menus row
+ * marks and the wizard/menu-pointer pointer), the same rules on Messenger's --wz-* tokens so a live skin repaints it:
+ * the scrim, the panel at the right right above the bar, 18 px corners, the skin's hairline, opaque, the same shadow and
+ * rise; 44 px rows with a 24 px icon tile and a 14 px name; the shown one in the accent with a check. The bar stays above
+ * the scrim. As wide as the app switcher (75% with Wizard's wizard/apps-menu-list on, .u-fm-wide). */
+html[data-filter-bar] .u-fmenu-layer:not(#_) { display: block; background: color-mix(in srgb, black 30%, transparent); opacity: 0; transition: opacity 200ms; animation: none; }
 html[data-filter-bar] .u-fmenu-layer.open:not(#_) { opacity: 1; }
 html[data-filter-bar] #messenger.u-fmenu-open .u-fbar { z-index: 81; }
-html[data-filter-bar] .u-fmenu { --fm-ink: var(--wz-text, var(--ink)); --fm-ink-2: var(--wz-text-secondary, var(--ink-2)); --fm-line: var(--wz-border, var(--line-2)); --fm-accent: var(--wz-accent, var(--accent));
-  position: absolute; left: max(.5rem, env(safe-area-inset-left, 0px)); right: max(.5rem, env(safe-area-inset-right, 0px)); box-sizing: border-box; display: flex; flex-direction: column;
-  border-radius: 1.375rem; border: 1px solid var(--fm-line); color: var(--fm-ink); font-family: var(--wz-font-ui, inherit);
-  background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--wz-panel, var(--panel-solid)), var(--wz-panel, var(--panel-solid)));
-  box-shadow: 0 1.125rem 2.75rem -.75rem color-mix(in srgb, black 55%, transparent);
-  transform-origin: 70% 100%; transform: translateY(1rem) scale(.97); opacity: 0; transition: transform 200ms var(--ease, ease), opacity 150ms; }
+html[data-filter-bar] .u-fmenu { --fm-ink: var(--wz-text, var(--ink)); --fm-ink-2: var(--wz-text-secondary, var(--ink-2)); --fm-ink-3: var(--wz-text-muted, var(--ink-3)); --fm-line: var(--wz-border, var(--line-2));
+  --fm-accent: var(--wz-accent, var(--accent)); --fm-hover: color-mix(in srgb, var(--fm-ink) 8%, transparent); --fm-fill: var(--wz-panel, var(--panel-solid));
+  position: absolute; right: max(6px, env(safe-area-inset-right, 0px)); width: max(190px, 54%); max-width: calc(100% - 12px); box-sizing: border-box; display: flex; flex-direction: column;
+  border-radius: 18px; border: 1px solid var(--fm-line); color: var(--fm-ink); font-family: var(--wz-font-ui, inherit);
+  background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill));
+  box-shadow: 0 18px 44px -12px color-mix(in srgb, black 55%, transparent);
+  transform-origin: 100% 100%; transform: translateY(14px) scale(.96); opacity: 0; transition: transform 200ms var(--ease, ease), opacity 160ms; }
+html[data-filter-bar] .u-fmenu.u-fm-wide { width: 75%; }
+html[data-filter-bar] .u-fmenu:focus { outline: none; }
 html[data-filter-bar] .u-fmenu.open { transform: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { html[data-filter-bar] :is(.u-fmenu, .u-fmenu-layer):not(#_) { transition: none; } }
-html[data-filter-bar] .u-fm-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: .25rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; padding: .625rem .5rem .5rem; border-radius: inherit; }
-html[data-filter-bar] .u-fmenu.more-below .u-fm-body { -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 2.125rem), transparent); mask-image: linear-gradient(to bottom, black calc(100% - 2.125rem), transparent); }
-html[data-filter-bar] .u-fm-h { flex: none; padding: .375rem .375rem 0; color: var(--wz-text-muted, var(--ink-3)); font-weight: 600; font-size: .78125rem; line-height: 1.3; font-family: var(--wz-font-ui, inherit); }
-html[data-filter-bar] .u-fm-base { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .375rem; padding-bottom: .375rem; border-bottom: 1px solid color-mix(in srgb, var(--fm-line) 70%, transparent); }
-html[data-filter-bar] .u-fm-grid { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 4.625rem; gap: .25rem; }
-html[data-filter-bar] .u-fmenu .u-fm-row:not(#_) { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3125rem; margin: 0; padding: .375rem .25rem;
-  border: 1px solid transparent; border-radius: .875rem; background: none; color: var(--fm-ink); font-family: var(--wz-font-ui, inherit); text-align: center;
+html[data-filter-bar] .u-fm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; padding: 6px 6px 6px; border-radius: 17px; touch-action: pan-y; }
+html[data-filter-bar] .u-fm-list { display: flex; flex-direction: column; gap: 0; }
+html[data-filter-bar] .u-fm-h { display: flex; align-items: center; box-sizing: content-box; min-height: 36px; padding: 0 0 0 8px; margin-top: 2px; border-top: 1px solid color-mix(in srgb, var(--fm-line) 60%, transparent); }
+html[data-filter-bar] .u-fm-ht { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fm-ink-3); font-weight: 600; font-size: .78125rem; line-height: 1.3; font-family: var(--wz-font-ui, inherit); }
+html[data-filter-bar] .u-fmenu :is(.u-fm-row, .u-fm-add):not(#_) { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0 8px;
+  border: 0; border-radius: 10px; background: none; color: var(--fm-ink); font-family: var(--wz-font-ui, inherit); text-align: left;
   -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; cursor: pointer; }
-html[data-filter-bar] .u-fmenu .u-fm-big:not(#_) { height: 4rem; gap: .25rem; padding: 0 .375rem; border-width: 1.5px; border-radius: 1rem;
-  background: var(--wz-surface, color-mix(in srgb, var(--fm-ink) 7%, transparent)); font-weight: 600; font-size: .875rem; line-height: 1.2; }
-html[data-filter-bar] .u-fm-ic { flex: none; display: grid; place-items: center; width: 1.875rem; height: 1.875rem; color: var(--fm-ink-2); }
-html[data-filter-bar] .u-fm-ic > svg:not(.net-badge) { width: 1.625rem; height: 1.625rem; stroke-width: 1.8; }
-html[data-filter-bar] .u-fm-ic .net-badge { width: 1.625rem; height: 1.625rem; }
-html[data-filter-bar] .u-fm-ic .u-fdot { width: .875rem; height: .875rem; }
-html[data-filter-bar] .u-fm-big .u-fm-ic { width: 1.375rem; height: 1.375rem; color: inherit; }
-html[data-filter-bar] .u-fm-big .u-fm-ic > svg { width: 1.375rem; height: 1.375rem; }
-html[data-filter-bar] .u-fm-nm { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fm-ink-2); font-weight: 500; font-size: .75rem; line-height: 1.2; font-family: var(--wz-font-ui, inherit); }
-html[data-filter-bar] .u-fm-big .u-fm-nm { color: inherit; font-weight: 600; font-size: .875rem; }
-html[data-filter-bar] .u-fm-n { position: absolute; top: .4375rem; right: .625rem; min-width: 1.25rem; height: 1.125rem; padding: 0 .3125rem; box-sizing: border-box; border-radius: .5625rem; display: grid; place-items: center;
-  color: var(--wz-on-accent, var(--wz-base, var(--bg))); background: var(--fm-accent); font-weight: 700; font-size: .6875rem; line-height: 1; font-family: var(--wz-font-ui, inherit); font-variant-numeric: tabular-nums; }
-html[data-filter-bar] .u-fm-tile .u-fm-n { top: .3125rem; right: calc(50% - 1.875rem); }
-/* The one shown is outlined; the one pressed is lit (the switcher's .cur and .hot). */
-html[data-filter-bar] .u-fmenu .u-fm-row.on:not(#_) { border-color: var(--fm-accent); }
-html[data-filter-bar] .u-fmenu .u-fm-row.on .u-fm-nm { color: var(--fm-ink); }
-html[data-filter-bar] .u-fmenu .u-fm-row:not(#_):active { background: color-mix(in srgb, var(--fm-accent) 22%, transparent); }
-html[data-filter-bar] .u-fmenu .u-fm-row:focus-visible { outline: 2px solid var(--fm-accent); outline-offset: 0; }
-html[data-filter-bar] .u-fm-add :is(.u-fm-ic, .u-fm-nm) { color: var(--fm-accent); }
+html[data-filter-bar] .u-fmenu :is(.u-fm-row, .u-fm-add):not(#_):active { background: color-mix(in srgb, var(--fm-accent) 20%, transparent); }
+html[data-filter-bar] .u-fmenu :is(.u-fm-row, .u-fm-add):focus-visible { outline: 2px solid var(--fm-accent); outline-offset: -2px; }
+html[data-filter-bar] .u-fm-ic { flex: none; width: 24px; height: 24px; display: grid; place-items: center; box-sizing: border-box; border-radius: 7px;
+  background: color-mix(in srgb, var(--fm-ink) 8%, var(--fm-fill)); border: 1px solid var(--fm-line); color: var(--fm-ink-2); }
+html[data-filter-bar] .u-fm-ic > svg:not(.net-badge) { width: 15px; height: 15px; stroke-width: 1.9; }
+html[data-filter-bar] .u-fm-ic .net-badge { width: 18px; height: 18px; }
+html[data-filter-bar] .u-fm-ic .u-fdot { width: 10px; height: 10px; }
+html[data-filter-bar] .u-fm-nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; font-size: .875rem; line-height: 1.3; font-family: var(--wz-font-ui, inherit); }
+html[data-filter-bar] .u-fm-n { flex: none; min-width: 20px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center;
+  color: color-mix(in srgb, black 88%, var(--amber, var(--warn))); background: var(--amber, var(--warn)); font-weight: 700; font-size: .6875rem; line-height: 1; font-family: var(--wz-font-ui, inherit); font-variant-numeric: tabular-nums; }
+/* The one shown: the switcher's current row (accent name, semibold) and a check at its end. */
+html[data-filter-bar] .u-fmenu .u-fm-row.on .u-fm-nm { color: var(--fm-accent); font-weight: 600; }
+html[data-filter-bar] .u-fm-ck { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-right: 2px; color: var(--fm-accent); }
+html[data-filter-bar] .u-fm-ck svg { width: 18px; height: 18px; stroke-width: 2.2; }
+html[data-filter-bar] .u-fmenu .u-fm-add:not(#_) { color: var(--fm-accent); }
+html[data-filter-bar] .u-fm-add .u-fm-nm { font-weight: 600; }
+html[data-filter-bar] .u-fm-add > svg { flex: none; width: 20px; height: 20px; padding: 2px; stroke-width: 1.8; }
+/* The pointer to the Filter pill (wizard/menu-pointer): ::after is the fill over the panel's bottom border, ::before
+ * just under it is the pointer's own 1 px edge. Clipping moves to the body so the pointer can stand outside the box. */
+html[data-filter-bar] .u-fmenu[data-ptr] { overflow: visible; }
+html[data-filter-bar] .u-fmenu[data-ptr]::before, html[data-filter-bar] .u-fmenu[data-ptr]::after { content: ""; position: absolute; pointer-events: none; top: 100%; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+html[data-filter-bar] .u-fmenu[data-ptr]::before { left: calc(var(--u-fm-ptr, 50%) - 5.6px); width: 11.2px; height: 6.5px; margin-top: 1px;
+  background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-line), var(--fm-line)), linear-gradient(var(--fm-fill), var(--fm-fill)); }
+html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%) - 6px); width: 12px; height: 7px; margin-top: -1px;
+  background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill)); }
 /* wizard-os issue 1205 (Wizard's switch wizard/app-header; unified.js sets html[data-app-header] on Wizard's phone only):
  * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"), and the ⋯ menu of
  * that header opens from the top right. */

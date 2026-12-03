@@ -2520,63 +2520,67 @@
     if (s.overlay === 'Filter') closeOverlay();
     applyChoice(kind, value); s.epoch++; drawList();
   }
-  // The Filter sheet (issue 574): AI chats' Chats switcher sheet (wizard-ux core/chats-switcher.css .cs-sheet / .cs-scrim,
-  // app-chatsswitch.js), ported as Messenger's one bottom sheet: a dim scrim, the panel 8 px from both edges with 22 px
-  // corners rising from the bar, no pointer. All chats · Unread are the switcher's big tiles on top (the way back to
-  // every chat, issue 587); Labels (and + New label), Networks, Priority and Type are its grid of four tiles, all on one
-  // level. It fits its contents up to the room above the bar and scrolls only past that. The outlined tile is the one
-  // shown; tapping it again goes back to All chats.
+  // The Filter menu (issue 574, James 3 Dec 2026: "the same as the app switcher in WizardOS"): the phone bar's app
+  // menu panel (wizard-ux core/phone-sections.css .ap-scrim / .ap-panel / .ap-h / .ap-row / .ap-open / .ap-ic / .ap-nm,
+  // as AI chats' menu shows it with wizard/slot-menus and wizard/menu-pointer), ported as Messenger's one popup: right
+  // above the bar at the right, a pointer to the Filter pill, 44 px rows with a 24 px icon tile and a 14 px name, quiet
+  // heads between groups. All chats first (the way back to every chat, issue 587); Labels (+ New label), Networks,
+  // Priority and Type on one level. As tall as its rows up to the room above the bar; it scrolls only past that. The
+  // chosen row is the accent one with a check; tapping it again goes back to All chats.
+  const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && r.dataset.shell !== 'desktop' && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
   function filterBarMenu(pill) {
     const all = inboxRows(), lists = barLists(all), c = barChoice(), bar = pill.closest('.u-fbar');
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
-    const panel = node('div', 'u-fmenu'); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
+    const panel = node('div', 'u-fmenu' + (appsMenuWide() ? ' u-fm-wide' : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
     const body = node('div', 'u-fm-body');
     const count = chats => { const n = chats.length; return n ? (n > 99 ? '99+' : String(n)) : ''; };
     const isOn = ch => ch.kind === c.kind && (ch.value || '') === (c.value || '');
-    const tile = (choice, label, mark, n, cls = 'u-fm-tile') => {
+    const row = (choice, label, mark, n) => {
       const on = isOn(choice);
-      const b = button('', () => (on && choice.kind !== 'all' ? pickChoice('all') : pickChoice(choice.kind, choice.value)), cls + ' u-fm-row' + (on ? ' on' : ''));
+      const b = button('', () => (on && choice.kind !== 'all' ? pickChoice('all') : pickChoice(choice.kind, choice.value)), 'u-fm-row' + (on ? ' on' : ''));
       b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(on));
       b.setAttribute('aria-label', label + (n ? ', ' + n + ' unread' : '') + (on && choice.kind !== 'all' ? '. Tap again for all chats' : ''));
-      const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); if (mark) ic.append(mark);
+      const ic = node('span', 'u-fm-ic' + (choice.kind === 'net' ? ' brand' : '')); ic.setAttribute('aria-hidden', 'true'); if (mark) ic.append(mark);
       b.append(ic, node('span', 'u-fm-nm', label));
       if (n) { const badge = node('b', 'u-fm-n', n); badge.setAttribute('aria-hidden', 'true'); b.append(badge); }
+      if (on) { const ck = node('span', 'u-fm-ck'); ck.setAttribute('aria-hidden', 'true'); ck.append(icon('check')); b.append(ck); }
       return b;
     };
-    const section = (name, tiles) => {
-      if (!tiles.length) return;
-      const h = node('div', 'u-fm-h', name); h.setAttribute('role', 'presentation');
-      const g = node('div', 'u-fm-grid'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', name); g.append(...tiles);
-      body.append(h, g);
+    const list = (name, rows) => { const g = node('div', 'u-fm-list'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', name); g.append(...rows); return g; };
+    const section = (name, rows) => {
+      if (!rows.length) return;
+      const h = node('div', 'u-fm-h'); h.setAttribute('role', 'presentation'); h.append(node('span', 'u-fm-ht', name));
+      body.append(h, list(name, rows));
     };
-    const inbox = all.filter(p => !isLow(p)), unreadN = count(all.filter(pings));
-    const base = node('div', 'u-fm-base'); base.setAttribute('role', 'group'); base.setAttribute('aria-label', 'All chats and Unread');
-    base.append(tile({kind: 'all', value: ''}, 'All chats', icon('inbox'), '', 'u-fm-big'), tile({kind: 'unread', value: ''}, 'Unread', icon('unread'), unreadN, 'u-fm-big'));
-    body.append(base);
-    const add = button('', () => { closeOverlay(); manageLabels(); }, 'u-fm-tile u-fm-row u-fm-add'); add.setAttribute('role', 'menuitem');
-    const plus = node('span', 'u-fm-ic'); plus.setAttribute('aria-hidden', 'true'); plus.append(icon('plus'));
-    add.append(plus, node('span', 'u-fm-nm', 'New label'));
-    section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return tile(ch, l, choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'label:' + l)))); }), add]);
-    section('Networks', lists.nets.map(n => { const ch = {kind: 'net', value: n}; return tile(ch, choiceName(ch), choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'net:' + n)))); }));
-    section('Priority', PRIORITY_CHOICES.map(([v, t]) => { const ch = {kind: 'priority', value: v}; return tile(ch, t, choiceMark(ch), count(all.filter(p => p.unread > 0 && !p.muted && (v === 'low' ? isLow(p) : isMedium(p))))); }));
-    section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return tile(ch, t, choiceMark(ch), count(inbox.filter(p => pings(p) && matchesFilter(p, v)))); }));
+    const inbox = all.filter(p => !isLow(p));
+    body.append(list('All chats', [row({kind: 'all', value: ''}, 'All chats', icon('inbox'), '')]));
+    const add = button('', () => { closeOverlay(); manageLabels(); }, 'u-fm-add'); add.setAttribute('role', 'menuitem');
+    add.append(icon('plus'), node('span', 'u-fm-nm', 'New label'));
+    section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return row(ch, l, choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'label:' + l)))); }), add]);
+    section('Networks', lists.nets.map(n => { const ch = {kind: 'net', value: n}; return row(ch, choiceName(ch), choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'net:' + n)))); }));
+    section('Priority', PRIORITY_CHOICES.map(([v, t]) => { const ch = {kind: 'priority', value: v}; return row(ch, t, choiceMark(ch), count(all.filter(p => p.unread > 0 && !p.muted && (v === 'low' ? isLow(p) : isMedium(p))))); }));
+    section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return row(ch, t, choiceMark(ch), count(inbox.filter(p => pings(p) && matchesFilter(p, v)))); }));
     panel.append(body); layer.append(panel);
     layer.addEventListener('pointerdown', e => { if (panel.contains(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
     layer.addEventListener('click', e => { if (!panel.contains(e.target)) closeOverlay(); });
     const host = $('messenger'); host.append(layer); host.classList.add('u-fmenu-open');
     pill.setAttribute('aria-expanded', 'true');
     s.menuClosed = () => { host.classList.remove('u-fmenu-open'); pill.setAttribute('aria-expanded', 'false'); };
-    // Right above the bar (6 px, as the switcher sits above Wizard's bar), as tall as its tiles up to the room above the
-    // bar (8 px kept at the top); the tiles scroll inside only when they truly don't fit.
-    const hb = host.getBoundingClientRect(), bb = bar.getBoundingClientRect();
-    panel.style.bottom = Math.round(hb.bottom - bb.top + 6) + 'px';
-    panel.style.maxHeight = Math.max(160, Math.round(bb.top - hb.top - 6 - 8)) + 'px';
-    const fade = () => panel.classList.toggle('more-below', body.scrollTop + body.clientHeight < body.scrollHeight - 2);
-    body.addEventListener('scroll', fade, {passive: true}); fade();
-    const chosen = body.querySelector('.u-fm-row.on'); chosen?.scrollIntoView?.({block: 'nearest'}); fade();
+    // Right above the bar, leaving the pointer's height (.ap-panel stands 4 px above Wizard's bar, its pointer reaching
+    // over the slot); as tall as its rows up to the room above the bar (8 px kept at the top).
+    const hb = host.getBoundingClientRect(), bb = bar.getBoundingClientRect(), pb = pill.getBoundingClientRect();
+    panel.style.bottom = Math.round(hb.bottom - bb.top + 10) + 'px';
+    panel.style.maxHeight = Math.max(160, Math.round(bb.top - hb.top - 10 - 8)) + 'px';
+    // The pointer (wizard-ux core/phone-bar.js point()): the pill's centre from the panel's left edge, off its corners.
+    // (offsetLeft: the panel's resting place, not the scaled box it opens from)
+    const op = panel.offsetParent, ob = op ? op.getBoundingClientRect() : {left: 0}, pw = panel.clientWidth;
+    const x = pb.left + pb.width / 2 - ob.left - (op?.clientLeft || 0) - panel.offsetLeft - (panel.clientLeft || 0);
+    if (pw && x >= 0 && x <= pw) { panel.style.setProperty('--u-fm-ptr', Math.round(Math.min(pw - 24, Math.max(24, x)) * 10) / 10 + 'px'); panel.dataset.ptr = ''; }
+    const chosen = body.querySelector('.u-fm-row.on'); chosen?.scrollIntoView?.({block: 'nearest'});
     requestAnimationFrame(() => { layer.classList.add('open'); panel.classList.add('open'); });
-    (chosen || body.querySelector('button'))?.focus({preventScroll: true}); hold();
+    // Focus goes to the panel itself (no ring on a row the finger never touched, as the app menu); Tab reaches the rows.
+    panel.tabIndex = -1; panel.focus({preventScroll: true}); hold();
   }
   function setNarrowQuiet(key, value) { filterState[key] = value; keep({net: NET_KEY, type: TYPE_KEY, label: LABEL_KEY}[key], value === 'all' ? '' : value); }
   // Fold networks that do not fit into "+N". The chosen network always stays visible.
