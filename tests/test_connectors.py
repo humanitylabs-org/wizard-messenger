@@ -186,6 +186,46 @@ class ConnectorTests(unittest.TestCase):
         reader.return_value = {'logins': [], 'login_flows': [{'id': 'token'}]}
         self.assertNotIn('connection', p.status('slack'))
 
+    def test_line_outdated_e2ee_keys_ask_for_sign_in(self):
+        # Issue 572: beeper/line (since #298/#318) reports a login whose stored E2EE keys are out of date as
+        # BAD_CREDENTIALS line-e2ee-key-missing with RELOGIN, worded for Beeper. The LINE card says what to do here.
+        setup_connectors(self.root, ('line',))
+        state = {'state_event': 'BAD_CREDENTIALS', 'error': 'line-e2ee-key-missing', 'user_action': 'RELOGIN',
+                 'message': 'LINE encryption keys are unavailable. Reconnect LINE in Beeper to restore message decryption.'}
+        reader = Mock(return_value={'logins': [{'id': 'u0123', 'name': 'James', 'state': state}],
+                                    'login_flows': [{'id': 'dev.highest.matrix.line.qr_login'}]})
+        p = Connectors(self.root / 'unified', reader=reader)
+        s = p.status('line')
+        self.assertEqual((s['state'], s['connection']), ('degraded', 'signin'))
+        self.assertIn('PIN', s['message'])
+        self.assertNotIn('Beeper', s['message'])
+        state.update(error='line-logged-out', message='LINE logged this session out after a long period of inactivity. '
+                     'Click Reconnect in Beeper to reconnect LINE.')
+        self.assertEqual(p.status('line')['message'],
+                         'LINE logged this session out after a long period of inactivity. Sign in to LINE again.')
+        state.update(state_event='CONNECTED', error=None, message=None)
+        self.assertEqual(p.status('line')['connection'], 'connected')
+
+    def test_line_bridge_pin_has_e2ee_key_fixes(self):
+        # Issue 572: the LINE bridge is built from upstream beeper/line 6ea0619 (2 Dec 2026), which carries the E2EE
+        # reconnect fixes (#298, #309, #318, #346, #348, #350, #351, #366); the workflow, provenance and Dockerfile agree.
+        root = Path(__file__).resolve().parents[1]
+        commit = '6ea0619b1b51c8f613a2b450b583facc9ac8b5b7'
+        line = json.loads((root / 'plumbing/connectors-provenance.json').read_text())['line']
+        self.assertEqual(line['source_commit'], commit)
+        self.assertIn('LINE_COMMIT: ' + commit, (root / '.github/workflows/bridges.yml').read_text())
+        self.assertIn(commit, (root / 'plumbing/line.Dockerfile').read_text())
+        patch_file = root / line['patches'][0]['file']
+        self.assertEqual(hashlib.sha256(patch_file.read_bytes()).hexdigest(), line['patches'][0]['sha256'])
+        # Upstream bridges the owner's own reads itself now (#317); our patch keeps only the photo groups.
+        self.assertNotIn('own_read.go', patch_file.read_text())
+        # The bridge saves its E2EE secure file under data/ relative to its working directory /data.
+        compose = (root / 'runtipi/docker-compose.yml').read_text()
+        self.assertIn('mkdir -p /data/tmp /data/data && rm -rf /data/tmp/*; exec /usr/bin/matrix-line', compose)
+        # The recipe runs the image bridges.yml built from it (sha-098d1c0, revision label 6ea0619), not the 72c7a51 one.
+        self.assertNotIn('wizard-line-bridge:sha-b1c581236bc09568bf781ab54b0d88da7576343e', compose)
+        self.assertIn('wizard-line-bridge:sha-098d1c03508f40dfe721302bc39b9c396c2a386d@sha256:098f56d7', compose)
+
     def test_slack_bridge_retries_and_catches_up(self):
         # Issue 562: v0.2610.0 gave up for good after one failed start-up request and lost what came in while its
         # socket reconnected; v0.2611.0 retries and fetches the gap. Pinned by digest in the recipe and provenance.

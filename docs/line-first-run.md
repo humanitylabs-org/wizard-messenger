@@ -27,7 +27,7 @@ Historical build IDs in `plumbing/connectors-provenance.json` remain historical,
 not a promise that that image ID is present on every host.
 
 The reproduced bridge build uses beeper/line source
-`72c7a51a44f344966b916bd2f42a734381061186` and recipe
+`6ea0619b1b51c8f613a2b450b583facc9ac8b5b7` and recipe
 `plumbing/line.Dockerfile` SHA-256
 `11addc6aa7280d28c23a203fea311d238c9a1b7c927485c4b2cc2f0fb2359afc`.
 The deployment packet must record the archive hash, source config digest, loaded

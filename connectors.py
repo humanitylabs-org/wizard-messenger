@@ -118,6 +118,17 @@ def ghost_mxid(network, user_id):
 # words (mautrix bridgev2 BridgeState.state_event). A bridge reconnecting by itself is not something to fix.
 SIGN_IN_STATES = ('BAD_CREDENTIALS', 'LOGGED_OUT')
 RECONNECTING_STATES = ('CONNECTING', 'BACKFILLING', 'TRANSIENT_DISCONNECT')
+# Issue 572: bridge error codes whose own message is written for another app; Messenger says what the owner does here.
+STATE_WORDS = {
+    'line-e2ee-key-missing': "LINE can't unlock new messages: its encryption keys on this box are out of date. "
+                             'Sign in to LINE again and type the PIN shown here into LINE on your phone.',
+}
+
+
+def _own_words(said):
+    """The bridge's message, with directions meant for Beeper (beeper/line says 'Click Reconnect in Beeper') pointed here."""
+    said = re.sub(r'\s*Click Reconnect in Beeper to reconnect (\w+)\.', r' Sign in to \1 again.', said)
+    return re.sub(r'\bin Beeper\b', 'in Messenger', said)
 
 
 def login_condition(label, states):
@@ -132,7 +143,8 @@ def login_condition(label, states):
     if worst is None:
         worst = next((i for i, e in enumerate(events) if e not in RECONNECTING_STATES), 0)
     event, said = events[worst], states[worst].get('message')
-    said = ' '.join(said.split())[:160] if isinstance(said, str) else ''
+    said = _own_words(' '.join(said.split()))[:160] if isinstance(said, str) else ''
+    said = STATE_WORDS.get(str(states[worst].get('error') or ''), said)
     if event in SIGN_IN_STATES:
         return {'connection': 'signin', 'message': said or '%s signed this account out. Sign in again.' % label}
     if event in RECONNECTING_STATES:

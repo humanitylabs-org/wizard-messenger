@@ -4,7 +4,7 @@ This local candidate extends James's merged 97cb0a5 Messenger (unified.11.7/rest
 
 ## Integrated behavior
 
-- Personal Slack email/code/workspace/MFA login, Telegram, WhatsApp, LINE and Instagram adapters, private owner login UI, pinned upstream images/templates. LINE reuses public MIT beeper/line source 72c7a51a44f344966b916bd2f42a734381061186. Optional Signal remains available.
+- Personal Slack email/code/workspace/MFA login, Telegram, WhatsApp, LINE and Instagram adapters, private owner login UI, pinned upstream images/templates. LINE reuses public MIT beeper/line source 6ea0619b1b51c8f613a2b450b583facc9ac8b5b7. Optional Signal remains available.
 - Reviewed fixed-origin, fixed-route LocalOwnerSender enables normal owner operations. It is never selected in explicitly required independent-authority mode.
 - Owner settings: No access, Read-only, Draft-only, Draft-and-send. Default No access. Draft-only reads/saves drafts but cannot send, react, type, mark read, edit/delete messages, link accounts, change policy or obtain owner authority. Draft-and-send is explicit and still cannot administer accounts or policy.
 - Normal owner draft edit → review → separate click Send works through cookie/Origin/CSRF. Configured/required independent authority uses secure export instead and never silently falls back locally.
