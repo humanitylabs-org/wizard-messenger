@@ -614,8 +614,9 @@
   // Camera shows only on touch screens.
   function attachChoices(coarse = false) {
     const out = [];
-    if (coarse) out.push({id: 'camera', label: 'Camera', icon: 'camera', accept: 'image/*', capture: 'environment', multiple: false});
+    // Issue 582: Photo or video first, then Camera (touch screens only), then File, like the WizardOS Chats attach menu.
     out.push({id: 'photo', label: 'Photo or video', icon: 'image', accept: 'image/*,video/*', multiple: true});
+    if (coarse) out.push({id: 'camera', label: 'Camera', icon: 'camera', accept: 'image/*', capture: 'environment', multiple: false});
     out.push({id: 'file', label: 'File', icon: 'file', accept: '*/*', multiple: true});
     return out;
   }
