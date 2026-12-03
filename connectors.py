@@ -121,7 +121,7 @@ RECONNECTING_STATES = ('CONNECTING', 'BACKFILLING', 'TRANSIENT_DISCONNECT')
 # Issue 572: bridge error codes whose own message is written for another app; Messenger says what the owner does here.
 STATE_WORDS = {
     'line-e2ee-key-missing': "LINE can't unlock new messages: its encryption keys on this box are out of date. "
-                             'Sign in to LINE again and confirm with the PIN on your phone.',
+                             'Sign in to LINE again and type the PIN shown here into LINE on your phone.',
 }
 
 
