@@ -93,7 +93,7 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
     const tag = `${label}-${view}`;
     const shot = name => page.screenshot({path: path.join(out, `${name}-${tag}.png`)});
     const row = name => page.locator('#unified-inbox .u-person, #u-pane-list .u-person', {hasText: name}).first();
-    const order = () => page.$$eval('.u-list .u-person strong', els => els.map(e => e.firstChild?.textContent || e.textContent)).then(n => n.filter(x => !['Agent', 'Reports'].includes(x))); // the pinned Agent/Reports rows are not chats
+    const order = () => page.$$eval('.u-list .u-person strong', els => els.map(e => e.firstChild?.textContent || e.textContent));
     // The row's draft mark: "Draft: …" in the normal list, the "Draft" chip in the compact one.
     const mark = async name => { const r = row(name); const el = r.locator(view === 'compact' ? '.u-state.draft' : '.u-snippet.draft'); return await el.count() ? (await el.innerText()).trim() : null; };
     const waitMark = async (name, want, ms = 12000) => {

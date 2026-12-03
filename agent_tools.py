@@ -108,67 +108,14 @@ TOOLS = [
           'messenger_read_thread, then save a reply with messenger_create_draft, or, when `draft` is given, rewrite that '
           'waiting draft with messenger_update_draft (never a second draft). Match the owner\'s own messages in that chat '
           'and messenger_draft_feedback. A chat with `one_off: true` is one the owner just asked ONE reply draft for '
-          '(Draft a reply): it comes first, whoever wrote last; draft it now, once. Check about every minute or two. '
+          '(Draft a reply): it comes first, whoever wrote last; draft it now, once. A turn that starts "App wake: ... '
+          'messenger.draft_request" means one waits: call this first. Check about every minute or two. '
           'Never sends. Needs Read-only or higher (drafting needs Draft-only).',
           {'limit': _int('Max chats, default 20, up to 100')}),
     _tool('messenger_draft_feedback', 'How the owner handled your drafts, newest first: what you drafted, what he actually '
           'sent, and the outcome (sent_as_drafted, edited or discarded). Use the edited pairs as style examples so your '
           'drafts read the way he writes. Needs Read-only or higher.',
           {'chat_id': _string('Only this chat'), 'limit': _int('Max entries, default 20, up to 100')}),
-    # Issue 265: the owner's agent chat.
-    _tool('messenger_agent_chat_inbox', 'The owner\'s Agent chat in Messenger: what is waiting for you there. `notes` are '
-          'notes to self the owner dropped (text, links, and photos or voice notes: those carry an `attachment`, fetch it '
-          'with messenger_agent_chat_attachment): never reply to them with a message; mark each one picked up '
-          'with messenger_agent_chat_ack (the owner sees a check) and then act on it in the background. '
-          '`sweep_requests`: the owner tapped Sweep; answer with ONE messenger_agent_chat_post kind sweep listing only what '
-          'needs the owner since `since`. `answers`: the owner tapped a button on a sweep item; ack it, carry it out, then '
-          'messenger_agent_chat_done. `draft_requests` (when present): chats where the owner tapped Draft a reply; '
-          'call messenger_chats_needing_draft and draft them now. A turn that starts "App wake: ... messenger.agent_chat" means something waits '
-          'here: call this first. Call messenger_agent_chat_wake_me once so Messenger wakes you when something waits '
-          'here (no setup when its check says `box`); otherwise check it on your schedule. Needs Read-only or higher.'),
-    # Issue 266: photos and voice notes in the Agent chat, and waking the agent.
-    _tool('messenger_agent_chat_attachment', 'The photo or voice note of one Agent chat note (note_id from '
-          'messenger_agent_chat_inbox). A photo comes back as an image; a voice note as an audio file, plus its '
-          '`transcript` when the owner\'s Wizard transcribed it. The owner\'s own note: act on it, never reply. Needs '
-          'Read-only or higher.',
-          {'note_id': _string('The note id, e.g. n12')}, ['note_id']),
-    _tool('messenger_agent_chat_wake_me', 'Ask Messenger to wake you when something waits in the owner\'s Agent chat '
-          '(a note, a Sweep tap or a button answer), instead of checking on a schedule. Give the url of your own event '
-          'inbox (a Hermes webhook subscription: `hermes webhook subscribe messenger-agent-chat --prompt "Messenger: '
-          'something waits in the Agent chat. Call messenger_agent_chat_inbox, ack each note, and act. Never reply to a '
-          'note."`) and its secret. Messenger then posts {"event": "messenger.agent_chat", "reason": ..., '
-          '"waiting": {"notes": n, "sweep_requests": n, "answers": n}} there within seconds, signed with '
-          'X-Webhook-Timestamp and X-Webhook-Signature-V2 (hex HMAC-SHA256 of "<timestamp>.<body>"). Never the '
-          'words. Only while the owner gives you Draft-only access. Call with only `check: true` to see your current '
-          'wake, or `off: true` to stop; when it says `box: true` the box already wakes you and you need no '
-          'subscription. Needs Draft-only or higher.',
-          {'url': _string('Your event inbox, e.g. http://host.docker.internal:8644/webhooks/messenger-agent-chat'),
-           'secret': _string('The secret of that subscription (16..256 characters)'),
-           'check': {'type': 'boolean', 'description': 'Only report the current wake'},
-           'off': {'type': 'boolean', 'description': 'Stop waking me'}}),
-    _tool('messenger_agent_chat_ack', 'Mark notes (id) and button answers (id, e.g. "p12/3") from '
-          'messenger_agent_chat_inbox as picked up: the owner sees a check, and they leave the inbox. Never reply with '
-          'text. Needs Draft-only or higher.',
-          {'ids': {'type': 'array', 'maxItems': 100, 'description': 'Note or answer ids', 'items': {'type': 'string'}}},
-          ['ids']),
-    _tool('messenger_agent_chat_post', 'Post in the owner\'s Agent chat. kind `sweep`: only as the answer to an open '
-          'sweep request: `items` is a numbered list of only what needs the owner, each {"text", "recommendation", '
-          '"buttons": [{"label": "Yes", "value": "yes"}, ...]} (up to 20 items, 4 buttons; labels up to 24 characters); '
-          'with nothing to ask, give no items. kind `ping`: ONE line (up to 200 characters, optional `link`), only when '
-          'something is time-sensitive; it makes the chat unread. kind `report`: a longer write-up (stats, weekly '
-          'summaries); it goes to his own Reports chat, not into the Agent chat. There is no reply kind: notes never get a text answer. '
-          'Needs Draft-only or higher.',
-          {'kind': {'type': 'string', 'enum': ['sweep', 'ping', 'report'], 'description': 'sweep, ping or report'},
-           'text': _string('ping: the one line; report: the write-up; sweep: an optional line above the list'),
-           'link': _string('Optional http(s) link (ping or report)'),
-           'items': {'type': 'array', 'maxItems': 20, 'description': 'sweep only: the numbered items',
-                     'items': {'type': 'object'}}},
-          ['kind']),
-    _tool('messenger_agent_chat_done', 'Collapse one sweep item to its result once you carried out the owner\'s answer '
-          '(or handled it otherwise), e.g. "Replied to Buddy". Needs Draft-only or higher.',
-          {'post_id': _string('The sweep post id'), 'item': _int('The item number (1-based)'),
-           'result': _string('One short line: what you did')},
-          ['post_id', 'item', 'result']),
 ]
 NAMES = {t['name'] for t in TOOLS}
 # Tool -> the HTTP route it is equivalent to, so one policy table governs both surfaces.
@@ -185,17 +132,7 @@ ROUTES = {'messenger_list_chats': ('GET', '/api/unified/people'),
           'messenger_start_draft': ('POST', '/api/drafts'),
           # Reads: the same level as listing chats and drafts.
           'messenger_chats_needing_draft': ('GET', '/api/unified/people'),
-          'messenger_draft_feedback': ('GET', '/api/drafts'),
-          # Issue 265: reading the agent chat is a read; ticking, posting there and closing items are Draft-only
-          # (the owner's own chat with his agent, never a message to anyone else).
-          'messenger_agent_chat_inbox': ('GET', '/api/drafts'),
-          'messenger_agent_chat_ack': ('POST', '/api/drafts'),
-          'messenger_agent_chat_post': ('POST', '/api/drafts'),
-          'messenger_agent_chat_done': ('POST', '/api/drafts'),
-          # Issue 266: fetching a note's photo or voice note is a read; asking to be woken is Draft-only, the level a
-          # woken agent needs to tick the note.
-          'messenger_agent_chat_attachment': ('GET', '/api/drafts'),
-          'messenger_agent_chat_wake_me': ('POST', '/api/drafts')}
+          'messenger_draft_feedback': ('GET', '/api/drafts')}
 # Tools offered only while their switch is on (tool name -> switch id).
 SWITCHED = {}
 LEVEL_HINT = {'read': 'Read-only or higher', 'draft': 'Draft-only or higher'}
@@ -743,67 +680,6 @@ def draft_feedback(handler, caller, args):
     return {'feedback': out, 'stats': draft_watch.stats(unified.store)}
 
 
-def _agent_chat(handler, caller):
-    import agent_chat
-    unified = _unified(handler)
-    who = caller[1].get('name') if caller[0] == 'agent' else None
-    return agent_chat, unified, who or 'Your agent'
-
-
-def agent_chat_inbox(handler, caller, args):
-    agent_chat, unified, _ = _agent_chat(handler, caller)
-    out = agent_chat.inbox(unified)
-    out['note'] = ('These are the owner\'s own notes and taps. Never answer a note with a message: ack it, then act. '
-                   'Answer a sweep request with one sweep post.')
-    return out
-
-
-def agent_chat_ack(handler, caller, args):
-    agent_chat, unified, who = _agent_chat(handler, caller)
-    return agent_chat.ack(unified, who, args['ids'])
-
-
-def agent_chat_post(handler, caller, args):
-    agent_chat, unified, who = _agent_chat(handler, caller)
-    return agent_chat.post(unified, who, args['kind'], args.get('text'), args.get('link'), args.get('items'))
-
-
-def agent_chat_done(handler, caller, args):
-    agent_chat, unified, _ = _agent_chat(handler, caller)
-    return agent_chat.done(unified, args['post_id'], args['item'], args['result'])
-
-
-def agent_chat_attachment(handler, caller, args):
-    agent_chat, unified, _ = _agent_chat(handler, caller)
-    meta, blob = agent_chat.attachment(unified, args['note_id'])
-    meta['note'] = 'The owner\'s own note to you. Never answer it with a message: ack it, then act.'
-    if meta.get('type') == 'photo':
-        data = _read_blob(blob, agent_chat.MEDIA_MAX)
-        if len(data) > IMAGE_MAX_BYTES:
-            small = _shrink(data)
-            if not small:
-                meta.update(image='not_returned', reason='The photo is larger than 1.5 MB and could not be scaled down here.')
-                return meta
-            data, (w, h) = small
-            meta['returned'] = {'mime': 'image/jpeg', 'bytes': len(data), 'w': w, 'h': h, 'scaled': True}
-            return {**meta, '__image__': (data, 'image/jpeg')}
-        meta['returned'] = {'mime': blob.mime, 'bytes': len(data)}
-        return {**meta, '__image__': (data, blob.mime)}
-    data = _read_blob(blob, agent_chat.MEDIA_MAX)
-    meta['returned'] = {'mime': blob.mime, 'bytes': len(data), 'name': blob.filename}
-    return {**meta, '__resource__': ('messenger://agent-chat/%s/%s' % (args['note_id'], blob.filename), blob.mime, data)}
-
-
-def agent_chat_wake_me(handler, caller, args):
-    agent_chat, unified, _ = _agent_chat(handler, caller)
-    if caller[0] != 'agent':
-        raise EngineError('agent_required', 'Only an agent with its own Messenger access can be woken', 403)
-    agent = {'id': caller[1]['id'], 'name': caller[1].get('name')}
-    if args.get('check'):
-        return agent_chat.wake_status(unified, agent)
-    return agent_chat.wake_register(unified, agent, args.get('url'), args.get('secret'), off=args.get('off') is True)
-
-
 def listed(handler):
     """The tools this Messenger offers now: a switched tool only while its switch is on."""
     unified = getattr(handler.service, 'unified', None)
@@ -823,11 +699,7 @@ BODIES = {'messenger_list_chats': list_chats, 'messenger_read_thread': read_thre
           'messenger_update_draft': update_draft, 'messenger_delete_draft': delete_draft,
           'messenger_attach_to_draft': attach_to_draft, 'messenger_remove_draft_attachment': remove_draft_attachment,
           'messenger_start_draft': start_draft,
-          'messenger_chats_needing_draft': chats_needing_draft, 'messenger_draft_feedback': draft_feedback,
-          'messenger_agent_chat_inbox': agent_chat_inbox, 'messenger_agent_chat_ack': agent_chat_ack,
-          'messenger_agent_chat_post': agent_chat_post, 'messenger_agent_chat_done': agent_chat_done,
-          'messenger_agent_chat_attachment': agent_chat_attachment,
-          'messenger_agent_chat_wake_me': agent_chat_wake_me}
+          'messenger_chats_needing_draft': chats_needing_draft, 'messenger_draft_feedback': draft_feedback}
 
 
 def _result(data, error=False):

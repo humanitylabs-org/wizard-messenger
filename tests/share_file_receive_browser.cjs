@@ -39,7 +39,6 @@ const switches = []; // no switch: files are always taken
     if (p === 'api/contacts') return ok({contacts: []});
     if (p === 'api/invites') return ok({invites: []});
     if (p === 'api/dms') return ok({dms: []});
-    if (p.startsWith('api/unified/agent-chat')) return ok({entries: [], unread: 0, urgent: false, reports_unread: 0, sweep_open: false, read_at: 0});
     if (p === 'api/unified/people') return ok({people: [person], seq: 5});
     if (p === 'api/unified/groups') return ok({groups: [], seq: 5});
     if (p === 'api/unified/directory') return ok({people: [person], groups: []});

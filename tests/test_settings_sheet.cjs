@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {settingsBarTools, sheetSwipe} = require('../static/unified.js');
 
-const TOOLS = [{id: 'qr'}, {id: 'agent-rows'}, {id: 'search'}, {id: 'settings'}];
+const TOOLS = [{id: 'qr'}, {id: 'search'}, {id: 'settings'}];
 
 test('with the switch on, the title bar keeps only Search and Settings', () => {
   assert.deepEqual(settingsBarTools(TOOLS, true).map(t => t.id), ['search', 'settings']);

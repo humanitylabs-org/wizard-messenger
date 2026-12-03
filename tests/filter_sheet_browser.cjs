@@ -83,7 +83,7 @@ async function look(frame) {
     const box = n => { const b = n.getBoundingClientRect(); return {t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), h: Math.round(b.height), w: Math.round(b.width)}; };
     const bar = document.getElementById('u-fbar'), menu = document.querySelector('.u-fmenu'), layer = document.querySelector('.u-fmenu-layer');
     const pick = bar.querySelector('.u-fp-pick');
-    const people = [...document.querySelectorAll('.u-list .u-person')].filter(n => n.getBoundingClientRect().height > 0).map(n => (n.querySelector('strong, .u-name')?.textContent || n.textContent).trim().split('\n')[0]).filter(n => !/^(Agent|Reports)/.test(n));
+    const people = [...document.querySelectorAll('.u-list .u-person')].filter(n => n.getBoundingClientRect().height > 0).map(n => (n.querySelector('strong, .u-name')?.textContent || n.textContent).trim().split('\n')[0]);
     const pills = [...bar.querySelectorAll('.u-fpill')].map(b => ({kind: b.dataset.kind, on: b.classList.contains('on'), text: b.querySelector('.u-fp-text').textContent}));
     if (!menu) return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight};
     const cs = getComputedStyle(menu), body = menu.querySelector('.u-fm-body'), mb = menu.getBoundingClientRect();

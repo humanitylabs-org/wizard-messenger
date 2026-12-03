@@ -3,8 +3,9 @@
 // round X pinned on top (a hairline under them once the list scrolls), then one list: Accounts (one row per network with
 // its account line, Connected as words or a Connect pill), Agent access (one row per agent, what it may do as the second
 // line, › to its page), More (My QR codes ›, Suggested merges with its count and a one-line description ›,
-// Notifications as a switch, Inbox view, the Agent and Reports rows), Try new features. Swipe down from the top, a tap
-// outside, the X and Back each close it. Wizard's title bar then carries only Search and Settings, so "Messenger" fits.
+// Notifications as a switch, Inbox view; issue 571: no Agent and Reports row any more), Try new features. Swipe down
+// from the top, a tap outside, the X and Back each close it. Wizard's title bar then carries only Search and Settings,
+// so "Messenger" fits.
 // Switch off: today's title-bar tools and today's Settings sheet.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/settings_sheet_browser.cjs [outdir]
 // SHOTS_ONLY=1 writes the 412 px pitch shots (off-<skin>.png, on-<skin>.png) and stops.
@@ -151,7 +152,7 @@ async function swipe(r, from, dy) {
     // 0. Switch off: today's four title-bar tools and today's Settings sheet.
     const off = await open(browser, {on: false});
     const O = await look(off.frame);
-    assert.deepEqual(O.tools, ['qr', 'agent-rows', 'search', 'settings'], 'switch off: today\'s title-bar tools');
+    assert.deepEqual(O.tools, ['qr', 'search', 'settings'], 'switch off: today\'s title-bar tools');
     await off.frame().evaluate(() => window.__bar.fn({id: 'settings'})); await off.page.waitForTimeout(1200);
     const O2 = await look(off.frame); await shot(off, 'off-settings.png');
     assert.ok(O2.overlay === 'Settings' && !O2.ss, 'switch off: today\'s Settings sheet ' + JSON.stringify(O2));
@@ -190,7 +191,7 @@ async function swipe(r, from, dy) {
       // 4. Suggested merges says what it does, with its count.
       assert.ok(row['Suggested merges']?.chev && row['Suggested merges'].count === '2' && /same person/.test(row['Suggested merges'].sub), skin + ': Suggested merges ' + JSON.stringify(row['Suggested merges']));
       assert.ok(row.Notifications?.role === 'switch', skin + ': Notifications switch ' + JSON.stringify(row.Notifications));
-      assert.ok(row['Inbox view'] && row['Agent and Reports in the list']?.role === 'switch' && row['Agent and Reports in the list'].checked === 'true', skin + ': Inbox view and the Agent rows switch');
+      assert.ok(row['Inbox view'] && !row['Agent and Reports in the list'] && !S.rows.some(x => /Agent and Reports/.test(x.name)), skin + ': Inbox view, and no Agent and Reports row (issue 571)');
       assert.ok(S.kit, skin + ': Try new features');
       assert.ok(S.rows.every(x => x.h >= 44 && x.size === '14px'), skin + ': rows 44 px, 14 px names ' + JSON.stringify(S.rows.map(x => [x.name, x.h, x.size])));
       // 2. Scrolling: the header stays put and a hairline shows under it.
@@ -199,10 +200,6 @@ async function swipe(r, from, dy) {
       const S2 = await look(r.frame); await shot(r, `on-${skin}-scrolled.png`);
       assert.ok(S2.scroll.top > 0 && S2.head.t === S.head.t && S2.panel.t === S.panel.t, skin + ': header stays while the list scrolls ' + JSON.stringify([S.head, S2.head, S2.scroll]));
       assert.ok(!/rgba\(.*, 0\)$|transparent/.test(S2.head.line), skin + ': hairline once scrolled ' + S2.head.line);
-      // The Agent and Reports switch hides and shows the two rows.
-      await r.app.locator('.u-ss-agent-rows').click(); await r.page.waitForTimeout(200);
-      assert.equal(await r.frame().evaluate(() => document.querySelector('.u-ss-agent-rows').getAttribute('aria-checked')), 'false', skin + ': Agent rows switch flips');
-      await r.app.locator('.u-ss-agent-rows').click(); await r.page.waitForTimeout(200);
       // 5. Close: X.
       await r.app.locator('.u-ss .u-ss-x').click();
       assert.ok(await closed(r), skin + ': X closes it');

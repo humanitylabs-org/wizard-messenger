@@ -1,5 +1,5 @@
 // Issue 514 (switch human-chats-header, off by default): the chat list is "Human chats", then ONE row of controls (the
-// All / Unread / Medium / Low tabs, a Search icon, Filters, QR and ⋯ with Settings and Hide Agent inside), then the
+// All / Unread / Medium / Low tabs, a Search icon, Filters, QR and ⋯ with Settings inside), then the
 // chats straight away, and the new-chat button is Chats' round + button. With the switch off nothing changes.
 // Messenger runs framed in a stand-in Wizard page (phone shell, title bar host that accepts tools, like inside Wizard).
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/human_chats_header_browser.cjs [outdir]
@@ -86,7 +86,7 @@ async function checkOn(r, label, w) {
   const [row] = await boxes(frame, '.u-hc-row'), rows = await boxes(frame, '.u-list .u-person');
   assert.ok(row.top >= h1.bottom - 2 && row.top - h1.bottom <= 12, label + ': the row is right under the title');
   assert.ok(rows[0].top >= row.bottom - 1 && rows[0].top - row.bottom <= 10, label + ': the chats start right after the row: ' + rows[0].top + ' vs ' + row.bottom);
-  assert.deepEqual(await boxes(frame, '.u-netrow, .u-settings-btn, .u-agent-toggle, .u-mc-find'), [], label + ': no network row, bottom toolbar or search bar row');
+  assert.deepEqual(await boxes(frame, '.u-netrow, .u-settings-btn, .u-mc-find'), [], label + ': no network row, bottom toolbar or search bar row');
   const fab = await frame().evaluate(() => { const f = document.querySelector('.u-fab'), c = getComputedStyle(f), b = f.getBoundingClientRect(); return {d: [...f.querySelectorAll('path')].map(p => p.getAttribute('d')).join(' '), radius: c.borderRadius, w: Math.round(b.width), right: Math.round(innerWidth - b.right), bottom: Math.round(innerHeight - b.bottom), bg: c.backgroundColor}; });
   assert.equal(fab.d, 'M12 5v14 M5 12h14', label + ': the new-chat button is a plus');
   assert.ok(fab.radius === '50%' && fab.w === 52, label + ': round 52 px like Chats: ' + JSON.stringify(fab));
@@ -126,18 +126,14 @@ async function checkOff(r, label, w) {
     let r = await open(browser, {w: 620, h: 860, shell: 'phone', on: true});
     await r.page.screenshot({path: path.join(out, 'wide-on.png')});
     await checkOn(r, 'wide on', 620);
-    // ⋯ holds Settings and the Agent/Reports eye.
+    // ⋯ holds Settings (issue 571: no Agent/Reports eye any more).
     await r.app.locator('.u-hc-more').click();
     const menu = r.app.locator('.u-inbox-menu');
     await menu.waitFor({timeout: 5000});
     const items = await menu.locator('.u-act').allTextContents();
-    assert.ok(items[0].includes('Settings') && items[1].includes('Hide Agent and Reports'), '⋯ starts with Settings and Hide Agent and Reports: ' + items);
+    assert.ok(items[0].includes('Settings') && !items.some(i => /Agent and Reports/.test(i)), '⋯ starts with Settings, no Agent and Reports item: ' + items);
     await r.page.screenshot({path: path.join(out, 'phone-on-menu.png')});
-    await menu.getByText('Hide Agent and Reports').click(); await r.page.waitForTimeout(500);
-    assert.equal(await r.app.locator('.u-agent-row').count(), 0, 'Hide Agent and Reports hides the pinned rows');
-    await r.page.waitForTimeout(500);
-    await r.app.locator('.u-hc-more').click(); await r.app.locator('.u-inbox-menu').getByText('Show Agent and Reports').click(); await r.page.waitForTimeout(500);
-    await r.page.waitForTimeout(500);
+    await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(600);
     await r.app.locator('.u-hc-more').click(); await r.app.locator('.u-inbox-menu').getByText('Settings', {exact: true}).click();
     await r.app.locator('.u-sheet').first().waitFor({timeout: 5000});
     await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(500);
@@ -146,11 +142,11 @@ async function checkOff(r, label, w) {
     const fm = r.app.locator('.u-filter-menu'); await fm.waitFor({timeout: 5000});
     assert.ok((await fm.locator('.u-menu-head').allTextContents()).includes('Networks'), 'Filters lists the networks');
     await fm.getByText('Telegram', {exact: false}).first().click(); await r.page.waitForTimeout(400);
-    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person:not(.u-agent-row) strong')].map(n => n.textContent)), ['Chloe Martin'], 'a network picked in Filters narrows the list');
+    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person strong')].map(n => n.textContent)), ['Chloe Martin'], 'a network picked in Filters narrows the list');
     await r.page.waitForTimeout(500);
     await r.app.locator('.u-hc-filter').click(); await r.app.locator('.u-filter-menu').getByText('All networks').click(); await r.page.waitForTimeout(400);
     await r.app.locator('.u-hc-row .u-seg-btn[data-seg=unread]').click(); await r.page.waitForTimeout(300);
-    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person:not(.u-agent-row) strong')].map(n => n.textContent)), ['Ana Silva', 'Chloe Martin'], 'the Unread tab lists unread chats');
+    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person strong')].map(n => n.textContent)), ['Ana Silva', 'Chloe Martin'], 'the Unread tab lists unread chats');
     await r.app.locator('.u-hc-row .u-seg-btn[data-seg=all]').click(); await r.page.waitForTimeout(300);
     // The magnifying glass opens search; closing it brings the row back.
     await r.app.locator('.u-hc-row [aria-label=Search]').click();

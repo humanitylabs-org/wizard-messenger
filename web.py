@@ -27,7 +27,7 @@ from passkey import Passkeys, PasskeyError
 SESSION_SECONDS=30*24*3600
 
 # GET routes a sandboxed Messenger window loads straight from its <img>/<video>/<audio> (BrowserAuth.media_ticket).
-MEDIA_TICKET_ROUTES=re.compile(r'/api/unified/(?:media/[^/]+|picker/media/[^/]+|people/[^/]+/avatar|agent-chat/media/[^/]+)')
+MEDIA_TICKET_ROUTES=re.compile(r'/api/unified/(?:media/[^/]+|picker/media/[^/]+|people/[^/]+/avatar)')
 
 class BrowserAuth:
     def __init__(self,path=None):
@@ -286,7 +286,7 @@ class ViewServer(MessengerServer):
         if self.unified:
             if getattr(self.unified, 'store', None) is not None:
                 self.unified.store.draft_people = self.drafts.waiting_people
-            # Issue 266: the Agent chat wake reads the owner's current agent levels at every wake.
+            # Issue 566: Draft a reply's box wake (app_wake.py) reads the owner's current agent levels at every wake.
             self.unified.wake_levels = self.wake_levels
             self.unified.start()
 

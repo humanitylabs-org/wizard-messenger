@@ -312,7 +312,8 @@ class SwitchStorage(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
 
     def test_agent_chat_is_gone_and_its_stored_value_cleared(self):
-        # Issue 265: the Agent chat is on for everyone now; a stored value and its feedback are dropped on the next write.
+        # Issue 265 removed the agent-chat switch (issue 571 then removed the Agent chat itself); a stored value and its
+        # feedback are dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text('{"switches": {"agent-chat": false, "spam-block": true}, '

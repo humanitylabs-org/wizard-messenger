@@ -550,154 +550,6 @@
     messages.sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || a.timestamp - b.timestamp || ((a.timeline_order || 0) - (b.timeline_order || 0)) || (a.id < b.id ? -1 : 1));
     return messages;
   }
-  // Issue 265: what the owner's Agent chat shows. 'chat' leaves reports out (they have their own
-  // Reports chat); 'reports' shows only reports, oldest first like any chat. A sweep item is open (buttons), answered (the pick
-  // shows; it can still change until the agent picks it up) or done (collapsed to the agent's result).
-  function agentChatRows(state, mode = 'chat', notices = []) {
-    const entries = Array.isArray(state?.entries) ? state.entries.filter(e => e && typeof e === 'object') : [];
-    const who = e => (typeof e.agent === 'string' && e.agent) || 'Your agent';
-    if (mode === 'reports') {
-      const reports = entries.filter(e => e.kind === 'report').map(e => ({id: e.id, kind: 'report', side: 'in', text: e.text || '', link: e.link || null, at: e.at, who: who(e)}));
-      // Issue 276: copies of the owner's notifications sit among the reports, by time (a stable sort keeps ties in order).
-      return Array.isArray(notices) && notices.length ? [...reports, ...notices].sort((a, b) => a.at - b.at) : reports;
-    }
-    return entries.filter(e => e.kind !== 'report').map(e => {
-      if (e.by === 'owner') {
-        // Issue 266: a note can be a photo or a voice note (the file stays on the box).
-        const m = e.media && typeof e.media === 'object' && (e.media.type === 'photo' || e.media.type === 'voice') ? e.media : null;
-        return {id: e.id, kind: e.kind, side: 'out', text: e.kind === 'ask' ? 'Sweep' : e.text || '', at: e.at, ticked: !!(e.seen || e.done),
-          media: m ? {type: m.type, duration: Number.isFinite(m.duration) ? m.duration : null, transcript: typeof m.transcript === 'string' ? m.transcript : null} : null};
-      }
-      return {id: e.id, kind: e.kind, side: 'in', text: e.text || '', link: e.link || null, at: e.at, who: who(e), urgent: e.kind === 'ping',
-        card: e.card && typeof e.card === 'object' ? doorCard(e.card) : null,
-        items: (Array.isArray(e.items) ? e.items : []).map(i => {
-          const locked = !!(i.result || i.answer?.seen);
-          return {n: i.n, text: i.text || '', recommendation: i.recommendation || null, state: i.result ? 'done' : i.answer ? 'answered' : 'open',
-            result: i.result || null, answer: i.answer?.label || null,
-            buttons: locked ? [] : (Array.isArray(i.buttons) ? i.buttons : []).map(b => ({label: b.label, value: b.value, chosen: i.answer?.value === b.value}))};
-        })};
-    });
-  }
-  // Issue 325: the box's agent inbox card (wizard-agent-service agent-sweep.mjs composeCard /
-  // cardView), as the Agent chat draws it: Waiting items with their recommendation and up to 4 answer buttons, Done,
-  // and the counts. Only record fields, never free text. A `confirm` item is never answered here ("Open to confirm").
-  function doorCard(card) {
-    const str = v => (typeof v === 'string' ? v : '');
-    const href = v => { const t = str(v).trim(); return /^https?:\/\/\S+$/i.test(t) || /^\/(?!\/)\S*$/.test(t) ? t : null; };
-    const label = t => { const w = t.replace(/[-_]+/g, ' ').trim(); return w ? w[0].toUpperCase() + w.slice(1) : t; };
-    const w = card.waiting && typeof card.waiting === 'object' ? card.waiting : {}, d = card.done && typeof card.done === 'object' ? card.done : {};
-    const waiting = (Array.isArray(w.items) ? w.items : []).filter(i => i && typeof i.id === 'string').map(i => {
-      const open = i.state === 'new' || i.state === 'surfaced' || i.state === undefined;
-      const tokens = (Array.isArray(i.options) ? i.options : []).map(o => str(o?.token)).filter(Boolean).slice(0, 4);
-      return {id: i.id, title: str(i.title), ask: str(i.ask), recommendation: str(i.recommendation) || null, seen: Number(i.seen) || 1,
-        confirm: i.confirm === true, link: href(i.link), answer: str(i.answer) ? label(str(i.answer)) : null,
-        state: open ? 'open' : i.state === 'answered' ? 'answered' : i.state === 'snoozed' ? 'later' : 'closed',
-        buttons: open && i.confirm !== true ? tokens.map(t => ({label: label(t), value: t})) : []};
-    });
-    const count = (o, name) => ({label: name, count: Math.max(0, Number(o?.count) || 0), link: href(o?.link)});
-    return {id: str(card.id), waiting, more: Math.max(0, Number(w.more) || 0), moreLink: href(w.link),
-      done: (Array.isArray(d.items) ? d.items : []).filter(i => i && typeof i.id === 'string').map(i => ({id: i.id, title: str(i.title), link: href(i.link)})),
-      doneMore: Math.max(0, Number(d.more) || 0), doneLink: href(d.link),
-      counts: [count(card.running, 'Running'), count(card.later, 'Later and FYI'), count(card.parked, 'Parked')].filter(c => c.count > 0),
-      yes: Math.max(0, Number(card.yes_to_all?.count) || 0)};
-  }
-  // The pinned row's last line: the newest thing in the chat (reports stay under Reports).
-  function agentChatSnippet(state) {
-    const rows = agentChatRows(state, 'chat'), last = rows[rows.length - 1];
-    if (!last) return null;
-    if (last.card) {
-      const n = last.card.waiting.filter(i => i.state === 'open').length;
-      return {text: 'Sweep: ' + (n ? n + ' to answer' : last.card.waiting.length ? 'all answered' : 'nothing needs you'), at: last.at, urgent: !!(state?.urgent)};
-    }
-    const open = (last.items || []).filter(i => i.state === 'open').length;
-    const text = last.side === 'out' ? 'You: ' + (last.text.split('\n')[0] || (last.media?.type === 'photo' ? 'Photo' : last.media ? 'Voice note' : ''))
-      : last.kind === 'sweep' ? (last.items.length ? 'Sweep: ' + (open ? open + ' to answer' : 'all answered') : last.text)
-        : last.text.split('\n')[0];
-    return {text, at: last.at, urgent: !!(state?.urgent)};
-  }
-  // The Reports row's last line: the newest report's (or, issue 276, notification's) title.
-  function agentReportSnippet(state, notices = []) {
-    const last = agentChatRows(state, 'reports', notices).at(-1);
-    return last ? {text: last.text.split('\n')[0], at: last.at, urgent: false} : null;
-  }
-  // Issue 276: the Notifications app's items (GET /notifications/api/items, the list the
-  // shell's bell reads) as read-only Reports rows: title on the first line, then the text, then its link. `time` is in
-  // seconds there. A link is kept only if it is http(s) or a path on this box (resolved against `origin`).
-  function notificationReports(items, origin = '') {
-    const out = [];
-    for (const i of Array.isArray(items) ? items : []) {
-      if (!i || typeof i !== 'object' || (typeof i.id !== 'string' && typeof i.id !== 'number') || i.id === '') continue;
-      const t = Number(i.time); if (!(t > 0)) continue;
-      const title = String(i.title || '').trim().split('\n')[0].slice(0, 300) || 'Notification';
-      const body = String(i.message || i.details || '').trim().slice(0, 8000);
-      let link = null; const raw = typeof i.link === 'string' ? i.link.trim() : '';
-      if (/^https?:\/\/[^\s]+$/i.test(raw)) link = raw;
-      else if (/^\/(?!\/)[^\s]*$/.test(raw) && /^https?:\/\//.test(origin)) link = origin.replace(/\/$/, '') + raw;
-      out.push({id: 'notification:' + i.id, kind: 'notification', side: 'in', text: body ? title + '\n' + body : title, link,
-        at: t < 1e12 ? Math.round(t * 1000) : t, who: 'Notifications', read: !!i.read});
-    }
-    return out.sort((a, b) => a.at - b.at);
-  }
-  // The Reports row's count: new reports, plus notifications that came after Reports was last opened and are still
-  // unread in Notifications. Until Reports was opened once, older notifications don't count (no 99+ on day one).
-  function reportsUnread(state, notices = []) {
-    const readAt = Number(state?.reports_read_at) || 0;
-    return (Number(state?.reports_unread) || 0) + (readAt > 0 ? (Array.isArray(notices) ? notices : []).filter(n => n.at > readAt && !n.read).length : 0);
-  }
-  // Issue 277: which of the owner's agents the pinned Agent chat is with. `levels` is Messenger's
-  // own Settings > Agents list (api/view/agents `wizard_agents`: id, label, level, main, last_used); `agents` is the
-  // Agent Service's list (GET /wizard/v1/agents: id, label, privacy, appearance.hue, is_default, hidden), the one the
-  // Wizard shows its agents from. The agent with Draft-only access wins (the main one, else the one used last); with
-  // none, the only agent, else the main agent. Returns {id, name, hue, private} or null (no agent known: "Agent").
-  function agentIdentity(levels, agents) {
-    const svc = (Array.isArray(agents) ? agents : []).filter(a => a && typeof a === 'object' && typeof a.id === 'string' && a.id && !a.hidden);
-    const mine = (Array.isArray(levels) ? levels : []).filter(a => a && typeof a === 'object' && typeof a.id === 'string' && a.id);
-    const main = svc.find(a => a.is_default) || svc.find(a => a.id === 'hermes') || null;
-    const drafters = mine.filter(a => a.level === 'draft_only');
-    let pick = drafters.find(a => a.main) || [...drafters].sort((a, b) => (Number(b.last_used) || 0) - (Number(a.last_used) || 0))[0] || null;
-    let id = pick?.id || (svc.length === 1 ? svc[0].id : main?.id || (svc.length ? null : mine.length === 1 ? mine[0].id : null));
-    if (!id) return null;
-    // Messenger calls the main agent 'hermes'; the Agent Service may name its default agent otherwise.
-    const a = svc.find(x => x.id === id) || ((pick?.main || id === 'hermes') ? main : null);
-    pick = pick || mine.find(x => x.id === id) || null;
-    const clean = v => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
-    const name = clean(a?.label) || (pick && clean(pick.label) !== 'Your Wizard agent' && clean(pick.label) !== pick.id ? clean(pick.label) : '');
-    if (!name) return null;
-    return {id: a?.id || id, name, hue: a ? agentHue(a, svc) : 265, private: a?.privacy === 'private'};
-  }
-  // The agent's colour as the Wizard paints it (wizard-ux core/agents.js hue + distinctHues): its chosen hue, else a
-  // stable one from its id; then each agent in order (main first) steps 47° round the wheel while within 28° of a taken one.
-  function agentHue(agent, list = [agent]) {
-    const own = a => {
-      let h = Number(a?.appearance?.hue);
-      if (!Number.isFinite(h)) h = a?.privacy === 'private' ? 160 : !a || a.is_default ? 265
-        : Array.from(String(a.id || a.label || 'agent')).reduce((n, c) => (n * 31 + c.codePointAt(0)) % 360, 0);
-      return ((Math.round(h) % 360) + 360) % 360;
-    };
-    const gap = (x, y) => { const d = Math.abs(x - y) % 360; return Math.min(d, 360 - d); };
-    const taken = [];
-    for (const a of [...list].sort((x, y) => (y.is_default ? 1 : 0) - (x.is_default ? 1 : 0))) {
-      let h = own(a);
-      for (let i = 0; i < 24 && taken.some(t => gap(t, h) < 28); i++) h = (h + 47) % 360;
-      taken.push(h); if (a === agent || a.id === agent?.id) return h;
-    }
-    return own(agent);
-  }
-  // The Wizard's agent ink (HSL hue, 72% saturation, 62% lightness) as an OKLCH value, so the view sets a computed
-  // colour from data without a literal colour in its styles: [lightness 0-1, chroma, hue in degrees].
-  function agentInk(hue) {
-    const h = ((Number(hue) % 360) + 360) % 360, s = 0.72, l = 0.62, k = n => (n + h / 30) % 12;
-    const a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
-    const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    const [r, g, b] = [f(0), f(8), f(4)].map(lin);
-    const L = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-    const M = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-    const S = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-    const ok = [0.2104542553 * L + 0.7936177850 * M - 0.0040720468 * S, 1.9779984951 * L - 2.4285922050 * M + 0.4505937099 * S,
-      0.0259040371 * L + 0.7827717662 * M - 0.8086757660 * S];
-    const deg = (Math.atan2(ok[2], ok[1]) * 180 / Math.PI + 360) % 360;
-    return [Math.round(ok[0] * 1e4) / 1e4, Math.round(Math.hypot(ok[1], ok[2]) * 1e4) / 1e4, Math.round(deg * 100) / 100];
-  }
   // Issue 273: a voice note's archive and upload each get a deadline, so one stalled request on a phone turns the bubble
   // into Retry instead of keeping it (and every later message to that person) on the clock. Sized for a long take on a
   // slow phone link: one minute, plus a second per 64 KB moved, plus half the take's length for converting it.
@@ -736,14 +588,12 @@
   }
   // Issue 285: + opens a small attach menu like Telegram's paperclip, because one bare file input sends an Android
   // WebView straight to the photo gallery (it reads only the first accept type) with no camera and no files.
-  // Camera shows only on touch screens. The Agent chat takes photos and voice notes only, so its File is audio.
-  function attachChoices(agent = false, coarse = false) {
+  // Camera shows only on touch screens.
+  function attachChoices(coarse = false) {
     const out = [];
     if (coarse) out.push({id: 'camera', label: 'Camera', icon: 'camera', accept: 'image/*', capture: 'environment', multiple: false});
-    out.push(agent ? {id: 'photo', label: 'Photo', icon: 'image', accept: 'image/*', multiple: true}
-      : {id: 'photo', label: 'Photo or video', icon: 'image', accept: 'image/*,video/*', multiple: true});
-    out.push(agent ? {id: 'file', label: 'Voice note file', icon: 'file', accept: 'audio/*', multiple: true}
-      : {id: 'file', label: 'File', icon: 'file', accept: '*/*', multiple: true});
+    out.push({id: 'photo', label: 'Photo or video', icon: 'image', accept: 'image/*,video/*', multiple: true});
+    out.push({id: 'file', label: 'File', icon: 'file', accept: '*/*', multiple: true});
     return out;
   }
   // Points the one hidden input at a choice, then opens it (still inside the tap, so the browser allows it).
@@ -828,13 +678,6 @@
   }
   // The category bar, in Telegram's order (the shared Wizard set's eight categories, plus Recent).
   const EMOJI_CATEGORY_ICONS = {'Recent': '🕘', 'Smileys & People': '😀', 'Animals & Nature': '🐻', 'Food & Drink': '🍔', 'Activity': '⚽', 'Travel & Places': '🚗', 'Objects': '💡', 'Symbols': '🔣', 'Flags': '🏁'};
-  // Issue 291: the button beside My QR codes that hides or shows the pinned Agent and
-  // Reports chats. `hidden` is this device's choice; the label says what a tap does, aria-pressed says it is hiding.
-  function agentRowsToggle(hidden) {
-    return hidden
-      ? {label: 'Show Agent and Reports', text: 'Show Agent', pressed: true, icon: 'eyeoff'}
-      : {label: 'Hide Agent and Reports', text: 'Hide Agent', pressed: false, icon: 'eye'};
-  }
   // Issue 348: a tapped photo is handed to Wizard's viewer in the tap itself, never after a wait on this phone's photo
   // cache (it used to wait up to 120 ms for Cache Storage). readyCopies keeps the view copies this phone downloaded
   // (issue 166) as blob: URLs in memory, read ahead (when a chat shows its photos and on the finger's touch, before its
@@ -1095,12 +938,12 @@
     if (!down.length) return '';
     return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
   }
-  // Issue 559 (switch settings-sheet): My QR codes and the Agent/Reports toggle live in Settings, so Wizard's title bar
-  // keeps only Search and Settings (or what stands in for Settings) and the app's name fits a 390 px phone.
-  function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr' && t.id !== 'agent-rows') : tools; }
+  // Issue 559 (switch settings-sheet): My QR codes lives in Settings, so Wizard's title bar keeps only Search and
+  // Settings (or what stands in for Settings) and the app's name fits a 390 px phone.
+  function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, agentRowsToggle, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, agentChatRows, agentChatSnippet, agentReportSnippet, doorCard, notificationReports, reportsUnread, agentIdentity, agentHue, agentInk, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderTweak, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1164,8 +1007,6 @@
     camera: ['M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'],
     image: ['M4 5h16v14H4z', 'M8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', 'm4 17 5-5 4 4 2-2 5 5'],
     file: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h6'],
-    eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
-    eyeoff: ['M9.9 5.2A9.6 9.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.6', 'M6.6 6.6A16.5 16.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6', 'M9.9 9.9a3 3 0 0 0 4.2 4.2', 'M3 3l18 18'],
     expand: ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'],
     keyboard: ['M2.5 6.5h19v11h-19z', 'M6 10h.01', 'M10 10h.01', 'M14 10h.01', 'M18 10h.01', 'M8 14h8'],
     backspace: ['M21 5H8l-6 7 6 7h13z', 'm17 9-6 6', 'm11 9 6 6'],
@@ -1530,7 +1371,7 @@
   // wizard-os issue 1205 (Wizard's switch wizard/app-header, off by default): on Wizard's phone every app opens under
   // the same header, the app's name at the top left and its own one or two buttons on the right. Messenger then draws
   // no title of its own (no "Human chats" or "Inbox" under Wizard's "Messenger"), and its title-bar buttons are Search
-  // and ⋯ (QR, Settings and the Agent/Reports eye move into ⋯). Read from the page around Messenger, live, like the
+  // and ⋯ (QR and Settings move into ⋯). Read from the page around Messenger, live, like the
   // matched pair. Off, a browser tab or the desktop shell: nothing changes.
   const appHeader = () => 'appHeader' in document.documentElement.dataset;
   function readAppHeader() {
@@ -1586,7 +1427,6 @@
   function onBarTool({id} = {}) {
     if (!wantBar()) return;
     if (id === 'qr') myCodes();
-    else if (id === 'agent-rows') flipAgentRows();
     else if (id === 'search') { s.search = ''; renderList(); }
     else if (id === 'settings') accounts();
     else if (id === 'more') inboxMenu(barAnchor(), true);
@@ -1613,9 +1453,7 @@
       barMode(bar.ok && !onDesktop && narrow());
       const label = document.querySelector('.u-settings-btn')?.getAttribute('aria-label') || 'Settings';
       let tools = want ? BAR_TOOLS.map(([id, name, text]) => ({id, kind: 'button', icon: id, text, label: id === 'settings' ? label : name, ...(id === 'settings' && warn ? {dot: true} : {})})) : null;
-      // Issue 291: the Agent/Reports toggle rides right after QR. The shell has no eye icon, so it shows as text.
-      if (tools) { const t = agentRowsToggle(agentRowsHidden()); tools.splice(1, 0, {id: 'agent-rows', kind: 'button', icon: '', text: t.text, label: t.label}); }
-      tools = settingsBarTools(tools, settingsSheetOn()); // issue 559: QR and the toggle are in Settings
+      tools = settingsBarTools(tools, settingsSheetOn()); // issue 559: QR is in Settings
       // wizard-os issue 1205: under Wizard's one app header, two buttons: Search and ⋯ (it carries Settings' reconnect dot).
       if (tools && appHeader()) tools = appHeaderTools(warn);
       // Issue 547: with the one filter bar the list's ⋯ (New chat first, then Settings) takes the gear's place, so the
@@ -1989,8 +1827,8 @@
       head.append(iconButton('back', 'Close search', back), field);
       requestAnimationFrame(() => field.focus());
     } else if (hcRow()) {
-      // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons. The
-      // Agent/Reports eye and Settings live in the ⋯ menu (inboxMenu), which carries the reconnect dot.
+      // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons.
+      // Settings lives in the ⋯ menu (inboxMenu), which carries the reconnect dot.
       head.classList.add('u-hc-head'); head.append(node('h1', '', 'Human chats')); if (!phoneBar() && !appHeader()) root.append(head); // (issue 2163: Wizard's bar names it; wizard-os issue 1205: so does Wizard's header)
       const row = node('div', 'u-hc-row'), actions = node('div', 'u-head-actions u-hc-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-hc-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
@@ -2013,12 +1851,11 @@
       // Issue 202: Inbox view and Suggested merges live in the list's own ⋯ menu.
       const more = iconButton('more', 'Inbox options', () => inboxMenu(more), 'u-inbox-more');
       more.setAttribute('aria-haspopup', 'menu');
-      const rows = iconButton('eye', 'Hide Agent and Reports', () => flipAgentRows(), 'u-agent-toggle'); paintAgentToggle(rows);
       // Matched pair (wizard-ux issue 2088): Search leaves the icons for a full-width bar under the title, like Chats.
-      // Issue 559: with Settings as one list (QR, the Agent toggle, Inbox view and merges are in it) only Search and the
+      // Issue 559: with Settings as one list (QR, Inbox view and merges are in it) only Search and the
       // gear stay; the one filter bar's ⋯ stays too, it holds New chat.
       if (settingsSheetOn()) actions.append(...(matched() ? [] : [find]), ...(filterBarOn() ? [more] : []), iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
-      else actions.append(iconButton('qr', 'My QR codes', () => myCodes()), rows, ...(matched() ? [] : [find]), more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
+      else actions.append(iconButton('qr', 'My QR codes', () => myCodes()), ...(matched() ? [] : [find]), more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
       head.append(node('h1', '', title), actions);
     }
     root.append(head);
@@ -2169,8 +2006,6 @@
     // The app badge counts unread chats (the same number as the Unread chip), not messages: one busy group
     // must not push it to 99+. Muted, Medium and Low priority chats never count.
     for (const [id, n] of Object.entries(unreadById)) { const t = twins.twinOf.get(id); if (n > 0 && !mutedById[id] && !lowById[id] && !mediumById[id] && !twins.hideMirror.has(id) && !(t && (t.muted || t.low_priority || t.medium_priority))) counts.people += 1; }
-    // Issue 265: an unread urgent ping from the agent counts as one unread chat (nothing else from the agent does).
-    if (agentChat.state?.urgent) counts.people += 1;
     paintTabBadges(counts);
     const n = counts.people + counts.groups;
     if (n === badgeShown) return; badgeShown = n;
@@ -2827,8 +2662,6 @@
     // a list built fresh beside an open chat (renderList in the split) takes over the old list's place once.
     const keep = list.dataset.keepTop ? +list.dataset.keepTop : list.scrollTop;
     list.replaceChildren(frag);
-    // Issue 265: the Agent chat is pinned on top of All, with no search or filter narrowing it.
-    if (!agentRowsHidden() && s.tab === 'people' && s.seg === 'all' && !q && !filterState.net && filterState.type === 'all' && !filterState.label) list.prepend(...agentRows());
     if (list.dataset.keepTop && shown.length) delete list.dataset.keepTop;
     if (keep && list.scrollTop !== keep) list.scrollTop = keep;
   }
@@ -2910,10 +2743,10 @@
     // flip: a control near the bottom (the phone's filter rows) opens its menu above itself, not over it.
     else panel.style.top = (flip && r.bottom + 4 - host.top + ph > H - 12 ? clampY(r.top - host.top - ph - 4) : clampY(r.bottom + 4 - host.top)) + 'px';
   }
-  function attachMenu(anchor, input, agent = false) {
+  function attachMenu(anchor, input) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     anchor.setAttribute('aria-expanded', 'true');
-    actionMenu(anchor, 'Attach', attachChoices(agent, coarse).map(c => ({label: c.label, icon: c.icon, run: () => aimPicker(input, c)})),
+    actionMenu(anchor, 'Attach', attachChoices(coarse).map(c => ({label: c.label, icon: c.icon, run: () => aimPicker(input, c)})),
       {cls: 'u-attach-menu', flip: true, onClose: () => anchor.setAttribute('aria-expanded', 'false')});
   }
   function actionMenu(card, title, actions, opts = {}) {
@@ -3319,7 +3152,6 @@
   })();
 
   async function openPerson(id, hint) {
-    if (agentMode(id)) return openAgentChat(agentMode(id)); // issue 265: the two Agent chats open like any chat
     view.selection?.clear();
     // The native Wizard thread gives way: on the right in the split, and on a phone too (issue 341: it stayed on screen
     // over the chat being opened, and Back then walked through a hidden chat).
@@ -7128,446 +6960,12 @@
     try {
       applySwitches(await switchCall());
     } catch { /* not signed in yet or an older box: keep what we have, try again on the next poll */ }
-    loadAgentChat();
-    loadNotices();
   }
   async function setSwitch(id, on) {
     const before = switchState.on[id] === true;
     switchState.on[id] = on; repaintSwitches(); drawList();
     try { applySwitches(await switchCall({id, on})); }
     catch { switchState.on[id] = before; repaintSwitches(); drawList(); toast('Couldn’t save that. Try again.'); }
-  }
-  // ---------- Agent chat (issue 265, on for everyone) ----------
-  // Two chats with the owner's own agent, kept on the box (api/unified/agent-chat), listed on top of Chats and opened
-  // like any other chat (Miguel, 17 Nov: "the chat should look identical to the other chats"). Agent: what the owner
-  // writes is a note to self; the agent never answers it in words, it ticks it once picked up. Sweep asks for one list
-  // of what needs the owner, each item with one-tap answers; urgent things arrive as one line. Reports: the agent's
-  // longer write-ups, apart so they don't clutter the notes (the mentor's Notes to self + Reports).
-  const AGENT_IDS = {chat: 'agent:notes', reports: 'agent:reports'};
-  function agentMode(id) { return id === AGENT_IDS.chat ? 'chat' : id === AGENT_IDS.reports ? 'reports' : null; }
-  const agentChat = {state: null, mode: 'chat', root: null, key: '', loading: null};
-  // Issue 276: Reports also lists a copy of every notification (always on since its switch was removed).
-  // Issue 277: the Agent chat carries the agent's own name and sigil, as the Wizard shows it
-  // (the agent with Draft-only access in Settings > Agents). Re-read at most once a minute, at once on open.
-  const agentWho = {who: null, at: 0, loading: null};
-  const agentName = () => agentWho.who?.name || 'Agent';
-  function loadAgentWho(force = false) {
-    if (agentWho.loading) return agentWho.loading;
-    if (!force && Date.now() - agentWho.at < 60000) return Promise.resolve();
-    agentWho.at = Date.now();
-    const service = fetch('/wizard/v1/agents', {credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}})
-      .then(r => r.ok ? r.json() : null).catch(() => null);
-    agentWho.loading = Promise.all([api('api/view/agents').catch(() => null), service])
-      .then(([mine, svc]) => {
-        const who = agentIdentity(mine?.wizard_agents, svc?.agents);
-        if (JSON.stringify(who) === JSON.stringify(agentWho.who)) return;
-        agentWho.who = who; paintAgentWho();
-      })
-      .finally(() => { agentWho.loading = null; });
-    return agentWho.loading;
-  }
-  // Repaint the pinned row and an open Agent chat's header (title, face, labels) without touching the composer.
-  function paintAgentWho() {
-    paintAgentRow();
-    const root = agentChat.root; if (!root?.isConnected || agentMode(s.person) !== 'chat') return;
-    const head = root.querySelector('.u-agent-head'); if (!head) return;
-    const title = head.querySelector('.u-who-text strong'); if (title) title.textContent = agentName();
-    head.querySelector('.u-av-wrap')?.replaceChildren(agentFace('chat', true));
-    root.querySelector('.u-ac-log')?.setAttribute('aria-label', agentChatLabel());
-  }
-  const agentChatLabel = () => agentWho.who ? 'Chat with ' + agentWho.who.name : 'Agent chat';
-  // Read straight from the Notifications app on this box, like the shell's bell (same origin, the owner's session). It
-  // is a copy: nothing here marks, archives or changes anything in Notifications. At most every 15 s, at once on open.
-  const NOTIFICATIONS = new URL('../notifications/', location.href).pathname;
-  const notices = {list: [], at: 0, loading: null};
-  function loadNotices(force = false) {
-    if (notices.loading) return notices.loading;
-    if (!force && Date.now() - notices.at < 15000) return Promise.resolve();
-    notices.at = Date.now();
-    notices.loading = fetch(NOTIFICATIONS + 'api/items?view=all&limit=200', {credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}})
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (!d || !Array.isArray(d.items)) return;
-        const list = notificationReports(d.items, location.origin);
-        if (JSON.stringify(list) === JSON.stringify(notices.list)) return;
-        notices.list = list; paintAgentRow(); paintAgentThread();
-      })
-      .catch(() => { /* no Notifications app, or it is restarting: Reports keeps what it had */ })
-      .finally(() => { notices.loading = null; });
-    return notices.loading;
-  }
-  const shownNotices = () => notices.list;
-  function applyAgentChat(state) {
-    if (!state || !Array.isArray(state.entries)) return;
-    agentChat.state = state; paintAgentRow(); paintAgentThread(); syncBadge();
-  }
-  function loadAgentChat() {
-    if (agentChat.loading) return agentChat.loading;
-    loadAgentWho();
-    agentChat.loading = call('agent-chat').then(applyAgentChat).catch(() => { /* off on the box or an older box */ }).finally(() => { agentChat.loading = null; });
-    return agentChat.loading;
-  }
-  // Issue 291: a tap beside My QR codes hides or shows the pinned Agent and Reports rows.
-  // Only the list changes: an open Agent/Reports chat stays open and nothing about notes, Sweep or Reports delivery
-  // changes. Remembered on this device, like the Inbox view.
-  const AGENT_ROWS_KEY = 'messenger.agentRowsHidden';
-  function agentRowsHidden() {
-    try { return localStorage.getItem(AGENT_ROWS_KEY) === '1'; } catch { return false; }
-  }
-  function paintAgentToggle(el) {
-    const t = agentRowsToggle(agentRowsHidden());
-    el.setAttribute('aria-label', t.label); el.title = t.label; el.setAttribute('aria-pressed', String(t.pressed));
-    el.replaceChildren(icon(t.icon));
-  }
-  function paintAgentToggles() { for (const el of document.querySelectorAll('.u-agent-toggle')) paintAgentToggle(el); syncBar(); }
-  function flipAgentRows() {
-    const hide = !agentRowsHidden();
-    try { if (hide) localStorage.setItem(AGENT_ROWS_KEY, '1'); else localStorage.removeItem(AGENT_ROWS_KEY); } catch { /* this visit only */ }
-    paintAgentToggles(); drawList();
-  }
-  function agentRows() { return [agentRow('chat'), agentRow('reports')]; }
-  function agentRow(mode) {
-    const st = agentChat.state, reports = mode === 'reports', id = AGENT_IDS[mode];
-    const unread = (reports ? reportsUnread(st, shownNotices()) : st?.unread) || 0, urgent = !reports && !!st?.urgent, compact = !previewsOn();
-    const last = reports ? agentReportSnippet(st, shownNotices()) : agentChatSnippet(st), name = reports ? 'Reports' : agentName();
-    const card = button('', () => openAgentChat(mode), 'u-person u-agent-row' + (unread ? ' unread' : '') + (urgent ? ' urgent' : ''));
-    card.dataset.pid = id; card.dataset.mode = mode;
-    if (split.on && s.person === id) { card.classList.add('selected'); card.setAttribute('aria-current', 'true'); }
-    card.setAttribute('aria-label', (reports ? 'Reports from your agent' : agentChatLabel()) + (unread ? ', ' + unread + ' new' : '') + (urgent ? ', urgent' : ''));
-    const info = node('span', 'u-person-info'), top = node('span', 'u-chat-top');
-    top.append(node('strong', '', name));
-    if (last?.at) top.append(node('time', 'u-when', when(last.at)));
-    const badge = unread ? node('span', 'u-badge', unread > 99 ? '99+' : String(unread)) : null;
-    if (compact) { if (badge) top.append(badge); info.append(top); card.append(agentFace(mode, true), info); return card; }
-    const bottom = node('span', 'u-chat-bottom');
-    bottom.append(node('span', 'u-snippet' + (last?.urgent ? ' u-agent-urgent' : ''), last ? last.text
-      : reports ? reportsSub() : 'Notes to your agent. It never replies, it ticks.'));
-    if (badge) bottom.append(badge);
-    info.append(top, bottom); card.append(agentFace(mode, false), info); return card;
-  }
-  function agentFace(mode, small) {
-    const who = mode === 'chat' ? agentWho.who : null;
-    if (who) {
-      // The Wizard's agent sigil: its hat mark (the private hat for a private agent) in the agent's own colour.
-      const own = node('span', 'u-avatar u-agent-av u-agent-own' + (who.private ? ' private' : '') + (small ? ' small' : ''));
-      const [l, c, h] = agentInk(who.hue);
-      own.style.setProperty('--ag-l', String(l)); own.style.setProperty('--ag-c', String(c)); own.style.setProperty('--ag-h', String(h));
-      own.dataset.agent = who.id; own.append(node('i', 'u-agent-hat')); own.setAttribute('aria-hidden', 'true'); return own;
-    }
-    const face = node('span', 'u-avatar u-agent-av' + (mode === 'reports' ? ' reports' : '') + (small ? ' small' : ''));
-    face.append(icon(mode === 'reports' ? 'compose' : 'sparkle')); face.setAttribute('aria-hidden', 'true'); return face;
-  }
-  function paintAgentRow() {
-    for (const old of document.querySelectorAll('.u-list > .u-agent-row')) {
-      old.replaceWith(agentRow(old.dataset.mode === 'reports' ? 'reports' : 'chat'));
-    }
-  }
-  async function agentAct(path, body) {
-    try { applyAgentChat(await call('agent-chat' + path, body)); return true; } catch (e) { error(e); return false; }
-  }
-  function markAgentRead() {
-    const st = agentChat.state, mode = agentMode(s.person); if (!st || document.hidden || !mode) return;
-    // Issue 276: a notification newer than the read mark (or the first open, with no mark yet) also marks Reports read.
-    const reportsNew = () => reportsUnread(st, shownNotices()) || (!(st.reports_read_at > 0) && shownNotices().length);
-    if (mode === 'reports' ? reportsNew() : st.unread) agentAct('/read', mode === 'reports' ? {reports: true} : {});
-  }
-  function reportsSub() { return 'Reports and notifications'; }
-  // What the header says about the agent: is anyone listening here, and how fast.
-  function agentStatus(st) {
-    const a = st?.agent;
-    if (st?.door?.on) return 'Notes go to your agent inbox, the same one as Daily'; // issue 325
-    if (!a) return 'Notes to your agent';
-    return a.woken ? 'Your agent hears about each note within seconds' : a.checked ? 'Your agent checks here on its own schedule' : 'Your agent hasn’t checked here yet';
-  }
-  function openAgentChat(mode = 'chat') {
-    const id = AGENT_IDS[mode] || AGENT_IDS.chat;
-    view.selection?.clear(); view.selection = null;
-    if (s.overlay) closeOverlay();
-    if (s.native) native?.close?.(); // issue 341: phones too, as in openPerson
-    const fromList = !split.on && !s.person ? $('unified-inbox')?.querySelector(':scope > .u-list') : null;
-    if (fromList) split.listTop = fromList.scrollTop;
-    if (agentMode(s.person) !== mode) agentRecDiscard();
-    s.person = id; s.epoch++; split.threadGen++; inChat(true); els.clear(); view.reply = view.edit = view.attach = null; view.menu = null;
-    if (split.on) { if (!hasListPane()) renderList(); markSelected(); }
-    agentChat.mode = mode === 'reports' ? 'reports' : 'chat'; agentChat.key = '';
-    buildAgentThread();
-    if (fromList) slideIn();
-    paintAgentThread(true); loadAgentChat().then(markAgentRead);
-    if (agentChat.mode === 'chat') loadAgentWho(true);
-    if (agentChat.mode === 'reports') loadNotices(true).then(markAgentRead);
-    if (agentChat.mode === 'chat' && !matchMedia('(hover: none)').matches) requestAnimationFrame(() => view.draft?.focus());
-  }
-  function buildAgentThread() {
-    const reports = agentChat.mode === 'reports';
-    const root = threadBase(reports ? 'Reports' : agentName(), reports ? reportsSub() : agentStatus(agentChat.state), null, null, '');
-    const head = root.querySelector('.u-thread-head'); head.classList.add('u-agent-head'); // root is #unified-inbox itself on a phone
-    head.querySelector('.u-av-wrap')?.replaceChildren(agentFace(agentChat.mode, true));
-    view.sub = root.querySelector('.u-who-text span');
-    const scroll = node('div', 'u-timeline u-ac-log'); scroll.setAttribute('role', 'log'); scroll.tabIndex = 0;
-    scroll.setAttribute('aria-label', reports ? 'Reports and notifications' : agentChatLabel());
-    scroll.onscroll = () => { if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80) markAgentRead(); };
-    const wrap = node('div', 'u-thread-body'); wrap.append(scroll); root.append(wrap);
-    Object.assign(view, {root, scroll, pill: null, id: s.person, draft: null});
-    agentChat.root = root;
-    if (reports) { const foot = node('p', 'u-ac-readonly', 'Read-only: your agent’s reports and a copy of your notifications.'); root.append(foot); return; }
-    // Telegram-bot style: the chat's own buttons sit above the composer, no typed commands.
-    const form = node('form', 'u-composer u-ac-compose');
-    const bar = node('div', 'u-ac-bar');
-    const draft = node('textarea', 'u-ac-field'); draft.rows = 1; draft.placeholder = 'Note to your agent'; draft.setAttribute('aria-label', 'Note to your agent'); draft.maxLength = 4000;
-    const field = node('div', 'u-field'); field.append(draft);
-    const send = iconButton('send', 'Save note', null, 'u-send'); send.type = 'submit';
-    // Issue 266: a photo or a voice note is a note too. Files are checked again on the box (type sniffed there).
-    const file = node('input', 'u-ac-file'); file.type = 'file'; file.accept = 'image/*,audio/*'; file.multiple = true; file.hidden = true;
-    file.onchange = async () => {
-      const picked = [...file.files]; file.value = '';
-      for (const f of picked) {
-        try { await agentUpload(f.type.startsWith('audio/') ? 'voice' : 'photo', f); }
-        catch (e) { toast(e.message || 'Could not save that. Try again.', 3000); }
-      }
-    };
-    const attach = iconButton('plus', 'Add a photo or voice note', () => attachMenu(attach, file, true), 'u-attach u-ac-attach'); attach.setAttribute('aria-haspopup', 'menu');
-    const mic = iconButton('mic', 'Record a voice note', () => agentRecord(), 'u-mic u-ac-mic');
-    const rec = node('div', 'u-ac-rec'); rec.hidden = true; rec.setAttribute('role', 'status');
-    const row = node('div', 'u-compose-row'); row.append(attach, field, rec, mic, send, file);
-    form.append(bar, row);
-    const grow = () => { draft.style.height = 'auto'; draft.style.height = Math.min(draft.scrollHeight, 140) + 'px'; };
-    draft.oninput = () => { grow(); paintAgentRec(); };
-    form.onsubmit = async e => {
-      e.preventDefault(); const text = draft.value.trim(); if (!text) return;
-      draft.value = ''; grow(); paintAgentRec();
-      if (!(await agentAct('', {text}))) { draft.value = text; grow(); paintAgentRec(); }
-    };
-    draft.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(hover: none)').matches) { e.preventDefault(); form.requestSubmit(); } };
-    root.append(form); view.draft = draft;
-    paintAgentRec();
-  }
-  function agentText(cls, text) { const p = node('p', cls); inline(p, text || '', 0); return p; }
-  // ---- Issue 266: photo and voice notes ----
-  const agentMediaURL = id => ticketed('api/unified/agent-chat/media/' + encodeURIComponent(id));
-  async function agentUpload(kind, blob, duration) {
-    const q = 'kind=' + kind + (duration > 0 ? '&duration=' + Math.round(duration) : '');
-    const response = await fetch('api/unified/agent-chat/media?' + q, {method: 'PUT', credentials: 'same-origin', cache: 'no-store',
-      headers: {'Content-Type': blob.type || 'application/octet-stream', 'X-Messenger-CSRF': csrf(), Accept: 'application/json'}, body: blob});
-    let env = {}; try { env = await response.json(); } catch { /* gateway errors are not JSON */ }
-    if (!response.ok || !env.ok) throw new Error(env.error?.message || 'Could not save that. Try again.');
-    applyAgentChat(env.result);
-    const made = [...(env.result.entries || [])].reverse().find(e => e.by === 'owner' && e.media?.type === kind);
-    if (kind === 'voice' && made) agentTranscribe(made.id, blob);
-    return made;
-  }
-  // Wizard's own transcription, when it has one, so the agent also gets the words. Best effort and silent.
-  async function agentTranscribe(id, blob) {
-    try {
-      const result = await window.WizardApp?.voice?.transcribe?.(blob);
-      const text = String(result?.text || '').trim();
-      if (text && !result.unavailable) applyAgentChat(await call('agent-chat/transcript', {id, text}));
-    } catch { /* the agent still gets the recording */ }
-  }
-  // Like every chat's composer: the mic while the box is empty, Send once there are words.
-  function paintAgentRec() {
-    const root = agentChat.root, r = agentChat.rec; if (!root?.isConnected) return;
-    const rec = root.querySelector('.u-ac-rec'), field = root.querySelector('.u-ac-compose .u-field'), mic = root.querySelector('.u-ac-mic');
-    const attach = root.querySelector('.u-ac-attach'), send = root.querySelector('.u-ac-compose .u-send'), draft = root.querySelector('.u-ac-field');
-    if (!rec || !mic) return;
-    const typed = !!draft?.value.trim();
-    rec.hidden = !r; field.hidden = attach.hidden = !!r; send.hidden = !!r || !typed; mic.hidden = !r && typed;
-    mic.setAttribute('aria-label', r ? 'Stop and save the voice note' : 'Record a voice note'); mic.title = mic.getAttribute('aria-label');
-    mic.classList.toggle('on', !!r);
-    if (!r) { rec.replaceChildren(); return; }
-    const word = r.phase === 'saving' ? 'Saving…' : r.phase === 'starting' ? 'Starting…' : 'Recording ' + fmtDur(Date.now() - r.started);
-    if (!rec.firstChild) {
-      const discard = iconButton('trash', 'Discard the voice note', () => agentRecDiscard(), 'u-ac-discard');
-      rec.append(node('span', 'u-ac-dot'), node('span', 'u-ac-rec-time'), discard);
-    }
-    rec.querySelector('.u-ac-rec-time').textContent = word;
-  }
-  async function agentRecord() {
-    const r0 = agentChat.rec;
-    if (r0) { if (r0.phase === 'recording') agentRecStop(r0); return; }
-    const capture = window.WizardApp?.capture;
-    if (!capture?.start) { toast('Voice notes need Wizard’s recorder. Reload Messenger and try again.', 3000); return; }
-    const r = {phase: 'starting', started: Date.now()}; agentChat.rec = r; paintAgentRec();
-    try {
-      r.session = await capture.start({kind: 'audio', meta: {purpose: 'messenger-agent-note'}, maxMs: 15 * 60e3, maxBytes: 24 * 1048576});
-      if (agentChat.rec !== r) { r.session?.cancel?.().catch(() => {}); return; }
-      if (!r.session) throw new Error('Could not start recording. Try again.');
-      const info = r.session.getInfo?.(); r.started = info?.startedAt || Date.now(); r.phase = 'recording';
-      // Leaving the Agent chat mid-recording drops that recording (Wizard keeps the take in its own recordings).
-      r.tick = setInterval(() => { if (agentChat.rec !== r) clearInterval(r.tick); else if (agentMode(s.person) !== 'chat' || !agentChat.root?.isConnected) agentRecDiscard(); else paintAgentRec(); }, 500);
-      paintAgentRec();
-    } catch (e) { if (agentChat.rec === r) agentChat.rec = null; paintAgentRec(); toast(e?.message || 'Could not start recording. Try again.', 3000); }
-  }
-  async function agentRecStop(r) {
-    r.phase = 'saving'; clearInterval(r.tick); paintAgentRec();
-    let take;
-    try { take = await r.session.stop(); }
-    catch (e) { r.phase = 'recording'; paintAgentRec(); toast(e?.message || 'Could not stop recording. Try again.', 3000); return; }
-    const duration = take?.durationMs || Date.now() - r.started;
-    try {
-      if (duration < 600 || !take?.blob?.size) { toast('Hold on a little longer to record', 2500); }
-      else await agentUpload('voice', take.blob, duration);
-      Promise.resolve(window.WizardApp?.capture?.ack?.(take.id)).catch(() => {});
-    } catch (e) { toast((e?.message || 'Could not save the voice note.') + ' It stays in Wizard’s recordings.', 4000); }
-    if (agentChat.rec === r) agentChat.rec = null;
-    paintAgentRec();
-  }
-  async function agentRecDiscard() {
-    const r = agentChat.rec; if (!r || r.phase === 'saving') return;
-    agentChat.rec = null; clearInterval(r.tick); paintAgentRec();
-    try { await r.session?.cancel?.(); } catch { /* Wizard keeps an unsaved take in its own recordings */ }
-  }
-  function agentMedia(r) {
-    if (r.media.type === 'photo') {
-      const img = node('img', 'u-ac-photo'); img.alt = 'Photo'; img.loading = 'lazy'; img.decoding = 'async'; img.src = agentMediaURL(r.id);
-      return [img];
-    }
-    const audio = node('audio', 'u-ac-voice'); audio.controls = true; audio.preload = 'none'; audio.src = agentMediaURL(r.id);
-    audio.setAttribute('aria-label', 'Voice note' + (r.media.duration ? ', ' + fmtDur(r.media.duration) : ''));
-    const out = [audio];
-    if (r.media.transcript) out.push(node('p', 'u-ac-transcript', r.media.transcript));
-    return out;
-  }
-  function agentLink(url) {
-    const a = node('a', 'u-ac-link'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    let host = url; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* keep the url */ }
-    a.textContent = 'Open ' + host; return a;
-  }
-  function agentItem(post, i) {
-    const li = node('li', 'u-ac-item ' + i.state); li.value = i.n;
-    if (i.state === 'done') { li.append(node('p', 'u-ac-result', '✓ ' + i.result)); li.title = i.text; return li; }
-    li.append(agentText('u-ac-item-text', i.text));
-    if (i.recommendation) li.append(node('p', 'u-ac-rec-line', 'Recommended: ' + i.recommendation));
-    if (i.buttons.length) {
-      const row = node('div', 'u-ac-buttons'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Answer ' + i.n);
-      for (const b of i.buttons) {
-        const el = button(b.label, () => agentAct('/answer', {post_id: post.id, item: i.n, value: b.value}), 'u-ac-choice');
-        el.setAttribute('aria-pressed', String(b.chosen)); row.append(el);
-      }
-      li.append(row);
-    } else if (i.answer) li.append(node('p', 'u-ac-answer', 'You: ' + i.answer + ' · your agent is on it'));
-    return li;
-  }
-  // Issue 325: the box's sweep card. Links go to Wizard's own inbox views and threads (the top window when framed).
-  function agentCardLink(text, href, cls = 'u-ac-link') {
-    const a = node('a', cls, text); a.href = href; a.target = '_top'; return a;
-  }
-  function agentCard(r) {
-    const c = r.card, out = [];
-    out.push(node('h3', 'u-ac-title', 'Waiting on you' + (c.waiting.length + c.more ? ' (' + (c.waiting.length + c.more) + ')' : '')));
-    if (!c.waiting.length) out.push(node('p', 'u-ac-text', 'Nothing is waiting on you.'));
-    else {
-      const ol = node('ol', 'u-ac-items');
-      c.waiting.forEach((i, n) => {
-        const li = node('li', 'u-ac-item ' + (i.state === 'open' ? 'open' : 'answered')); li.value = n + 1; li.dataset.record = i.id;
-        const title = node('p', 'u-ac-item-text'); title.append(node('strong', '', i.title));
-        if (i.ask && i.ask !== i.title) title.append(node('span', '', ': ' + i.ask));
-        if (i.seen > 1) title.append(node('span', 'u-ac-seen', ' · sweep ' + i.seen));
-        li.append(title);
-        if (i.recommendation) li.append(node('p', 'u-ac-rec-line', 'Recommended: ' + i.recommendation));
-        if (i.state === 'answered') li.append(node('p', 'u-ac-answer', 'You: ' + (i.answer || 'answered') + ' · your agent is on it'));
-        else if (i.state === 'later') li.append(node('p', 'u-ac-answer', 'Later: back on the next sweep'));
-        else if (i.state === 'closed') li.append(node('p', 'u-ac-answer', 'Moved on'));
-        else if (i.confirm) { if (i.link) li.append(agentCardLink('Open to confirm', i.link, 'u-ac-link u-ac-confirm')); else li.append(node('p', 'u-ac-answer', 'Open it in Wizard to confirm')); }
-        else if (i.buttons.length) {
-          const row = node('div', 'u-ac-buttons'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Answer ' + (n + 1));
-          for (const b of i.buttons) row.append(button(b.label, () => agentAct('/door/answer', {post_id: r.id, record: i.id, option: b.value}), 'u-ac-choice'));
-          li.append(row);
-        } else if (i.link) li.append(agentCardLink('Open', i.link));
-        ol.append(li);
-      });
-      out.push(ol);
-    }
-    if (c.more && c.moreLink) out.push(agentCardLink('And ' + c.more + ' more', c.moreLink, 'u-ac-link u-ac-more'));
-    if (c.yes > 0) out.push(button('Yes to all (' + c.yes + ')', () => agentAct('/door/yes-to-all', {post_id: r.id}), 'u-ac-choice u-ac-yes-all'));
-    if (c.done.length) {
-      out.push(node('h3', 'u-ac-title', 'Done'));
-      const ul = node('ul', 'u-ac-done');
-      for (const d of c.done) { const li = node('li'); if (d.link) li.append(agentCardLink(d.title, d.link, 'u-ac-done-link')); else li.textContent = d.title; ul.append(li); }
-      out.push(ul);
-      if (c.doneMore && c.doneLink) out.push(agentCardLink('And ' + c.doneMore + ' more', c.doneLink, 'u-ac-link u-ac-more'));
-    }
-    if (c.counts.length) {
-      const p = node('p', 'u-ac-counts');
-      c.counts.forEach((k, n) => { if (n) p.append(node('span', '', ' · ')); const t = k.label + ': ' + k.count; p.append(k.link ? agentCardLink(t, k.link, 'u-ac-count') : node('span', '', t)); });
-      out.push(p);
-    }
-    return out;
-  }
-  // The chat's first bubble says how it works, like a bot's "What can this bot do?" (Miguel: "how exactly do I use this?").
-  function agentIntro(reports, st) {
-    const box = node('section', 'u-ac-intro'); box.setAttribute('aria-label', 'How this chat works');
-    if (reports) {
-      box.append(node('h3', '', 'Reports'), node('p', '', 'Your agent’s longer write-ups land here: weekly summaries, stats, research. They stay out of the Agent chat so your notes stay short.'));
-      box.append(node('p', '', 'Every notification also shows here as a copy, newest at the bottom. Notifications keeps them as before; anything that needs an answer comes to the Agent chat.'));
-      return box;
-    }
-    const list = node('ol');
-    for (const line of ['Write anything here: a to-do, a link, a photo or a voice note. It is a note to your agent, like Notes to self.',
-      'Your agent never replies to a note. A ✓ under it means your agent picked it up and is working on it.',
-      'Tap Sweep when you have a minute: your agent sends one list of only what needs you, each with its recommendation. Answer with one tap.',
-      'Something urgent comes in here as one line, and only that marks the chat unread.']) list.append(node('li', '', line));
-    box.append(node('h3', '', 'How this chat works'), list);
-    if (!st?.agent?.woken && !st?.agent?.checked) box.append(node('p', 'u-ac-intro-tip', 'First time? Ask your agent once: “Check my Messenger Agent chat and have Messenger wake you when I write.”'));
-    return box;
-  }
-  function paintAgentThread(toBottom = false) {
-    const root = agentChat.root, mode = agentMode(s.person);
-    if (!root?.isConnected || mode !== agentChat.mode) { agentChat.root = null; return; }
-    const st = agentChat.state, reports = mode === 'reports', scroll = root.querySelector('.u-ac-log');
-    if (view.sub) view.sub.textContent = reports ? reportsSub() : agentStatus(st);
-    const key = JSON.stringify([mode, st?.entries, st?.sweep_open, st?.agent, !!st, reports && shownNotices()]);
-    if (!toBottom && key === agentChat.key) return; agentChat.key = key;
-    const near = toBottom || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80, top = scroll.scrollTop;
-    const rows = agentChatRows(st, mode, reports ? shownNotices() : []), kids = [node('div', 'u-spacer'), agentIntro(reports, st)];
-    if (!st) kids.push(node('p', 'u-empty', 'Loading…'));
-    const side = r => r.side;
-    let day = '';
-    rows.forEach((r, i) => {
-      const label = dayLabel(r.at);
-      if (label !== day) { day = label; kids.push(node('p', 'u-day', label)); }
-      const prev = rows[i - 1], next = rows[i + 1];
-      const jp = prev && dayLabel(prev.at) === day && side(prev) === side(r) && r.at - prev.at < 3e5;
-      const jn = next && dayLabel(next.at) === day && side(next) === side(r) && next.at - r.at < 3e5;
-      const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single', out = r.side === 'out';
-      const row = node('div', 'u-row u-ac-row ' + (out ? 'outgoing out' : 'incoming in') + ' pos-' + pos + (r.urgent ? ' urgent' : '') + (r.kind === 'report' || r.kind === 'notification' ? ' report' : '') + (r.kind === 'notification' ? ' u-ac-notice' : ''));
-      row.dataset.id = r.id; row.dataset.direction = out ? 'out' : 'in';
-      const b = node('article', 'u-message u-ac-msg' + (out ? ' outgoing' : ''));
-      if (out) {
-        if (r.media) b.classList.add('u-ac-media'), b.append(...agentMedia(r));
-        if (r.kind === 'ask') b.append(node('p', 'u-text u-ac-ask', 'Sweep'));
-        else if (r.text || !r.media) b.append(agentText('u-text u-ac-text', r.text));
-      } else {
-        if (r.urgent) b.append(node('span', 'u-ac-tag', 'Urgent'));
-        if (r.kind === 'report' || r.kind === 'notification') { const [first, ...rest] = r.text.split('\n'); b.append(node('h3', 'u-ac-title', first)); if (rest.join('\n').trim()) b.append(agentText('u-text u-ac-text', rest.join('\n').trim())); }
-        else if (r.text) b.append(agentText('u-text u-ac-text', r.text));
-        else if (r.card) b.classList.add('u-ac-card'), b.append(...agentCard(r));
-        else if (r.kind === 'sweep' && !r.items?.length) b.append(agentText('u-text u-ac-text', 'Nothing needs you right now.'));
-        if (r.items?.length) { const ol = node('ol', 'u-ac-items'); for (const i of r.items) ol.append(agentItem(r, i)); b.append(ol); }
-        if (r.link) b.append(agentLink(r.link));
-      }
-      const meta = node('footer');
-      if (!out && r.who !== 'Your agent') meta.append(node('span', 'u-ac-who', r.who));
-      meta.append(node('time', '', new Date(r.at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
-      if (out) meta.append(node('span', 'u-status-ic', '✓'));
-      b.append(meta); row.append(b);
-      // Picked up: a ✓ under the note, where a reaction sits in any other chat.
-      if (r.ticked) {
-        const strip = node('div', 'u-reactions'), t = node('span', 'u-react u-ac-tick', '✓');
-        t.setAttribute('aria-label', 'Picked up by your agent'); t.title = 'Picked up by your agent'; strip.append(t); row.append(strip);
-      }
-      kids.push(row);
-    });
-    scroll.replaceChildren(...kids);
-    // The pane can still be settling (fonts, the slide-in), so the newest is put in view again on the next frame.
-    if (near) { scroll.scrollTop = scroll.scrollHeight; requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; }); } else scroll.scrollTop = top;
-    const bar = root.querySelector('.u-ac-bar');
-    if (bar) {
-      const sweep = button(st?.sweep_open ? 'Sweep asked' : 'Sweep', () => agentAct('/sweep', {}), 'u-chip u-ac-sweep');
-      sweep.disabled = !st || !!st.sweep_open;
-      sweep.title = st?.sweep_open ? 'Your agent is putting the list together' : 'One list of what needs you, with one-tap answers';
-      bar.replaceChildren(sweep);
-    }
-    if (st && !document.hidden && near) markAgentRead();
   }
   // Issue 178: the owner picks chats (header ⋯) or every unread chat; his agent keeps a reply drafted there, never sends.
   // The choices and the sent/edited/discarded counts live on the box (api/unified/draft-watch).
@@ -7681,13 +7079,13 @@
   async function inboxMenu(anchor, fromBar = false) {
     const [merges, push] = await Promise.all([call('merge-suggestions').then(r => (r.suggestions || []).length).catch(() => 0), api('api/view/push').then(r => r?.enabled === true).catch(() => false)]);
     const shown = inboxView();
-    const broken = accountsBroken(), eye = agentRowsToggle(agentRowsHidden());
-    // Issue 514: with the one-row header, Settings and the Agent/Reports eye are the first items here.
+    const broken = accountsBroken();
+    // Issue 514: with the one-row header, Settings is the first item here.
     const moved = fitMoved(); // issue 2163: what did not fit the row comes first
-    // wizard-os issue 1205: under Wizard's one app header (Search and ⋯ only) QR, Settings and the eye are here too.
+    // wizard-os issue 1205: under Wizard's one app header (Search and ⋯ only) QR and Settings are here too.
     const barMenu = appHeader() && !hcRow() && bar.ok;
     const top = hcRow() || barMenu ? [...moved, ...(moved.length ? [{head: 'Inbox options'}] : []), {label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
-      {label: eye.label, icon: eye.icon, run: () => flipAgentRows()}, ...(barMenu ? [{label: 'My QR codes', icon: 'qr', run: () => myCodes()}] : [])] : [];
+      ...(barMenu ? [{label: 'My QR codes', icon: 'qr', run: () => myCodes()}] : [])] : [];
     // Issue 547: with the one filter bar there is no + on the list, so New chat leads this menu.
     const fresh = filterBarOn() ? [{label: 'New chat', icon: 'compose', run: () => split.on ? newMessagePane() : newChat()}] : [];
     // From Wizard's title bar the ⋯ stands in for the gear, so Settings follows New chat.
@@ -7897,16 +7295,12 @@
       };
       new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
     }).catch(() => {});
-    // Inbox view (it was in the list's ⋯) and the Agent and Reports rows (they were in the header).
+    // Inbox view (it was in the list's ⋯).
     const viewRow = node('div', 'u-ss-row u-ss-view'), group = node('div', 'u-view-choice'); group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', 'Inbox view');
     const viewText = node('span', 'u-ss-text'); viewText.append(node('span', 'u-ss-nm', 'Inbox view')); viewRow.append(viewText, group);
     const paintView = () => { for (const b of group.children) { const on = b.dataset.view === inboxView(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
     for (const [id, label] of VIEWS) { const b = button(label, () => { setInboxView(id); paintView(); }, 'u-view-btn'); b.dataset.view = id; b.setAttribute('role', 'radio'); group.append(b); }
     paintView(); more.append(viewRow);
-    const rowsToggle = ssToggle('Agent and Reports in the list', 'Your agent\u2019s two chats at the top of Chats', !agentRowsHidden(), () => {
-      flipAgentRows(); rowsToggle.setAttribute('aria-checked', String(!agentRowsHidden()));
-    }, 'u-ss-agent-rows');
-    more.append(rowsToggle);
     body.append(blockedSettings(), kitTryFeatures());
   }
   // An agent's page: what it may do, as one choice per level with its plain words.
@@ -8236,7 +7630,7 @@
   // The fragment is dropped at once so Back/reload never reopens it.
   let linkedChat = null;
   function takeChatLink() {
-    const m = /^#chat=([A-Za-z0-9_-]{1,64}|agent:notes|agent:reports)$/.exec(location.hash); if (!m) return false;
+    const m = /^#chat=([A-Za-z0-9_-]{1,64})$/.exec(location.hash); if (!m) return false;
     linkedChat = m[1];
     try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* keep the fragment */ }
     return true;

@@ -126,12 +126,12 @@ async function threadOn(app, frame, page, label) {
     await r.page.screenshot({path: path.join(out, 'phone-on-filters.png')});
     await menu.getByText('Telegram', {exact: false}).first().click();
     await r.page.waitForTimeout(400);
-    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person:not(.u-agent-row) strong')].map(n => n.textContent)), ['Chloe Martin'], 'a network picked in Filters narrows the list');
+    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person strong')].map(n => n.textContent)), ['Chloe Martin'], 'a network picked in Filters narrows the list');
     assert.match(await r.app.locator('.u-mc-filter').getAttribute('aria-label'), /on$/, 'Filters says a filter is on');
     await r.app.locator('.u-mc-filter').click(); await r.app.locator('.u-filter-menu').getByText('All networks').click(); await r.page.waitForTimeout(300);
     // The tabs switch folders.
     await r.app.locator('.u-seg-btn[data-seg=unread]').click(); await r.page.waitForTimeout(300);
-    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person:not(.u-agent-row) strong')].map(n => n.textContent)), ['Ana Silva', 'Chloe Martin'], 'the Unread tab lists unread chats');
+    assert.deepEqual(await r.frame().evaluate(() => [...document.querySelectorAll('.u-list .u-person strong')].map(n => n.textContent)), ['Ana Silva', 'Chloe Martin'], 'the Unread tab lists unread chats');
     await r.app.locator('.u-seg-btn[data-seg=all]').click(); await r.page.waitForTimeout(300);
     // The search bar opens search.
     await r.app.locator('.u-mc-search').click();

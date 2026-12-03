@@ -146,12 +146,12 @@ const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
       assert.ok(opaque(S.bar.bg) && S.bar.img !== 'none', skin + ': the bar is opaque ' + S.bar.bg);
       assert.ok(S.pills.every(p => p.weight === '600' && p.size === '15px' && /Roboto/.test(p.font)), skin + ': equal-weight words in the skin font ' + JSON.stringify(S.pills.map(p => [p.weight, p.size, p.font])));
       assert.notEqual(a.bg, u.bg, skin + ': the shown pill has its tint');
-      assert.deepEqual(S.tools, ['qr', 'agent-rows', 'search', 'more'], skin + ': in Wizard\'s title bar the list\'s ⋯ takes the gear\'s place ' + JSON.stringify(S.tools));
+      assert.deepEqual(S.tools, ['qr', 'search', 'more'], skin + ': in Wizard\'s title bar the list\'s ⋯ takes the gear\'s place ' + JSON.stringify(S.tools));
       // 2. Unread, then All.
       await tapPill(r, 'unread');
       let U = await look(r.frame);
       assert.ok(U.pills[1].on && !U.pills[0].on, skin + ': Unread is the one shown');
-      assert.deepEqual(U.people.filter(n => !/^(Agent|Reports)/.test(n)).sort(), ['Ana Silva', 'Chloe Martin', 'Team lunch'], skin + ': Unread lists the unread chats ' + JSON.stringify(U.people));
+      assert.deepEqual(U.people.slice().sort(), ['Ana Silva', 'Chloe Martin', 'Team lunch'], skin + ': Unread lists the unread chats ' + JSON.stringify(U.people));
       await tapPill(r, 'all');
       // 3. The menu (issue 574): the phone bar's app menu panel at the right, right above the bar, pointing at Filter.
       await tapPill(r, 'filter');
