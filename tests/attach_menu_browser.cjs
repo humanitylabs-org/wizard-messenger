@@ -1,6 +1,6 @@
 // Issue 285: + in a chat's composer used to open one bare file input, which an Android
 // WebView turns straight into the photo gallery: no camera, no files. Now + opens a small attach menu like
-// Telegram's paperclip (Camera on touch screens, Photo or video, File), and each item opens the matching picker.
+// Telegram's paperclip (Photo or video, Camera on touch screens, File; issue 582: the Chats order), and each item opens the matching picker.
 // Synthetic API, no container and no shell:
 //   PLAYWRIGHT_MODULE=... node tests/attach_menu_browser.cjs [outdir]
 // STATIC_DIR=<other checkout>/static BEFORE=1 runs the first steps against another build (for a before screenshot).
@@ -87,7 +87,7 @@ async function choose(page, button, item) {
     await plus.click();
     const menu = page.locator('.u-menu.u-attach-menu'); await menu.waitFor({timeout: 5000});
     result.phoneItems = await menu.getByRole('menuitem').allInnerTexts();
-    assert.deepEqual(result.phoneItems.map(s => s.trim()), ['Camera', 'Photo or video', 'File']);
+    assert.deepEqual(result.phoneItems.map(s => s.trim()), ['Photo or video', 'Camera', 'File']); // issue 582: photos first, like Chats
     const box = await menu.boundingBox(), plusBox = await plus.boundingBox();
     assert.ok(box.y + box.height <= plusBox.y + 1, 'the menu opens above the composer, not over it');
     await shot('menu');
