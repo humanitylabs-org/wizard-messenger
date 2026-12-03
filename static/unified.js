@@ -4036,7 +4036,7 @@
       } else {
         // Issue 598: no first frame to draw on the phone app (no thumbnail): nothing loads until the tap.
         v.preload = frame ? 'metadata' : 'none'; v.src = m.local || mediaURL(m.id) + (m.media?.thumb || !frame ? '' : '#t=0.1'); box.append(v, node('span', 'u-play', '▶'));
-        if (!m.local && frame) keptVideo(v, mediaURL(m.id), m.media?.thumb ? '' : '#t=0.1');
+        if (!m.local) keptVideo(v, mediaURL(m.id), m.media?.thumb || !frame ? '' : '#t=0.1', frame);
         const dur = m.media?.duration ? node('span', 'u-vdur', fmtDur(m.media.duration)) : null;
         if (dur) box.append(dur);
         full = !m.pending;
@@ -4107,9 +4107,10 @@
   // Issue 320: a video this phone already downloaded plays from the phone. The bubble swaps to the kept copy before
   // anything has played; a few kept blob: URLs are reused across repaints and the oldest are let go.
   const videoBlobs = new Map();
-  function keptVideo(v, url, frag) {
+  function keptVideo(v, url, frag, warm = true) {
     if (!photoCache.has(url)) return;
-    const use = blob => { if (blob && v.paused && !v.currentTime) { v.src = blob + frag; v.dataset.kept = '1'; v.preload = 'auto'; } };
+    // Issue 598: with no first frame wanted the phone's copy is only the source for the tap; nothing is decoded before.
+    const use = blob => { if (blob && v.paused && !v.currentTime) { v.src = blob + frag; v.dataset.kept = '1'; if (warm) v.preload = 'auto'; } };
     if (videoBlobs.has(url)) { use(videoBlobs.get(url)); return; }
     photoCache.match(url).then(blob => {
       if (!blob) return;
