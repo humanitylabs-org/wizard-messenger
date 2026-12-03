@@ -64,10 +64,47 @@ const UA = 'Mozilla/5.0 (Linux; Android 15; SM-S938B Build/AP3A; wv) AppleWebKit
       const text = await page.locator('.u-thread-body').innerText();
       for (const id of ['$text', '$location', '$contact', '$last']) check(await page.locator(`.u-row[data-id="${id}"]`).count() === 1, `${name}: ${id} is shown`);
       check(!/mxc:\/\//.test(text), `${name}: no media address shown as text`);
+      // The LINE video has no thumbnail: on the phone app nothing of it loads until it is tapped (no first frame).
+      const vid = await page.locator('.u-row[data-id="$video"] video').evaluate(v => ({preload: v.preload, src: v.getAttribute('src'), poster: v.poster.slice(0, 21), state: v.readyState}));
+      check(vid.preload === 'none' && !/#t=/.test(vid.src) && vid.poster === 'data:image/gif;base64' && vid.state === 0, `${name}: the thumbless LINE video draws no first frame on the phone ${JSON.stringify(vid)}`);
     }
     await page.locator('.u-back').first().tap();
     await page.locator('.u-person').first().waitFor();
   }
+  // The page goes down with a chat open (a renderer crash, as the phone app saw): the next start opens that chat with
+  // plain placeholders for its photos, videos and stickers; one tap loads one, Show media loads them all.
+  await page.locator('.u-person', {hasText: 'Aiko'}).first().tap();
+  await page.locator('.u-thread-body .u-row').first().waitFor({timeout: 30000});
+  await page.waitForTimeout(1000);
+  await Promise.race([cdp.send('Page.crash').catch(() => {}), new Promise(f => setTimeout(f, 3000))]); console.log('page crashed with the chat open');
+  await page.waitForTimeout(500);
+  const again = await ctx.newPage(); again.on('pageerror', e => errors.push(e.message));
+  await again.goto(st.origin + '/');
+  await again.locator('.u-person').first().waitFor({timeout: 30000});
+  await again.locator('.u-person', {hasText: 'Aiko'}).first().tap();
+  await again.locator('.u-thread-body .u-row').first().waitFor({timeout: 30000});
+  await again.waitForTimeout(1500);
+  const plain = await again.locator('.u-thread-body .u-media.plain').count(), loaded = await again.locator('.u-thread-body .u-media img, .u-thread-body .u-media video').count();
+  check(await again.locator('.u-plain-note').count() === 1, 'after the crash: the chat says its media show as placeholders');
+  check(plain >= 4 && loaded === 0, `after the crash: media are plain placeholders (${plain} placeholders, ${loaded} loaded)`);
+  check(await again.locator('.u-row[data-id="$text"]').count() === 1 && await again.locator('.u-row[data-id="$last"]').count() === 1, 'after the crash: the messages still show');
+  await again.screenshot({path: path.join(out, 'line-chat-after-crash.png')});
+  await again.locator('.u-row[data-id="$photo"] .u-media.plain').tap();
+  await again.waitForTimeout(500);
+  check(await again.locator('.u-row[data-id="$photo"] .u-media img').count() === 1, 'after the crash: tapping a placeholder loads that photo');
+  await again.getByRole('button', {name: 'Show media'}).tap();
+  await again.waitForTimeout(800);
+  check(await again.locator('.u-thread-body .u-media.plain').count() === 0 && await again.locator('.u-plain-note').count() === 0, 'Show media: every photo and video loads again');
+  // A normal leave (Back, then a reload) leaves no mark: nothing turns plain.
+  await again.locator('.u-person', {hasText: 'Kyoto trip'}).first().waitFor({state: 'attached'}).catch(() => {});
+  await again.locator('.u-back').first().tap();
+  await again.locator('.u-person', {hasText: 'Kyoto trip'}).first().tap();
+  await again.locator('.u-thread-body .u-row').first().waitFor({timeout: 30000});
+  await again.reload(); // Messenger comes back in the same chat after a reload
+  await again.locator('.u-thread-body .u-row').first().waitFor({timeout: 30000});
+  await again.waitForTimeout(1000);
+  check(await again.locator('.u-plain-note').count() === 0, 'a reload (no crash) keeps media as they were');
+  check(!errors.filter(e => e !== 'PAGE CRASHED').length, `no page error ${JSON.stringify(errors)}`);
   await browser.close();
   if (failed) { console.log(`FAILED ${failed}`); process.exit(1); }
   console.log('ALL OK');
