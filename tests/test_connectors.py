@@ -222,6 +222,9 @@ class ConnectorTests(unittest.TestCase):
         # The bridge saves its E2EE secure file under data/ relative to its working directory /data.
         compose = (root / 'runtipi/docker-compose.yml').read_text()
         self.assertIn('mkdir -p /data/tmp /data/data && rm -rf /data/tmp/*; exec /usr/bin/matrix-line', compose)
+        # The recipe runs the image bridges.yml built from it (sha-098d1c0, revision label 6ea0619), not the 72c7a51 one.
+        self.assertNotIn('wizard-line-bridge:sha-b1c581236bc09568bf781ab54b0d88da7576343e', compose)
+        self.assertIn('wizard-line-bridge:sha-098d1c03508f40dfe721302bc39b9c396c2a386d@sha256:098f56d7', compose)
 
     def test_slack_bridge_retries_and_catches_up(self):
         # Issue 562: v0.2610.0 gave up for good after one failed start-up request and lost what came in while its
