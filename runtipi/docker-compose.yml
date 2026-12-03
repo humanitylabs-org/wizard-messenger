@@ -13,6 +13,8 @@ services:
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
     volumes:
       - ${APP_DATA_DIR}/data:/data
+    # Issue 583: a one-shot job on Messenger's image; the image's HEALTHCHECK probes Messenger's own port.
+    healthcheck: {disable: true}
     restart: "no"
     labels:
       runtipi.managed: 'false'
@@ -174,6 +176,14 @@ services:
     depends_on:
       unified-init: {condition: service_completed_successfully}
     networks: [call-lane, matrix-lane]
+    # Issue 583: its own check, not the image's (that one probes Messenger's :8765, which only `messenger` serves).
+    # Healthy while idle (calls off); with calls on, lk-jwt-service must answer its /healthz.
+    healthcheck:
+      test: [CMD-SHELL, "test ! -f /calls/enabled || python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     stop_grace_period: 10s
     restart: unless-stopped
   call-tunnel:
@@ -185,7 +195,7 @@ services:
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
-      - 'trap "kill $$p 2>/dev/null; exit 0" TERM INT; while :; do until [ -f /calls/enabled ] && [ -s /calls/tunnel-token ]; do sleep 2 & wait $$!; done; /usr/local/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:0 run --token-file /calls/tunnel-token & p=$$!; while [ -f /calls/enabled ] && [ -s /calls/tunnel-token ] && kill -0 $$p 2>/dev/null; do sleep 2 & wait $$!; done; kill $$p 2>/dev/null; wait $$p; done'
+      - 'trap "kill $$p 2>/dev/null; exit 0" TERM INT; while :; do until [ -f /calls/enabled ] && [ -s /calls/tunnel-token ]; do sleep 2 & wait $$!; done; /usr/local/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run --token-file /calls/tunnel-token & p=$$!; while [ -f /calls/enabled ] && [ -s /calls/tunnel-token ] && kill -0 $$p 2>/dev/null; do sleep 2 & wait $$!; done; kill $$p 2>/dev/null; wait $$p; done'
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -197,6 +207,14 @@ services:
     depends_on:
       unified-init: {condition: service_completed_successfully}
     networks: [tunnel-lane, call-egress]
+    # Issue 583: its own check, not the image's (that one probes Messenger's :8765). Healthy while idle (calls off or
+    # no tunnel yet); while it runs, cloudflared's /ready (loopback metrics port) is 200 only with a live connection.
+    healthcheck:
+      test: [CMD-SHELL, "test ! -f /calls/enabled || test ! -s /calls/tunnel-token || python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:20241/ready', timeout=3)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     stop_grace_period: 10s
     restart: unless-stopped
   telegram:
@@ -273,6 +291,9 @@ services:
       MESSENGER_CONNECTORS: ${MESSENGER_CONNECTORS:-}
     volumes:
     - ${APP_DATA_DIR}/data:/data
+    # Issue 583: a one-shot job on Messenger's image; the image's HEALTHCHECK probes Messenger's own port.
+    healthcheck:
+      disable: true
     depends_on:
       unified-init:
         condition: service_completed_successfully
