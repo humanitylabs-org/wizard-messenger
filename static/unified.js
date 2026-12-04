@@ -383,24 +383,6 @@
     else { b = Math.min(n - 1, b + o.page); if (b - a + 1 > o.max) a = b - o.max + 1; }
     return {start: keys[a], end: b >= n - 1 ? null : keys[b]};
   }
-  // Issue 598: a chat that was open when Messenger's page went down (the phone app rebuilds its page after a crash)
-  // reopens with plain placeholders for its photos, videos and stickers, so the same media can't take it down again.
-  // `mark` is the chat that was open ({id, at}, written while one is open, removed when it closes or the page is left
-  // normally); `plain` maps chat id -> until (ms). Returns the plain map to keep: the marked chat added for PLAIN_MS,
-  // ended entries dropped.
-  const PLAIN_MS = 7 * 864e5;
-  function plainAfterStart(mark, plain, now) {
-    const out = {};
-    for (const [id, until] of Object.entries(plain && typeof plain === 'object' ? plain : {})) if (typeof until === 'number' && until > now) out[id] = until;
-    if (mark && typeof mark.id === 'string' && mark.id && typeof mark.at === 'number' && now - mark.at < PLAIN_MS) out[mark.id] = now + PLAIN_MS;
-    return out;
-  }
-  // What a plain placeholder says for one media message (no picture, no file is loaded until it is tapped).
-  function plainMediaLabel(m) {
-    if (m?.msgtype === 'm.sticker' || m?.media?.sticker) return 'Sticker';
-    if (m?.media?.gif) return 'GIF';
-    return m?.msgtype === 'm.video' ? '🎬 Video' : '📷 Photo';
-  }
   // The download queue: one or two at a time, low priority, paused while busy() (the owner is loading something) or
   // while allowed() says no. Each file is kept in Cache Storage (open() gives the cache, or null without one) and
   // listed in index ({load, save}) with its size. Over cap, videos go first, then view copies, oldest first, then
@@ -1039,7 +1021,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1050,25 +1032,9 @@
   // A letter outside the Latin script (Thai, Cyrillic, CJK…) offers Translate; English never does.
   const foreignScript = t => /(?![\p{Script=Latin}])\p{L}/u.test(t || '');
   const shown = {}; // message id -> 'translated' | 'original' for on-tap translation
-  // Issue 598: chats whose media show as plain placeholders (plainAfterStart), and the media tapped open in them.
-  // OPEN_KEY names the chat open right now; a start that still finds it means the page went down with that chat open.
-  const PLAIN_KEY = 'messenger.plainMedia', OPEN_KEY = 'messenger.openChat';
-  let plainChats = {};
-  try {
-    plainChats = plainAfterStart(JSON.parse(localStorage.getItem(OPEN_KEY) || 'null'), JSON.parse(localStorage.getItem(PLAIN_KEY) || 'null'), Date.now());
-    localStorage.removeItem(OPEN_KEY);
-    if (Object.keys(plainChats).length) localStorage.setItem(PLAIN_KEY, JSON.stringify(plainChats)); else localStorage.removeItem(PLAIN_KEY);
-  } catch { plainChats = {}; }
-  const plainShown = new Set();
-  const plainChat = () => !!(s.person && plainChats[s.person]);
-  function markOpenChat(leaving = false) {
-    try { if (s.person && !leaving && !document.hidden) localStorage.setItem(OPEN_KEY, JSON.stringify({id: s.person, at: Date.now()})); else localStorage.removeItem(OPEN_KEY); } catch { /* no storage: no guard */ }
-  }
-  function showPlainMedia() {
-    delete plainChats[s.person];
-    try { localStorage.setItem(PLAIN_KEY, JSON.stringify(plainChats)); } catch { /* this visit only */ }
-    els.clear(); paintThread();
-  }
+  // Issue 623: the plain-placeholder guard of issue 598 is gone; drop what it left on a phone so marked chats show
+  // their photos again at once.
+  try { localStorage.removeItem('messenger.plainMedia'); localStorage.removeItem('messenger.openChat'); } catch { /* no storage */ }
   const onDevice = new Map(); // message id -> {original, text}: translated on this device (issue 199), never sent to the box
   const deviceText = m => { const t = onDevice.get(m.id); return t && t.original === m.original ? t.text : null; };
   // Issue 204 (on for everyone): auto-translate chats translate on this device when the browser has a
@@ -1276,7 +1242,7 @@
     if (updateHold && updateHold.reason !== reason) { updateHold.h.release(); updateHold = null; }
     if (reason && !updateHold) updateHold = {reason, h: window.WizardApp.update.hold(reason)};
   }
-  function inChat(on) { if (on) document.documentElement.dataset.inChat = ''; else delete document.documentElement.dataset.inChat; syncKeys(); markOpenChat(); }
+  function inChat(on) { if (on) document.documentElement.dataset.inChat = ''; else delete document.documentElement.dataset.inChat; syncKeys(); }
   // ---------- keyboard (Wizard app-key contract, 16.15; ⌥ anchor 16.18) ----------
   // Gmail-style keys, each held with left ⌥ (16.18: Wizard's one anchor): j/k = next/previous chat in the order the
   // list shows, r = reply (focus the open chat's composer), / = search chats, n = new chat (on the compose button). Each key is a real control marked
@@ -3708,14 +3674,6 @@
     if (auto) autoTranslate(view.id);
     const kids = [node('div', 'u-spacer')];
     if (t.has_more) kids.push(node('p', 'u-older', 'Loading earlier messages…'));
-    const plain = plainChat();
-    if (plain) {
-      if (view.plainNote?.chat !== view.id) {
-        const note = node('p', 'u-older u-plain-note', 'The app restarted while this chat was open, so its photos and videos show as placeholders. Tap one to load it. ');
-        note.append(button('Show media', showPlainMedia, 'secondary')); note.chat = view.id; view.plainNote = note;
-      }
-      kids.push(view.plainNote);
-    }
     let day = '';
     const side = m => (m.outgoing ? 'o' : 'i' + (m.sender || ''));
     const posts = albumPosts(t.messages);
@@ -3741,7 +3699,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = m.outgoing && p.peer_read_ts >= m.timestamp;
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, shown[m.id], plain && !plainShown.has(m.id), translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending])]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -3752,7 +3710,7 @@
     if (!t.messages.length) kids.push(node('p', 'u-empty', 'No messages yet. Say hi 👋'));
     // Download the newest few voice notes from others now, so Play starts at once.
     t.messages.filter(m => m.media?.voice && !m.outgoing && !m.deleted && !m.local).slice(-6).forEach(m => player.preload(mediaURL(m.id)));
-    if (!plain) primeChatCopies(t.messages); // issue 348: the newest photos' view copies are ready before a tap
+    primeChatCopies(t.messages); // issue 348: the newest photos' view copies are ready before a tap
     const before = scroll.scrollHeight - scroll.scrollTop, top = scroll.scrollTop;
     const old = [...scroll.children];
     // Issue 598: the window moved (older or newer posts drawn, the far edge let go): the bubble at the top of the
@@ -4169,17 +4127,7 @@
       videoNear.unobserve(e.target);
     }
   }, {rootMargin: '50% 0px'}) : null;
-  // Issue 598: in a chat that was open when the page went down, a media message is a plain placeholder until tapped.
-  function plainMedia(m) {
-    const box = node('button', 'u-media plain unsized'); box.type = 'button'; box.message = m;
-    const label = plainMediaLabel(m), said = node('span', 'u-broken');
-    said.append(node('span', '', label), node('small', '', 'Tap to load'));
-    box.setAttribute('aria-label', label.replace(/^\S+ /, '') + '. Tap to load'); box.append(said);
-    box.onclick = () => { plainShown.add(m.id); box.replaceWith(visualMedia(m)); };
-    return box;
-  }
   function visualMedia(m) {
-    if (!m.pending && !m.local && plainChat() && !plainShown.has(m.id)) return plainMedia(m);
     const box = node('button', 'u-media'); box.type = 'button';
     const sticker = isSticker(m), loop = m.msgtype === 'm.video' && (m.media?.gif || m.media?.sticker);
     box.setAttribute('aria-label', sticker ? 'Sticker' : m.media?.gif ? 'GIF' : m.msgtype === 'm.video' ? 'Play video' : 'Open photo');
@@ -8161,8 +8109,6 @@
   window.visualViewport?.addEventListener('resize', () => { if (s.person && view.scroll && view.bottom !== false) view.scroll.scrollTop = view.scroll.scrollHeight; });
   // After a reload, come back to the same tab and chat (saved on pagehide).
   // Any reload (a Wizard update, the Reload strip) comes back on the same tab and chat.
-  window.addEventListener('pagehide', () => markOpenChat(true));
-  document.addEventListener('visibilitychange', () => markOpenChat());
   window.addEventListener('pagehide', () => { try { if (s.ready || s.tab) sessionStorage.setItem('messenger.resume', JSON.stringify({tab: s.tab, person: s.person, nativeGroup: s.nativeGroup})); } catch { /* fresh start */ } });
   // Wizard inbox "Open" (api/inbox item `open`): `#chat=<chat id>` opens that chat, now or once Messenger is ready.
   // The fragment is dropped at once so Back/reload never reopens it.
