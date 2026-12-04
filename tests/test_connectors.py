@@ -234,7 +234,8 @@ class ConnectorTests(unittest.TestCase):
         self.assertEqual(pin['tag'], 'v0.2611.0')
         compose = (root / 'runtipi/docker-compose.yml').read_text()
         self.assertIn('image: ' + pin['image'], compose)
-        self.assertEqual(compose.count('mautrix/slack@'), 1)
+        self.assertEqual(compose.count('mautrix-slack@'), 1)  # GHCR copy of upstream_image (issue 584)
+        self.assertEqual(pin['image'].split('@')[1], pin['upstream_image'].split('@')[1])
 
     def test_slack_personal_flow_not_bot_app(self):
         setup_connectors(self.root, ('slack',))

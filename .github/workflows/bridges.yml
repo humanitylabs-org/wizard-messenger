@@ -1,4 +1,5 @@
 name: Publish bridge images
+# Also mirrors the pinned mautrix bridge images to GHCR by digest (job mirror, issue 584).
 # Builds the connector bridges that have no public upstream image (LINE: beeper/line, MIT; ChatGPT Dots:
 # beeper/chatgpt-dots, AGPL-3.0; Signal native albums: mautrix/signal v0.2610.0 + plumbing/signal-bridge/albums.patch,
 # AGPL-3.0) from pinned upstream commits, natively on amd64 and arm64 GitHub-hosted runners, smoke-tests each binary,
@@ -9,11 +10,11 @@ on:
   push:
     branches: [main]
     paths: [.github/workflows/bridges.yml, plumbing/line.Dockerfile, plumbing/line-own-read-sync.patch, plumbing/connectors-provenance.json,
-            'plumbing/signal-bridge/**']
+            plumbing/mirrored-images.json, 'plumbing/signal-bridge/**']
   pull_request:
     branches: [main]
     paths: [.github/workflows/bridges.yml, plumbing/line.Dockerfile, plumbing/line-own-read-sync.patch, plumbing/connectors-provenance.json,
-            'plumbing/signal-bridge/**']
+            plumbing/mirrored-images.json, 'plumbing/signal-bridge/**']
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -107,6 +108,47 @@ jobs:
       - name: Push per-architecture images
         if: github.event_name != 'pull_request'
         run: docker push "$LINE" && docker push "$DOTS" && docker push "$SIGNAL"
+  mirror:
+    # Issue 584: copy each pinned third-party bridge image (plumbing/mirrored-images.json) to GHCR byte for byte, so
+    # the Store recipe pulls only from ghcr.io and Docker Hub. Also on same-repo pull requests: the recipe's new pin
+    # must already be pullable when the PR merges. Copies are digest-preserving and checked anonymously.
+    if: >-
+      github.repository == 'humanitylabs-org/wizard-messenger' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy pinned upstream digests to GHCR
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+          printf '%s' "$GHCR_TOKEN" | skopeo login ghcr.io -u "$GHCR_USER" --password-stdin
+          python3 -c "import json
+          for i in json.load(open('plumbing/mirrored-images.json'))['images']: print(i['service'], i['upstream_image'], i['image'])" |
+          while read -r service upstream image; do
+            digest=${upstream#*@}
+            test "${image#*@}" = "$digest"
+            repo=${image%@*}
+            if skopeo inspect --raw --no-creds "docker://$image" >/dev/null 2>&1; then
+              echo "$service: $image already mirrored"
+            else
+              # A brand-new GHCR package can answer write_package denied for a moment after its first blob: retry.
+              for try in 1 2 3 4 5; do
+                skopeo copy --all --preserve-digests --retry-times 3 "docker://$upstream" "docker://$repo:$service-${digest#sha256:}" && break
+                test "$try" -lt 5 || exit 1
+                sleep $((try * 20))
+              done
+            fi
+            got=$(skopeo inspect --raw --no-creds "docker://$image" | sha256sum | cut -d' ' -f1)
+            test "sha256:$got" = "$digest" || { echo "$service: $image digest is sha256:$got, upstream $digest"; exit 1; }
+            echo "$service: $upstream -> $image (anonymous pull, same digest)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
   publish:
     needs: build
     if: github.event_name != 'pull_request'

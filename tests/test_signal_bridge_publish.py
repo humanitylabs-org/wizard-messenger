@@ -46,7 +46,9 @@ class SignalBridgePublishTests(unittest.TestCase):
         signal = yaml.safe_load((ROOT / 'runtipi/docker-compose.yml').read_text())['services']['signal']
         digest = self.prov['published_image']['digest']
         if digest is None:
-            self.assertEqual(signal['image'], self.prov['upstream_image'])
+            # Issue 584: the byte-identical GHCR copy of upstream_image (same digest), not dock.mau.dev itself.
+            self.assertEqual(signal['image'], self.prov['mirror_image'])
+            self.assertEqual(signal['image'].split('@')[1], self.prov['upstream_image'].split('@')[1])
         else:
             self.assertIn('ghcr.io/humanitylabs-org/wizard-signal-bridge:', signal['image'])
             self.assertTrue(signal['image'].endswith('@' + digest))
