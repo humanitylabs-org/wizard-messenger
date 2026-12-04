@@ -4652,6 +4652,41 @@ class UnifiedInbox:
                 threading.Thread(target=receipt, daemon=True).start()
         return {'ok': True}
 
+    def read_all(self, payload):
+        """Issue 585 (switch mark-all-read): Mark all read. Every chat and group with an unread incoming message gets
+        the read mark per-chat Mark as read gives it (its newest incoming message up to `timestamp`), and the networks
+        get their read receipts, one after another in one background thread."""
+        if not self.switch_on('mark-all-read'):
+            fail('feature_off', 'Mark all read is switched off', 404)
+        stamp = payload.get('timestamp')
+        if not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < 0:
+            fail('invalid_input', 'Missing read position')
+        with self.store.db() as db:
+            rows = db.execute(
+                'SELECT i.id,i.network,i.address,m.id,m.timestamp,i.person_id FROM identity i JOIN message m ON m.id=('
+                'SELECT id FROM message WHERE identity_id=i.id AND outgoing=0 AND deleted=0 AND timestamp<=? '
+                'ORDER BY timestamp DESC LIMIT 1) '
+                "WHERE m.timestamp>i.last_read_ts AND i.kind IN ('person','group')", (stamp,)).fetchall()
+            for identity_id, _, _, _, ts, _ in rows:
+                db.execute('UPDATE identity SET last_read_ts=MAX(last_read_ts,?),seq=? WHERE id=?',
+                           (ts, self.store.next_seq(), identity_id))
+        receipts = []
+        for _, network, address, message_id, _, _ in rows:
+            if network in MATRIX_NETWORKS:
+                receipts.append((address, self.store.message(message_id).get('source_event') or message_id))
+        if rows:
+            self.store.changed()
+
+        def send():
+            for address, event_id in receipts:
+                try:
+                    self.mx(self.room(address) + '/receipt/m.read/' + quote(event_id, safe=''), 'POST', {})
+                except EngineError:
+                    pass
+        if receipts:
+            threading.Thread(target=send, name='read-all', daemon=True).start()
+        return {'ok': True, 'chats': len({r[5] for r in rows})}
+
     def set_typing(self, person_id, payload):
         _, identity = self.channel(person_id)
         if identity['network'] in MATRIX_NETWORKS:
@@ -4777,6 +4812,9 @@ class UnifiedInbox:
             # Issue 397, owner session only: no agent capability maps here and there is no MCP tool.
             import group_create
             return group_create.dispatch(self, method, suffix[1:], payload, query, raw)
+        if suffix == ['read-all'] and method == 'POST':
+            # Issue 585 (switch mark-all-read), owner session only: no agent capability maps here and there is no MCP tool.
+            return self.read_all(payload)
         if suffix == ['sync'] and method == 'POST':
             # The background long-poll keeps the store current; this answers at once.
             return {'state': 'syncing' if self.sync_lock.locked() else 'ready', 'error': self.store.get('sync_error') or None}
