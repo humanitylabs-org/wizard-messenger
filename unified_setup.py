@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import stat
 import synapse_postgres
 import calls
 
@@ -28,6 +29,37 @@ def write_secret(path, value):
         f.flush()
         os.fsync(f.fileno())
     tmp.replace(path)
+
+
+def own(top, uid=1000, gid=1000, walk=True):
+    """Give `top` and everything under it to uid:gid, changing only what is not theirs already.
+
+    wizard-app-manager issue 1215: this runs before every Messenger start, also during an app update while the app is
+    down. A chown on each of a used Messenger's tens of thousands of files (Synapse media, the media cache) took
+    seconds every time; one lstat each is cheap and nearly every file is already right. Links are changed, never
+    followed, and nothing outside `top` is touched. walk=False changes `top` alone."""
+    def fix(path, st):
+        if st.st_uid != uid or st.st_gid != gid:
+            os.chown(path, uid, gid, follow_symlinks=False)
+    top = os.fspath(top)
+    try:
+        st = os.lstat(top)
+    except FileNotFoundError:
+        return
+    fix(top, st)
+    folders = [top] if walk and stat.S_ISDIR(st.st_mode) else []
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    try:
+                        fix(entry.path, entry.stat(follow_symlinks=False))
+                        if entry.is_dir(follow_symlinks=False):
+                            folders.append(entry.path)
+                    except FileNotFoundError:
+                        continue
+        except (FileNotFoundError, NotADirectoryError):
+            continue
 
 
 def setup(root):
@@ -134,8 +166,7 @@ def setup(root):
     calls.prepare(root)
     # Each runtime is uid 1000, including Synapse (explicit compose override).
     if os.getuid() == 0:
-        for p in [root, *root.rglob('*')]:
-            os.chown(p, 1000, 1000)
+        own(root)
 
 
 if __name__ == '__main__':

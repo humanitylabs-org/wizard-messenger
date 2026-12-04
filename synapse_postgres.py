@@ -64,7 +64,7 @@ def database(root):
 def history(root):
     """The raised caps, or None. The bridges' configs are written before Synapse's container moves the database, so
     they already count on the move unless it failed; once a move failed they are back to the SQLite caps until it
-    succeeds. Messenger starts after Synapse, so it sees the outcome."""
+    succeeds. Messenger may start while Synapse still moves it; it reads this once when it starts."""
     if status(Path(root) / 'matrix').get('state') == 'failed':
         return None
     return dict(HISTORY)

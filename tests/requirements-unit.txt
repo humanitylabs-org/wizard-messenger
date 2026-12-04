@@ -5,6 +5,8 @@ cryptography
 cbor2
 httpx
 fastapi
+# fastapi 0.165 calls get_logger() the old way; opentelemetry-api 1.46 broke it (4 Dec 2026).
+opentelemetry-api<1.46
 webauthn
 pyOpenSSL
 pywebpush
