@@ -1,0 +1,49 @@
+{
+  "about": "Third-party bridge images the Store recipe runs, copied byte for byte (same manifest digest) to GHCR by the mirror job in .github/workflows/bridges.yml, so Messenger installs wherever ghcr.io is reachable even when the upstream registry is not (issue 584). To move a pin: change upstream_image and image here and in runtipi/docker-compose.yml together; the mirror job copies the new digest on the pull request.",
+  "allowed_upstream_registries": [
+    "ghcr.io",
+    "docker.io"
+  ],
+  "images": [
+    {
+      "service": "whatsapp",
+      "upstream_image": "dock.mau.dev/mautrix/whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391",
+      "image": "ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391"
+    },
+    {
+      "service": "signal",
+      "upstream_image": "dock.mau.dev/mautrix/signal@sha256:39afa721aa69472b2e91c75bd7d81a739e47f7e480fc0ff5ac8247af28eb2d0a",
+      "image": "ghcr.io/humanitylabs-org/mautrix-signal@sha256:39afa721aa69472b2e91c75bd7d81a739e47f7e480fc0ff5ac8247af28eb2d0a"
+    },
+    {
+      "service": "slack",
+      "upstream_image": "dock.mau.dev/mautrix/slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e",
+      "image": "ghcr.io/humanitylabs-org/mautrix-slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e"
+    },
+    {
+      "service": "instagram",
+      "upstream_image": "dock.mau.dev/mautrix/meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
+      "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d"
+    },
+    {
+      "service": "facebook",
+      "upstream_image": "dock.mau.dev/mautrix/meta@sha256:ddb17fb65f52e2166ed73643f47b95a4638521150f7434087f4e0423680b0b1e",
+      "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:ddb17fb65f52e2166ed73643f47b95a4638521150f7434087f4e0423680b0b1e"
+    },
+    {
+      "service": "twitter",
+      "upstream_image": "dock.mau.dev/mautrix/twitter@sha256:7f70378b4bd00530f790c9282ff844cefd7900be955c998012b30ebbebc158cd",
+      "image": "ghcr.io/humanitylabs-org/mautrix-twitter@sha256:7f70378b4bd00530f790c9282ff844cefd7900be955c998012b30ebbebc158cd"
+    },
+    {
+      "service": "linkedin",
+      "upstream_image": "dock.mau.dev/mautrix/linkedin@sha256:db88d8c2c4a0397d00777f856771a7d3174ee4ec0436a1fd5f56330cb91cb6b0",
+      "image": "ghcr.io/humanitylabs-org/mautrix-linkedin@sha256:db88d8c2c4a0397d00777f856771a7d3174ee4ec0436a1fd5f56330cb91cb6b0"
+    },
+    {
+      "service": "gmessages",
+      "upstream_image": "dock.mau.dev/mautrix/gmessages@sha256:afeca2d14a01fac919c8fb94b04bf812db78e29425ceafe042508d7aea9e50a8",
+      "image": "ghcr.io/humanitylabs-org/mautrix-gmessages@sha256:afeca2d14a01fac919c8fb94b04bf812db78e29425ceafe042508d7aea9e50a8"
+    }
+  ]
+}

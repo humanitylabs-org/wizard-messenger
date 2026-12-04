@@ -1,7 +1,8 @@
 {
   "whatsapp": {
     "tag": "v0.2610.0",
-    "image": "dock.mau.dev/mautrix/whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391",
+    "image": "ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391",
+    "upstream_image": "dock.mau.dev/mautrix/whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391",
     "manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -41,6 +42,7 @@
     "template_sha256": "2fb8e1ede596b0e144bf8ad81b7f90cf84632a3f8ddf5d84e0f9b94aea51d518",
     "source": "https://github.com/mautrix/signal/tree/v0.2610.0",
     "upstream_image": "dock.mau.dev/mautrix/signal@sha256:39afa721aa69472b2e91c75bd7d81a739e47f7e480fc0ff5ac8247af28eb2d0a",
+    "mirror_image": "ghcr.io/humanitylabs-org/mautrix-signal@sha256:39afa721aa69472b2e91c75bd7d81a739e47f7e480fc0ff5ac8247af28eb2d0a",
     "upstream_manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -96,7 +98,8 @@
   },
   "slack": {
     "tag": "v0.2611.0",
-    "image": "dock.mau.dev/mautrix/slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e",
+    "image": "ghcr.io/humanitylabs-org/mautrix-slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e",
+    "upstream_image": "dock.mau.dev/mautrix/slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e",
     "manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -127,7 +130,8 @@
   },
   "instagram": {
     "tag": "v0.2610.0",
-    "image": "dock.mau.dev/mautrix/meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
+    "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
+    "upstream_image": "dock.mau.dev/mautrix/meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
     "manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
