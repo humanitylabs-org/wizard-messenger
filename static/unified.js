@@ -354,6 +354,35 @@
   // stays black with its play button, and the video loads when tapped.
   const phoneApp = ua => /WizardOS-Android\//.test(ua || '');
   function firstFrameWanted(ua, thumb) { return !!thumb || !phoneApp(ua); }
+  // Issue 598 (reopened 4 Dec): Android ended the phone app's Messenger page at 400-600 MB. An open chat drew every
+  // message it had ever loaded: all the history scrolled back through, everything that arrived while the app ran, and
+  // a reopened chat drew its whole cache at once. Each bubble with a photo or sticker keeps its decoded picture, so a
+  // busy LINE chat grew the page without end. Now the chat draws a window of at most THREAD_SHOWN.max posts: the newest
+  // `first` on open, `page` more each time the reader nears either edge (the far edge is let go), and a post it must
+  // show (the unread divider, a jump) with `around` posts above it and as many after it as fit.
+  const THREAD_SHOWN = {first: 60, page: 60, max: 200, around: 10};
+  // keys: post keys oldest first. win: {start, end} keys of the first and last drawn post (end null = up to the newest;
+  // start null = the newest `first`; whole: everything from start to the newest, as for the unread run, which the
+  // divider only reaches back 300 messages for). focus: a key that must be drawn (the unread divider, a jump).
+  // Returns indexes [a, b].
+  function threadWindow(keys, win = {}, focus = null, o = THREAD_SHOWN) {
+    const n = keys.length; if (!n) return [0, -1];
+    const at = k => (k == null ? -1 : keys.indexOf(k));
+    let b = win.end == null ? n - 1 : at(win.end); if (b < 0) b = n - 1;
+    let a = win.start == null ? -1 : at(win.start); if (a < 0 || a > b) a = Math.max(0, b - o.first + 1);
+    const f = at(focus);
+    if (f >= 0 && (f < a || f > b)) { a = Math.max(0, f - o.around); b = win.whole ? n - 1 : Math.min(n - 1, a + o.max - 1); }
+    else if (f >= 0 && f - a + 1 > o.max) a = f - o.around;
+    if (b - a + 1 > o.max && !win.whole) { if (f >= 0 && f - a < o.max) b = a + o.max - 1; else a = b - o.max + 1; }
+    return [a, b];
+  }
+  // Move the window `page` posts towards the older ('up') or newer ('down') end; the other edge follows at `max`.
+  function threadShift(keys, [a, b], dir, o = THREAD_SHOWN) {
+    const n = keys.length; if (!n) return {start: null, end: null};
+    if (dir === 'up') { a = Math.max(0, a - o.page); if (b - a + 1 > o.max) b = a + o.max - 1; }
+    else { b = Math.min(n - 1, b + o.page); if (b - a + 1 > o.max) a = b - o.max + 1; }
+    return {start: keys[a], end: b >= n - 1 ? null : keys[b]};
+  }
   // Issue 598: a chat that was open when Messenger's page went down (the phone app rebuilds its page after a crash)
   // reopens with plain placeholders for its photos, videos and stickers, so the same media can't take it down again.
   // `mark` is the chat that was open ({id, at}, written while one is open, removed when it closes or the page is left
@@ -1010,7 +1039,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3299,7 +3328,7 @@
     const again = s.person === id && view.id === id && view.unread?.settled ? view.unread : null;
     // Still reading above the bottom (wake, reset, rename): park on the divider again instead of the newest.
     const reading = !!again && !!view.scroll?.isConnected && !nearBottom();
-    const left = s.person; s.person = id; const epoch = ++s.epoch, gen = ++split.threadGen; inChat(true); els.clear(); view.reply = view.edit = view.attach = null;
+    const left = s.person; s.person = id; const epoch = ++s.epoch, gen = ++split.threadGen; inChat(true); els.clear(); view.win = view.focus = null; view.reply = view.edit = view.attach = null;
     if (split.on) {
       if (!hasListPane()) renderList();
       // Issue 505: the chat just left beside the list shows its waiting draft now (an open chat's row never does).
@@ -3401,6 +3430,8 @@
       try { if (!await fetchOlder(t, id, call)) break; } catch (e) { error(e); break; }
     }
     if (view.id !== id) return;
+    const post = albumPosts(t.messages).find(m => m.id === ref || m.photos?.some(p => p.id === ref));
+    if (post) view.focus = post.client_id || post.id; // issue 598: drawn even when it is outside the window
     view.anchor = true; paintThread();
     setTimeout(() => { if (view.id === id && !view.scroll?.querySelector('[data-id="' + CSS.escape(ref) + '"]')) toast('That message is no longer here'); else jumpTo(ref); }, 60);
   }
@@ -3617,8 +3648,11 @@
     const t = store.threads[id];
     const scroll = node('div', 'u-timeline'); scroll.setAttribute('role', 'log'); scroll.tabIndex = 0;
     scroll.oncontextmenu = e => { if (!view.selection?.active && e.target.closest('.u-message') && !e.target.closest('.u-textsel') && !e.target.closest('.u-text')) e.preventDefault(); }; // issue 591: a hold on words selects them
-    scroll.onscroll = () => { const near = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80; view.bottom = near; view.pill.hidden = near; if (near) markRead(); if (scroll.scrollTop < 400) older(); };
-    const pill = iconButton('down', 'Scroll to newest', () => scroll.scrollTo({top: scroll.scrollHeight, behavior: 'smooth'}), 'u-down'); pill.hidden = true;
+    scroll.onscroll = () => {
+      const gap = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight, near = gap < 80 && !view.win?.end;
+      view.bottom = near; view.pill.hidden = near; if (near) markRead(); if (scroll.scrollTop < 400) older(); else if (gap < 400 && view.win?.end) newer();
+    };
+    const pill = iconButton('down', 'Scroll to newest', () => { if (view.win?.end) { view.win = null; paintThread(true); } else scroll.scrollTo({top: scroll.scrollHeight, behavior: 'smooth'}); }, 'u-down'); pill.hidden = true;
     const wrap = node('div', 'u-thread-body'); wrap.append(scroll, pill); root.append(wrap);
     Object.assign(view, {root, scroll, pill, id});
     addContactBar(root, p);
@@ -3661,7 +3695,12 @@
     }
     return posts;
   }
-  function nearBottom() { const sc = view.scroll; return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; }
+  // Issue 598: a bubble drawn out of the window drops its pictures and videos, so the page frees their decoded frames
+  // (an animated LINE sticker holds every frame) instead of keeping them until the chat closes.
+  function letGo(el) {
+    for (const m of el.querySelectorAll('img[src],video[src]')) { m.removeAttribute('src'); if (m.tagName === 'VIDEO') { m.removeAttribute('poster'); try { m.load(); } catch { /* gone */ } } }
+  }
+  function nearBottom() { const sc = view.scroll; if (view.win?.end) return false; return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; }
   // hold: a rebuilt chat that will be put back where the owner was reading (never followed to the bottom, never read).
   function paintThread(toBottom = false, hold = false) {
     const t = store.threads[view.id], scroll = view.scroll; if (!t || !scroll) return;
@@ -3682,7 +3721,17 @@
     const posts = albumPosts(t.messages);
     const u = view.unread, from = u?.settled && u.from;
     let divider = null;
+    // Issue 598: only a window of the chat is drawn (threadWindow); the rest stays in the store until scrolled to.
+    const keys = posts.map(m => m.client_id || m.id);
+    const fromPost = from && posts.find(m => m.id === from || m.photos?.some(x => x.id === from));
+    const focus = view.focus || (toBottom && fromPost ? fromPost.client_id || fromPost.id : null);
+    const wasTop = view.win?.start;
+    if (toBottom && !view.focus) view.win = fromPost ? {whole: true} : null; // the whole unread run is drawn
+    const [wa, wb] = threadWindow(keys, view.win || {}, focus), topMoved = wasTop != null && keys[wa] !== wasTop;
+    view.win = keys.length ? {start: keys[wa], end: wb >= keys.length - 1 ? null : keys[wb], whole: !!view.win?.whole} : null; view.focus = null;
+    if (wa > 0 && !t.has_more) kids.splice(1, 0, node('p', 'u-older', 'Loading earlier messages…'));
     posts.forEach((m, i) => {
+      if (i < wa || i > wb) return;
       const label = dayLabel(m.timestamp);
       if (label !== day) { day = label; kids.push(node('p', 'u-day', label)); }
       if (from && !divider && (m.id === from || m.photos?.some(x => x.id === from))) { kids.push(divider = unreadDivider()); kids.push(catchUpRow()); }
@@ -3697,12 +3746,23 @@
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
     });
+    const drawn = new Set(keys.slice(wa, wb + 1));
+    const gone = [];
+    for (const [k, el] of els) if (!drawn.has(k)) { els.delete(k); gone.push(el); } // bubbles outside the window are let go
     if (!t.messages.length) kids.push(node('p', 'u-empty', 'No messages yet. Say hi 👋'));
     // Download the newest few voice notes from others now, so Play starts at once.
     t.messages.filter(m => m.media?.voice && !m.outgoing && !m.deleted && !m.local).slice(-6).forEach(m => player.preload(mediaURL(m.id)));
     if (!plain) primeChatCopies(t.messages); // issue 348: the newest photos' view copies are ready before a tap
     const before = scroll.scrollHeight - scroll.scrollTop, top = scroll.scrollTop;
     const old = [...scroll.children];
+    // Issue 598: the window moved (older or newer posts drawn, the far edge let go): the bubble at the top of the
+    // screen stays exactly where it was.
+    let anchor = null;
+    if (view.shift || (topMoved && !follow && !toBottom && !view.anchor)) {
+      const top0 = scroll.getBoundingClientRect().top, el = old.find(c => c.dataset?.sig && c.getBoundingClientRect().bottom > top0 + 1);
+      if (el) anchor = {el, off: el.getBoundingClientRect().top - top0};
+    }
+    view.shift = false;
     const kept = (k, i) => k === old[i] || (i === 0 && old[0]?.className === 'u-spacer') || (k.className === 'u-day' && old[i]?.className === 'u-day' && k.textContent === old[i].textContent) || (k.className === 'u-older' && old[i]?.className === 'u-older');
     const same = kids.length === old.length && kids.every(kept);
     // Issue 146: a reaction, edit or read tick rebuilds one bubble. Swap just that bubble in place, so the rest of
@@ -3723,29 +3783,42 @@
       }
     }
     if (park) { view.bottom = nearBottom(); if (view.pill) view.pill.hidden = view.bottom; }
+    else if (anchor?.el.isConnected) scroll.scrollTop += anchor.el.getBoundingClientRect().top - scroll.getBoundingClientRect().top - anchor.off;
     else if (follow) scroll.scrollTop = scroll.scrollHeight;
     else if (view.anchor) { scroll.scrollTop = scroll.scrollHeight - before; }
     // Replacing every child can collapse the list for a moment, and some engines then clamp scrollTop to 0.
     else if (replaced && scroll.scrollTop !== top) scroll.scrollTop = top;
     view.anchor = false;
+    for (const el of gone) if (!el.isConnected) letGo(el);
+    if (view.pill && view.win?.end) view.pill.hidden = false; // newer messages are below the drawn window
     view.selection?.paint();
     const mentioned = t.messages.filter(m => m.mentioned && !m.outgoing && !m.deleted);
     const head = scroll.parentElement.querySelector('.u-thread-head');
     if (head && mentioned.length && !head.querySelector('.u-jump-mention')) {
       let cursor = 0;
-      const jump = button('@',() => { const target = mentioned[cursor++ % mentioned.length]; els.get(target.client_id || target.id)?.scrollIntoView({block:'center',behavior:'smooth'}); },'u-jump-mention u-badge');
+      const jump = button('@',() => { const target = mentioned[cursor++ % mentioned.length]; jumpTo(target.id); },'u-jump-mention u-badge');
       jump.setAttribute('aria-label','Jump to mentions of you'); head.append(jump);
     }
     if (follow || park) markRead();
   }
+  // Issue 598: the reader nears an edge of the drawn window: draw the next page there (older ones already loaded
+  // first, then from the box) and let the far edge go.
+  const postKeys = t => albumPosts(t.messages).map(m => m.client_id || m.id);
+  function moveWindow(t, dir) {
+    const keys = postKeys(t);
+    view.win = threadShift(keys, threadWindow(keys, view.win || {}), dir); view.shift = true; paintThread(false, true);
+  }
   async function older() {
-    const t = store.threads[view.id]; if (!t || !t.has_more || view.loadingOlder) return;
+    const t = store.threads[view.id]; if (!t || view.loadingOlder) return;
+    if (view.win?.start != null && postKeys(t).indexOf(view.win.start) > 0) { moveWindow(t, 'up'); return; }
+    if (!t.has_more) return;
     view.loadingOlder = true; const id = view.id;
     try {
       await fetchOlder(t, id, call);
-      if (view.id === id) { view.anchor = true; paintThread(); }
+      if (view.id === id) moveWindow(t, 'up');
     } catch (e) { error(e); } finally { view.loadingOlder = false; }
   }
+  function newer() { const t = store.threads[view.id]; if (t && view.win?.end) moveWindow(t, 'down'); }
   function markRead() {
     const t = store.threads[view.id]; if (!t || document.hidden || !view.scroll || !nearBottom()) return;
     if (view.unread && !view.unread.settled) return; // the divider's read position is not known yet
@@ -4501,7 +4574,10 @@
   const UPDATING = 'Messenger is updating. Try again in a moment.';
   const transcribeProblem = e => e?.said ? e.message : restartError(e) ? UPDATING : e?.message || 'Could not transcribe';
   const transcriptionText = new Map(); // retain a successful result if saving failed: Retry only saves, never bills twice
-  function jumpTo(id) { const post = albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === id || m.photos?.some(p => p.id === id)); const el = view.scroll?.querySelector('[data-id="' + CSS.escape(post?.id || id) + '"]'); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
+  function jumpTo(id) {
+    const post = albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === id || m.photos?.some(p => p.id === id)), find = () => view.scroll?.querySelector('[data-id="' + CSS.escape(post?.id || id) + '"]');
+    if (post && !find()) { view.focus = post.client_id || post.id; paintThread(false, true); } // issue 598: outside the drawn window
+    const el = find(); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
   // Issue 530: a tap on Translate registers at once. The message's state ('busy', or the plain error of the last try) is
   // painted before any await: a spinner + "Translating…" (disabled, so a second tap starts nothing), then the
   // translation, or the error with Retry. Each message has its own state, so one slow translation holds no other tap.
