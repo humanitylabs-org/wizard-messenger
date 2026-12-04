@@ -435,6 +435,7 @@ def shrink_photo(source, target, side=PHOTO_VIEW_SIDE):
 # Issue 404: picture formats every phone browser shows. Anything else a chat sends as a photo (LINE uploads every
 # photo as image.jpg whatever it is, so an iPhone's HEIC original arrives that way) is turned into a JPEG on the box.
 SHOWN_PHOTO = ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+HEIF_BRANDS = (b'heic', b'heix', b'hevc', b'hevx', b'heim', b'heis', b'mif1', b'msf1', b'avif', b'avis')
 PHOTO_THUMB_SIDE = 800
 HEIF_CONVERT_SECONDS = 60
 
@@ -3880,6 +3881,9 @@ class UnifiedInbox:
         elif kind == 'file':
             # Original names stay in the message, not the upload URL (James, 26 Oct 2026).
             mime, filename = mime or 'application/octet-stream', file_name(name)
+            # Issue 624: a HEIF/AVIF photo the phone could not draw goes as a file; its ftyp box is not a video.
+            if head[4:8] == b'ftyp' and head[8:12] in HEIF_BRANDS:
+                mime = 'image/avif' if head[8:12] in (b'avif', b'avis') else 'image/heic'
         else:
             if kind == 'voice' and mime == 'video/mp4':
                 mime = 'audio/mp4'  # Safari records voice into an mp4 container

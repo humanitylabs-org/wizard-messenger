@@ -149,6 +149,20 @@
   // Issue 402: what a picked, pasted, dropped or shared file becomes in the tray. "File" in the + menu (asFile) keeps
   // everything a file; otherwise still photos are photos and phone videos (MP4, iPhone MOV, WebM) are videos.
   const VIDEO_TYPES = /^video\/(mp4|quicktime|webm)$/, VIDEO_NAMES = /\.(mp4|m4v|mov|webm)$/i;
+  // Issue 624: the owner never reads a raw browser exception (a DOMException such as createImageBitmap's "The source
+  // image could not be decoded."). Its plain sentence, or null for any other error (those already carry Messenger's words).
+  const UNDRAWN_PHOTO = 'This photo can\u2019t be shown here; it will be sent as a file.';
+  function plainError(e) {
+    const dom = typeof DOMException !== 'undefined' && e instanceof DOMException;
+    const name = e?.name || '';
+    if (!dom && !(e && typeof e === 'object' && /^(InvalidStateError|EncodingError|NotReadableError|NotSupportedError|NotAllowedError|AbortError|SecurityError|DataError|QuotaExceededError|UnknownError)$/.test(name) && typeof e.code !== 'string')) return null;
+    if (/decod/i.test(e?.message || '') || name === 'EncodingError') return 'This photo can\u2019t be shown here.';
+    if (name === 'NotAllowedError' || name === 'SecurityError') return 'This device didn\u2019t allow that. Check Messenger\u2019s permissions and try again.';
+    if (name === 'NotReadableError') return 'This file couldn\u2019t be read. Pick it again.';
+    if (name === 'QuotaExceededError') return 'This device is out of space for that. Free some space and try again.';
+    return 'That didn\u2019t work on this device. Try again.';
+  }
+  const sayError = (e, fallback) => plainError(e) || e?.message || fallback;
   function attachKind(f, asFile = false) {
     const type = String(f?.type || '').split(';')[0].toLowerCase();
     if (asFile) return 'file';
@@ -1021,7 +1035,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1207,7 +1221,7 @@
     const restart = restartError(e);
     if (restart && background) return;
     const el = errorBox(); if (!el) return;
-    el.textContent = restart ? RESTARTING : e?.message || 'Request failed. Please try again.';
+    el.textContent = restart ? RESTARTING : sayError(e, 'Request failed. Please try again.');
     if (restart) restartBoxes.add(el); else restartBoxes.delete(el);
   };
   const restartBoxes = new Set();
@@ -4520,7 +4534,7 @@
   }
   // Issue 567: the box's own sentence when it gave one; a restart that outlasted the wait in plain words, never a code.
   const UPDATING = 'Messenger is updating. Try again in a moment.';
-  const transcribeProblem = e => e?.said ? e.message : restartError(e) ? UPDATING : e?.message || 'Could not transcribe';
+  const transcribeProblem = e => e?.said ? e.message : restartError(e) ? UPDATING : sayError(e, 'Could not transcribe');
   const transcriptionText = new Map(); // retain a successful result if saving failed: Retry only saves, never bills twice
   function jumpTo(id) {
     const post = albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === id || m.photos?.some(p => p.id === id)), find = () => view.scroll?.querySelector('[data-id="' + CSS.escape(post?.id || id) + '"]');
@@ -4546,7 +4560,7 @@
           m.translated = r.translated;
         }
         translating.delete(m.id); shown[m.id] = 'translated';
-      } catch (e) { translating.set(m.id, restartError(e) ? RESTARTING : (e?.message || 'Could not translate this message.')); }
+      } catch (e) { translating.set(m.id, restartError(e) ? RESTARTING : sayError(e, 'Could not translate this message.')); }
       paintThread();
     })();
   }
@@ -5031,7 +5045,7 @@
       report({phase: 'saved'}); await sleep(2500);
     });
     if (!run) return toast(name + ' is already downloading');
-    run.catch(e => toast(e?.message || 'Could not download that file'));
+    run.catch(e => toast(sayError(e, 'Could not download that file')));
   }
   const BIG_SAVE = 100 * 1048576;
   function fileLink(m) {
@@ -5824,7 +5838,7 @@
         it.preparing = false; if (!done) return false;
         Object.assign(it, done);
         if (it.pickUrl && !it.sending) { URL.revokeObjectURL(it.pickUrl); it.pickUrl = null; } // a sending bubble may still show it
-        if (shown()) paintBar();
+        if (shown()) { paintBar(); if (done.undrawn) toast(UNDRAWN_PHOTO, 4000); }
         return true;
       }, e => {
         it.preparing = false; it.unreadable = true;
@@ -6021,7 +6035,7 @@
       const liveNotice = message => { r.liveNotice = message; voiceNotice(message); };
       const close = () => { r.closed = true; clearTimeout(r.deadline); clearInterval(r.tick); r.off?.(); r.offWarn?.(); if (view.recording === r) view.recording = null; if (r.liveNotice && view.voiceNotice === r.liveNotice) view.voiceNotice = ''; view.paintRecording?.(); hold(); };
       // An abandoned start may settle long after a newer recording began: it never paints a notice again.
-      const failed = e => { if (!r.abandoned) voiceNotice(e?.message || 'Could not start recording. Try again.'); };
+      const failed = e => { if (!r.abandoned) voiceNotice(sayError(e, 'Could not start recording. Try again.')); };
       const discardFailure = e => 'Could not discard the recording: ' + e.message + ' Try Discard again.';
       // A start that has not answered gives the composer back at once (James's phone, 31 Oct 2026: the old path
       // waited on "Stopping…" for a start that never settled, hiding the composer and disabling the mic). The
@@ -6600,11 +6614,16 @@
     if (f.size > 25 * 1048576) throw new Error('Photos up to 25 MB can be sent');
     // Albums use still JPEG photos, including the first frame of an animated image.
     // Downscale like Signal's "standard" quality: long edge 2048, JPEG.
-    const bmp = await createImageBitmap(f, {imageOrientation: 'from-image'});
-    const scale = Math.min(1, 2048 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
-    const canvas = node('canvas'); canvas.width = w; canvas.height = h; canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
-    bmp.close();
+    // Issue 624: a picture this browser can't draw (a HEIF original that came as image/jpeg, a broken JPEG) goes as
+    // the original file, the way groupPicture keeps the original: never dropped, never a raw browser error.
+    let bmp, blob = null, w = 0, h = 0;
+    try { bmp = await createImageBitmap(f, {imageOrientation: 'from-image'}); } catch { return {file: true, undrawn: true, blob: f, url: ''}; }
+    try {
+      const scale = Math.min(1, 2048 / Math.max(bmp.width, bmp.height)); w = Math.round(bmp.width * scale); h = Math.round(bmp.height * scale);
+      const canvas = node('canvas'); canvas.width = w; canvas.height = h; canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+    } catch { blob = null; } finally { bmp.close(); }
+    if (!blob) return {file: true, undrawn: true, blob: f, url: ''};
     // Preserve single animated photos; albums explicitly use their still preview.
     const original = f.type === 'image/gif' ? f : blob;
     return {blob: original, albumBlob: blob, url: URL.createObjectURL(original), w, h};
@@ -6729,8 +6748,11 @@
         if (picked.some(x => x.ready)) {
           await Promise.all(picked.map(x => x.ready));
           if (picked.some(x => x.unreadable || !x.blob)) throw new Error('A photo could not be read');
-          if (m.photos) job.photos.forEach((x, i) => { if (m.photos[i]) m.photos[i].media = {w: x.w, h: x.h, mime: 'image/jpeg'}; });
-          m.media = m.photos ? m.photos[0].media : {w: job.photo.w, h: job.photo.h, mime: 'image/jpeg'};
+          if (picked.some(x => x.undrawn)) undrawnApart(job, m, picked);
+          if (job.photo || job.photos) {
+            if (m.photos) job.photos.forEach((x, i) => { if (m.photos[i]) m.photos[i].media = {w: x.w, h: x.h, mime: 'image/jpeg'}; });
+            m.media = m.photos ? m.photos[0].media : {w: job.photo.w, h: job.photo.h, mime: 'image/jpeg'};
+          }
           if (s.person === id) paintThread();
         }
         if (job.saved && !job.noDraft) await Promise.resolve(job.saved).catch(() => {});
@@ -6786,6 +6808,20 @@
         if (job.onFailure?.(e) === true) { t.messages = t.messages.filter(x => x !== m); }
       }
       if (s.person === id) paintThread();
+    };
+    // Issue 624: a photo sent while it was still prepared turned out to be one this phone can't draw: it goes as its
+    // original file. This message keeps the photos that could be drawn (or becomes that file); other files follow it.
+    const undrawnApart = (job, m, picked) => {
+      const still = picked.filter(x => !x.undrawn), files = picked.filter(x => x.undrawn);
+      if (m.photos) m.photos = m.photos.filter((_, i) => !picked[i]?.undrawn);
+      if (!still.length) {
+        Object.assign(job, {file: files.shift(), photo: null, photos: null});
+        Object.assign(m, {msgtype: 'm.file', local: null, photos: undefined, album: undefined, media: {filename: job.file.name, size: job.file.bytes, mime: job.file.blob.type || 'application/octet-stream'}});
+      } else if (still.length === 1) {
+        Object.assign(job, {photo: still[0], photos: null});
+        if (m.photos) Object.assign(m, {local: m.photos[0]?.local || still[0].url, photos: undefined, album: undefined});
+      } else job.photos = still;
+      for (const f of files) queueSend(id, {text: '', file: f, identity_id: job.identity_id, saved: job.saved});
     };
     queues[id] = (queues[id] || Promise.resolve()).then(run);
   }
