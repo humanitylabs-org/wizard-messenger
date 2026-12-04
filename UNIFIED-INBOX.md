@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.193
+
+- Photos show normally after a restart (issue 623, bug fix, on for everyone): a chat that was open when the page went down no longer turns its photos, videos and stickers into "Tap to load" boxes, and chats an earlier version had marked that way show their media again right after the update (the leftover `messenger.plainMedia` and `messenger.openChat` keys are removed on start).
+
 ## 0.2.0-unified.16.192
 
 - An open chat draws at most 200 messages (issue 598, bug fix, on for everyone): the newest 60 when it opens (also a reopened chat whose cache holds hundreds), 60 more as you near the top or the bottom while the far end is let go, and the whole unread run so the "N new messages" line parks as before. A busy LINE chat no longer grows the phone app's page until Android ends it. Scroll to newest, replies, search hits and @ mentions outside the drawn part redraw around their message.
