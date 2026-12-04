@@ -77,6 +77,12 @@ SWITCHES = (
                     'agent draft. Needs an agent with Draft-only access.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#566']},
+    {'id': 'mark-all-read', 'name': 'Mark all read',
+     'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap clears every '
+                    'unread chat and group at once, on every network, the same as opening each one. The Unread '
+                    'counts and the app badge go to zero, also on your other devices.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#585']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

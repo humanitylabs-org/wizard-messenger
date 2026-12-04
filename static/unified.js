@@ -963,12 +963,23 @@
     if (!down.length) return '';
     return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
   }
+  // Issue 585 (switch mark-all-read): what Mark all read clears. lists: the People and Groups rows; natives: private
+  // Messenger rows (an invite is a request, not a message, so it stays). Returns the unread rows, how many chats that
+  // is, and the read position for the box: the newest message the list showed, or now when that is later.
+  function markAllPlan(lists, natives, now) {
+    const rows = [], ids = new Set();
+    for (const list of lists || []) for (const p of list || []) if (p && p.unread > 0 && !p.native) { rows.push(p); ids.add(p.id); }
+    const own = (natives || []).filter(p => p && p.unread > 0 && !p.invite && typeof p.setRead === 'function');
+    const stamp = Math.max(Number(now) || 0, ...rows.map(p => Number(p.last?.timestamp) || 0));
+    return {rows, natives: own, count: ids.size + own.length, stamp};
+  }
+  const markAllWords = n => n === 1 ? '1 chat marked read' : n + ' chats marked read';
   // Issue 559 (switch settings-sheet): My QR codes lives in Settings, so Wizard's title bar keeps only Search and
   // Settings (or what stands in for Settings) and the app's name fits a 390 px phone.
   function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  if (typeof module !== 'undefined') module.exports = {draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, plainAfterStart, plainMediaLabel, PLAIN_MS, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1042,7 +1053,7 @@
     play: ['M7 4.5v15l12-7.5z'], pause: ['M8 5v14', 'M16 5v14'], reply: ['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 6 6v4'],
     forward: ['M15 14l5-5-5-5', 'M20 9H10a6 6 0 0 0-6 6v4'], textsel: ['M5 6h14', 'M5 11h14', 'M5 16h8', 'M17 14v7', 'M15 14h4', 'M15 21h4'],
     copy: ['M9 9h11v11H9z', 'M5 15H4V4h11v1'], trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 13h10l1-13', 'M9 7V4h6v3'],
-    download: ['M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'], check: ['m5 12.5 4.5 4.5L19 7'], none: [],
+    download: ['M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'], check: ['m5 12.5 4.5 4.5L19 7'], readall: ['m2 12.5 4.5 4.5L16 7', 'm11.5 16 1 1L22 7'], none: [],
     bell: ['M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z', 'M10 20a2 2 0 0 0 4 0'],
     belloff: ['M6 9a6 6 0 0 1 9.4-4.9', 'M18 9c0 6 2.5 7.5 2.5 7.5H8', 'M10 20a2 2 0 0 0 4 0', 'M3 3l18 18'],
     lowpri: ['M3 4h18v4H3z', 'M5 8v11h14V8', 'M10 12h4'], unread: ['M21 12a9 9 0 1 1-6-8.5', 'M19 7a2 2 0 1 0 0-.01'], inbox: ['M3 13h5l2 3h4l2-3h5', 'M5.5 5h13L21 13v6H3v-6z'],
@@ -2902,6 +2913,25 @@
     const before = p.unread; flip(on ? Math.max(1, before || 0) : 0);
     try { await call('people/' + encodeURIComponent(p.id) + (on ? '/unread' : '/read'), on ? {} : {timestamp: p.last?.timestamp || Date.now()}); }
     catch (e) { flip(before); error(e); }
+  }
+  // Issue 585 (switch mark-all-read): every unread chat clears on screen at once, then the box moves each read mark
+  // (and tells the networks) in one call. Private Messenger chats are marked seen here, as opening them does.
+  async function markAllRead() {
+    const plan = markAllPlan([store.lists.people, store.lists.groups], nativeRows, Date.now());
+    if (!plan.count) return;
+    const before = plan.rows.map(p => [p, p.unread, p.unread_mentions]);
+    const flip = back => {
+      for (const [p, n, at] of before) {
+        markLocal(p.id); const v = back ? {unread: n, unread_mentions: at} : {unread: 0, unread_mentions: 0};
+        for (const k of ['people', 'groups']) for (const x of store.lists[k] || []) if (x.id === p.id) Object.assign(x, v);
+        Object.assign(p, v);
+      }
+      drawList(); syncBadge();
+    };
+    flip(false);
+    for (const n of plan.natives) { try { n.setRead(); } catch { /* the private engine keeps its own mark */ } }
+    try { if (plan.rows.length) await call('read-all', {timestamp: plan.stamp}); toast(markAllWords(plan.count)); }
+    catch (e) { flip(true); error(e); }
   }
   // The row leaves the list in place (no extra screen); hold it again in the other folder to move it back.
   async function setPriority(p, level) {
@@ -7164,8 +7194,12 @@
     const fresh = filterBarOn() ? [{label: 'New chat', icon: 'compose', run: () => split.on ? newMessagePane() : newChat()}] : [];
     // From Wizard's title bar the ⋯ stands in for the gear, so Settings follows New chat.
     if (fromBar && !hcRow() && !barMenu) fresh.push({label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()});
+    // Issue 585 (switch mark-all-read): only while something is unread.
+    const clear = switchState.on['mark-all-read'] === true && markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count
+      ? [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}] : [];
     actionMenu(anchor, 'Inbox options', [
       ...fresh,
+      ...clear,
       ...top,
       {head: 'Inbox view'},
       ...VIEWS.map(([id, label]) => ({label, icon: shown === id ? 'check' : 'none', checked: shown === id, run: () => setInboxView(id)})),

@@ -542,6 +542,8 @@
         unread: invite || (last?.direction === 'received' && record.seen !== last.message_id) ? 1 : 0,
         last: {text: invite ? 'wants to chat' : last?.text || (record.invite_sent ? 'Invite sent' : 'No messages yet'),
           timestamp: stamp(last?.created_at), outgoing: last?.direction === 'sent'},
+        // Issue 585: Mark all read marks this chat seen, the same mark opening it leaves.
+        setRead: () => { if (invite || !last || record.seen === last.message_id) return; record.seen = last.message_id; persist(dm.group_id); state.listSignature = ''; renderList(); },
         setMuted: () => { record.muted = !record.muted; persist(dm.group_id); state.listSignature = ''; renderList(); },
         setLowPriority: v => { record.low_priority = !!v; if (v) record.medium_priority = false; persist(dm.group_id); state.listSignature = ''; renderList(); },
         setMediumPriority: v => { record.medium_priority = !!v; if (v) record.low_priority = false; persist(dm.group_id); state.listSignature = ''; renderList(); }};
