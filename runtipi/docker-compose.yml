@@ -23,6 +23,10 @@ services:
     read_only: true
     cap_drop: [ALL]
     user: "1000:1000"
+    # wizard-app-manager issue 1215: a container's first process ignores the stop signal unless it handles it
+    # (here dbus-run-session; python3 and the bridges' `until configured` shell loops elsewhere), so each of these was
+    # killed only after Docker's 10 s wait, on every update and restart. Docker's init passes the signal on.
+    init: true
     security_opt: ["no-new-privileges:true"]
     pids_limit: 256
     mem_limit: 1g
@@ -54,7 +58,9 @@ services:
       - ${APP_DATA_DIR}/data:/data
     depends_on:
       unified-init: {condition: service_completed_successfully}
-      matrix: {condition: service_healthy}
+      # wizard-app-manager issue 1215: the page opens without waiting for Synapse (10-15 s to start on a small box).
+      # Chats and drafts are in Messenger's own store; its Matrix sync retries on its own until Synapse answers.
+      matrix: {condition: service_started}
       connector-init: {condition: service_completed_successfully}
     networks: [matrix-lane, model-lane, relay-egress, signin-lane, call-lane, tunnel-lane]
     # Loopback-only host port for the Wizard gateway, as in 0.1.x.
@@ -221,6 +227,7 @@ services:
     # Upstream bridgev2 + reproducible album patch; see plumbing/telegram-bridge.
     image: ${TELEGRAM_IMAGE:-ghcr.io/humanitylabs-org/wizard-telegram-bridge:sha-029841d2aa3bc7995e8bb2260b14246101f0b95e@sha256:4eac98c972a3dd306380a9b6ba9e94e7f317a2814948c788afb3128bbcba6bca}
     user: "1000:1000"
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -249,6 +256,7 @@ services:
     image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-d1ffa8920b88c988140b76c0c17d7db4db639b7f@sha256:a59d5cb274e6241c8332fe46df8db682d88c568297351167403b3a874f51882d}
     entrypoint: [python3, /app/translation.py]
     user: "1000:1000"
+    init: true
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -303,6 +311,7 @@ services:
   whatsapp:
     image: ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -342,6 +351,7 @@ services:
   signal:
     image: ghcr.io/humanitylabs-org/mautrix-signal@sha256:39afa721aa69472b2e91c75bd7d81a739e47f7e480fc0ff5ac8247af28eb2d0a
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -382,6 +392,7 @@ services:
     # Issue 562: v0.2611.0 retries a failed start and fetches what came in while its live socket was down.
     image: ghcr.io/humanitylabs-org/mautrix-slack@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -421,6 +432,7 @@ services:
   line:
     image: ${MESSENGER_LINE_IMAGE:-ghcr.io/humanitylabs-org/wizard-line-bridge:sha-098d1c03508f40dfe721302bc39b9c396c2a386d@sha256:098f56d783c19396943cbd4cdc6d7454dd2b3b57e569f7b81a0d95bc9ca87826}
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     # Issue 572: the bridge saves its E2EE secure file to data/ relative to its working directory /data.
     environment:
@@ -461,6 +473,7 @@ services:
   instagram:
     image: ghcr.io/humanitylabs-org/mautrix-meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -500,6 +513,7 @@ services:
   facebook:
     image: ghcr.io/humanitylabs-org/mautrix-meta@sha256:ddb17fb65f52e2166ed73643f47b95a4638521150f7434087f4e0423680b0b1e
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -539,6 +553,7 @@ services:
   twitter:
     image: ghcr.io/humanitylabs-org/mautrix-twitter@sha256:7f70378b4bd00530f790c9282ff844cefd7900be955c998012b30ebbebc158cd
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -578,6 +593,7 @@ services:
   linkedin:
     image: ghcr.io/humanitylabs-org/mautrix-linkedin@sha256:db88d8c2c4a0397d00777f856771a7d3174ee4ec0436a1fd5f56330cb91cb6b0
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -617,6 +633,7 @@ services:
   gmessages:
     image: ghcr.io/humanitylabs-org/mautrix-gmessages@sha256:afeca2d14a01fac919c8fb94b04bf812db78e29425ceafe042508d7aea9e50a8
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp
@@ -656,6 +673,7 @@ services:
   dots:
     image: ghcr.io/humanitylabs-org/wizard-dots-bridge:sha-9217753b7699ec3f259b00cdc56c79c63f61cc5f@sha256:ef02327c496a707e7aea242cc012673708a70b56664948f6c8352c75850cc326
     user: 1000:1000
+    init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
     environment:
       TMPDIR: /data/tmp

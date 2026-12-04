@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import synapse_postgres
-from unified_setup import write
+from unified_setup import own, write
 from bridge_health import LOG_WRITER
 
 EXTRA_NETWORKS = ('whatsapp', 'signal', 'slack', 'line', 'instagram', 'facebook', 'twitter', 'linkedin', 'gmessages', 'dots')
@@ -124,9 +124,14 @@ def setup_connectors(root, enabled=()):
     write(secret_path, keys)
     write(root / 'unified' / 'connectors.json', configs)
     if os.getuid() == 0:
-        for folder in (root / 'matrix', root / 'unified', *(root / n for n in EXTRA_NETWORKS)):
-            for p in (folder, *folder.rglob('*')):
-                os.chown(p, 1000, 1000)
+        # unified-init has just given the whole data folder to uid 1000 (it runs first): only what this job wrote
+        # is root's. Walking matrix/ and unified/ again cost seconds on every start (wizard-app-manager issue 1215).
+        written = [root / 'matrix' / 'homeserver.yaml', secret_path, root / 'unified' / 'connectors.json']
+        for name in EXTRA_NETWORKS:
+            written += [root / name, root / name / 'config.yaml', root / name / 'configured',
+                        root / 'matrix' / (name + '-registration.yaml')]
+        for path in written:
+            own(path, walk=False)
 
 
 if __name__ == '__main__':
