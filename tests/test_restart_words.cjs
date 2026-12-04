@@ -27,7 +27,8 @@ const unified = fs.readFileSync(path.join(__dirname, '..', 'static', 'unified.js
 const part = unified.slice(unified.indexOf('  const RESTARTING ='), unified.indexOf('  // Issue 251: Catch me up'));
 assert.ok(part.includes('clearRestartNotice'), 'restart notice helpers are found');
 const box = {textContent: ''};
-const ui = vm.createContext({errorBox: () => box});
+const {plainError} = require('../static/unified.js'); // issue 624: error() words a raw browser exception plainly
+const ui = vm.createContext({errorBox: () => box, sayError: (e, fallback) => plainError(e) || e?.message || fallback});
 vm.runInContext(part + '\nthis.error = error; this.clear = clearRestartNotice;', ui);
 const down = new APIError('server_restarting', 502);
 ui.error(down, true);

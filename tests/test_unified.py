@@ -1134,6 +1134,13 @@ class SignalMvpTests(unittest.TestCase):
             up = self.inbox.upload(self.pid, 'file', b'unknown')
         self.assertEqual(up['name'], 'file')
 
+    def test_a_heif_photo_sent_as_a_file_is_labelled_as_a_picture_not_a_video(self):
+        # Issue 624: a photo the phone could not draw goes as its original file; HEIF's ftyp box is not an MP4 video.
+        heic = open(os.path.join(os.path.dirname(__file__), 'fixtures', 'photo-96x64.heic'), 'rb').read()
+        self.assertEqual(self.file_upload(heic, 'IMG_624.jpg')['mime'], 'image/heic')
+        self.assertEqual(self.file_upload(b'\x00\x00\x00\x1cftypavif' + b'\x00' * 20, 'a.avif')['mime'], 'image/avif')
+        self.assertEqual(self.file_upload(b'\x00\x00\x00\x18ftypmp42' + b'\x00' * 20, 'clip.mp4')['mime'], 'video/mp4')
+
     def test_james_files_cannot_be_sent_as_photo_album_even_with_image_bytes(self):
         file = self.file_upload(b'\x89PNG\r\n\x1a\nimage', 'pic.png')
         with patch.object(self.inbox, 'matrix_upload', return_value={'content_uri': 'mxc://messenger.internal/photo'}):
