@@ -979,7 +979,7 @@
   function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
-  // Issue 591 (switch hold-selects-text): words selected in a message get the WizardOS text selection menu Chats has
+  // Issue 591: words selected in a message get the WizardOS text selection menu Chats has
   // (wizard-ux core/sel-menu.js). Its items, in the shell's order; Look up, Search, Share and Ask Wizard only where they work.
   function selMenuItems(o = {}) {
     return ['copy', o.share ? 'share' : '', 'quote', o.lookup ? 'lookup' : '', o.search ? 'search' : '', o.wizard ? 'wizard' : '', 'all'].filter(Boolean);
@@ -3590,7 +3590,7 @@
     view.sub = root.querySelector('.u-who-text span') || node('span'); if (!view.sub.parentNode) root.querySelector('.u-who-text').append(view.sub);
     const t = store.threads[id];
     const scroll = node('div', 'u-timeline'); scroll.setAttribute('role', 'log'); scroll.tabIndex = 0;
-    scroll.oncontextmenu = e => { if (!view.selection?.active && e.target.closest('.u-message') && !e.target.closest('.u-textsel') && !(holdTextOn() && e.target.closest('.u-text'))) e.preventDefault(); };
+    scroll.oncontextmenu = e => { if (!view.selection?.active && e.target.closest('.u-message') && !e.target.closest('.u-textsel') && !e.target.closest('.u-text')) e.preventDefault(); }; // issue 591: a hold on words selects them
     scroll.onscroll = () => { const near = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80; view.bottom = near; view.pill.hidden = near; if (near) markRead(); if (scroll.scrollTop < 400) older(); };
     const pill = iconButton('down', 'Scroll to newest', () => scroll.scrollTo({top: scroll.scrollHeight, behavior: 'smooth'}), 'u-down'); pill.hidden = true;
     const wrap = node('div', 'u-thread-body'); wrap.append(scroll, pill); root.append(wrap);
@@ -4501,12 +4501,11 @@
   }
 
   // Shared by both message renderers. Chat-row holdToMenu deliberately stays separate.
-  // Issue 591 (switch hold-selects-text): a hold on a message's words selects them (Chrome's own long-press, or the
+  // Issue 591 (on for everyone since James asked for it): a hold on a message's words selects them (Chrome's own long-press, or the
   // word under the finger when Chrome leaves it), and words selected in one message get WizardOS's text selection menu,
   // a copy of Chats' (wizard-ux core/sel-menu.js + lookup-pop.js: same panel, icons, placement, drag to move, Back,
   // outside tap). The shell's menu only sees selections in its own page and app-services has no selection call, so
   // Messenger carries this copy. Select moved into the tap menu.
-  const holdTextOn = () => switchState.on['hold-selects-text'] === true;
   const bubbleMessages = new WeakMap();
   const selMenu = (() => {
     const LABELS = {copy: 'Copy', share: 'Share', quote: 'Quote', lookup: 'Look up', search: 'Search', wizard: 'Ask Wizard', all: 'Select all'};
@@ -4574,7 +4573,6 @@
       paintAt({x: Math.round(Math.max(8, Math.min(vw - mw - 8, (r.left + r.right) / 2 - mw / 2))), y: Math.round(Math.max(8, top))});
     }
     function show() {
-      if (!holdTextOn()) return hide(true);
       const c = current(); if (!c) return hide(true);
       cur = c; native(3);
       if (lookup.isOpen) return hide(); // the Look up popover owns the words; its Back brings this menu back
@@ -4640,12 +4638,11 @@
         down = false;
         // A tap on the selected message clears it too; a handle drag keeps it and brings the menu back.
         if (press && e.type === 'pointerup' && Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_PX) { if (press.touch) swallowRelease(); clear(); }
-        press = null; if (holdTextOn()) settle(180);
+        press = null; settle(180);
       };
       document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
       document.addEventListener('touchend', up, true); // Android's long-press ends in pointercancel only
       document.addEventListener('selectionchange', () => {
-        if (!holdTextOn()) return;
         const s2 = sel(); if (!s2 || s2.isCollapsed) { hide(true); return; }
         if (el && !el.hidden && !down) hide();
         settle(down ? 400 : 160);
@@ -4783,7 +4780,7 @@
     };
     const textMode = () => bubble.classList.contains('u-textsel');
     const select = () => { window.getSelection()?.removeAllRanges(); selection()?.begin(id); };
-    // Issue 591 (switch hold-selects-text): a hold selects words, so every tap menu offers Select instead of Select text.
+    // Issue 591: in unified chats (holdText) a hold selects words, so every tap menu offers Select instead of Select text.
     const words = () => !!holdText?.();
     const open = () => menu(touch && !words() ? {selectText} : {select});
     const openMedia = () => menu(touch && !words() ? {select, selectText} : {select});
@@ -4881,7 +4878,7 @@
   function gestures(row, b, m) {
     bubbleMessages.set(b, m); selMenu.bind();
     messageGestures(row, b, {selection: () => view.selection, id: m.id, album: !!m.album, menu: o => menu(m, b, o), reply: () => startReply(m),
-      rowTap: !m.outgoing, holdText: holdTextOn});
+      rowTap: !m.outgoing, holdText: () => true}); // issue 591: on for everyone
   }
   function menu(m, b, opts = {}) {
     const t = store.threads[view.id]; if (!t) return;
@@ -7340,8 +7337,6 @@
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
-  // Issue 591: message words take a finger's selection only while hold-selects-text is on; off clears any menu at once.
-  switchState.paints['hold-selects-text'] = () => { const on = holdTextOn(); $('messenger')?.classList.toggle('u-hold-text', on); if (!on) { selMenu.hide(true); lookup.close(); } };
   // Issue 511: blocked chats leave the lists only while spam-block is on, so a flip reloads them.
   let spamBlockShown = false;
   switchState.paints['spam-block'] = () => { const on = switchState.on['spam-block'] === true; if (on === spamBlockShown) return; spamBlockShown = on; if (store.lists.people) loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); };

@@ -1,8 +1,8 @@
-// Issue 591 (switch hold-selects-text): a finger's hold on a message's words selects them (no message-select mode) and
+// Issue 591 (on for everyone since James asked for it; its switch hold-selects-text is gone): a finger's hold on a message's words selects them (no message-select mode) and
 // shows the WizardOS text selection menu Chats has: Copy, Share, Quote, Look up, Search, Ask Wizard, Select all, above
 // the words, draggable, closed by Back or an outside tap. A tap opens the message menu, which has Select for every
-// message; a hold on a photo keeps opening the media menu. OFF=1 runs the switch-off case (holds select messages, as
-// before). Messenger runs framed in a stand-in Wizard page that offers Wizard Search, like the real shell.
+// message; a hold on a photo keeps opening the media menu. STALE=1 serves a stored "hold-selects-text: off" from before,
+// which changes nothing. Messenger runs framed in a stand-in Wizard page that offers Wizard Search, like the real shell.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/hold_select_text_browser.cjs [outdir]
 // DESKTOP=1 adds the 1280 px mouse case; SKINS=1 takes phone + desktop shots in the dark and the light skin.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -10,7 +10,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'hold-select-text-shots');
 const L = require(path.join(__dirname, '../static/app.js'));
 fs.mkdirSync(out, {recursive: true});
-const OFF = process.env.OFF === '1';
+const STALE = process.env.STALE === '1';
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml'};
 const now = Date.now(), min = 60e3;
 const svg = (fill, w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${fill}"/></svg>`;
@@ -53,7 +53,7 @@ async function run(browser, {width, height, mobile, light, tag}) {
       return route.fulfill({status: 200, contentType: 'application/x-ndjson', body});
     }
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [{id: 'hold-selects-text', name: 'Hold to select words', on: !OFF, default: false, issues: ['humanitylabs-org/wizard-messenger#591']}]})});
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: STALE ? [{id: 'hold-selects-text', on: false}] : []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -88,13 +88,13 @@ async function run(browser, {width, height, mobile, light, tag}) {
   };
   const tapAt = async (x, y) => { await page.touchscreen.tap(x, y); await page.waitForTimeout(350); };
   const escape = async () => { await app.locator('.u-timeline').evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))); await page.waitForTimeout(300); };
-  const result = {tag, off: OFF};
+  const result = {tag, stale: STALE};
   if (!mobile) {
     // Desktop: a mouse drag over the words selects them and shows the same menu; right-click keeps the message menu.
     const a = await wordBox('$text', 'serendipity'), b = await wordBox('$text', 'meeting');
     await page.mouse.move(a.x - 30, a.y); await page.mouse.down(); await page.mouse.move(b.x + 20, b.y, {steps: 6}); await page.mouse.up(); await page.waitForTimeout(600);
     result.selected = await words();
-    if (!OFF) { await smenu.waitFor({timeout: 3000}); result.items = await smItems(); assert.ok(result.items.includes('Look up') && result.items.includes('Ask Wizard'), 'desktop menu: ' + result.items); }
+    await smenu.waitFor({timeout: 3000}); result.items = await smItems(); assert.ok(result.items.includes('Look up') && result.items.includes('Ask Wizard'), 'desktop menu: ' + result.items);
     await page.screenshot({path: path.join(out, tag + '-selection.png')});
     await page.mouse.click(a.x, a.y + 200); await page.waitForTimeout(300);
     await page.mouse.click(b.x, b.y, {button: 'right'}); await menu.waitFor({timeout: 3000});
@@ -108,18 +108,6 @@ async function run(browser, {width, height, mobile, light, tag}) {
   let w = await wordBox('$text', 'serendipity');
   await hold(w.x, w.y);
   result.received = {bar: await bar.count(), selected: await words()};
-  if (OFF) {
-    assert.equal(result.received.bar, 1, 'off: a hold still selects the message');
-    assert.equal(await smenu.count(), 0, 'off: no text selection menu');
-    await page.screenshot({path: path.join(out, tag + '-hold.png')});
-    await escape();
-    await tapAt(w.x, w.y); await menu.waitFor({timeout: 3000});
-    result.tapMenu = (await menu.locator('.u-act').allTextContents()).map(s => s.trim());
-    assert.ok(result.tapMenu.includes('Select text'), 'off: the tap menu keeps Select text');
-    assert.deepEqual(errors, [], 'no page errors');
-    await ctx.close();
-    return result;
-  }
   assert.equal(result.received.bar, 0, 'a hold never starts message-select mode');
   assert.equal(result.received.selected, 'serendipity', 'the held word is selected');
   await smenu.waitFor({timeout: 3000});
@@ -255,12 +243,12 @@ async function run(browser, {width, height, mobile, light, tag}) {
 
 (async () => {
   const browser = await chromium.launch(), summary = [];
-  const cases = [{width: 412, height: 860, mobile: true, light: false, tag: (OFF ? 'off-' : '') + 'phone-dark'}];
-  if (process.env.SKINS === '1' && !OFF) cases.push({width: 412, height: 860, mobile: true, light: true, tag: 'phone-light'});
-  if (process.env.DESKTOP === '1' || process.env.SKINS === '1') cases.push({width: 1280, height: 800, mobile: false, light: false, tag: (OFF ? 'off-' : '') + 'desktop-dark'});
-  if (process.env.SKINS === '1' && !OFF) cases.push({width: 1280, height: 800, mobile: false, light: true, tag: 'desktop-light'});
+  const cases = [{width: 412, height: 860, mobile: true, light: false, tag: (STALE ? 'stale-' : '') + 'phone-dark'}];
+  if (process.env.SKINS === '1') cases.push({width: 412, height: 860, mobile: true, light: true, tag: 'phone-light'});
+  if (process.env.DESKTOP === '1' || process.env.SKINS === '1') cases.push({width: 1280, height: 800, mobile: false, light: false, tag: (STALE ? 'stale-' : '') + 'desktop-dark'});
+  if (process.env.SKINS === '1') cases.push({width: 1280, height: 800, mobile: false, light: true, tag: 'desktop-light'});
   for (const c of cases) summary.push(await run(browser, c));
   await browser.close();
-  fs.writeFileSync(path.join(out, (OFF ? 'off-' : '') + 'summary.json'), JSON.stringify(summary, null, 2));
+  fs.writeFileSync(path.join(out, (STALE ? 'stale-' : '') + 'summary.json'), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify(summary, null, 2));
 })().catch(e => { console.error(e); process.exit(1); });

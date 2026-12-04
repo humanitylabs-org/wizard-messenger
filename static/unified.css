@@ -1665,10 +1665,10 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-act-hint { font-size: .75rem; color: var(--ink-3); }
 .u-act[disabled] { cursor: default; }
 .u-act[disabled] > svg, .u-act[disabled] .u-act-words > span { opacity: .45; }
-/* Issue 591 (switch hold-selects-text): a finger selects a message's words; the WizardOS text selection menu over them,
+/* Issue 591 (on for everyone): a finger selects a message's words; the WizardOS text selection menu over them,
    the look of Chats' menu (wizard-ux core/sel-menu.css, its two-row opaque panel) in the live skin's tokens. */
 @media (hover: none) and (pointer: coarse) {
-  #messenger.u-hold-text .u-message .u-text { -webkit-user-select: text; user-select: text; }
+  .u-message .u-text { -webkit-user-select: text; user-select: text; }
 }
 .u-selmenu.selmenu {
   position: fixed; left: 0; top: 0; z-index: 260; display: flex; flex-direction: column; align-items: stretch; gap: 0; box-sizing: border-box;
