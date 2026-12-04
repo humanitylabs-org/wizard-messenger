@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.190
+
+- Hold to select words is on for everyone (issue 591; the switch `hold-selects-text` is gone, a stored value is ignored): a hold on a message's words selects them with Chats' selection menu, and the tap menu has Select.
+
 ## 0.2.0-unified.16.189
 
 - Hold to select words (issue 591, switch `hold-selects-text`, off by default): holding a message selects the words under the finger instead of selecting the message, and shows the WizardOS text selection menu Chats has (Copy, Share, Quote, Look up, Search, Ask Wizard, Select all). Select moves into the menu a tap opens, for every message.
