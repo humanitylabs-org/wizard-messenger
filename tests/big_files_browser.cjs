@@ -61,7 +61,7 @@ async function openChat(page, network) {
 }
 async function pick(page, item, files) {
   await page.locator('.u-composer .u-attach').tap();
-  const menu = page.locator('.u-menu.u-attach-menu'); await menu.waitFor({timeout: 5000});
+  const menu = page.locator('.u-menu.u-attach-menu, .wos-context-menu'); await menu.waitFor({timeout: 5000});
   const [chooser] = await Promise.all([page.waitForEvent('filechooser', {timeout: 5000}), menu.getByRole('menuitem', {name: item, exact: true}).tap()]);
   await chooser.setFiles(files);
 }
