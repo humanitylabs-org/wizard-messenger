@@ -105,6 +105,10 @@
       ],
       "unreached": [
         "createRange",
+        "caretPositionFromPoint",
+        "caretRangeFromPoint",
+        "createTreeWalker",
+        "elementFromPoint",
         "hasFocus",
         "head",
         "visibilityState"

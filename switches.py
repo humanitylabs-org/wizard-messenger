@@ -83,6 +83,12 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
+    {'id': 'hold-selects-text', 'name': 'Hold to select words',
+     'description': 'Holding a message selects the words under your finger (drag the handles for more) and shows the '
+                    'same menu as Chats: Copy, Share, Quote, Look up, Search, Ask Wizard and Select all. Selecting '
+                    'messages moves to the menu a tap opens (Select).',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#591']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
