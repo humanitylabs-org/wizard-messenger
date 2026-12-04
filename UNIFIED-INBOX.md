@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.192
+
+- An open chat draws at most 200 messages (issue 598, bug fix, on for everyone): the newest 60 when it opens (also a reopened chat whose cache holds hundreds), 60 more as you near the top or the bottom while the far end is let go, and the whole unread run so the "N new messages" line parks as before. A busy LINE chat no longer grows the phone app's page until Android ends it. Scroll to newest, replies, search hits and @ mentions outside the drawn part redraw around their message.
+
 ## 0.2.0-unified.16.191
 
 - Photo attachments like Chats (issue 592, on for everyone): + in a chat opens Wizard's own attach menu, the one Chats' + opens (opaque skin panel, round icon tiles, no darkened screen; Back or an outside tap closes it), and a photo album in a chat uses Chats' grid (square rounded tiles; three photos = one wide on top and two below). The tray and the viewer were already Wizard's shared ones.
