@@ -148,6 +148,39 @@
       b.onclick = async () => { b.disabled = true; try { await run(); } catch (e) { if (root.contains(b)) problem(e); } finally { b.disabled = false; } };
       return b;
     }
+    // Bridges write login instructions in Markdown (LINE: "enter this PIN code: **482913**\n\nAfter entering the code,
+    // click Continue below."). Show them as text, never HTML: **bold** stays bold and a blank line starts a new paragraph.
+    // On a step that waits by itself, a code the bridge highlights goes in the large code box and the "click Continue"
+    // line goes, since that screen has no Continue button.
+    const CONTINUE_LINE = /[^.!?\n]*\bclick Continue below\b[^.!?\n]*[.!?]?/gi;
+    const HIGHLIGHT = /\*\*([^*\n]+)\*\*/;
+    const PLAIN_PIN = /\bPIN\b[^:\n]*:\s*([0-9]{4,10})\s*\.?\s*$/;
+    function inline(text, cls = 'helper') {
+      const parts = text.split(/\*\*([^*\n]+)\*\*/);
+      if (parts.length === 1) return element('p', cls, text);
+      const p = element('p', cls);
+      parts.forEach((part, i) => { if (part) p.append(i % 2 ? element('strong', '', part) : element('span', '', part)); });
+      return p;
+    }
+    function instructions(text, waits = false) {
+      let raw = String(text || '');
+      if (waits) raw = raw.replace(CONTINUE_LINE, '');
+      const paras = raw.split(/\n\s*\n/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean), out = [];
+      let code = null;
+      for (const para of paras) {
+        // LINE's QR sign-in writes its PIN unmarked at the end ("…on your mobile device: 482913").
+        const bold = waits && !code && para.match(HIGHLIGHT), plain = waits && !code && !bold && para.match(PLAIN_PIN);
+        const hit = bold || plain;
+        if (hit && /^[A-Za-z0-9][A-Za-z0-9 -]{2,15}$/.test(hit[1].trim())) {
+          code = hit[1].trim();
+          const before = para.replace(hit[0], bold ? '' : hit[0].replace(hit[1], '')).replace(/\s+([.,:;!?])/g, '$1').replace(/\s+/g, ' ').trim();
+          if (before) out.push(inline(before));
+          const box = element('p', 'c-code', code); box.setAttribute('aria-label', 'Code ' + code.split('').join(' '));
+          out.push(box);
+        } else out.push(inline(para));
+      }
+      return out;
+    }
     function heading(network, title) {
       const head = element('div', 'c-step-head'); head.append(mark(network, 'big'), element('h3', '', title || 'Connect ' + label(network))); return head;
     }
@@ -247,7 +280,7 @@
         } else if (params.type === 'qr') {
           const steps = SCAN[network];
           if (steps) { const ol = element('ol', 'c-howto'); for (const s of steps) ol.append(element('li', '', s)); root.append(ol); }
-          else if (result.instructions) root.append(element('p', 'helper', result.instructions));
+          else if (result.instructions) root.append(...instructions(result.instructions, true));
           const frame = element('div', 'c-qr-frame'); frame.append(qrCanvas(params.data)); root.append(frame);
         } else if (params.type === 'code' && PHONE_CODE[network]) {
           const code = String(params.data || '');
@@ -262,9 +295,9 @@
           // The clipboard write started on the owner's Continue tap and is waiting for this code.
           if (early) { early.resolve(code); early.done.then(() => { copied.textContent = 'Copied'; }, () => {}); }
         } else if (params.type === 'code' || params.type === 'emoji') {
-          root.append(element('p', 'helper', result.instructions || 'Enter this code on your phone.'), element('p', 'c-code', params.data));
+          root.append(...(result.instructions ? instructions(result.instructions) : [element('p', 'helper', 'Enter this code on your phone.')]), element('p', 'c-code', params.data));
         } else if (params.type === 'nothing') {
-          root.append(element('p', 'helper', result.instructions || 'Approve the login in the app on your phone.'));
+          root.append(...(result.instructions ? instructions(result.instructions, true) : [element('p', 'helper', 'Approve the login in the app on your phone.')]));
         } else throw new Error('Unsupported login display type');
         const wait = element('p', 'c-waiting'); wait.append(element('span', 'spinner'), element('span', '', 'Waiting for your phone…'));
         root.append(wait);
@@ -304,7 +337,7 @@
         if (network === 'instagram') button(root, 'Use browser sign-in', () => start(network, 'browser:instagram'), 'primary wide');
         button(root, 'Start again', async () => start(network, flow)); back();
       } else if (result.type === 'user_input') {
-        if (result.instructions) root.append(element('p', 'helper', result.instructions));
+        if (result.instructions) root.append(...instructions(result.instructions));
         const form = element('form', 'c-form'), inputs = {}; form.autocomplete = 'off';
         for (const field of (result.user_input || {}).fields || []) {
           // Country picker + national number for every network: nobody types a + sign.
@@ -417,7 +450,7 @@
         root.append(element('p', 'helper', 'Instagram requires an interactive CAPTCHA that this password flow cannot display safely. Use browser sign-in instead and complete the check on instagram.com.'));
         button(root, 'Use browser sign-in', () => start(network, 'browser:instagram'), 'primary wide'); back(); return;
       }
-      if (result.instructions && network === 'instagram' && flow !== 'instagram') root.append(element('p', 'helper', result.instructions));
+      if (result.instructions && network === 'instagram' && flow !== 'instagram') root.append(...instructions(result.instructions));
       let host = ''; try { host = new URL(params.url).hostname.replace(/^www\./, ''); } catch (_) { /* no url */ }
       const how = element('ol', 'c-steps');
       const tips = custom ? custom.steps(host) : [

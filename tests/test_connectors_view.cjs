@@ -68,5 +68,46 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.ok(inputs.every(x => x.value === ''), 'typed secrets cleared from the DOM');
   assert.equal(submitted[0].fields.workspace,'Workspace B');
   await privateUI.close(); assert.equal(privateRoot.children.length,0);
+
+  // LINE's email sign-in PIN step (beeper/line l10n.go): Markdown bold shows no asterisks, the PIN sits in the large code
+  // box, and the "click Continue below" line goes, since that screen waits for the phone on its own (wizard-messenger#599).
+  for (const [instructions, prose] of [
+    ['Please open the LINE app on your mobile device and enter this PIN code: **482913**\n\nAfter entering the code, click Continue below.', 'Please open the LINE app on your mobile device and enter this PIN code:'],
+    ['Open LINE and enter this PIN on your mobile device: 482913', 'Open LINE and enter this PIN on your mobile device:'],
+  ]) {
+    const pinRoot = new Element('main');
+    const pinApi = async (path, method) => {
+      if (method === 'GET') return {providers:[{network:'line',label:'LINE',supported:true,state:'disconnected',flows:[{id:'dev.highest.matrix.line.email_login',name:'Login'}],logins:[]}]};
+      if (path.endsWith('/start')) return {login_id:'local',step_id:'dev.highest.matrix.line.enter_pin',type:'display_and_wait',instructions,display_and_wait:{type:'nothing'}};
+      if (path.endsWith('/step')) return new Promise(() => {});
+      return {};
+    };
+    const pinUI = window.MessengerConnectors(pinRoot,pinApi); await pinUI.show();
+    await nodes(pinRoot).find(x => /c-add/.test(x.className) && x.tag === 'button').onclick();
+    nodes(pinRoot).find(x => x.tag === 'button').onclick(); await tick(); await tick(); await tick();
+    const shown = texts(pinRoot);
+    assert.ok(!shown.some(t => /\*/.test(t)), 'no literal asterisks: ' + JSON.stringify(shown));
+    assert.ok(!shown.some(t => /click Continue/i.test(t)), 'no Continue button is promised on a screen that waits by itself');
+    assert.ok(shown.includes(prose), 'the sentence stays, without the PIN: ' + JSON.stringify(shown));
+    const pin = nodes(pinRoot).find(x => x.className === 'c-code');
+    assert.ok(pin && pin.textContent === '482913', 'the PIN stands out in the large code box');
+    assert.ok(shown.some(t => /Waiting for your phone/.test(t)));
+    await pinUI.close();
+  }
+  // Markdown in other instructions stays text: bold becomes <strong>, never HTML.
+  const mdRoot = new Element('main');
+  const mdApi = async (path, method) => {
+    if (method === 'GET') return {providers:[{network:'line',label:'LINE',supported:true,state:'disconnected',flows:[{id:'f',name:'Login'}],logins:[]}]};
+    if (path.endsWith('/start')) return {login_id:'local',step_id:'s',type:'user_input',instructions:'Type your **<b>email</b>** here',user_input:{fields:[{id:'email',type:'email'}]}};
+    if (path.endsWith('/step')) return new Promise(() => {});
+    return {};
+  };
+  const mdUI = window.MessengerConnectors(mdRoot,mdApi); await mdUI.show();
+  await nodes(mdRoot).find(x => /c-add/.test(x.className) && x.tag === 'button').onclick();
+  await nodes(mdRoot).find(x => x.tag === 'button').onclick();
+  const strong = nodes(mdRoot).find(x => x.tag === 'strong');
+  assert.ok(strong && strong.textContent === '<b>email</b>', 'bold is a <strong> holding plain text');
+  assert.ok(!texts(mdRoot).some(t => /\*\*/.test(t)));
+  await mdUI.close();
   console.log('connectors UI: QR-first, scan steps, auto-wait, masked secrets, readable address, select, cancel and close passed');
 })().catch(e => {console.error(e);process.exitCode=1;});
