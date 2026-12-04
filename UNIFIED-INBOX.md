@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.196
+
+- Messenger restarts in seconds during an app update (wizard-app-manager issue 1215, bug fix, on for everyone): Messenger's page no longer waits for Synapse to be healthy before it starts (its sync retries until Synapse answers); the two setup jobs no longer chown every data file on each start (only files with another owner, and connector-init only what it wrote); and the 13 containers that ignored the stop signal (Messenger, translation, the bridges) run under Docker's init, so a stop no longer waits 10 s. On a 2-CPU test Wizard with 4.2 GB / 60,000 files, an update kept Messenger down 21-25 s instead of 32-36 s.
+
 ## 0.2.0-unified.16.195
 
 - LINE sign-in PIN shows plainly (issue 599, bug fix, on for everyone): sign-in instructions from a bridge are shown as text with their bold and paragraphs, so LINE's PIN step no longer shows asterisks around the PIN; on a step that waits for the phone, the PIN sits in the large code box and the "click Continue below" line (there is no Continue button) is dropped.
