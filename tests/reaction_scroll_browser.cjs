@@ -1,6 +1,6 @@
 // Issue 146 (Miguel, 10 Nov 2026): reacting to a message that is not at the bottom jumped the chat to the top.
 // A long synthetic thread, scrolled up into the middle: an own reaction (picker), a reaction that arrives from the
-// server (change feed) and an edit must all leave scrollTop where it was. Synthetic loopback only, no owner data.
+// server (change feed) and an edit must all leave scrollTop where it was. Synthetic loopback only, no owner data. 60 rows: the first page a chat draws (issue 598).
 // PLAYWRIGHT_MODULE=<playwright> [BROWSER=webkit] node tests/reaction_scroll_browser.cjs [outdir]
 // WebKit (the Mac app and iPhone) is where the jump showed: it dropped the scroll position when the list was replaced.
 const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright'), engine = pw[process.env.BROWSER || 'chromium'];
@@ -9,7 +9,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
   const root = path.resolve(__dirname, '../static'), out = path.resolve(process.argv[2] || 'reaction-scroll-shots'); fs.mkdirSync(out, {recursive: true});
   const person = {id: 'fixture', display_name: 'Scroll preview', identities: [{id: 'fixture-telegram', network: 'telegram'}], last: {text: 'Synthetic preview only', timestamp: Date.now()}};
   const now = Date.now();
-  const rows = Array.from({length: 80}, (_, i) => ({id: 'm' + i, network: 'telegram', identity_id: 'fixture-telegram', sender: i % 3 ? 'Preview' : undefined,
+  const rows = Array.from({length: 60}, (_, i) => ({id: 'm' + i, network: 'telegram', identity_id: 'fixture-telegram', sender: i % 3 ? 'Preview' : undefined,
     outgoing: i % 3 === 0, timestamp: now - (80 - i) * 600000, msgtype: 'm.text', original: 'Synthetic message number ' + i + (i % 4 ? '' : ' with a longer line that wraps onto a second row in the bubble'), reactions: []}));
   let seq = 1, pushes = [], waiter = null; const errors = [];
   const push = r => { pushes.push(r); if (waiter) { const w = waiter; waiter = null; w(); } };
@@ -91,7 +91,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
       const afterEdit = await top();
       assert.ok(Math.abs(afterEdit - afterFeed) <= 4, `an edit from the server keeps the place (${afterFeed} -> ${afterEdit})`);
       // A new message at the bottom changes the list's shape (a whole-list replace): the place is put back.
-      const fresh = {...rows[79], id: 'new-1', original: 'A brand new message at the bottom', timestamp: Date.now(), reactions: []};
+      const fresh = {...rows.at(-1), id: 'new-1', original: 'A brand new message at the bottom', timestamp: Date.now(), reactions: []};
       push({messages: {fixture: [fresh]}});
       await page.locator('.u-message .u-text', {hasText: 'A brand new message'}).waitFor({state: 'attached', timeout: 5000}); await page.waitForTimeout(300);
       const afterNew = await top();
