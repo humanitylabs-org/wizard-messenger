@@ -18,14 +18,15 @@ const now = Date.now(), min = 60e3;
 const PNG = fs.readFileSync(path.join(__dirname, '..', 'icon-192.png'));
 const person = {id: 'ann', display_name: 'Ann Lee', identities: [{id: 'ann-i', network: 'telegram', kind: 'person', label: 'Ann Lee'}], labels: [], unread: 0, muted: false, low_priority: false,
   last: {text: 'Photos', timestamp: now - min, outgoing: true}, language: '', peer_read_ts: 0};
+// Phone-shaped (4:3) photos: the grid's tiles are square anyway, as in Chats.
 const album = [0, 1, 2].map(i => ({id: '$p' + i, album: 'matrix:$album', identity_id: 'ann-i', network: 'telegram', sender: 'You', outgoing: true, original: i === 0 ? 'Three photos' : '',
-  timeline_order: i + 1, timestamp: now - min, msgtype: 'm.image', media: {w: 192, h: 192, mime: 'image/png', thumb: true}, reactions: []}));
+  timeline_order: i + 1, timestamp: now - min, msgtype: 'm.image', media: {w: 640, h: 480, mime: 'image/png', thumb: true}, reactions: []}));
 // Two skins' tokens (a dark and a light one), as the shell pushes them to a hosted app.
 const SKINS = {
   dark: {canvas: '#07050f', base: '#110d1f', chrome: '#161126', overlay: '#1b1530', surface: '#1d1733', 'surface-raised': '#262040', text: '#efeaff', 'text-secondary': '#c9c0e6', 'text-muted': '#8f86ad', border: '#3a3158', accent: '#a98bff', 'accent-soft': '#2c2350', 'on-accent': '#0b0716', 'reader-surface': '#15111f'},
   light: {canvas: '#f4f1ea', base: '#fbf8f1', chrome: '#efe9dc', overlay: '#e8e1d2', surface: '#f1ebdf', 'surface-raised': '#ffffff', text: '#2b2418', 'text-secondary': '#4d4434', 'text-muted': '#7c715d', border: '#d6ccb8', accent: '#9a5b14', 'accent-soft': '#f1e2cc', 'on-accent': '#ffffff', 'reader-surface': '#fffdf8'},
 };
-const shell = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+const shell = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/wizard-os-home/core/chats.css"><style>html,body{margin:0;height:100%;background:#111}iframe{border:0;position:fixed;inset:0;width:100%;height:100%}</style></head>
 <body><iframe id="frame" src="/"></iframe>
 <script>window.WizCore = {apps: () => ({APPS: [{id: 'messenger', name: 'Messenger', url: '/', kind: 'web'}]})};</script>
@@ -137,7 +138,7 @@ async function open(browser, {phone, skin, shellFiles = true}) {
     const rects = await app.locator('.u-album .u-media').evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return {w: r.width, h: r.height, y: r.y, radius: parseFloat(getComputedStyle(el).borderTopLeftRadius)}; }));
     assert.ok(rects[0].w > rects[1].w * 1.9, `${where}: first photo spans the width`);
     assert.ok(rects[1].y > rects[0].y + rects[0].h - 1 && Math.abs(rects[1].y - rects[2].y) < 1, `${where}: two below it`);
-    for (const r of rects.slice(1)) assert.ok(Math.abs(r.w - r.h) < 2, `${where}: square tiles`);
+    for (const r of rects) assert.ok(Math.abs(r.w - r.h) < 2, `${where}: square tiles (${r.w}x${r.h})`);
     assert.ok(rects.every(r => r.radius >= 10), `${where}: rounded tiles`);
     // Tap one: Wizard's viewer with the chat's photos; Back closes the viewer only.
     await tap(app.locator('.u-album .u-media').nth(1));

@@ -63,7 +63,7 @@ const assert = require('node:assert/strict');
     const rects = await page.locator('.u-album .u-media').evaluateAll(els => els.map(el => {const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};}));
     assert(rects.every(r => r.w > 100 && r.x >= 0 && r.x + r.w <= 390), 'tiles stay on phone');
     if (n === 2) assert.equal(rects[0].y, rects[1].y);
-    if (n === 3) assert(rects[0].h > rects[1].h * 1.9, '3 photos = one tall plus two');
+    if (n === 3) assert(rects[0].w > rects[1].w * 1.9 && rects[1].y >= rects[0].y + rects[0].h - 1, '3 photos = one wide on top plus two below (Chats, issue 592)');
     if (n === 4) assert.equal(rects[2].y, rects[3].y);
     await page.waitForTimeout(300);
     await page.screenshot({path: out + '/album-' + n + (incoming ? '-incoming' : '') + '-dark.png'});

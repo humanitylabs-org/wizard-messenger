@@ -3868,7 +3868,8 @@
       b.classList.add('has-album'); row.dataset.album = m.album;
       const photos = m.photos.filter(p => !p.deleted);
       const grid = node('div', 'u-album n-' + photos.length); grid.setAttribute('aria-label', photos.length + ' photos');
-      for (const photo of photos) grid.append(visualMedia(photo));
+      // Issue 592: Chats' grid has square tiles, so a tile drops the photo's own shape (the grid crops it).
+      for (const photo of photos) { const tile = visualMedia(photo); tile.style.aspectRatio = ''; grid.append(tile); }
       b.append(grid);
     }
     else if (visual) b.append(visualMedia(m));
