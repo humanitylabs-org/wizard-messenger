@@ -4696,7 +4696,7 @@
       for (;;) {
         const {value, done} = await rd.read(); if (done) break;
         bytes += value.length; if (bytes > 65536) throw new Error('oversized');
-        buf += dec.decode(value, {stream: true}); let i;
+        buf += dec.decode(value, {stream: !done}); let i; // a split character waits for the next chunk
         while ((i = buf.indexOf('\n')) >= 0) {
           const ln = buf.slice(0, i); buf = buf.slice(i + 1); if (!ln.trim()) continue;
           const ev = JSON.parse(ln);
