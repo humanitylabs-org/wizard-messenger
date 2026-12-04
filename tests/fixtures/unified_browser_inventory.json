@@ -86,7 +86,8 @@
         "frameElement",
         "parent",
         "top",
-        "WizardOSNative"
+        "WizardOSNative",
+      "WosContextMenu"
       ]
     },
     "document": {

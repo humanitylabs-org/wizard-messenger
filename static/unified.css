@@ -48,11 +48,15 @@ html[data-in-chat] #inbox-tabs, html[data-inbox-tab=messenger] #messenger:has(.w
 
 /* Album tiles share the existing bubble, viewer, and selection surface. */
 .u-message.has-album { width: 304px; max-width: 100%; padding: 3px 3px 6px; }
-.u-album { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; overflow: hidden; border-radius: 15px 15px 5px 5px; background: var(--wz-surface, var(--surface)); }
-.u-album .u-media { width: 100%; height: 132px; min-width: 0; margin: 0; padding: 0; border-radius: 0; overflow: hidden; aspect-ratio: auto; }
+/* Issue 592: the album grid is Chats' (wizard-ux core/chats.css .mgrid): square tiles, each rounded, a small gap; three
+   photos are one wide on top and two below; four or more go two by two. */
+.u-album { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; overflow: hidden; border-radius: 12px; background: none; }
+.u-album .u-media, .u-album .u-media.unsized { width: 100%; height: auto; min-width: 0; margin: 0; padding: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 1; }
 .u-album .u-media img { display: block; width: 100%; height: 100%; min-height: 0; max-height: none; object-fit: cover; border-radius: 0; }
-.u-album.n-3 .u-media:first-child { grid-row: span 2; height: 267px; }
-.u-album.n-5 .u-media:last-child, .u-album.n-7 .u-media:last-child, .u-album.n-9 .u-media:last-child { grid-column: span 2; }
+.u-album.n-3 .u-media:first-child { grid-column: span 2; }
+/* Issue 592: + opens Wizard's own menu, Chats' attach menu (the shell's core/context-menu.css). It reads a few shell
+   tokens the app client does not hand an app; these are the shell's own values (core/base.css, kit/shell-tokens.css). */
+.wos-context-menu { --wz-panel: var(--wz-base, var(--panel-solid)); --wz-text-sm: .8125rem; --wz-text-lg: 1rem; --wz-target: 2.75rem; }
 .u-message.has-album > .u-text { padding: 7px 8px 0; }
 .u-message.has-album > footer { padding: 0 8px; }
 .u-message.has-album > .u-sender { margin: 4px 8px; }

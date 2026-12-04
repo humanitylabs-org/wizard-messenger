@@ -55,7 +55,7 @@ async function open(browser, label, phone) {
 // Taps the menu item and returns what the picker was asked for.
 async function choose(page, button, item) {
   await button.click();
-  const menu = page.locator('.u-menu.u-attach-menu');
+  const menu = page.locator('.u-menu.u-attach-menu, .wos-context-menu');
   await menu.waitFor({timeout: 5000});
   const [chooser] = await Promise.all([page.waitForEvent('filechooser', {timeout: 5000}), menu.getByRole('menuitem', {name: item, exact: true}).click()]);
   const input = chooser.element();
@@ -85,7 +85,7 @@ async function choose(page, button, item) {
     const plus = page.locator('.u-composer .u-attach');
     assert.equal(await plus.getAttribute('aria-haspopup'), 'menu');
     await plus.click();
-    const menu = page.locator('.u-menu.u-attach-menu'); await menu.waitFor({timeout: 5000});
+    const menu = page.locator('.u-menu.u-attach-menu, .wos-context-menu'); await menu.waitFor({timeout: 5000});
     result.phoneItems = await menu.getByRole('menuitem').allInnerTexts();
     assert.deepEqual(result.phoneItems.map(s => s.trim()), ['Photo or video', 'Camera', 'File']); // issue 582: photos first, like Chats
     const box = await menu.boundingBox(), plusBox = await plus.boundingBox();
@@ -113,7 +113,7 @@ async function choose(page, button, item) {
     await page.locator('.u-row[data-id="$hi"]').waitFor({timeout: 15000});
     const plus = page.locator('.u-composer .u-attach');
     await plus.click();
-    const menu = page.locator('.u-menu.u-attach-menu'); await menu.waitFor({timeout: 5000});
+    const menu = page.locator('.u-menu.u-attach-menu, .wos-context-menu'); await menu.waitFor({timeout: 5000});
     result.desktopItems = (await menu.getByRole('menuitem').allInnerTexts()).map(s => s.trim());
     assert.deepEqual(result.desktopItems, ['Photo or video', 'File']);
     await shot('menu');

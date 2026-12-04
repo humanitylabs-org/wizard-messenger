@@ -1567,6 +1567,7 @@
     s.login = null; s.overlay = null; $('u-overlay')?.remove(); view.lifted?.classList.remove('lifted'); view.lifted = null; lastFocus?.focus(); hold(); syncBar();
   }
   function back() {
+    if (shellMenuReady?.isOpen) { shellMenuReady.back(); return true; } // issue 592: Wizard's attach menu
     if (view.photo?.close()) return true;
     if (selMenu.back()) return true; // issue 591: Look up, then the selected words
     if (view.mentionClose?.()) return true;
@@ -2834,9 +2835,34 @@
     // flip: a control near the bottom (the phone's filter rows) opens its menu above itself, not over it.
     else panel.style.top = (flip && r.bottom + 4 - host.top + ph > H - 12 ? clampY(r.top - host.top - ph - 4) : clampY(r.bottom + 4 - host.top)) + 'px';
   }
+  // Issue 592 (James, 3 Dec 2026: "make that UX the exact same as the one in chats"): + opens Wizard's own menu, the
+  // one Chats' + opens (wizard-ux core/context-menu.js + .css: opaque skin panel, round icon tiles, no dimming, Back and
+  // an outside tap close it). It is loaded from the shell the way the shared app client loads the attachment chip, ahead
+  // of the first tap; until it is there (or when Messenger runs without Wizard around it) Messenger's own menu stands in.
+  const ATTACH_TILES = {photo: 'picture', camera: 'camera', file: 'file'};
+  let shellMenuLoad = null, shellMenuReady = null;
+  function shellMenu() {
+    if (shellMenuLoad) return shellMenuLoad;
+    return (shellMenuLoad = new Promise(resolve => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/wizard-os-home/core/context-menu.css';
+      const js = document.createElement('script'); js.src = '/wizard-os-home/core/context-menu.js';
+      let styled = false, loaded = false;
+      const done = () => { if (styled && loaded) resolve(window.WosContextMenu?.open ? window.WosContextMenu : null); };
+      css.onload = () => { styled = true; done(); };
+      js.onload = () => { loaded = true; done(); };
+      css.onerror = js.onerror = () => resolve(null);
+      document.head.append(css, js);
+    }).then(menu => { shellMenuReady = menu; return menu; }));
+  }
   function attachMenu(anchor, input) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     anchor.setAttribute('aria-expanded', 'true');
+    const shut = () => anchor.setAttribute('aria-expanded', 'false');
+    if (shellMenuReady) {
+      shellMenuReady.open({anchor, label: 'Attach', stay: true, onClose: shut,
+        items: attachChoices(coarse).map(c => ({label: c.label, icon: ATTACH_TILES[c.id], action: () => { shut(); aimPicker(input, c); }}))});
+      return;
+    }
     actionMenu(anchor, 'Attach', attachChoices(coarse).map(c => ({label: c.label, icon: c.icon, run: () => aimPicker(input, c)})),
       {cls: 'u-attach-menu', flip: true, onClose: () => anchor.setAttribute('aria-expanded', 'false')});
   }
@@ -3842,7 +3868,8 @@
       b.classList.add('has-album'); row.dataset.album = m.album;
       const photos = m.photos.filter(p => !p.deleted);
       const grid = node('div', 'u-album n-' + photos.length); grid.setAttribute('aria-label', photos.length + ' photos');
-      for (const photo of photos) grid.append(visualMedia(photo));
+      // Issue 592: Chats' grid has square tiles, so a tile drops the photo's own shape (the grid crops it).
+      for (const photo of photos) { const tile = visualMedia(photo); tile.style.aspectRatio = ''; grid.append(tile); }
       b.append(grid);
     }
     else if (visual) b.append(visualMedia(m));
@@ -5686,6 +5713,7 @@
     const draft = node('textarea'); draft.rows = 1; draft.placeholder = reviewed ? 'Message in English' : 'Message'; draft.setAttribute('aria-label', 'Message'); draft.maxLength = 16384; draft.value = s.drafts[id] || '';
     const file = node('input'); file.type = 'file'; file.multiple = true; file.hidden = true; // any file: photos go as photos, the rest as files (James, 26 Oct 2026)
     const attach = iconButton('plus', 'Attach photos or files', () => attachMenu(attach, file), 'u-attach'); attach.hidden = !canAttach; attach.setAttribute('aria-haspopup', 'menu');
+    if (canAttach) shellMenu(); // issue 592: Wizard's attach menu is ready before the first tap
     const send = iconButton('send', reviewed ? 'Preview send' : 'Send', () => submit(), 'u-send');
     const mic = iconButton('mic', 'Record voice message', () => record(), 'u-mic'); mic.hidden = !telegramOnly;
     const field = node('div', 'u-field'); field.append(draft);
@@ -8199,7 +8227,7 @@
       // Groups count toward the badge before the Groups tab is ever opened.
       if (!store.lists.groups) call('groups').then(r => { if (s.ready && !store.lists.groups) { store.lists.groups = r.groups || []; persist(); } }).catch(() => {});
     },
-    active: () => s.ready && (!s.native || !!s.overlay), canGoBack: () => !!(view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
+    active: () => s.ready && (!s.native || !!s.overlay), canGoBack: () => !!(shellMenuReady?.isOpen || view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
     signout(wipe = false) { clearTimeout(searchTimer); searchGeneration++; s.search = null; Object.assign(searchView, {query: null, rows: [], cursor: null, loading: false}); nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
   };
 })();

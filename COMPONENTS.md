@@ -77,3 +77,16 @@ Catch me up (0.2.0-unified.16.28):
 - catch-me-up-permission: NEW catchup.py grant/cache (catchup_grant, catchup_summary); owner-session routes only, REUSE permissions.capability_for (no agent capability)
 - catch-me-up-model: REUSE translation.py Tinfoil call pattern and TINFOIL_API_KEY via a new /complete route; NEW catchup.py prompt/map-reduce (pure, injected completion)
 - catch-me-up-settings: EXTEND moreSettings (model + standing grants) and editPerson sheet (turn off); REUSE jumpTo for bullet taps
+
+## Attach menu and album grid like Chats (issue 592)
+
+| Capability | Existing implementation | Decision |
+|---|---|---|
+| + attach menu | wizard-ux core/context-menu.js `WosContextMenu.open` (+ core/context-menu.css), the menu Chats' + opens, loaded from /wizard-os-home like the shared attachment chip | REUSE; Messenger's own actionMenu stays only as the fallback when the shell file is missing |
+| Album grid | static/unified.js bubble `.u-album` | EXTEND CSS to Chats' `.mgrid` layout (square rounded tiles, three = one wide on top) |
+| Photo viewer | WizardApp.media.view (chat-kit viewer) | REUSE unchanged |
+
+Reuse:
+- attach-menu: REUSE WosContextMenu
+- album-grid: EXTEND static/unified.js albumPosts
+- attachment-chip: REUSE WizardApp.attachChip.node
