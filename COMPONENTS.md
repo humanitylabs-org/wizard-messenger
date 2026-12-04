@@ -87,6 +87,6 @@ Catch me up (0.2.0-unified.16.28):
 | Photo viewer | WizardApp.media.view (chat-kit viewer) | REUSE unchanged |
 
 Reuse:
-- attach-menu: REUSE WosContextMenu.open
+- attach-menu: REUSE WosContextMenu
 - album-grid: EXTEND static/unified.js albumPosts
 - attachment-chip: REUSE WizardApp.attachChip.node
