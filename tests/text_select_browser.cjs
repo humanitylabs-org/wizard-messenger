@@ -1,7 +1,8 @@
 // Text selection in bubbles (Miguel, 30 Oct 2026: "I can't highlight text in other people's messages").
 // Disposable ViewServer + real unified store (tests/agent_drafts_stage.py), synthetic chats, fake provider I/O.
 // Desktop: a mouse drag highlights part of an incoming and of a sent bubble; a plain click opens no menu; right-click
-// still opens the menu and its Select still starts multi-select. Phone: tap → "Select text" gives a real selection.
+// still opens the menu and its Select still starts multi-select. Phone (issue 591): tap → menu with Select; a hold
+// selects a word and shows the selection menu.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const dir = process.env.AGENT_STAGE_DIR || '/home/oscar/.hermes/cache/scratch/agentkeys';
@@ -65,16 +66,22 @@ async function drag(page, loc) {
     await bubble.waitFor(); await page.waitForTimeout(900);
     await bubble.locator('.u-text').tap(); await page.locator('.u-menu').waitFor();
     await page.screenshot({path: path.join(out, 'select-phone-menu.png')});
-    await page.getByRole('menuitem', {name: 'Select text'}).tap();
-    await page.waitForTimeout(300);
+    // Issue 591: the tap menu has Select (Select text left it: a hold now selects words, with Chats' selection menu).
+    assert.equal(await page.getByRole('menuitem', {name: 'Select text'}).count(), 0, 'no Select text in the tap menu');
+    await page.getByRole('menuitem', {name: 'Select', exact: true}).waitFor();
+    await page.keyboard.press('Escape'); await page.locator('.u-menu').waitFor({state: 'detached'});
+    assert.equal(await bubble.locator('.u-text').evaluate(el => getComputedStyle(el).userSelect), 'text', 'a finger can select the words');
+    const tb = await bubble.locator('.u-text').boundingBox(), cdp = await ctx.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: tb.x + 20, y: tb.y + tb.height / 2}]}); await page.waitForTimeout(800);
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await page.waitForTimeout(500);
     const sel = await page.evaluate(() => window.getSelection().toString());
-    assert.equal(sel.trim(), 'Are we still on for lunch tomorrow?', 'Select text preselects the bubble text');
-    assert.equal(await bubble.evaluate(el => getComputedStyle(el).userSelect), 'text', 'native handles allowed in text mode');
-    assert.equal(await page.locator('.u-menu').count(), 0);
+    assert.ok(sel.trim().length > 0 && 'Are we still on for lunch tomorrow?'.includes(sel.trim()), 'a hold selects a word: ' + JSON.stringify(sel));
+    assert.equal(await page.locator('.u-selection:not([hidden])').count(), 0, 'a hold never selects the message');
+    await page.locator('.u-selmenu:not([hidden])').waitFor();
     await page.screenshot({path: path.join(out, 'select-phone-text.png')});
     assert.deepEqual(errors, []);
     await ctx.close();
   }
   await browser.close();
-  console.log('PASS text_select_browser: desktop drag on incoming and sent bubbles, no click menus, right-click + Select intact, phone Select text');
+  console.log('PASS text_select_browser: desktop drag on incoming and sent bubbles, no click menus, right-click + Select intact, phone hold selects words');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

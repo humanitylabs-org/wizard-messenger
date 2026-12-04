@@ -66,6 +66,8 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   const persisted = await page.evaluate(async () => { const r = await fetch('api/unified/people'); const people = (await r.json()).result.people; return (await (await fetch('api/unified/people/' + people.find(p => p.display_name === 'Miguel').id)).json()).result.messages.find(m => m.id === '$v1').transcript; });
   assert.equal(persisted, transcript, 'read back exact persisted target from the real server');
   const cdp = await ctx.newCDPSession(page);
+  // Issue 591: in unified chats a hold selects words, so messages are picked with a tap and the menu's Select.
+  const pick = async locator => { await locator.scrollIntoViewIfNeeded(); const r = await locator.boundingBox(); await page.touchscreen.tap(Math.round(r.x + 12), Math.round(r.y + r.height - 8)); await page.getByRole('menuitem', {name: 'Select', exact: true}).tap(); };
   const press = async locator => { await locator.scrollIntoViewIfNeeded(); const r = await locator.boundingBox(); await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:r.x+12, y:r.y+r.height-8}]}); await page.waitForTimeout(800); await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); };
   await page.locator('.u-message').first().tap({position:{x:12,y:12}});
   assert.equal(await page.getByRole('menuitem', {name:'Select',exact:true}).count(),0);
@@ -93,14 +95,14 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   const target = page.locator('.u-message').nth(1); await target.evaluate(el => el.scrollIntoView({block: 'center'})); await page.waitForTimeout(200);
   const overflow = await page.evaluate(() => { const s = document.querySelector('.u-scroll,#u-scroll,.u-thread-scroll') || [...document.querySelectorAll('*')].find(n => ['auto','scroll'].includes(getComputedStyle(n).overflowY) && n.querySelector('.u-row')); return s ? s.scrollHeight - s.clientHeight : -1; });
   const y0 = (await target.boundingBox()).y;
-  await press(target);
+  await pick(target);
   const y1 = (await target.boundingBox()).y;
   console.log('anchor', {overflow, y0, y1});
-  assert.ok(overflow > 0, 'thread scrolls in the anchor check'); assert.ok(Math.abs(y1 - y0) < 4, 'long-press selection keeps the pressed message in place (' + y0 + ' -> ' + y1 + ')');
+  assert.ok(overflow > 0, 'thread scrolls in the anchor check'); assert.ok(Math.abs(y1 - y0) < 4, 'Select keeps the picked message in place (' + y0 + ' -> ' + y1 + ')');
   await page.setViewportSize(vpFull); await page.waitForTimeout(300);
   await page.getByRole('button', {name: 'Cancel', exact: true}).click(); await page.locator('.u-selection').waitFor({state: 'hidden'});
-  await press(page.locator('.u-message').first());
-  assert.equal(await page.evaluate(() => window.getSelection().toString()),'','initial touch hold never highlights text');
+  await pick(page.locator('.u-message').first());
+  assert.equal(await page.evaluate(() => window.getSelection().toString()),'','picking a message never highlights text');
   assert.equal(await page.getByRole('menu').count(),0);
   await page.getByRole('button', {name: 'Forward to Wizard', exact: true}).waitFor();
   assert.equal(await page.locator('.u-selection strong').textContent(), '1 selected');
@@ -112,10 +114,10 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   await page.locator('.u-row.u-selected .u-message').first().tap();
   await page.locator('.u-selection').waitFor({state: 'hidden'});
   assert.equal(await page.locator('.u-row.u-selecting').count(), 0, 'no selected messages = selection over');
-  await press(page.locator('.u-message').first()); await page.locator('.u-message', {hasText: 'What do you think'}).tap();
+  await pick(page.locator('.u-message').first()); await page.locator('.u-message', {hasText: 'What do you think'}).tap();
   assert.equal(await page.locator('.u-selection strong').textContent(), '2 selected');
   // The next long-press is native: selectstart and contextmenu are no longer cancelled.
-  await press(page.locator('.u-message', {hasText:'What do you think'}));
+  await pick(page.locator('.u-message', {hasText:'What do you think'}));
   const nativeSelection = await page.locator('.u-message', {hasText:'What do you think'}).evaluate(el => {
     const selection = new Event('selectstart',{bubbles:true,cancelable:true}); el.dispatchEvent(selection);
     const menu = new Event('contextmenu',{bubbles:true,cancelable:true}); el.dispatchEvent(menu);
@@ -126,7 +128,7 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   assert.deepEqual(await geometry(), []); await page.screenshot({path: ev + '/selection-dark.png'});
   assert.equal(await page.evaluate(() => window.__backHandler.back()), true, 'registered platform Back consumes selection');
   assert.equal(await page.locator('.u-selection').isVisible(), false); assert.equal(await page.locator('.u-timeline').count(), 1, 'Back stays in thread');
-  await press(page.locator('.u-message').first());
+  await pick(page.locator('.u-message').first());
   await page.locator('.u-message', {hasText:'What do you think'}).tap();
   assert.ok(!(await page.evaluate(() => (window.__holds || []).filter(h => !h.released).map(h => h.reason))).some(r => /unified|sending|recording/i.test(r)), 'selection is not unsent work and holds no Wizard updates');
   await page.locator('.u-row.outgoing .u-message').tap();
@@ -148,7 +150,7 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   assert.equal(shares.length,2); assert.equal(shares[1].kind,'wizard'); assert.equal(shares[1].files.length,0);
   // Old shell: only when .wizard is missing use the legacy ordered file/text receipts.
   await page.evaluate(() => {window.__legacyShare=true;}); receipt='shared';
-  await press(page.locator('.u-message').first()); await page.locator('.u-message',{hasText:'What do you think'}).tap();
+  await pick(page.locator('.u-message').first()); await page.locator('.u-message',{hasText:'What do you think'}).tap();
   await page.getByRole('button',{name:'Forward to Wizard',exact:true}).click(); await page.locator('.u-selection').waitFor({state:'hidden'});
   assert.equal(shares.length,4); assert.equal(shares[2].kind,'file'); assert.equal(shares[3].kind,'text');
   await page.evaluate(() => {window.__legacyShare=false;}); receipt='sent';
@@ -159,7 +161,7 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   assert.equal(outgoing,'rgb(44, 107, 237)','outgoing retains the original blue, not brown host accent');
   await page.screenshot({path:ev+'/outgoing-blue-light.png'});
   await page.screenshot({path:ev+'/transcript-light.png'});
-  await press(page.locator('.u-message').first());
+  await pick(page.locator('.u-message').first());
   assert.deepEqual(await geometry(),[]); await page.screenshot({path:ev+'/selection-light.png'});
   // A cancelled share keeps selection, never claims delivery.
   receipt='cancelled'; await page.getByRole('button',{name:'Forward to Wizard',exact:true}).click();

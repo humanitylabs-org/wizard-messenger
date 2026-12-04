@@ -70,7 +70,7 @@ async function run(browser, stale) {
   };
   const tapBeside = async id => { const {x, y} = await besideOf(id); await page.touchscreen.tap(x, y); await page.waitForTimeout(250); };
   const result = {stale, menus: {}};
-  for (const [id, want] of [['$photo', 'Select'], ['$video', 'Select'], ['$a1', 'Select'], ['$text', 'Select text']]) {
+  for (const [id, want] of [['$photo', 'Select'], ['$video', 'Select'], ['$a1', 'Select'], ['$text', 'Select']]) {
     await tapBeside(id);
     assert.equal(await menu.count(), 1, 'a tap beside ' + id + ' opens its menu');
     const got = await items(); result.menus[id] = got;
@@ -78,7 +78,7 @@ async function run(browser, stale) {
     assert.equal(await page.locator('.u-quick').count(), 1, 'Telegram reactions on top');
     assert.equal(await page.locator(`.u-row.lifted[data-id="${id}"]`).count(), 1, 'it is the menu of ' + id);
     if (id === '$photo') await page.screenshot({path: path.join(out, (stale ? 'stale-off-' : '') + 'photo-menu.png')});
-    if (id === '$text') assert.ok(!got.includes('Select'), 'text gets the text menu: ' + got);
+    if (id === '$text') assert.ok(!got.includes('Select text'), 'text: Select, no Select text (issue 591): ' + got);
     await close();
   }
   // Same as the hold menu on the photo.
