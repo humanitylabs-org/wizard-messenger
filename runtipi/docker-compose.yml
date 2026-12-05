@@ -430,7 +430,7 @@ services:
       retries: 10
     restart: unless-stopped
   line:
-    image: ${MESSENGER_LINE_IMAGE:-ghcr.io/humanitylabs-org/wizard-line-bridge:sha-098d1c03508f40dfe721302bc39b9c396c2a386d@sha256:098f56d783c19396943cbd4cdc6d7454dd2b3b57e569f7b81a0d95bc9ca87826}
+    image: ${MESSENGER_LINE_IMAGE:-ghcr.io/humanitylabs-org/wizard-line-bridge:sha-8c83de733a4e296eee4be0f0be33ea21724f9c18@sha256:0fe1deb0e8fc651450b44417de7f6c2bcdb655a35fb4f1f61d16ec8e341d90a7}
     user: 1000:1000
     init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).

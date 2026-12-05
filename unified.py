@@ -2095,6 +2095,10 @@ WAITING_PREFIX = 'Decrypting message from WhatsApp failed'
 # WhatsApp re-sends an undecryptable message within moments when the sender's phone is online; the bridge then edits
 # the notice into the real message. Past this age it is not coming: say so instead of "waiting" forever.
 WAITING_MAX_MS = 3600 * 1000
+# Issue 637: beeper/line posts this notice for a message it could not decrypt, almost always because the login's E2EE
+# keys are out of date (LINE made a new key on the account). The view shows it as a locked message that leads to the
+# LINE sign-in while LINE needs one; once the keys work again the bridge edits it into the real message.
+LINE_LOCKED = '[Unable to decrypt LINE message.]'
 
 
 def unavailable_media(original, stamp=None, status=False):
@@ -2102,6 +2106,8 @@ def unavailable_media(original, stamp=None, status=False):
     message the bridge is still waiting to decrypt ('undecryptable' once it is older than WAITING_MAX_MS, when the
     message time is given), else None. In the WhatsApp Status Broadcast chat (status=True) that decrypt notice is
     ('status', ''): the bridge almost never receives status posts, so it is not "still sending" anything."""
+    if original == LINE_LOCKED:
+        return 'locked', ''
     if not isinstance(original, str) or not original.startswith(('Failed to bridge ', WAITING_PREFIX)):
         return None
     if original.startswith(WAITING_PREFIX):
@@ -2120,6 +2126,8 @@ def unavailable_label(kind):
         return '⏳ Waiting for this message'
     if kind == 'undecryptable':
         return "🔒 Message couldn't be decrypted"
+    if kind == 'locked':
+        return "🔒 LINE couldn't unlock this message"
     if kind == 'status':
         return STATUS_LABEL
     return UNAVAILABLE_LABELS.get(kind, '📎 Media') + ' not available'

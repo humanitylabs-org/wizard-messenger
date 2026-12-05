@@ -13,6 +13,8 @@ Android channel, and a tap opens the item's link: this Wizard's Messenger at `#c
 - Delivery is best effort and off the sync thread: a bounded queue and one worker thread call the Notifications
   app's MCP `notify` tool on the box (uses: notifications in wizard.md, so the App Manager links the two apps).
   A failed post is dropped, never retried into a flood.
+- A LINE message the bridge couldn't decrypt ("[Unable to decrypt LINE message.]") never notifies by itself: it
+  asks signin_alerts to look at LINE's state, which posts one "LINE needs you to sign in again" (issue 637).
 - The link needs this Wizard's own https address, which the box can't see: the view tells it (`POST
   api/unified/phone-notify` {base}) once per page. Until then the item has no link and a tap opens
   Messenger itself.
@@ -38,10 +40,11 @@ QUEUE_MAX = 100
 SENT_MAX = 500
 CHAT_QUIET_S = 60
 CHAT_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
+OPEN = re.compile(r'signin=[a-z]{1,32}')  # issue 637: what a note's tap opens in Messenger besides a chat
 
 ROW_SQL = '''
 SELECT m.id, m.outgoing, m.deleted, m.original, m.msgtype, m.media, m.sender, m.timestamp,
-       i.id AS identity_id, i.person_id, i.kind, i.last_read_ts, p.display_name, p.muted, p.low_priority,
+       i.id AS identity_id, i.person_id, i.kind, i.network, i.last_read_ts, p.display_name, p.muted, p.low_priority,
        p.medium_priority
 FROM message m JOIN identity i ON i.id = m.identity_id JOIN person p ON p.id = i.person_id
 WHERE m.id = ?
@@ -80,6 +83,7 @@ def chat_link(base, chat_id):
 def message_note(store, message_id, now_ms=None):
     """The Notifications item for one stored message, or None when it must stay quiet."""
     from inbox_feed import preview
+    from unified import LINE_LOCKED
     now_ms = time.time() * 1000 if now_ms is None else now_ms
     with store.db() as db:
         row = db.execute(ROW_SQL, (message_id,)).fetchone()
@@ -92,6 +96,9 @@ def message_note(store, message_id, now_ms=None):
         return None
     if row['timestamp'] <= (row['last_read_ts'] or 0) or now_ms - row['timestamp'] > MAX_AGE_MS:
         return None
+    if row['msgtype'] == 'm.text' and row['original'] == LINE_LOCKED:
+        # Issue 637: a message LINE's bridge couldn't decrypt is no news by itself; signin_alerts tells the owner once.
+        return {'key': row['id'], 'locked': row['network']}
     text = preview(dict(row, status_chat=False))
     return {'key': row['id'], 'chat': row['person_id'], 'title': clip(row['display_name'] or 'Messenger', TITLE_MAX),
             'message': clip(text, TEXT_MAX) or 'New message', 'priority': 'default'}
@@ -101,6 +108,8 @@ def arguments(note, base):
     """The Notifications `notify` tool's arguments for one note."""
     args = {'title': note['title'], 'message': note['message'], 'priority': note['priority'], 'app': APP}
     link = base if note.get('home') and base else chat_link(base, note.get('chat'))  # home: opens Messenger (issue 544)
+    if base and isinstance(note.get('open'), str) and OPEN.fullmatch(note['open']):
+        link = base + '#' + note['open']  # issue 637: '#signin=line' opens the LINE sign-in card
     if link:
         args['link'] = link
     return args
@@ -209,7 +218,12 @@ def notifier(unified):
 
 def incoming(unified, message_id):
     """A live incoming message was stored: post it when the chat isn't quiet."""
-    return notifier(unified).add(message_note(unified.store, message_id))
+    note = message_note(unified.store, message_id)
+    if note and note.get('locked'):
+        import signin_alerts
+        signin_alerts.check_soon(unified)
+        return False
+    return notifier(unified).add(note)
 
 
 def dispatch(unified, method, payload):
