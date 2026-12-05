@@ -1158,6 +1158,9 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-unavailable { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.4rem; color: var(--ink-3); font-style: italic; }
 .u-unavailable small { font-size: 0.8125rem; }
 .u-message.outgoing .u-unavailable { color: inherit; opacity: 0.8; }
+/* Issue 637: a LINE message locked by out-of-date keys says so plainly and leads to the LINE sign-in. */
+.u-locked { font-style: normal; }
+.u-locked-signin { font: inherit; font-weight: 600; color: var(--link); background: none; border: 0; padding: 0.25rem 0; min-height: 2.75rem; cursor: pointer; text-decoration: underline; }
 .u-mention { padding: 0 0.2em; border-radius: 0.35em; font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: var(--link); background: var(--accent-soft); }
 .u-mention.me { color: var(--on-accent); background: var(--accent); }
 .u-message.outgoing .u-mention { color: inherit; background: color-mix(in srgb, currentColor 18%, transparent); }

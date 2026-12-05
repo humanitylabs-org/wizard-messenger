@@ -100,6 +100,11 @@ def watch(unified, every=EVERY):
         # The first pass waits too: a test or a restart closing the store right after start never races it.
         while not stop.wait(every):
             try:
+                import signin_alerts
+                signin_alerts.check(unified)  # issue 637: on for everyone, not behind network-warnings
+            except Exception:
+                pass
+            try:
                 check(unified)
             except Exception:
                 pass  # a store or bridge hiccup never stops the loop

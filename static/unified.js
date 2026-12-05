@@ -980,6 +980,14 @@
     return words ? words[short ? 1 : 0] : 'needs reconnecting';
   }
   const accountsTroubleText = list => (list || []).map(p => p.label + ' ' + accountTrouble(p)).join(', ');
+  // Issue 637: LINE's "[Unable to decrypt LINE message.]" (unavailable kind 'locked'). While that network's account
+  // needs a sign-in (its keys are out of date) the message says so and offers the sign-in; else a quiet placeholder.
+  // providers: /api/unified/connectors' list; label: the network's name.
+  function lockedNotice(network, providers, label) {
+    const p = (providers || []).find(x => x && x.network === network);
+    if (p && p.state === 'degraded' && p.connection === 'signin') return {text: '🔒 ' + label + ' needs you to sign in again', action: 'Sign in to ' + label, signin: true};
+    return {text: '🔒 ' + label + ' couldn’t unlock this message', hint: '(on ' + label + ')', signin: false};
+  }
   // Issue 544 (switch network-warnings): the bar in an open chat when one of its networks stopped working for the
   // owner's account (Settings shows it as Needs reconnecting). providers: /api/unified/connectors' list.
   // name: the chat's own word for a network (Instagram, not the bridge's "Instagram DMs").
@@ -1035,7 +1043,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2138,6 +2146,7 @@
   function unavailableLabel(kind) {
     if (kind === 'waiting') return '⏳ Waiting for this message';
     if (kind === 'undecryptable') return "🔒 Message couldn't be decrypted";
+    if (kind === 'locked') return "🔒 LINE couldn't unlock this message";
     if (kind === 'status') return '🟢 Status update';
     return ({photo: '📷 Photo', gif: 'GIF', voice: '🎤 Voice message', video: '🎬 Video', file: '📎 File', sticker: 'Sticker', audio: '🎵 Audio'}[kind] || '📎 Media') + ' not available';
   }
@@ -2260,6 +2269,7 @@
       accountsSeen = (d.providers || []).filter(p => p.network === 'telegram' || (p.supported && p.state !== 'not_configured'));
       paintAccounts();
       paintNetDown();
+      paintLocked();
     } catch { /* older installs: Telegram lives in Settings */ }
   }
   const accountsBroken = () => (accountsSeen || []).filter(p => p.state === 'degraded');
@@ -3904,6 +3914,10 @@
       b.append(q);
     }
     if (m.deleted) b.append(node('p', 'u-deleted', m.outgoing ? 'You deleted this message' : 'This message was deleted'));
+    else if (m.unavailable === 'locked') {
+      const gone = node('p', 'u-unavailable u-locked'); gone.dataset.network = m.network || 'line';
+      b.append(gone); paintLocked(b);
+    }
     else if (m.unavailable) {
       const gone = node('p', 'u-unavailable'); gone.append(node('span', '', unavailableLabel(m.unavailable)));
       gone.append(node('small', '', m.unavailable === 'status' ? '(view it in WhatsApp on your phone)' : m.unavailable === 'waiting' ? '(' + netLabel(m.network) + ' is still sending it)' : m.unavailable === 'undecryptable' ? '(on ' + netLabel(m.network) + ')' : '(expired on ' + netLabel(m.network) + ')'));
@@ -7008,6 +7022,20 @@
     const tick = setInterval(() => { if (!bar.isConnected) { clearInterval(tick); return; } if (netWarnOn() && document.visibilityState !== 'hidden') refreshAccounts(); }, 60e3);
     return bar;
   }
+  // Issue 637: every locked LINE message on screen follows the account's state (paintLocked after each account read).
+  function paintLocked(root = document) {
+    for (const el of root.querySelectorAll('.u-locked')) {
+      const network = el.dataset.network || '', said = lockedNotice(network, accountsSeen, netLabel(network));
+      if (el.dataset.said === said.text) continue;
+      el.dataset.said = said.text; el.replaceChildren(node('span', '', said.text));
+      if (said.signin) {
+        const go = button(said.action, e => { e.stopPropagation(); openSignIn(network); }, 'u-locked-signin');
+        go.addEventListener('pointerdown', e => e.stopPropagation());
+        el.append(go);
+      } else el.append(node('small', '', said.hint));
+    }
+  }
+  function openSignIn(network) { accounts('accounts', network); }
   function paintNetDown() {
     for (const bar of document.querySelectorAll('.u-net-down')) {
       const text = netWarnOn() ? networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel) : '';
@@ -7343,7 +7371,7 @@
       ...extra,
     });
   }
-  async function accounts(focus) {
+  async function accounts(focus, network) {
     if (settingsSheetOn() && !focus) return settingsSheet();
     // Accounts first: linking is the main job of this sheet. Agent access and the rest sit below.
     const sheet = overlay(focus === 'accounts' ? 'Accounts' : 'Settings');
@@ -7352,7 +7380,7 @@
       const networks = node('section', 'u-connected-networks'); sheet.append(networks);
       connectorController = mountConnectors(networks);
       try {
-        await connectorController.show();
+        await connectorController.show(network ? {focus: network} : undefined);
         if (focus === 'accounts') { sheet.append(button('More settings', () => accounts(), 'c-link')); return; }
         moreSettings(sheet);
         return;
@@ -8148,14 +8176,18 @@
   window.addEventListener('pagehide', () => { try { if (s.ready || s.tab) sessionStorage.setItem('messenger.resume', JSON.stringify({tab: s.tab, person: s.person, nativeGroup: s.nativeGroup})); } catch { /* fresh start */ } });
   // Wizard inbox "Open" (api/inbox item `open`): `#chat=<chat id>` opens that chat, now or once Messenger is ready.
   // The fragment is dropped at once so Back/reload never reopens it.
-  let linkedChat = null;
+  // Issue 637: `#signin=<network>` (the "LINE needs you to sign in again" notification) opens that network's sign-in card.
+  let linkedChat = null, linkedSignin = null;
   function takeChatLink() {
+    const sign = /^#signin=([a-z]{1,32})$/.exec(location.hash);
+    if (sign) { linkedSignin = sign[1]; try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* keep the fragment */ } return true; }
     const m = /^#chat=([A-Za-z0-9_-]{1,64})$/.exec(location.hash); if (!m) return false;
     linkedChat = m[1];
     try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* keep the fragment */ }
     return true;
   }
   function openLinkedChat() {
+    if (linkedSignin && s.ready) { const network = linkedSignin; linkedSignin = null; if (!s.tab) switchTab('people'); openSignIn(network); return true; }
     if (!linkedChat || !s.ready) return false;
     const id = linkedChat; linkedChat = null;
     if (s.native) returnNative();

@@ -1,8 +1,120 @@
+diff --git a/pkg/connector/client.go b/pkg/connector/client.go
+index 8e19bdd..49f0a82 100644
+--- a/pkg/connector/client.go
++++ b/pkg/connector/client.go
+@@ -63,6 +63,10 @@ var getProfileWithToken = func(ctx context.Context, token string) (*line.Profile
+ }
+ 
+ type LineClient struct {
++	// Wizard issue 637: messages bridged as the decrypt failure notice, retried once the keys work.
++	undecryptedMu       sync.Mutex
++	undecryptedRetrying atomic.Bool
++
+ 	stickerPacksMu       sync.Mutex
+ 	stickerPacksFetching chan struct{}
+ 	stickerPacks         map[string]line.ShopProduct
+@@ -516,7 +520,7 @@ func (lc *LineClient) sendConnectedStateIfCurrent(ctx context.Context) bool {
+ 	}
+ 	if meta, ok := lc.UserLogin.Metadata.(*UserLoginMetadata); ok && meta.ForceFullE2EELogin {
+ 		lc.missingE2EEKeyMarked = true
+-		lc.UserLogin.Bridge.Log.Warn().Msg("LINE login still needs a full reconnect to refresh E2EE keys")
++		lc.logE2EEKeyIDs(lc.UserLogin.Bridge.Log.Warn()).Msg("LINE login still needs a full reconnect to refresh E2EE keys")
+ 		lc.sendMissingE2EEKeyState()
+ 		return true
+ 	}
+@@ -617,6 +621,9 @@ func (lc *LineClient) markMissingE2EEKey(ctx context.Context, err error) {
+ 				evt = evt.Int("own_key_id", ownKeyID)
+ 			}
+ 		}
++		if missingKey != nil {
++			evt = evt.Int("missing_key_id", missingKey.KeyID)
++		}
+ 		evt.Msg("LINE E2EE private key missing; marking login for full reconnect")
+ 	}
+ 	lc.sendMissingE2EEKeyState()
+@@ -879,6 +886,7 @@ func (lc *LineClient) startSession(ctx context.Context) bool {
+ 		if ctx.Err() != nil {
+ 			return false
+ 		}
++		lc.logE2EEKeysAtStart(client)
+ 		var noE2EEErr error
+ 		if lc.noE2EE.Load() {
+ 			_, noE2EEErr = lc.callLine(ctx, lc.verifyNoE2EE)
+@@ -961,6 +969,7 @@ func (lc *LineClient) startSession(ctx context.Context) bool {
+ 
+ 	lc.wg.Add(1)
+ 	go lc.pollLoopFrom(ctx, localRev)
++	go lc.retryUndecrypted(ctx)
+ 	return true
+ }
+ 
+@@ -1210,6 +1219,7 @@ func (lc *LineClient) refreshLoginE2EEKeys(res *line.LoginResult, meta *UserLogi
+ 		return fmt.Errorf("save E2EE secure data after re-login: %w", err)
+ 	}
+ 	lc.UserLogin.Bridge.Log.Info().Int("keys", len(exported)).Msg("Refreshed E2EE keys after re-login")
++	go lc.retryUndecrypted(lc.runContextOrBackground())
+ 	return nil
+ }
+ 
+diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
+index 50dbafb..f5bc7d8 100644
+--- a/pkg/connector/connector.go
++++ b/pkg/connector/connector.go
+@@ -146,6 +146,8 @@ type UserLoginMetadata struct {
+ 	ForceFullE2EELogin bool              `json:"force_full_e2ee_login,omitempty"`
+ 	NoE2EE             bool              `json:"no_e2ee,omitempty"`
+ 	BlockedMIDs        []string          `json:"blocked_mids,omitempty"`
++	// Wizard issue 637: LINE messages bridged as the decrypt failure notice (IDs and times only).
++	Undecrypted []UndecryptedMessage `json:"undecrypted,omitempty"`
+ 
+ 	BlockedRecommendationMIDs []string `json:"blocked_recommendation_mids"`
+ 	OpRevision                int64    `json:"op_revision,omitempty"`
+@@ -822,6 +824,12 @@ func (ll *LineEmailLogin) finishLogin(ctx context.Context, res *line.LoginResult
+ 		return nil, err
+ 	}
+ 	targetLogin := findReusedLineLogin(ll.ExistingLogin, ll.User.GetUserLogins(), detectedLineID)
++	// Wizard issue 637: a new sign-in of the same account keeps the messages still waiting to be decrypted again.
++	if targetLogin != nil && targetLogin.ID == detectedLineID && len(meta.Undecrypted) == 0 {
++		if previous, ok := targetLogin.Metadata.(*UserLoginMetadata); ok {
++			meta.Undecrypted = slices.Clone(previous.Undecrypted)
++		}
++	}
+ 	if err := ll.admitLogin(ctx, res); err != nil {
+ 		return nil, err
+ 	}
 diff --git a/pkg/connector/handle_message.go b/pkg/connector/handle_message.go
-index 1d619ef..8fdc7f0 100644
+index 1d619ef..7e8679f 100644
 --- a/pkg/connector/handle_message.go
 +++ b/pkg/connector/handle_message.go
-@@ -446,7 +446,9 @@ func (lc *LineClient) convertLineMessage(ctx context.Context, portal *bridgev2.P
+@@ -320,7 +320,7 @@ func (lc *LineClient) decryptMessageBody(msg *line.Message, portalIDStr string,
+ 				}
+ 			} else {
+ 				// 1-1 Decryption
+-				if pt, err := lc.E2EE.DecryptMessageV2(msg); err == nil {
++				if pt, err := lc.E2EE.DecryptMessageV2(msg, msg.From == lc.Mid || msg.From == string(lc.UserLogin.ID)); err == nil {
+ 					bodyText = pt
+ 					decryptionFailed = false
+ 				} else {
+@@ -373,7 +373,7 @@ func (lc *LineClient) decryptMessageBody(msg *line.Message, portalIDStr string,
+ 									Msg("Failed to force-fetch peer key for retry")
+ 							}
+ 						}
+-						if ptRetry, errRetry := lc.E2EE.DecryptMessageV2(msg); errRetry == nil {
++						if ptRetry, errRetry := lc.E2EE.DecryptMessageV2(msg, messageFromMe); errRetry == nil {
+ 							bodyText = ptRetry
+ 							decryptionFailed = false
+ 						} else {
+@@ -422,6 +422,9 @@ func (lc *LineClient) convertLineMessage(ctx context.Context, portal *bridgev2.P
+ 	}
+ 
+ 	if decryptionFailed && strings.TrimSpace(unwrappedText) == "" && ContentType(data.ContentType) == ContentText {
++		if portal != nil {
++			lc.rememberUndecrypted(ctx, string(portal.ID), &data)
++		}
+ 		return &bridgev2.ConvertedMessage{
+ 			Parts: []*bridgev2.ConvertedMessagePart{
+ 				{
+@@ -446,7 +449,9 @@ func (lc *LineClient) convertLineMessage(ctx context.Context, portal *bridgev2.P
  	// Dispatch to content-type-specific handlers
  	switch ContentType(data.ContentType) {
  	case ContentImage:
@@ -320,4 +432,530 @@ index af60287..e0292e4 100644
 +
  	if err != nil {
  		return nil, wrapSendError(err)
+ 	}
+diff --git a/pkg/connector/undecrypted.go b/pkg/connector/undecrypted.go
+new file mode 100644
+index 0000000..ead5366
+--- /dev/null
++++ b/pkg/connector/undecrypted.go
+@@ -0,0 +1,268 @@
++package connector
++
++// Wizard (humanitylabs-org/wizard-messenger#637): LINE messages the bridge could not decrypt are not lost for good.
++// A text message that failed with "[Unable to decrypt LINE message.]" is still on LINE's servers as ciphertext, and
++// once the login holds the right keys again (after the full sign-in with PIN) its group or 1:1 key can be fetched
++// again. The bridge remembers each such message (chat, id, delivery time) in the login's metadata, so the list
++// survives restarts and a new sign-in, and once the keys work it fetches every one from LINE, decrypts it and edits
++// the notice into the real message. Only IDs and times are kept, never message content.
++
++import (
++	"context"
++	"encoding/json"
++	"slices"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/bridgev2/simplevent"
++
++	"github.com/beeper/line/pkg/line"
++)
++
++const (
++	undecryptedMax      = 500
++	undecryptedMaxAge   = 14 * 24 * time.Hour
++	undecryptedMaxTries = 3
++)
++
++// UndecryptedMessage is one LINE message that was bridged as the decrypt failure notice.
++type UndecryptedMessage struct {
++	Chat  string `json:"chat"`
++	ID    string `json:"id"`
++	Time  string `json:"time"`
++	Seen  int64  `json:"seen"`
++	Tries int    `json:"tries,omitempty"`
++}
++
++// logE2EEKeyIDs adds the login's E2EE key IDs (IDs only, never key material) to a log line.
++func (lc *LineClient) logE2EEKeyIDs(evt *zerolog.Event) *zerolog.Event {
++	if lc.UserLogin != nil && lc.UserLogin.UserLogin != nil {
++		if meta, ok := lc.UserLogin.Metadata.(*UserLoginMetadata); ok {
++			evt = evt.Ints("own_key_ids", exportedKeyIDs(meta.ExportedKeyMap)).
++				Str("login_key_id", meta.E2EEKeyID).
++				Bool("force_full_e2ee_login", meta.ForceFullE2EELogin).
++				Int("undecrypted_pending", len(meta.Undecrypted))
++		}
++	}
++	if lc.E2EE != nil {
++		if ownKeyID, _, err := lc.E2EE.MyKeyIDs(); err == nil {
++			evt = evt.Int("own_key_id", ownKeyID)
++		}
++	}
++	return evt
++}
++
++// logE2EEKeysAtStart writes one warn line per bridge start with the login's key IDs and the account's current key ID
++// on LINE: a current key newer than every own key means LINE made a new key on the account (another device).
++func (lc *LineClient) logE2EEKeysAtStart(client *line.Client) {
++	if lc.UserLogin == nil || lc.UserLogin.Bridge == nil {
++		return
++	}
++	evt := lc.logE2EEKeyIDs(lc.UserLogin.Bridge.Log.Warn())
++	if mid := lc.Mid; mid != "" && client != nil && !lc.noE2EE.Load() {
++		if pub, err := negotiateE2EEPublicKeyWithClient(client, mid); err != nil {
++			evt = evt.Str("account_key_error", err.Error())
++		} else if pub != nil {
++			if id, err := pub.KeyID.Int64(); err == nil {
++				evt = evt.Int64("account_key_id", id)
++			}
++		}
++	}
++	evt.Msg("LINE E2EE keys at bridge start")
++}
++
++func (lc *LineClient) loginMetadata() *UserLoginMetadata {
++	if lc.UserLogin == nil || lc.UserLogin.UserLogin == nil {
++		return nil
++	}
++	meta, _ := lc.UserLogin.Metadata.(*UserLoginMetadata)
++	return meta
++}
++
++// rememberUndecrypted keeps a message that was bridged as the decrypt failure notice, to retry it later.
++func (lc *LineClient) rememberUndecrypted(ctx context.Context, chat string, msg *line.Message) {
++	meta := lc.loginMetadata()
++	if meta == nil || msg == nil || msg.ID == "" || chat == "" {
++		return
++	}
++	when := string(lineMessageIDWrapper(msg).DeliveredTime)
++	lc.undecryptedMu.Lock()
++	if slices.ContainsFunc(meta.Undecrypted, func(u UndecryptedMessage) bool { return u.ID == msg.ID }) {
++		lc.undecryptedMu.Unlock()
++		return
++	}
++	list := append(slices.Clone(meta.Undecrypted), UndecryptedMessage{Chat: chat, ID: msg.ID, Time: when, Seen: time.Now().Unix()})
++	if len(list) > undecryptedMax {
++		list = list[len(list)-undecryptedMax:]
++	}
++	meta.Undecrypted = list
++	lc.undecryptedMu.Unlock()
++	if err := lc.UserLogin.Save(ctx); err != nil && lc.UserLogin.Bridge != nil {
++		lc.UserLogin.Bridge.Log.Warn().Err(err).Msg("Failed to remember undecrypted LINE message")
++	}
++}
++
++// retryUndecrypted fetches every remembered message from LINE again and, when it now decrypts, edits the notice
++// into the real message. It runs once the login's keys work (bridge start or a key refresh).
++func (lc *LineClient) retryUndecrypted(ctx context.Context) {
++	if !lc.undecryptedRetrying.CompareAndSwap(false, true) {
++		return
++	}
++	defer lc.undecryptedRetrying.Store(false)
++	meta := lc.loginMetadata()
++	if meta == nil || lc.E2EE == nil || lc.UserLogin.Bridge == nil {
++		return
++	}
++	if meta.ForceFullE2EELogin || lc.keysMarkedMissing() {
++		return
++	}
++	if _, _, err := lc.E2EE.MyKeyIDs(); err != nil {
++		return
++	}
++	lc.undecryptedMu.Lock()
++	pending := slices.Clone(meta.Undecrypted)
++	lc.undecryptedMu.Unlock()
++	if len(pending) == 0 {
++		return
++	}
++	drop := make(map[string]bool)
++	tried := make(map[string]bool)
++	recovered, gone := 0, 0
++	for _, u := range pending {
++		if ctx.Err() != nil || lc.keysMarkedMissing() {
++			break
++		}
++		if time.Since(time.Unix(u.Seen, 0)) > undecryptedMaxAge || u.Tries >= undecryptedMaxTries {
++			drop[u.ID] = true
++			gone++
++			continue
++		}
++		switch lc.retryOneUndecrypted(ctx, u) {
++		case retryRecovered:
++			drop[u.ID] = true
++			recovered++
++		case retryGone:
++			drop[u.ID] = true
++			gone++
++		case retryFailed:
++			tried[u.ID] = true
++		}
++	}
++	lc.undecryptedMu.Lock()
++	kept := make([]UndecryptedMessage, 0, len(meta.Undecrypted))
++	for _, u := range meta.Undecrypted {
++		if drop[u.ID] {
++			continue
++		}
++		if tried[u.ID] {
++			u.Tries++
++		}
++		kept = append(kept, u)
++	}
++	meta.Undecrypted = kept
++	lc.undecryptedMu.Unlock()
++	if err := lc.UserLogin.Save(ctx); err != nil {
++		lc.UserLogin.Bridge.Log.Warn().Err(err).Msg("Failed to save undecrypted LINE message list")
++	}
++	lc.UserLogin.Bridge.Log.Warn().
++		Int("recovered", recovered).
++		Int("still_failing", len(tried)).
++		Int("dropped", gone).
++		Int("pending", len(kept)).
++		Msg("Retried LINE messages that failed to decrypt")
++}
++
++type retryOutcome int
++
++const (
++	retryFailed retryOutcome = iota
++	retryRecovered
++	retryGone
++)
++
++func (lc *LineClient) retryOneUndecrypted(ctx context.Context, u UndecryptedMessage) retryOutcome {
++	end := line.MessageIDWrapper{DeliveredTime: json.Number(u.Time), MessageID: u.ID}
++	_, page, err := callLineResult(lc, ctx, func(client *line.Client) ([]*line.Message, error) {
++		return client.GetPreviousMessagesV2WithRequest(ctx, u.Chat, end, 2)
++	})
++	if err != nil {
++		lc.UserLogin.Bridge.Log.Debug().Err(err).Str("msg_id", u.ID).Msg("Failed to fetch undecrypted LINE message again")
++		return retryFailed
++	}
++	var msg *line.Message
++	for _, m := range page {
++		if m != nil && m.ID == u.ID {
++			msg = m
++			break
++		}
++	}
++	if msg == nil || len(msg.Chunks) == 0 {
++		return retryGone
++	}
++	portalKey := networkid.PortalKey{ID: makePortalID(u.Chat), Receiver: lc.UserLogin.ID}
++	portal, err := lc.UserLogin.Bridge.GetExistingPortalByKey(ctx, portalKey)
++	if err != nil {
++		return retryFailed
++	}
++	if portal == nil || portal.MXID == "" {
++		return retryGone
++	}
++	opType := OpReceiveMessage
++	if lc.isOwnMID(msg.From) {
++		opType = OpSendMessage
++	}
++	bodyText, unwrappedText, failed := lc.decryptMessageBody(msg, u.Chat, int(opType))
++	if failed {
++		return retryFailed
++	}
++	sender := lc.eventSenderForMID(msg.From)
++	sender.ForceEditOrigSender = true
++	edit := &simplevent.Message[line.Message]{
++		EventMeta: simplevent.EventMeta{
++			Type:      bridgev2.RemoteEventEdit,
++			PortalKey: portalKey,
++			Sender:    sender,
++			Timestamp: lc.parseMessageTimestamp(msg),
++			LogContext: func(c zerolog.Context) zerolog.Context {
++				return c.Str("msg_id", msg.ID).Str("wizard_retry", "undecrypted")
++			},
++		},
++		Data:          *msg,
++		ID:            networkid.MessageID(msg.ID),
++		TargetMessage: networkid.MessageID(msg.ID),
++		ConvertEditFunc: func(ctx context.Context, portal *bridgev2.Portal, intent bridgev2.MatrixAPI, existing []*database.Message, data line.Message) (*bridgev2.ConvertedEdit, error) {
++			converted, err := lc.convertLineMessage(ctx, portal, intent, data, bodyText, unwrappedText, false)
++			if err != nil {
++				return nil, err
++			}
++			if converted == nil || len(converted.Parts) == 0 || len(existing) == 0 {
++				return nil, bridgev2.ErrIgnoringRemoteEvent
++			}
++			return &bridgev2.ConvertedEdit{ModifiedParts: []*bridgev2.ConvertedEditPart{converted.Parts[0].ToEditPart(existing[0])}}, nil
++		},
++	}
++	result := lc.UserLogin.Bridge.QueueRemoteEvent(lc.UserLogin, edit)
++	if !result.Success {
++		return retryFailed
++	}
++	return retryRecovered
++}
++
++// runContextOrBackground is the current run's context, so a retry stops with the client.
++func (lc *LineClient) runContextOrBackground() context.Context {
++	lc.runMu.Lock()
++	defer lc.runMu.Unlock()
++	if lc.activeRun != nil && lc.activeRun.ctx != nil {
++		return lc.activeRun.ctx
++	}
++	return context.Background()
++}
++
++func (lc *LineClient) keysMarkedMissing() bool {
++	lc.missingE2EEKeyMu.Lock()
++	defer lc.missingE2EEKeyMu.Unlock()
++	return lc.missingE2EEKeyMarked
++}
+diff --git a/pkg/connector/undecrypted_test.go b/pkg/connector/undecrypted_test.go
+new file mode 100644
+index 0000000..f6b9c2d
+--- /dev/null
++++ b/pkg/connector/undecrypted_test.go
+@@ -0,0 +1,151 @@
++package connector
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"io"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"testing"
++	"time"
++
++	_ "github.com/mattn/go-sqlite3"
++	"github.com/rs/zerolog"
++	"go.mau.fi/util/dbutil"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/status"
++
++	"github.com/beeper/line/pkg/line"
++)
++
++// Wizard issue 637 tests: undecrypted messages are remembered across saves, and key IDs reach the warn log.
++
++func undecryptedTestLogin(t *testing.T, logs io.Writer) (*LineClient, *database.Database) {
++	t.Helper()
++	ctx := context.Background()
++	rawDB, err := dbutil.NewWithDialect("file:"+filepath.ToSlash(filepath.Join(t.TempDir(), "bridge.db")), "sqlite3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = rawDB.Close() })
++	connector := &LineConnector{}
++	db := database.New("test", connector.GetDBMetaTypes(), rawDB)
++	if err := db.Upgrade(ctx); err != nil {
++		t.Fatal(err)
++	}
++	if err := db.User.Insert(ctx, &database.User{MXID: "@test:example.com"}); err != nil {
++		t.Fatal(err)
++	}
++	stored := &database.UserLogin{ID: "u1", UserMXID: "@test:example.com", Metadata: &UserLoginMetadata{
++		AccessToken: "token", E2EEKeyID: "6138435", ForceFullE2EELogin: true,
++		ExportedKeyMap: map[string]string{"6138435": "k1", "5920082": "k0"},
++	}}
++	if err := db.UserLogin.Insert(ctx, stored); err != nil {
++		t.Fatal(err)
++	}
++	bridge := &bridgev2.Bridge{DB: db, Log: zerolog.New(logs).Level(zerolog.WarnLevel), BackgroundCtx: ctx, Network: connector}
++	login := &bridgev2.UserLogin{UserLogin: stored, Bridge: bridge,
++		User: &bridgev2.User{User: &database.User{MXID: stored.UserMXID}, Bridge: bridge}}
++	lc := &LineClient{AccessToken: "token", UserLogin: login}
++	login.Client = lc
++	return lc, db
++}
++
++func TestUndecryptedMessagesAreRememberedOnceAndPersisted(t *testing.T) {
++	ctx := context.Background()
++	lc, db := undecryptedTestLogin(t, io.Discard)
++	msg := &line.Message{ID: "m1", DeliveredTime: "1764900000000", Chunks: []string{"a"}}
++	lc.rememberUndecrypted(ctx, "c-group", msg)
++	lc.rememberUndecrypted(ctx, "c-group", msg)
++	lc.rememberUndecrypted(ctx, "u-peer", &line.Message{ID: "m2", CreatedTime: "1764900000001"})
++	loaded, err := db.UserLogin.GetByID(ctx, "u1")
++	if err != nil || loaded == nil {
++		t.Fatalf("reload: %v", err)
++	}
++	got := loaded.Metadata.(*UserLoginMetadata).Undecrypted
++	if len(got) != 2 || got[0].Chat != "c-group" || got[0].ID != "m1" || got[0].Time != "1764900000000" ||
++		got[1].ID != "m2" || got[1].Time != "1764900000001" {
++		t.Fatalf("stored = %#v", got)
++	}
++	raw, _ := json.Marshal(got)
++	if strings.Contains(string(raw), "text") {
++		t.Fatalf("only IDs and times may be kept: %s", raw)
++	}
++}
++
++func TestUndecryptedListIsBounded(t *testing.T) {
++	ctx := context.Background()
++	lc, _ := undecryptedTestLogin(t, io.Discard)
++	for i := 0; i < undecryptedMax+20; i++ {
++		lc.rememberUndecrypted(ctx, "c-group", &line.Message{ID: "m" + strconv.Itoa(i), DeliveredTime: "1"})
++	}
++	if n := len(lc.loginMetadata().Undecrypted); n != undecryptedMax {
++		t.Fatalf("kept %d, want %d", n, undecryptedMax)
++	}
++}
++
++func TestRetryWaitsWhileTheLoginNeedsAFullReconnect(t *testing.T) {
++	ctx := context.Background()
++	lc, _ := undecryptedTestLogin(t, io.Discard)
++	lc.rememberUndecrypted(ctx, "c-group", &line.Message{ID: "m1", DeliveredTime: "1"})
++	lc.retryUndecrypted(ctx) // ForceFullE2EELogin is set and there is no E2EE manager: nothing is fetched or dropped
++	if n := len(lc.loginMetadata().Undecrypted); n != 1 {
++		t.Fatalf("pending = %d, want 1", n)
++	}
++}
++
++func TestKeyIDsReachTheWarnLog(t *testing.T) {
++	var buf bytes.Buffer
++	lc, _ := undecryptedTestLogin(t, &buf)
++	lc.logE2EEKeyIDs(lc.UserLogin.Bridge.Log.Warn()).Msg("LINE login still needs a full reconnect to refresh E2EE keys")
++	lc.logE2EEKeysAtStart(nil)
++	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
++	if len(lines) != 2 {
++		t.Fatalf("log lines = %q", buf.String())
++	}
++	for _, l := range lines {
++		var got map[string]any
++		if err := json.Unmarshal([]byte(l), &got); err != nil {
++			t.Fatal(err)
++		}
++		ids, _ := got["own_key_ids"].([]any)
++		if got["level"] != "warn" || len(ids) != 2 || ids[0] != float64(5920082) || ids[1] != float64(6138435) ||
++			got["login_key_id"] != "6138435" || got["force_full_e2ee_login"] != true {
++			t.Fatalf("log line = %s", l)
++		}
++		if strings.Contains(l, "k1") || strings.Contains(l, "k0") {
++			t.Fatalf("key material in the log: %s", l)
++		}
++	}
++}
++
++// A bridge start with ForceFullE2EELogin already set and a working token reports the sign-in state (what Messenger
++// shows as "Needs sign-in"), never CONNECTED, and logs the key IDs at warn level.
++func TestStartWithForcedFullLoginReportsSignIn(t *testing.T) {
++	var buf bytes.Buffer
++	lc, _ := undecryptedTestLogin(t, &buf)
++	matrix := &bridgeStateTestMatrix{states: make(chan status.BridgeState, 2)}
++	bridge := lc.UserLogin.Bridge
++	bridge.Matrix = matrix
++	bridge.Config = &bridgeconfig.BridgeConfig{BridgeStatusNotices: "none"}
++	lc.UserLogin.BridgeState = bridge.NewBridgeStateQueue(lc.UserLogin)
++	t.Cleanup(lc.UserLogin.BridgeState.Destroy)
++	if !lc.sendConnectedStateIfCurrent(context.Background()) {
++		t.Fatal("start state was not sent")
++	}
++	select {
++	case state := <-matrix.states:
++		if state.StateEvent != status.StateBadCredentials || state.Error != "line-e2ee-key-missing" || state.UserAction != status.UserActionRelogin {
++			t.Fatalf("state = %+v", state)
++		}
++	case <-time.After(5 * time.Second):
++		t.Fatal("no bridge state")
++	}
++	if !strings.Contains(buf.String(), `"own_key_ids":[5920082,6138435]`) || !strings.Contains(buf.String(), "still needs a full reconnect") {
++		t.Fatalf("warn log = %s", buf.String())
++	}
++}
+diff --git a/pkg/e2ee/manager.go b/pkg/e2ee/manager.go
+index da87b97..bc6cee5 100644
+--- a/pkg/e2ee/manager.go
++++ b/pkg/e2ee/manager.go
+@@ -476,7 +476,7 @@ func (m *Manager) ensureChannelForEncrypt(chatID string, myKeyID, senderKeyID, r
+ 	return chanID, seq, nil
+ }
+ 
+-func (m *Manager) DecryptMessageV2(msg *line.Message) (string, error) {
++func (m *Manager) DecryptMessageV2(msg *line.Message, fromMe bool) (string, error) {
+ 	if len(msg.Chunks) < 5 {
+ 		return "", fmt.Errorf("not enough chunks")
+ 	}
+@@ -512,7 +512,7 @@ func (m *Manager) DecryptMessageV2(msg *line.Message) (string, error) {
+ 	if err != nil {
+ 		return "", err
+ 	}
+-	chanID, err := m.channelFromKeyIDs(senderKeyID, receiverKeyID)
++	chanID, err := m.channelFromKeyIDs(senderKeyID, receiverKeyID, fromMe)
+ 	if err != nil {
+ 		return "", err
+ 	}
+@@ -1065,7 +1065,7 @@ func (m *Manager) RegisterUnwrappedKey(rawKeyID, runnerKeyID int) {
+ 	m.keyByRawID[rawKeyID] = runnerKeyID
+ }
+ 
+-func (m *Manager) channelFromKeyIDs(senderKeyID, receiverKeyID int) (int, error) {
++func (m *Manager) channelFromKeyIDs(senderKeyID, receiverKeyID int, fromMe bool) (int, error) {
+ 	m.mu.Lock()
+ 	defer m.mu.Unlock()
+ 	if err := m.errLocked(); err != nil {
+@@ -1090,6 +1090,8 @@ func (m *Manager) channelFromKeyIDs(senderKeyID, receiverKeyID int) (int, error)
+ 	} else if id, ok := keyByRaw[receiverKeyID]; ok {
+ 		privRaw, pubRaw = receiverKeyID, senderKeyID
+ 		privKeyID = id
++	} else if fromMe {
++		return 0, &MissingOwnKeyError{KeyID: senderKeyID}
+ 	} else {
+ 		if _, ok := peerPub[senderKeyID]; ok {
+ 			return 0, &MissingOwnKeyError{KeyID: receiverKeyID}
+diff --git a/pkg/e2ee/manager_test.go b/pkg/e2ee/manager_test.go
+index c5934ab..f220495 100644
+--- a/pkg/e2ee/manager_test.go
++++ b/pkg/e2ee/manager_test.go
+@@ -41,13 +41,13 @@ func TestV1WireHeaderUsesV1DecryptWithoutMetadata(t *testing.T) {
+ 	}
+ 	msg := &line.Message{Chunks: chunks, From: "u-sender", To: "u-receiver"}
+ 	for i := 0; i < 1800; i++ {
+-		got, err := m.DecryptMessageV2(msg)
++		got, err := m.DecryptMessageV2(msg, false)
+ 		if err != nil || got != plaintext {
+ 			t.Fatalf("V1 decrypt %d = (%q, %v)", i, got, err)
+ 		}
+ 	}
+ 	msg.ContentMetadata = map[string]string{"e2eeVersion": "2"}
+-	if got, err := m.DecryptMessageV2(msg); err != nil || got != plaintext {
++	if got, err := m.DecryptMessageV2(msg, false); err != nil || got != plaintext {
+ 		t.Fatalf("V1 with misleading metadata = (%q, %v)", got, err)
+ 	}
+ 
+@@ -63,7 +63,7 @@ func TestV1WireHeaderUsesV1DecryptWithoutMetadata(t *testing.T) {
+ 		repacked[0] = base64.StdEncoding.EncodeToString(append(salt, body[:n]...))
+ 		repacked[1] = base64.StdEncoding.EncodeToString(body[n:])
+ 		repackedMsg := &line.Message{Chunks: repacked, From: "u-sender", To: "u-receiver", ContentMetadata: map[string]string{"e2eeVersion": "1"}}
+-		if got, err := m.DecryptMessageV2(repackedMsg); err != nil || got != plaintext {
++		if got, err := m.DecryptMessageV2(repackedMsg, false); err != nil || got != plaintext {
+ 			t.Fatalf("repacked V1 decrypt (body bytes %d) = (%q, %v)", n, got, err)
+ 		}
+ 	}
+@@ -75,14 +75,14 @@ func TestV1WireHeaderUsesV1DecryptWithoutMetadata(t *testing.T) {
+ 	if err != nil || len(header) != 8 {
+ 		t.Fatalf("expected V1 fallback header, got %d bytes: %v", len(header), err)
+ 	}
+-	if got, err := m.DecryptMessageV2(&line.Message{Chunks: fallback, From: "u-sender", To: "u-receiver"}); err != nil || got != plaintext {
++	if got, err := m.DecryptMessageV2(&line.Message{Chunks: fallback, From: "u-sender", To: "u-receiver"}, false); err != nil || got != plaintext {
+ 		t.Fatalf("V1 fallback decrypt = (%q, %v)", got, err)
+ 	}
+ 	for _, first := range []string{base64.StdEncoding.EncodeToString(make([]byte, 12)), "!!!", ""} {
+ 		invalid := *msg
+ 		invalid.Chunks = append([]string(nil), chunks...)
+ 		invalid.Chunks[0] = first
+-		if _, err := m.DecryptMessageV2(&invalid); err == nil {
++		if _, err := m.DecryptMessageV2(&invalid, false); err == nil {
+ 			t.Fatal("invalid header was accepted")
+ 		}
+ 		if _, _, err := m.DecryptGroupMessage(&invalid, "c-test"); err == nil {
+@@ -127,7 +127,7 @@ func TestChannelFromKeyIDsReturnsMissingOwnPrivateKeyWhenPeerKeyKnown(t *testing
+ 		keyByRawID: map[int]int{},
+ 	}
+ 
+-	_, err := manager.channelFromKeyIDs(1513671, 5920082)
++	_, err := manager.channelFromKeyIDs(1513671, 5920082, false)
+ 	if !errors.Is(err, ErrMissingOwnPrivateKey) {
+ 		t.Fatalf("err = %v, want ErrMissingOwnPrivateKey", err)
  	}
