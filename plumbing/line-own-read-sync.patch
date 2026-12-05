@@ -57,19 +57,20 @@ index 8e19bdd..49f0a82 100644
  }
  
 diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
-index 50dbafb..f5bc7d8 100644
+index 50dbafb..e9e5eee 100644
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
-@@ -146,6 +146,8 @@ type UserLoginMetadata struct {
+@@ -146,6 +146,9 @@ type UserLoginMetadata struct {
  	ForceFullE2EELogin bool              `json:"force_full_e2ee_login,omitempty"`
  	NoE2EE             bool              `json:"no_e2ee,omitempty"`
  	BlockedMIDs        []string          `json:"blocked_mids,omitempty"`
 +	// Wizard issue 637: LINE messages bridged as the decrypt failure notice (IDs and times only).
-+	Undecrypted []UndecryptedMessage `json:"undecrypted,omitempty"`
++	Undecrypted       []UndecryptedMessage `json:"undecrypted,omitempty"`
++	UndecryptedSeeded bool                 `json:"undecrypted_seeded,omitempty"`
  
  	BlockedRecommendationMIDs []string `json:"blocked_recommendation_mids"`
  	OpRevision                int64    `json:"op_revision,omitempty"`
-@@ -822,6 +824,12 @@ func (ll *LineEmailLogin) finishLogin(ctx context.Context, res *line.LoginResult
+@@ -822,6 +825,13 @@ func (ll *LineEmailLogin) finishLogin(ctx context.Context, res *line.LoginResult
  		return nil, err
  	}
  	targetLogin := findReusedLineLogin(ll.ExistingLogin, ll.User.GetUserLogins(), detectedLineID)
@@ -77,6 +78,7 @@ index 50dbafb..f5bc7d8 100644
 +	if targetLogin != nil && targetLogin.ID == detectedLineID && len(meta.Undecrypted) == 0 {
 +		if previous, ok := targetLogin.Metadata.(*UserLoginMetadata); ok {
 +			meta.Undecrypted = slices.Clone(previous.Undecrypted)
++			meta.UndecryptedSeeded = previous.UndecryptedSeeded
 +		}
 +	}
  	if err := ll.admitLogin(ctx, res); err != nil {
@@ -435,10 +437,10 @@ index af60287..e0292e4 100644
  	}
 diff --git a/pkg/connector/undecrypted.go b/pkg/connector/undecrypted.go
 new file mode 100644
-index 0000000..ead5366
+index 0000000..899c55a
 --- /dev/null
 +++ b/pkg/connector/undecrypted.go
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,347 @@
 +package connector
 +
 +// Wizard (humanitylabs-org/wizard-messenger#637): LINE messages the bridge could not decrypt are not lost for good.
@@ -452,13 +454,17 @@ index 0000000..ead5366
 +	"context"
 +	"encoding/json"
 +	"slices"
++	"strconv"
 +	"time"
 +
 +	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix"
 +	"maunium.net/go/mautrix/bridgev2"
 +	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/matrix"
 +	"maunium.net/go/mautrix/bridgev2/networkid"
 +	"maunium.net/go/mautrix/bridgev2/simplevent"
++	"maunium.net/go/mautrix/event"
 +
 +	"github.com/beeper/line/pkg/line"
 +)
@@ -525,22 +531,12 @@ index 0000000..ead5366
 +
 +// rememberUndecrypted keeps a message that was bridged as the decrypt failure notice, to retry it later.
 +func (lc *LineClient) rememberUndecrypted(ctx context.Context, chat string, msg *line.Message) {
-+	meta := lc.loginMetadata()
-+	if meta == nil || msg == nil || msg.ID == "" || chat == "" {
++	if lc.loginMetadata() == nil || msg == nil || msg.ID == "" || chat == "" {
 +		return
 +	}
-+	when := string(lineMessageIDWrapper(msg).DeliveredTime)
-+	lc.undecryptedMu.Lock()
-+	if slices.ContainsFunc(meta.Undecrypted, func(u UndecryptedMessage) bool { return u.ID == msg.ID }) {
-+		lc.undecryptedMu.Unlock()
++	if !lc.addUndecrypted(chat, msg) {
 +		return
 +	}
-+	list := append(slices.Clone(meta.Undecrypted), UndecryptedMessage{Chat: chat, ID: msg.ID, Time: when, Seen: time.Now().Unix()})
-+	if len(list) > undecryptedMax {
-+		list = list[len(list)-undecryptedMax:]
-+	}
-+	meta.Undecrypted = list
-+	lc.undecryptedMu.Unlock()
 +	if err := lc.UserLogin.Save(ctx); err != nil && lc.UserLogin.Bridge != nil {
 +		lc.UserLogin.Bridge.Log.Warn().Err(err).Msg("Failed to remember undecrypted LINE message")
 +	}
@@ -562,6 +558,9 @@ index 0000000..ead5366
 +	}
 +	if _, _, err := lc.E2EE.MyKeyIDs(); err != nil {
 +		return
++	}
++	if !meta.UndecryptedSeeded {
++		lc.seedUndecrypted(ctx, meta)
 +	}
 +	lc.undecryptedMu.Lock()
 +	pending := slices.Clone(meta.Undecrypted)
@@ -707,12 +706,94 @@ index 0000000..ead5366
 +	defer lc.missingE2EEKeyMu.Unlock()
 +	return lc.missingE2EEKeyMarked
 +}
++
++// seedUndecrypted finds, once per login, the decrypt failure notices this bridge posted before it remembered them
++// (bridges older than this change): it reads the last undecryptedMaxAge of each portal room as the bridge bot and maps
++// every notice back to its LINE message through the bridge's own message table.
++func (lc *LineClient) seedUndecrypted(ctx context.Context, meta *UserLoginMetadata) {
++	bridge := lc.UserLogin.Bridge
++	added := 0
++	defer func() {
++		lc.undecryptedMu.Lock()
++		meta.UndecryptedSeeded = true
++		lc.undecryptedMu.Unlock()
++		if err := lc.UserLogin.Save(ctx); err != nil {
++			bridge.Log.Warn().Err(err).Msg("Failed to save undecrypted LINE message list")
++		}
++		bridge.Log.Warn().Int("found", added).Msg("Looked for earlier LINE messages that failed to decrypt")
++	}()
++	conn, ok := bridge.Matrix.(*matrix.Connector)
++	if !ok || conn.Bot == nil || bridge.DB == nil {
++		return
++	}
++	portals, err := bridge.DB.Portal.GetAllWithMXID(ctx)
++	if err != nil {
++		return
++	}
++	since := time.Now().Add(-undecryptedMaxAge).UnixMilli()
++	filter := &mautrix.FilterPart{Types: []event.Type{event.EventMessage}}
++	for _, portal := range portals {
++		if ctx.Err() != nil {
++			return
++		}
++		if portal.Receiver != "" && portal.Receiver != lc.UserLogin.ID {
++			continue
++		}
++		from := ""
++	pages:
++		for page := 0; page < 5; page++ {
++			resp, err := conn.Bot.Messages(ctx, portal.MXID, from, "", mautrix.DirectionBackward, filter, 100)
++			if err != nil || resp == nil {
++				break
++			}
++			for _, evt := range resp.Chunk {
++				if evt.Timestamp < since {
++					break pages
++				}
++				if body, _ := evt.Content.Raw["body"].(string); body != lineDecryptFailureNoticeText {
++					continue
++				}
++				part, err := bridge.DB.Message.GetPartByMXID(ctx, evt.ID)
++				if err != nil || part == nil || part.Room.Receiver != "" && part.Room.Receiver != lc.UserLogin.ID {
++					continue
++				}
++				msg := &line.Message{ID: string(part.ID), DeliveredTime: json.Number(strconv.FormatInt(part.Timestamp.UnixMilli(), 10))}
++				if lc.addUndecrypted(string(part.Room.ID), msg) {
++					added++
++				}
++			}
++			if resp.End == "" || len(resp.Chunk) == 0 {
++				break
++			}
++			from = resp.End
++		}
++	}
++}
++
++// addUndecrypted adds one message to the list without saving; false when it is already there.
++func (lc *LineClient) addUndecrypted(chat string, msg *line.Message) bool {
++	meta := lc.loginMetadata()
++	if meta == nil {
++		return false
++	}
++	lc.undecryptedMu.Lock()
++	defer lc.undecryptedMu.Unlock()
++	if slices.ContainsFunc(meta.Undecrypted, func(u UndecryptedMessage) bool { return u.ID == msg.ID }) {
++		return false
++	}
++	list := append(slices.Clone(meta.Undecrypted), UndecryptedMessage{Chat: chat, ID: msg.ID, Time: string(lineMessageIDWrapper(msg).DeliveredTime), Seen: time.Now().Unix()})
++	if len(list) > undecryptedMax {
++		list = list[len(list)-undecryptedMax:]
++	}
++	meta.Undecrypted = list
++	return true
++}
 diff --git a/pkg/connector/undecrypted_test.go b/pkg/connector/undecrypted_test.go
 new file mode 100644
-index 0000000..f6b9c2d
+index 0000000..cabe011
 --- /dev/null
 +++ b/pkg/connector/undecrypted_test.go
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,215 @@
 +package connector
 +
 +import (
@@ -720,6 +801,8 @@ index 0000000..f6b9c2d
 +	"context"
 +	"encoding/json"
 +	"io"
++	"net/http"
++	"net/http/httptest"
 +	"path/filepath"
 +	"strconv"
 +	"strings"
@@ -729,10 +812,14 @@ index 0000000..f6b9c2d
 +	_ "github.com/mattn/go-sqlite3"
 +	"github.com/rs/zerolog"
 +	"go.mau.fi/util/dbutil"
++	"maunium.net/go/mautrix/appservice"
 +	"maunium.net/go/mautrix/bridgev2"
 +	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 +	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/bridgev2/networkid"
 +	"maunium.net/go/mautrix/bridgev2/status"
++	"maunium.net/go/mautrix/id"
 +
 +	"github.com/beeper/line/pkg/line"
 +)
@@ -862,6 +949,64 @@ index 0000000..f6b9c2d
 +	}
 +	if !strings.Contains(buf.String(), `"own_key_ids":[5920082,6138435]`) || !strings.Contains(buf.String(), "still needs a full reconnect") {
 +		t.Fatalf("warn log = %s", buf.String())
++	}
++}
++
++// A bridge from before this change posted notices it never remembered: the first retry finds them in the portal rooms
++// (read as the bridge bot) and maps them back to their LINE messages through the bridge's message table, once.
++func TestSeedFindsEarlierNoticesInPortalRooms(t *testing.T) {
++	ctx := context.Background()
++	lc, db := undecryptedTestLogin(t, io.Discard)
++	now := time.Now()
++	calls := 0
++	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		calls++
++		if !strings.HasSuffix(r.URL.Path, "/messages") {
++			http.NotFound(w, r)
++			return
++		}
++		chunk := []map[string]any{
++			{"type": "m.room.message", "event_id": "$new-notice", "room_id": "!group", "sender": "@line_a:example.com", "origin_server_ts": now.UnixMilli(),
++				"content": map[string]any{"msgtype": "m.notice", "body": lineDecryptFailureNoticeText}},
++			{"type": "m.room.message", "event_id": "$text", "room_id": "!group", "sender": "@line_a:example.com", "origin_server_ts": now.UnixMilli() - 1000,
++				"content": map[string]any{"msgtype": "m.text", "body": "hello"}},
++			{"type": "m.room.message", "event_id": "$old-notice", "room_id": "!group", "sender": "@line_a:example.com", "origin_server_ts": now.Add(-30 * 24 * time.Hour).UnixMilli(),
++				"content": map[string]any{"msgtype": "m.notice", "body": lineDecryptFailureNoticeText}},
++		}
++		_ = json.NewEncoder(w).Encode(map[string]any{"chunk": chunk, "start": "s1", "end": "s2"})
++	}))
++	t.Cleanup(hs.Close)
++	as := appservice.Create()
++	as.Registration = &appservice.Registration{SenderLocalpart: "linebot", AppToken: "as-token"}
++	as.HomeserverDomain = "example.com"
++	if err := as.SetHomeserverURL(hs.URL); err != nil {
++		t.Fatal(err)
++	}
++	lc.UserLogin.Bridge.Matrix = &matrix.Connector{Bot: as.BotIntent()}
++	key := networkid.PortalKey{ID: "c-group", Receiver: lc.UserLogin.ID}
++	if err := db.Portal.Insert(ctx, &database.Portal{PortalKey: key, MXID: "!group"}); err != nil {
++		t.Fatal(err)
++	}
++	for _, m := range []struct {
++		id   string
++		mxid id.EventID
++	}{{"line-new", "$new-notice"}, {"line-text", "$text"}, {"line-old", "$old-notice"}} {
++		if err := db.Message.Insert(ctx, &database.Message{ID: networkid.MessageID(m.id), MXID: m.mxid, Room: key, SenderID: "ua",
++			Timestamp: now, Metadata: &MessageMetadata{}}); err != nil {
++			t.Fatal(err)
++		}
++	}
++	meta := lc.loginMetadata()
++	lc.seedUndecrypted(ctx, meta)
++	if len(meta.Undecrypted) != 1 || meta.Undecrypted[0].ID != "line-new" || meta.Undecrypted[0].Chat != "c-group" || !meta.UndecryptedSeeded {
++		t.Fatalf("seeded = %#v (seeded %v)", meta.Undecrypted, meta.UndecryptedSeeded)
++	}
++	loaded, _ := db.UserLogin.GetByID(ctx, lc.UserLogin.ID)
++	if got := loaded.Metadata.(*UserLoginMetadata); !got.UndecryptedSeeded || len(got.Undecrypted) != 1 {
++		t.Fatalf("not saved: %#v", got)
++	}
++	if calls == 0 {
++		t.Fatal("portal room was never read")
 +	}
 +}
 diff --git a/pkg/e2ee/manager.go b/pkg/e2ee/manager.go
