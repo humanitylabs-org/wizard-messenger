@@ -175,7 +175,7 @@
     "license": "MIT",
     "mautrix_go": "v0.33.1-0.20261201134405-8ab817763b0e",
     "template_sha256": "0f3cab81353b9043ff35b2854feca957a44eb18cd3f7384e2076daf08dc926ca",
-    "local_image_id": "sha256:f2c22462aac61d4e2cbd7f276376c953fa68244576977fea1c482302eca9271e",
+    "local_image_id": "sha256:0fe1deb0e8fc651450b44417de7f6c2bcdb655a35fb4f1f61d16ec8e341d90a7",
     "image_executable": "/usr/bin/matrix-line",
     "build_adjustments": [
       "immutable base images",
@@ -183,7 +183,7 @@
       "-gcflags=github.com/beeper/line/pkg/ltsm=-N -l (disable optimizer for huge generated crypto only)"
     ],
     "dockerfile_sha256": "1bf77afee8021fc314ec58c211433479844c3364d3fcc39893ce2a81ada1f7aa",
-    "image_binary_sha256": "edce7fb0a905953677dfd52b96caffa4a45802ffd44cf8fd128f720dd9e1556e",
+    "image_binary_sha256": "b40287f798f321573c9d13221698a69f026409bc8393d142912a560f71eec31d",
     "source_license_sha256": "01287a3e9bb97779353d145d79edc9c9862f469a1a651b8c526fafc1a6cbc8c4",
     "build_context_note": "Pinned GitHub source plus plumbing/line-own-read-sync.patch; Dockerfile follows upstream (golang 1.27, libheif-tools) with pinned bases and the bounded ltsm -N -l build.",
     "patches": [
