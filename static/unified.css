@@ -1772,6 +1772,13 @@ html[data-messages-list] .u-ml-row .u-snippet:not(#_) { display: block; flex: 1;
   color: var(--wz-text, var(--ink)); font-family: var(--wz-font-ui, inherit); font-weight: 500; font-size: .9375rem; line-height: 1.3; }
 html[data-messages-list] .u-ml-row.unread .u-snippet:not(#_) { font-weight: 650; }
 html[data-messages-list] .u-ml-row .u-snippet :is(.u-snippet-who, .u-snippet-fail) { font-weight: 400; color: var(--wz-text-secondary, var(--ink-2)); }
+/* Issue 649 (app switch list-name-first): the name is the big line in the main text colour, the message the small
+   regular one in grey; an unread row has a bold name and the message in the main text colour. Only these two lines. */
+html[data-messages-list][data-list-name-first] .u-ml-row .u-chat-top > strong:not(#_) { color: var(--wz-text, var(--ink)); font-weight: 500; font-size: .9375rem; line-height: 1.3; }
+html[data-messages-list][data-list-name-first] .u-ml-row.unread .u-chat-top > strong:not(#_) { font-weight: 700; }
+html[data-messages-list][data-list-name-first] .u-ml-row .u-snippet:not(#_) { color: var(--wz-text-secondary, var(--ink-2)); font-weight: 400; font-size: .8125rem; line-height: 1.25; }
+html[data-messages-list][data-list-name-first] .u-ml-row.unread .u-snippet:not(#_) { color: var(--wz-text, var(--ink)); font-weight: 400; }
+html[data-messages-list][data-list-name-first] .u-ml-row .u-snippet .u-snippet-who:not(#_) { color: var(--wz-text-muted, var(--ink-3)); }
 html[data-messages-list] .u-ml-row .u-muted-mark { width: .75rem; height: .75rem; margin-left: .25rem; vertical-align: -1px; color: var(--wz-text-muted, var(--ink-3)); }
 /* Snoozed / Archived: quiet folded rows under the card, the count at the right. */
 html[data-messages-list] .u-list > .u-ml-fold:not(#_) { display: flex; align-items: center; gap: .25rem; box-sizing: border-box; width: 100%; height: 2.75rem; min-height: 0; margin: .25rem 0 0; padding: 0 1.375rem 0 1.125rem;
