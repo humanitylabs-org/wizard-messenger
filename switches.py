@@ -83,6 +83,13 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
+    {'id': 'messages-list', 'name': 'Messages list like AI chats',
+     'description': 'On a phone the chat list looks like the AI chats list: one bar at the top (Messages, how many are '
+                    'unread, Search and Filter), each chat\'s profile picture with its network\'s badge, an amber dot '
+                    'when a chat needs you and a green one when it is new, and four tabs at the bottom (All, Unread, '
+                    'Medium, Low) beside a round new-message button. Every filter and Settings stay under Filter.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#640']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
