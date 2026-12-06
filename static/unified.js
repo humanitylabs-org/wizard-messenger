@@ -875,11 +875,11 @@
     else if (kind === 'type' && value && value !== 'all') st.type = value;
     return st;
   }
-  // Issue 640 (app switch messages-list, off by default): on a phone the Messages list takes AI chats' look (wizard-ux
-  // issue 2483): one top bar (Messages, a plain count, Search, Filter), AI chats' rows with the chat's picture and its
-  // network's badge, amber and green dots, four tabs at the bottom beside a round new-message button. Phone width only
-  // (the one filter bar's rule), never the desktop shell.
-  function messagesListWanted(box, desktop, width) { return box === true && filterBarWanted(desktop, width); }
+  // Issue 640 (approved, always on): on a phone the Messages list takes AI chats' look (wizard-ux issue 2483): one top
+  // bar (Messages, a plain count, Search, Filter), AI chats' rows with the chat's picture and its network's badge,
+  // amber and green dots, four tabs at the bottom beside a round new-message button. Phone width only (the one filter
+  // bar's rule), never the desktop shell.
+  function messagesListWanted(desktop, width) { return filterBarWanted(desktop, width); }
   // The four tabs and the choice each one is; a tab is on when the one filter is exactly its choice.
   const ML_TABS = [['all', 'All', {kind: 'all', value: ''}], ['unread', 'Unread', {kind: 'unread', value: ''}], ['medium', 'Medium', {kind: 'priority', value: 'medium'}], ['low', 'Low', {kind: 'priority', value: 'low'}]];
   function messagesTab(choice) { const t = ML_TABS.find(([, , c]) => c.kind === choice?.kind && c.value === (choice?.value || '')); return t ? t[0] : ''; }
@@ -1491,13 +1491,11 @@
     if (s.ready && (split.on || !s.person)) renderList();
     return true;
   }
-  // Issue 640 (app switch messages-list): html[data-messages-list] while the phone list takes AI chats' look
-  // (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
-  const MESSAGES_LIST_SWITCH = 'messages-list', MESSAGES_LIST_KEY = 'messenger.messagesList';
-  let messagesListBox = (() => { try { return localStorage.getItem(MESSAGES_LIST_KEY) === '1'; } catch { return false; } })();
+  // Issue 640 (approved, always on): html[data-messages-list] while the phone list takes AI chats' look
+  // (unified.css, end).
   const mlOn = () => 'messagesList' in document.documentElement.dataset;
   function readMessagesList() {
-    const on = messagesListWanted(messagesListBox, onDesktop, $('messenger')?.clientWidth || innerWidth);
+    const on = messagesListWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
     if (on === mlOn()) return false;
     document.documentElement.toggleAttribute('data-messages-list', on);
     return true;
@@ -7595,9 +7593,10 @@
     $('messenger')?.classList.toggle('u-compact', view === 'compact'); drawList();
   }
   // Feature switches live on the box for the owner (api/view/switches, wizard.app-switches/1, issue 150), so the
-  // Tracker's Try it toggle, Settings and every device agree. Drafts at top (issue 133) was approved and is always on
-  // now (drawList passes draftsFirst: true); the old per-device key it left behind is dropped once.
-  const DRAFTS_FIRST_KEY = 'messenger.draftsFirst';
+  // Tracker's Try it toggle, Settings and every device agree. Drafts at top (issue 133) and the Messages list in AI
+  // chats' look (issue 640) were approved and are always on now; the old per-device keys they left behind are
+  // dropped once.
+  const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList';
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
@@ -7619,19 +7618,12 @@
     settingsSheetBox = on; syncBar();
     if (s.ready && (split.on || !s.person)) renderList();
   };
-  // Issue 640: the Messages list in AI chats' look follows the box's switch live.
-  switchState.paints[MESSAGES_LIST_SWITCH] = () => {
-    const on = switchState.on[MESSAGES_LIST_SWITCH] === true;
-    if (on === messagesListBox) return;
-    try { if (on) localStorage.setItem(MESSAGES_LIST_KEY, '1'); else localStorage.removeItem(MESSAGES_LIST_KEY); } catch { /* this visit only */ }
-    messagesListBox = on; filterBarChanged();
-  };
   switchState.paints[ONE_ROW_SWITCH] = () => {
     if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
     syncBar();
     if (s.ready && (split.on || !s.person)) renderList();
   };
-  try { localStorage.removeItem(DRAFTS_FIRST_KEY); } catch { /* no storage */ }
+  try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
     const headers = {Accept: 'application/json'};
     if (body) Object.assign(headers, {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': csrf()});

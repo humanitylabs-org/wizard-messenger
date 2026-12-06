@@ -1,5 +1,5 @@
-// Issue 640 (app switch messages-list, off by default): on a phone the Messages list takes AI chats' look (wizard-ux
-// issue 2483). With the switch on, at phone width:
+// Issue 640 (approved, always on): on a phone the Messages list takes AI chats' look (wizard-ux issue 2483). At phone
+// width:
 //  1. AI chats' rows: 60 px, a 38 px picture 20 px from the left edge, the name above the message line, the time then
 //     the dot at the right, hairlines that start at the text; a long name or message ends in an ellipsis before the time;
 //  2. the chat's picture or its initials, the network's badge at the lower right, clear of the face's centre;
@@ -11,15 +11,13 @@
 //  6. the button opens the new chat sheet and carries the n key;
 //  7. Snoozed and Archived fold at the bottom of All, each hidden at zero;
 //  8. one page colour; 10. every filter of issue 547 (labels, networks, priority, type) and Settings under Filter.
-// Off (and on the desktop shell or a wide window) nothing changes, and turning it off live brings today's list back.
+// On the desktop shell or a wide window, nothing changes: today's list stays.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/messages_list_browser.cjs [outdir]
-// SHOTS=1 also writes the 412 px pitch shots (before.png = off, after.png = on).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'messages-list-shots');
 const L = require(path.join(root, 'app.js'));
 fs.mkdirSync(out, {recursive: true});
-const SWITCH = 'messages-list';
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png'};
 const now = Date.now(), min = 60e3;
 const base = (id, name, net, text, unread, ago, extra = {}) => ({id, display_name: name, avatar: null, identities: [{id: id + '-i', network: net, kind: 'person', label: name}], labels: [], unread, unread_mentions: 0, muted: false, low_priority: false, last: {text, timestamp: now - ago * min, outgoing: false}, language: '', peer_read_ts: 0, ...extra});
@@ -36,8 +34,8 @@ const SKINS = {
   light: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': 'Roboto, system-ui, sans-serif'}},
 };
 
-async function open(browser, {w = 393, h = 776, shell = 'phone', on = true, skin = 'nebula', folded = false}) {
-  const mobile = w < 600, state = {on};
+async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false}) {
+  const mobile = w < 600;
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
   await ctx.addInitScript(({skin}) => {
     if (window === top) return; // the stand-in Wizard page
@@ -62,11 +60,7 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', on = true, skin
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') {
-      if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === SWITCH && 'on' in b) state.on = b.on; }
-      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [
-        {id: SWITCH, name: 'Messages list like AI chats', description: '', on: state.on, default: false, issues: ['humanitylabs-org/wizard-messenger#640'], tried: false, vote: null}]})});
-    }
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -85,9 +79,9 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', on = true, skin
   await page.goto('https://messenger.test/wizard.html');
   const app = page.frameLocator('#app'), frame = () => page.frames().find(f => f !== page.mainFrame());
   await app.locator('.u-person', {hasText: 'Maya Lin'}).first().waitFor({timeout: 20000});
-  await page.waitForTimeout(1200); // the box's switch answer and a repaint
+  await page.waitForTimeout(1200); // layout settles
   await frame().evaluate(() => document.fonts.ready);
-  return {ctx, page, app, frame, errors, state};
+  return {ctx, page, app, frame, errors};
 }
 
 const look = r => r.frame().evaluate(() => {
@@ -115,16 +109,6 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
 (async () => {
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
-    if (process.env.SHOTS) {
-      for (const [on, name] of [[false, 'before.png'], [true, 'after.png']]) { const r = await open(browser, {w: 412, h: 776, on}); await shot(r, name); await r.ctx.close(); }
-    }
-    // Off: today's list (issue 547's one bar, Wizard's header with Search and ⋯), untouched.
-    const off = await open(browser, {on: false});
-    const O = await look(off);
-    assert.ok(!O.mark && O.fbar && !O.head && !O.bar && !O.btn && !O.rows.length, 'off: today\'s list ' + JSON.stringify({mark: O.mark, fbar: O.fbar}));
-    assert.deepEqual(O.tools?.map?.(t => t.id), ['search', 'more'], 'off: Wizard\'s header keeps Search and ⋯ ' + JSON.stringify(O.tools));
-    await shot(off, 'off.png'); assert.deepEqual(off.errors, [], 'off: no page errors'); await off.ctx.close();
-
     for (const skin of Object.keys(SKINS)) {
       const r = await open(browser, {skin}), S = await look(r);
       await shot(r, `on-${skin}-393.png`);
@@ -203,12 +187,6 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
     assert.equal((await look(r)).tools, null, 'an open chat gives Wizard its header back');
     await r.frame().evaluate(() => window.MessengerUnified?.back?.() || document.querySelector('.u-thread-head .icon-button')?.click()); await r.page.waitForTimeout(900);
     assert.deepEqual((await look(r)).tools, {own: true}, 'back on the list: the own top bar again');
-    // Live off (the Tracker's Try it): today's list and header come back without a reload.
-    await r.frame().evaluate(() => fetch('api/view/switches', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: 'messages-list', on: false})}));
-    await r.page.waitForTimeout(6500);
-    const F = await look(r);
-    assert.ok(!F.mark && F.fbar && !F.head && !F.bar, 'live off: today\'s list ' + JSON.stringify({mark: F.mark, fbar: F.fbar, view: F.view, sheet: F.sheet}));
-    assert.deepEqual(F.tools?.map?.(t => t.id), ['search', 'more'], 'live off: Wizard\'s header and its buttons back');
     assert.deepEqual(r.errors, [], 'no page errors'); await r.ctx.close();
     // 7. Snoozed and Archived fold under All when there are some.
     const fo = await open(browser, {folded: true}), FO = await look(fo);

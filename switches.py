@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 """
 import json
 import os
@@ -83,13 +83,6 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
-    {'id': 'messages-list', 'name': 'Messages list like AI chats',
-     'description': 'On a phone the chat list looks like the AI chats list: one bar at the top (Messages, how many are '
-                    'unread, Search and Filter), each chat\'s profile picture with its network\'s badge, an amber dot '
-                    'when a chat needs you and a green one when it is new, and four tabs at the bottom (All, Unread, '
-                    'Medium, Low) beside a round new-message button. Every filter and Settings stay under Filter.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#640']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
