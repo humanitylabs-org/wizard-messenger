@@ -83,6 +83,12 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
+    {'id': 'messages-phone-list', 'name': 'Finished Messages list on the phone',
+     'description': 'On a phone, the Messages list gets bigger faces, no coloured marks on the rows, New message as a '
+                    'small icon at the top right instead of the round floating button, and one centred All · '
+                    'Unread · Filter bar with the unread number always beside Unread.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#655']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
