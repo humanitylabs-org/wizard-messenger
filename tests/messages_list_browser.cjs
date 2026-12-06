@@ -4,10 +4,10 @@
 //     the dot at the right, hairlines that start at the text; a long name or message ends in an ellipsis before the time;
 //  2. the chat's picture or its initials, the network's badge at the lower right, clear of the face's centre;
 //  3. amber dot = needs you (a one-to-one chat, or a group that mentions you), green = new, nothing once read;
-//  4. one top bar: Messages, a plain grey count, Search and Filter; Wizard's header is asked to step aside
+//  4. one top bar: Messages, a plain grey count and Search (issue 646: Filter moved to the bottom bar); Wizard's header is asked to step aside
 //     (WizardApp.titlebar.set({own: true})) and comes back in an open chat;
-//  5. All · Unread · Medium · Low: one 272 x 36 px bar of four 68 px tabs, 27 px from the left edge and 26 px from the
-//     round 52 px new-message button at 393 px wide, no label cut, in two skins; at 320 px All · Unread · Low;
+//  5. All · Unread · Filter ▴ (issue 646): one 272 x 36 px bar, 27 px from the left edge and 26 px from the round 52 px
+//     new-message button at 393 px wide, no label cut, in two skins (tests/bottom_filter_browser.cjs: the rest);
 //  6. the button opens the new chat sheet and carries the n key;
 //  7. Snoozed and Archived fold at the bottom of All, each hidden at zero;
 //  8. one page colour; 10. every filter of issue 547 (labels, networks, priority, type) and Settings under Filter.
@@ -115,7 +115,7 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       // 4. one top bar, Wizard's header asked to step aside
       assert.ok(S.mark && S.head && S.head.t === 0, skin + ': the top bar at the top ' + JSON.stringify(S.head));
       assert.equal(S.head.title, 'Messages'); assert.equal(S.head.count, '4', skin + ': unread chats that ping ' + JSON.stringify(S.head));
-      assert.deepEqual(S.head.buttons, ['Search', 'Filter'], skin + ': Search and Filter');
+      assert.deepEqual(S.head.buttons, ['Search'], skin + ': Search only (issue 646)');
       assert.deepEqual(S.tools, {own: true}, skin + ': Wizard\'s header steps aside ' + JSON.stringify(S.tools));
       // 1. rows
       const first = S.rows[0];
@@ -132,7 +132,7 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       assert.ok(long.nameCut && long.msgCut && long.nameR <= long.timeL, skin + ': long name and message end in an ellipsis before the time ' + JSON.stringify(long));
       // 5. tabs
       assert.ok(S.bar && near(S.bar.w, 272) && near(S.bar.h, 36) && near(S.bar.l, 27) && near(S.btn.l - S.bar.r, 26), skin + ': 272 x 36 bar, 27 px / 26 px ' + JSON.stringify({bar: S.bar, btn: S.btn}));
-      assert.deepEqual(S.tabs.map(t => [t.text, t.shown, t.cut, t.w]), [['All', true, false, 68], ['Unread', true, false, 68], ['Medium', true, false, 68], ['Low', true, false, 68]], skin + ': four whole 68 px tabs');
+      assert.deepEqual(S.tabs.map(t => [t.text.replace(/\d+$/, ''), t.shown, t.cut]), [['All', true, false], ['Unread', true, false], ['Filter', true, false]], skin + ': three whole tabs (issue 646) ' + JSON.stringify(S.tabs));
       assert.ok(near((S.bar.t + S.bar.b) / 2, (S.btn.t + S.btn.b) / 2, 1) && near(S.vh - S.btn.b, 16) && near(S.vw - S.btn.r, 16), skin + ': on the button\'s row, 16 px from the corner');
       // 6. the button
       assert.ok(near(S.btn.w, 52) && S.btn.radius === '50%' && S.btn.n === 'n' && S.nkeys === 1, skin + ': round 52 px button with the n key ' + JSON.stringify(S.btn));
@@ -143,17 +143,16 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       assert.deepEqual(S.folds, [], skin + ': Snoozed and Archived hidden at zero');
       assert.deepEqual(r.errors, [], skin + ': no page errors'); await r.ctx.close();
     }
-    // 5 at 320 px: All, Unread, Low.
+    // 5 at 320 px: All, Unread, Filter, every label whole, clear of the edge and the button.
     for (const skin of Object.keys(SKINS)) {
       const r = await open(browser, {w: 320, skin}), S = await look(r); await shot(r, `on-${skin}-320.png`);
-      assert.deepEqual(S.tabs.filter(t => t.shown).map(t => [t.text, t.cut]), [['All', false], ['Unread', false], ['Low', false]], skin + ' 320: three whole tabs ' + JSON.stringify(S.tabs));
+      assert.deepEqual(S.tabs.filter(t => t.shown).map(t => [t.text.replace(/\d+$/, ''), t.cut]), [['All', false], ['Unread', false], ['Filter', false]], skin + ' 320: three whole tabs ' + JSON.stringify(S.tabs));
       assert.ok(S.bar.l >= 8 && S.btn.l - S.bar.r >= 8, skin + ' 320: clear of the edge and the button ' + JSON.stringify({bar: S.bar, btn: S.btn}));
-      // Medium stays reachable from Filter, and lights Filter while chosen.
-      await r.app.locator('.u-ml-filter').click(); await r.page.waitForTimeout(500);
+      await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(500);
       await r.app.locator('.u-fmenu .u-fm-row', {hasText: 'Medium'}).first().click(); await r.page.waitForTimeout(500);
       const M = await look(r);
       assert.deepEqual(M.rows.map(x => x.name), ['Mo Medium'], skin + ' 320: Medium from Filter');
-      assert.ok(await r.app.locator('.u-ml-filter.on').count() === 1, skin + ' 320: Filter lit while Medium is on');
+      assert.ok(await r.app.locator('.u-ml-pick.on').count() === 1, skin + ' 320: Filter selected while Medium is on');
       await r.ctx.close();
     }
     // Tabs, Filter (10), Settings and more, new message (6), a chat and back (4), live off.
@@ -161,20 +160,18 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
     const names = async () => (await look(r)).rows.map(x => x.name);
     const tab = async t => { await r.app.locator(`.u-ml-tab[data-tab=${t}]`).click(); await r.page.waitForTimeout(400); };
     await tab('unread'); assert.deepEqual(await names(), ['David Cooper', 'Maya Lin', 'Wizard team', 'AXM production', 'Priya Shah'], 'Unread tab');
-    await tab('medium'); assert.deepEqual(await names(), ['Mo Medium'], 'Medium tab');
-    await tab('low'); assert.deepEqual(await names(), ['Lou Low'], 'Low tab');
     await tab('all'); assert.equal((await names()).length, 8, 'All tab');
-    await r.app.locator('.u-ml-filter').click(); await r.page.waitForTimeout(500);
+    await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(500);
     const menu = await r.frame().evaluate(() => { const p = document.querySelector('.u-fmenu'); return {heads: [...p.querySelectorAll('.u-fm-ht')].map(h => h.textContent), rows: [...p.querySelectorAll('.u-fm-row .u-fm-nm, .u-fm-add .u-fm-nm')].map(n => n.textContent), top: Math.round(p.getBoundingClientRect().top)}; });
     assert.deepEqual(menu.heads, ['Labels', 'Networks', 'Priority', 'Type'], 'Filter: every group of issue 547 ' + JSON.stringify(menu));
     for (const want of ['All chats', 'Family', 'Work', 'New label', 'LINE', 'Signal', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups', 'Settings and more']) assert.ok(menu.rows.includes(want), 'Filter has ' + want + ' ' + JSON.stringify(menu.rows));
-    assert.ok(menu.top < 80, 'Filter hangs under the top bar ' + menu.top);
+    assert.ok(menu.top >= 0, 'Filter list inside the screen ' + menu.top);
     await shot(r, 'filter.png');
     await r.app.locator('.u-fmenu .u-fm-row', {hasText: 'Work'}).first().click(); await r.page.waitForTimeout(500);
     assert.deepEqual(await names(), ['David Cooper'], 'a label from Filter');
-    assert.ok((await look(r)).tabs.every(t => !t.on) && await r.app.locator('.u-ml-filter.on').count() === 1, 'a label lights Filter, no tab on');
+    assert.ok((await look(r)).tabs.filter(t => t.on).map(t => t.tab).join() === 'filter' && await r.app.locator('.u-ml-pick.on').count() === 1, 'a label selects Filter');
     await tab('all');
-    await r.app.locator('.u-ml-filter').click(); await r.page.waitForTimeout(500);
+    await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(500);
     await r.app.locator('.u-fm-more').click(); await r.page.waitForTimeout(500);
     const items = await r.app.locator('.u-inbox-menu .u-act').allTextContents();
     assert.ok(items[0] === 'Settings' && items.includes('My QR codes') && !items.includes('New chat'), 'Settings and more: today\'s ⋯ options ' + JSON.stringify(items));

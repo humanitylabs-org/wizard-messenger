@@ -14,15 +14,16 @@ test('on at phone width, never the desktop shell', () => {
   assert.equal(messagesListWanted(true, 393), false, 'the desktop shell is never touched');
 });
 
-test('the four tabs are the filter bar\'s choices; a label, network or type lights no tab', () => {
-  assert.deepEqual(ML_TABS.map(t => t[1]), ['All', 'Unread', 'Medium', 'Low']);
+test('issue 646: All, Unread, Filter; any other one filter (Medium and Low too) lights Filter', () => {
+  assert.deepEqual(ML_TABS.map(t => t[1]), ['All', 'Unread', 'Filter']);
   assert.equal(messagesTab(filterChoice('all', {})), 'all');
   assert.equal(messagesTab(filterChoice('unread', {})), 'unread');
-  assert.equal(messagesTab(filterChoice('medium', {})), 'medium');
-  assert.equal(messagesTab(filterChoice('low', {})), 'low');
-  assert.equal(messagesTab(filterChoice('all', {label: 'Family'})), '');
-  assert.equal(messagesTab(filterChoice('all', {net: 'line'})), '');
-  assert.equal(messagesTab(filterChoice('all', {type: 'groups'})), '');
+  assert.equal(messagesTab(filterChoice('medium', {})), 'filter', 'Medium lives in Filter');
+  assert.equal(messagesTab(filterChoice('low', {})), 'filter', 'Low lives in Filter');
+  assert.equal(messagesTab(filterChoice('all', {label: 'Family'})), 'filter');
+  assert.equal(messagesTab(filterChoice('all', {net: 'line'})), 'filter');
+  assert.equal(messagesTab(filterChoice('all', {type: 'groups'})), 'filter');
+  assert.equal(messagesTab(null), 'all');
 });
 
 test('amber when an unread chat needs you, green when it is new, nothing once read', () => {
