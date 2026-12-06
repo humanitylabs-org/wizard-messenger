@@ -1,7 +1,7 @@
-// Issue 646 (switch bottom-filter, off by default): on a phone the Messages list's bottom bar is All · Unread · Filter ▴
+// Issue 646 (James, 6 Dec; on for everyone, replacing issue 640's four tabs): on a phone the Messages list's bottom bar is All · Unread · Filter ▴
 // in issue 640's tab styling beside the new-message button; Filter opens its list upward from the bar (pointer on the
 // pill, Priority holds Medium and Low, Settings and more last); a chosen filter names the pill; the top bar keeps only
-// Search. Off: issue 640's four tabs and top Filter, unchanged. Desktop untouched.
+// Search. Desktop untouched.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/bottom_filter_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -22,10 +22,11 @@ const LABELS = ['Family', 'Work'];
 const SKINS = {
   nebula: {scheme: 'dark', tokens: {canvas: 'transparent', base: '#0b0817', surface: 'color-mix(in srgb, #f3efff 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #f3efff 10%, transparent)', text: '#f3efff', 'text-secondary': '#b9b0d8', 'text-muted': '#7d74a3', border: 'rgba(205,190,255,.24)', accent: '#b99bff', 'on-accent': '#0b0817', 'font-ui': 'Roboto, system-ui, sans-serif'}},
   light: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': 'Roboto, system-ui, sans-serif'}},
+  // A wide fallback font (a box or phone without Roboto): every label must still be whole at 320 px.
+  wide: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': '"DejaVu Sans", Verdana, sans-serif'}},
 };
 
-async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false, on = true}) {
-  const sw = {on};
+async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false}) {
   const mobile = w < 600;
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
   await ctx.addInitScript(({skin}) => {
@@ -51,7 +52,7 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula'
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [{id: 'bottom-filter', name: 'Filter at the bottom', on: sw.on, default: false, issues: ['humanitylabs-org/wizard-messenger#646']}]})});
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -72,7 +73,7 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula'
   await app.locator('.u-person', {hasText: 'Maya Lin'}).first().waitFor({timeout: 20000});
   await page.waitForTimeout(1200); // layout settles
   await frame().evaluate(() => document.fonts.ready);
-  return {ctx, page, app, frame, errors, sw};
+  return {ctx, page, app, frame, errors};
 }
 
 const look = r => r.frame().evaluate(() => {
@@ -114,16 +115,7 @@ const open646 = (b, o) => open(b, o);
 (async () => {
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
-    // Off: issue 640's list exactly as today (four tabs, Filter at the top).
-    for (const w of [393, 320]) {
-      const r = await open646(browser, {w, on: false}), S = await look(r);
-      await shot(r, `off-${w}.png`);
-      assert.deepEqual(S.head.buttons, ['Search', 'Filter'], 'off: Search and Filter on top');
-      assert.deepEqual(S.tabs.filter(t => t.shown).map(t => t.text), w === 393 ? ['All', 'Unread', 'Medium', 'Low'] : ['All', 'Unread', 'Low'], 'off ' + w + ': issue 640 tabs');
-      assert.ok(!S.pick, 'off: no Filter tab'); assert.ok(near(S.bar.w, w === 393 ? 272 : 204), 'off: same bar width ' + JSON.stringify(S.bar));
-      assert.deepEqual(r.errors, []); await r.ctx.close();
-    }
-    for (const skin of Object.keys(SKINS)) for (const w of [393, 320]) {
+    for (const skin of Object.keys(SKINS)) for (const w of [393, 320, 360]) {
       const r = await open646(browser, {w, skin, h: w === 393 ? 852 : 700}), S = await look(r);
       await shot(r, `on-${skin}-${w}.png`);
       const tag = `${skin} ${w}:`;
@@ -157,7 +149,7 @@ const open646 = (b, o) => open(b, o);
       X = await look(r); assert.equal(X.rows.length, 8, tag + ' All clears it'); assert.ok(!X.pick.on && X.pick.text === 'Filter' && !X.pick.mark);
       await r.ctx.close();
     }
-    // Labels, networks, Low, closing, Settings and more, new message, a chat and back, live off.
+    // Labels, networks, Low, closing, Settings and more, new message, a chat and back.
     const r = await open646(browser, {});
     const names = async () => (await look(r)).rows.map(x => x.name);
     const pickFilter = async name => { await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(500); await r.app.locator('.u-fmenu .u-fm-row', {hasText: name}).first().click(); await r.page.waitForTimeout(500); };
@@ -195,9 +187,6 @@ const open646 = (b, o) => open(b, o);
     assert.equal((await look(r)).tools, null, 'an open chat gives Wizard its header back');
     await r.frame().evaluate(() => window.MessengerUnified?.back?.()); await r.page.waitForTimeout(900);
     assert.deepEqual((await look(r)).tools, {own: true}, 'back on the list: the own top bar again');
-    // The switch turned off on the box: issue 640's four tabs come back without a reload.
-    r.sw.on = false; await r.page.waitForTimeout(6500);
-    X = await look(r); assert.deepEqual(X.tabs.map(t => t.text), ['All', 'Unread', 'Medium', 'Low'], 'live off ' + JSON.stringify(X.tabs)); assert.deepEqual(X.head.buttons, ['Search', 'Filter']);
     assert.deepEqual(r.errors, [], 'no page errors'); await r.ctx.close();
     // Folded rows stay.
     const fo = await open646(browser, {folded: true}), FO = await look(fo);

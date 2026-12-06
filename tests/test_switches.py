@@ -98,14 +98,7 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
                                'clears every unread chat and group at once, on every network, the same as opening '
                                'each one. The Unread counts and the app badge go to zero, also on your other devices.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
-                'id': 'bottom-filter', 'name': 'Filter at the bottom',
-                'description': 'On a phone, the bar at the bottom of Messages is All, Unread and Filter instead of All, '
-                               'Unread, Medium and Low. Filter opens its list upward from there, with Medium and Low '
-                               'under Priority next to your labels, networks and types, and Settings and more at the '
-                               'end. While a filter is on, the Filter tab shows its name. The Filter icon leaves the '
-                               'top bar. The desktop is unchanged.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#646']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -551,7 +544,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'bottom-filter'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
