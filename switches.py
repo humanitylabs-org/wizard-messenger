@@ -83,6 +83,13 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
+    {'id': 'bottom-filter', 'name': 'Filter at the bottom',
+     'description': 'On a phone, the bar at the bottom of Messages is All, Unread and Filter instead of All, Unread, '
+                    'Medium and Low. Filter opens its list upward from there, with Medium and Low under Priority next '
+                    'to your labels, networks and types, and Settings and more at the end. While a filter is on, the '
+                    'Filter tab shows its name. The Filter icon leaves the top bar. The desktop is unchanged.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#646']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

@@ -883,6 +883,14 @@
   // The four tabs and the choice each one is; a tab is on when the one filter is exactly its choice.
   const ML_TABS = [['all', 'All', {kind: 'all', value: ''}], ['unread', 'Unread', {kind: 'unread', value: ''}], ['medium', 'Medium', {kind: 'priority', value: 'medium'}], ['low', 'Low', {kind: 'priority', value: 'low'}]];
   function messagesTab(choice) { const t = ML_TABS.find(([, , c]) => c.kind === choice?.kind && c.value === (choice?.value || '')); return t ? t[0] : ''; }
+  // Issue 646 (switch bottom-filter): the bottom bar is All · Unread · Filter ▴ instead; Medium and Low live in Filter.
+  // The tab a choice lights: All, Unread, or Filter for any other one filter (a label, network, priority or type).
+  const ML_FILTER_TABS = [['all', 'All', {kind: 'all', value: ''}], ['unread', 'Unread', {kind: 'unread', value: ''}], ['filter', 'Filter', null]];
+  function messagesTabFor(choice, bottomFilter) {
+    if (!bottomFilter) return messagesTab(choice);
+    if (!choice || choice.kind === 'all') return 'all';
+    return choice.kind === 'unread' ? 'unread' : 'filter';
+  }
   // A row's status dot, as AI chats': 'needs' (amber) for an unread chat waiting on you (a one-to-one chat, or a group
   // that mentions you), 'new' (green) for any other unread chat (a group without a mention, muted, Medium or Low), ''
   // once read.
@@ -1066,7 +1074,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, chatDot, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, messagesTabFor, ML_FILTER_TABS, chatDot, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1453,6 +1461,7 @@
     try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
     readBottomTabs();
     try { localStorage.removeItem(FILTER_BAR_OLD_KEY); } catch { /* no storage: nothing stored */ }
+    try { bottomFilterBox = localStorage.getItem(BOTTOM_FILTER_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
     readFilterBar(); readMessagesList();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
@@ -1496,10 +1505,16 @@
   const mlOn = () => 'messagesList' in document.documentElement.dataset;
   function readMessagesList() {
     const on = messagesListWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
+    document.documentElement.toggleAttribute('data-bottom-filter', on && bottomFilterBox);
     if (on === mlOn()) return false;
     document.documentElement.toggleAttribute('data-messages-list', on);
     return true;
   }
+  // Issue 646 (app switch bottom-filter, off by default): the Messages list's bottom bar is All · Unread · Filter ▴, the
+  // Filter list rises from it, and the top bar keeps only Search. This device keeps the box's last answer for a reload.
+  const BOTTOM_FILTER_SWITCH = 'bottom-filter', BOTTOM_FILTER_KEY = 'messenger.bottomFilter';
+  let bottomFilterBox = false;
+  const bottomFilterOn = () => mlOn() && bottomFilterBox;
   // Something that decides the bottom tabs changed (the box's switch, Wizard's switch, the window's width): repaint the list.
   function bottomTabsChanged() {
     if (!readBottomTabs()) return false;
@@ -1987,10 +2002,14 @@
       title.append(node('span', 'u-ml-name', 'Messages'), count);
       const actions = node('div', 'u-head-actions u-ml-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-ml-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
-      const filter = iconButton('filter', 'Filter', e => s.overlay === 'Filter' ? closeOverlay() : filterBarMenu(e.currentTarget, true), 'u-ml-filter'); filter.id = 'u-ml-filter';
-      filter.setAttribute('aria-haspopup', 'menu'); filter.setAttribute('aria-expanded', 'false'); filter.append(node('span', 'u-filter-dot'));
-      if (accountsBroken().length) filter.classList.add('warn');
-      actions.append(find, filter); head.append(title, actions);
+      actions.append(find);
+      if (!bottomFilterOn()) { // issue 646: with Filter at the bottom, the top bar keeps only Search
+        const filter = iconButton('filter', 'Filter', e => s.overlay === 'Filter' ? closeOverlay() : filterBarMenu(e.currentTarget, true), 'u-ml-filter'); filter.id = 'u-ml-filter';
+        filter.setAttribute('aria-haspopup', 'menu'); filter.setAttribute('aria-expanded', 'false'); filter.append(node('span', 'u-filter-dot'));
+        if (accountsBroken().length) filter.classList.add('warn');
+        actions.append(filter);
+      }
+      head.append(title, actions);
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons.
       // Settings lives in the ⋯ menu (inboxMenu), which carries the reconnect dot.
@@ -2336,7 +2355,7 @@
     if (!accountsSeen) return;
     const on = accountsSeen.filter(p => p.state === 'connected'), broken = accountsBroken();
     // The Inbox only carries a small dot on Settings when an account needs reconnecting (issue 514: on the ⋯ holding it).
-    for (const b of document.querySelectorAll('.u-hc-more, .u-ml-filter')) b.classList.toggle('warn', broken.length > 0); // (issue 640: Settings is under Filter)
+    for (const b of document.querySelectorAll('.u-hc-more, .u-ml-filter, .u-ml-pick')) b.classList.toggle('warn', broken.length > 0); // (issue 640: Settings is under Filter)
     for (const b of document.querySelectorAll('.u-settings-btn')) { b.classList.toggle('warn', broken.length > 0); b.setAttribute('aria-label', broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings'); }
     syncBar();
     if (!box) return;
@@ -2455,7 +2474,24 @@
   function messagesDock() {
     const dock = node('div', 'u-ml-dock'), tabs = node('div', 'u-ml-tabs'); tabs.id = 'u-ml-tabs';
     tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Show');
-    for (const [id, text, c] of ML_TABS) {
+    if (bottomFilterOn()) {
+      // Issue 646: All, Unread (with its quiet count) and Filter ▴, which opens the Filter list upward from here.
+      tabs.classList.add('u-ml-three');
+      for (const [id, text, c] of ML_FILTER_TABS) {
+        if (!c) {
+          const pick = button('', e => s.overlay === 'Filter' ? closeOverlay() : filterBarMenu(e.currentTarget, false, true), 'u-ml-tab u-ml-pick'); pick.dataset.tab = id;
+          pick.setAttribute('aria-haspopup', 'menu'); pick.setAttribute('aria-expanded', 'false'); pick.setAttribute('aria-pressed', 'false');
+          const chev = icon('chevup'); chev.classList.add('u-ml-pick-chev');
+          const mark = node('span', 'u-ml-pick-ic'); mark.hidden = true;
+          pick.append(mark, node('span', 'u-ml-tab-text', text), chev, node('span', 'u-filter-dot'));
+          if (accountsBroken().length) pick.classList.add('warn');
+          tabs.append(pick); continue;
+        }
+        const b = button('', () => pickChoice(c.kind, c.value), 'u-ml-tab'); b.dataset.tab = id; b.setAttribute('aria-pressed', 'false');
+        b.append(node('span', 'u-ml-tab-text', text)); if (id === 'unread') { const n = node('span', 'u-ml-tab-n'); n.hidden = true; b.append(n); }
+        tabs.append(b);
+      }
+    } else for (const [id, text, c] of ML_TABS) {
       const b = button('', () => pickChoice(c.kind, c.value), 'u-ml-tab'); b.dataset.tab = id; b.setAttribute('aria-pressed', 'false');
       b.append(node('span', 'u-ml-tab-text', text)); tabs.append(b);
     }
@@ -2469,11 +2505,22 @@
     const want = choiceState(c.kind, c.value), f = filterState;
     if (want.seg !== (s.seg || 'all') || want.net !== (f.net || '') || want.type !== (f.type || 'all') || want.label !== (f.label || '')) applyChoice(c.kind, c.value);
     c = barChoice();
-    const tab = messagesTab(c);
+    const three = tabs.classList.contains('u-ml-three'), tab = messagesTabFor(c, three);
     for (const b of tabs.querySelectorAll('.u-ml-tab')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     // The count: unread chats that would ping, as the Unread tab counts them; a plain grey number, none at zero.
     const n = all.filter(pings).length, count = $('u-ml-count');
     if (count) { count.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; count.hidden = !n; count.setAttribute('aria-label', n ? n + ' unread' : ''); }
+    if (three) {
+      // Issue 646: Unread carries its quiet count; Filter names the one chosen filter ([mark] Name ▴) and is selected.
+      const unread = tabs.querySelector('[data-tab=unread]'), un = unread?.querySelector('.u-ml-tab-n');
+      if (un) { un.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; un.hidden = !n; unread.setAttribute('aria-label', n ? 'Unread, ' + n + ' chats' : 'Unread'); }
+      const pick = tabs.querySelector('.u-ml-pick'); if (!pick) return;
+      const name = tab === 'filter' ? choiceName(c) : '', mark = pick.querySelector('.u-ml-pick-ic');
+      mark.replaceChildren(...(name ? [choiceMark(c, barLists(all).tones)].filter(Boolean) : [])); mark.hidden = !mark.childElementCount;
+      pick.querySelector('.u-ml-tab-text').textContent = name || 'Filter';
+      pick.setAttribute('aria-label', name ? 'Filter: ' + name + '. Change filter' : 'Filter'); pick.title = pick.getAttribute('aria-label');
+      return;
+    }
     // Filter is lit while a choice no visible tab shows is on (a label, network or type; Medium where its tab is left out).
     const shownTab = tab && [...tabs.querySelectorAll('.u-ml-tab')].some(b => b.dataset.tab === tab && b.getClientRects().length);
     const name = tab && (shownTab || !tabs.isConnected) ? '' : choiceName(c), btn = $('u-ml-filter');
@@ -2592,8 +2639,8 @@
   // Priority and Type on one level. As tall as its rows up to the room above the bar; it scrolls only past that. The
   // chosen row is the accent one with a check; tapping it again goes back to All chats.
   const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && r.dataset.shell !== 'desktop' && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
-  function filterBarMenu(pill, fromTop = false) {
-    const all = inboxRows(), lists = barLists(all), c = barChoice(), bar = pill.closest('.u-fbar');
+  function filterBarMenu(pill, fromTop = false, withMore = fromTop) {
+    const all = inboxRows(), lists = barLists(all), c = barChoice(), bar = pill.closest('.u-fbar, .u-ml-tabs');
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-fmenu' + (appsMenuWide() ? ' u-fm-wide' : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
@@ -2627,7 +2674,7 @@
     section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return row(ch, t, choiceMark(ch), count(inbox.filter(p => pings(p) && matchesFilter(p, v)))); }));
     // Issue 640: the Messages list's top bar holds only Search and Filter, so Settings and the list's other options
     // (My QR codes, Mark all read, Inbox view, ...) are one row at the end of this list (today's ⋯ menu).
-    if (fromTop) {
+    if (withMore) { // (issue 646: also from the bottom bar's Filter ▴)
       const broken = accountsBroken(), more = button('', () => { closeOverlay(); inboxMenu(pill); }, 'u-fm-row u-fm-more'); more.setAttribute('role', 'menuitem');
       const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); ic.append(icon('settings'));
       more.append(ic, node('span', 'u-fm-nm', 'Settings and more')); more.setAttribute('aria-label', broken.length ? 'Settings and more, ' + accountsTroubleText(broken) : 'Settings and more');
@@ -7616,6 +7663,15 @@
     if (on === settingsSheetBox) return;
     try { if (on) localStorage.setItem(SETTINGS_SHEET_KEY, '1'); else localStorage.removeItem(SETTINGS_SHEET_KEY); } catch { /* this visit only */ }
     settingsSheetBox = on; syncBar();
+    if (s.ready && (split.on || !s.person)) renderList();
+  };
+  // Issue 646: Filter at the bottom follows the box's switch live (and this device remembers it for the next reload).
+  switchState.paints[BOTTOM_FILTER_SWITCH] = () => {
+    const on = switchState.on[BOTTOM_FILTER_SWITCH] === true;
+    if (on === bottomFilterBox) return;
+    try { if (on) localStorage.setItem(BOTTOM_FILTER_KEY, '1'); else localStorage.removeItem(BOTTOM_FILTER_KEY); } catch { /* this visit only */ }
+    bottomFilterBox = on; readMessagesList();
+    if (s.overlay === 'Filter') closeOverlay();
     if (s.ready && (split.on || !s.person)) renderList();
   };
   switchState.paints[ONE_ROW_SWITCH] = () => {

@@ -1809,6 +1809,28 @@ html[data-messages-list] .u-ml-new svg path { fill: currentColor; stroke: none; 
   html[data-messages-list] .u-ml-tabs > .u-ml-tab[data-tab=medium]:not(#_) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { html[data-messages-list] :is(.u-ml-tab, .u-ml-chev) { transition: none; } }
+/* Issue 646 (switch bottom-filter): All · Unread · Filter ▴ in the same bar; Filter takes the room left, so a chosen
+   filter's name fits, ends in an ellipsis when long, and the chevron is never cut. */
+html[data-bottom-filter] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_) { flex: 0 0 auto; min-width: 4.25rem; }
+html[data-bottom-filter] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_) { position: relative; display: flex; align-items: center; justify-content: center; gap: .25rem; flex: 1 1 0; width: auto; min-width: 0; }
+html[data-bottom-filter] .u-ml-tab-n { margin-left: .25rem; color: var(--wz-text-muted, var(--ink-3)); font-weight: 600; font-size: .75rem; font-variant-numeric: tabular-nums; }
+html[data-bottom-filter] .u-ml-tab.on .u-ml-tab-n { color: inherit; opacity: .8; }
+html[data-bottom-filter] :is(.u-ml-tab-n, .u-ml-pick-ic)[hidden] { display: none; }
+html[data-bottom-filter] .u-ml-pick > .u-ml-tab-text { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html[data-bottom-filter] .u-ml-pick svg.u-ml-pick-chev { flex: none; width: 1rem; height: 1rem; stroke-width: 2.4; opacity: .7; }
+html[data-bottom-filter] .u-ml-pick-ic { flex: none; display: grid; place-items: center; width: 1rem; height: 1rem; }
+html[data-bottom-filter] .u-ml-pick-ic svg { width: 1rem; height: 1rem; stroke-width: 2; }
+html[data-bottom-filter] .u-ml-pick .u-filter-dot { display: none; }
+html[data-bottom-filter] .u-ml-pick.warn .u-filter-dot { display: block; position: absolute; top: .375rem; right: .5rem; width: .375rem; height: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }
+html[data-bottom-filter] .u-ml-pick[aria-expanded=true]:not(.on):not(#_) { background-color: color-mix(in srgb, var(--wz-text, var(--ink)) 8%, var(--wz-surface-raised, var(--raised))); }
+/* While the Filter list is open the bar stays above its scrim (as the issue 547 bar), so Filter again closes it. */
+html[data-bottom-filter] #messenger.u-fmenu-open #unified-inbox[data-view=list] > .u-ml-dock:not(#_) { z-index: auto; }
+html[data-bottom-filter] #messenger.u-fmenu-open .u-ml-tabs { z-index: 81; }
+@container messenger (max-width: 355.98px) {
+  html[data-bottom-filter] .u-ml-tabs.u-ml-three:not(#_) { left: 1rem; width: calc(100% - 6rem); }
+  html[data-bottom-filter] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_) { flex-basis: 3.25rem; width: 3.25rem; }
+  html[data-bottom-filter] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_) { gap: .1875rem; padding: 0 .375rem; }
+}
 html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.5rem + env(safe-area-inset-bottom)); }
 /* The Filter list from the top bar hangs under Filter and grows down. */
 html[data-filter-bar] .u-fmenu.u-fm-top { transform-origin: 100% 0; transform: translateY(-8px) scale(.96); }
