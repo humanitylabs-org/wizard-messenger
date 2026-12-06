@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.202
+
+- Stale drafts (Refs issue 651, bug, on for everyone): a draft this device kept as a copy of a box draft (an agent's
+  draft once opened here) is dropped when the box no longer has it (sent, discarded or deleted by the agent, here or
+  on another device): it leaves the chat list and the composer at the latest on reload and is never saved back to the
+  box. Words typed here that never reached the box still survive a reload. Image `sha-9699105`.
+
 ## 0.2.0-unified.16.201
 
 - Chat list rows: name first (Refs issue 649, on for everyone as James asked): on the phone Messages list each row
