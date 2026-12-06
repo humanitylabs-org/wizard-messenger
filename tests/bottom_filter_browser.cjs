@@ -87,10 +87,11 @@ const look = r => r.frame().evaluate(() => {
       line: getComputedStyle(n, '::before').content !== 'none' ? Math.round(n.getBoundingClientRect().left + parseFloat(getComputedStyle(n, '::before').left)) : null};
   });
   const tabs = [...document.querySelectorAll('.u-ml-tab')].map(t => ({tab: t.dataset.tab, text: t.textContent, shown: seen(t), cut: t.scrollWidth > t.clientWidth + 1, on: t.classList.contains('on'), ...(seen(t) ? box(t) : {})}));
-  const bar = document.querySelector('.u-ml-tabs'), btn = document.querySelector('.u-ml-new'), head = document.querySelector('.u-ml-head');
+  const bar = document.querySelector('.u-ml-tabs'), head = document.querySelector('.u-ml-head');
   return {mark: document.documentElement.hasAttribute('data-messages-list'), vw: innerWidth, vh: innerHeight, rows, tabs,
-    head: head && seen(head) ? {...box(head), title: head.querySelector('.u-ml-name')?.textContent, count: head.querySelector('.u-ml-count:not([hidden])')?.textContent || '', buttons: [...head.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))} : null,
-    bar: bar && seen(bar) ? box(bar) : null, btn: btn && seen(btn) ? {...box(btn), radius: getComputedStyle(btn).borderRadius, bg: getComputedStyle(btn).backgroundColor, ink: getComputedStyle(btn).color, n: btn.dataset.wzKey} : null,
+    head: head && seen(head) ? {...box(head), title: head.querySelector('.u-ml-name')?.textContent, buttons: [...head.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))} : null,
+    bar: bar && seen(bar) ? box(bar) : null,
+    compose: (() => { const c = document.querySelector('.u-ml-compose'); return c && seen(c) ? {...box(c), label: c.getAttribute('aria-label'), n: c.dataset.wzKey} : null; })(),
     fbar: seen(document.getElementById('u-fbar')), fab: seen(document.querySelector('.u-fab')), folds: [...document.querySelectorAll('.u-ml-fold')].filter(seen).map(f => f.textContent),
     page: getComputedStyle(document.getElementById('unified-inbox')).backgroundColor, list: document.querySelector('.u-list') ? getComputedStyle(document.querySelector('.u-list')).backgroundColor : null, view: document.getElementById('unified-inbox').dataset.view,
     pick: (() => { const p = document.querySelector('.u-ml-pick'); if (!p || !seen(p)) return null; const t = p.querySelector('.u-ml-tab-text'), c = p.querySelector('.u-ml-pick-chev'), m = p.querySelector('.u-ml-pick-ic');
@@ -124,11 +125,11 @@ const open646 = (b, o) => open(b, o);
       assert.ok(S.tabs.every(t => !t.cut) && !S.pick.textCut && S.pick.chev && S.pick.chev.r <= S.pick.r, tag + ' every label whole, chevron in ' + JSON.stringify({tabs: S.tabs, pick: S.pick}));
       assert.equal(S.unreadN, '4', tag + ' Unread keeps its quiet count');
       assert.ok(near(S.bar.h, 36) && near(S.tabStyle.h, 36) && S.tabStyle.radius === '18px', tag + ' 36 px, same radius ' + JSON.stringify(S.tabStyle));
-      assert.ok(near((S.bar.t + S.bar.b) / 2, (S.btn.t + S.btn.b) / 2, 1) && S.btn.l - S.bar.r >= 8 && S.bar.l >= 8, tag + ' beside the button ' + JSON.stringify({bar: S.bar, btn: S.btn}));
+      assert.ok(Math.abs(S.bar.l - (S.vw - S.bar.r)) <= 1 && S.bar.l >= 8, tag + ' centred, clear of the edge ' + JSON.stringify({bar: S.bar}));
       assert.ok(S.tabs[0].on && !S.pick.on, tag + ' All on');
-      // 4. top bar: Messages, the count, Search only.
-      assert.equal(S.head.title, 'Messages'); assert.equal(S.head.count, '4');
-      assert.deepEqual(S.head.buttons, ['Search'], tag + ' no Filter icon on top');
+      // 4. top bar: Messages, Search and a small New message icon (issue 655).
+      assert.equal(S.head.title, 'Messages');
+      assert.deepEqual(S.head.buttons, ['Search', 'New message'], tag + ' no Filter icon on top');
       assert.deepEqual(S.tools, {own: true}, tag + ' Wizard\'s header steps aside');
       // 2. Filter opens upward from the bar, pointer on the pill, never clipped off the top.
       await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(600);
@@ -177,12 +178,12 @@ const open646 = (b, o) => open(b, o);
     const items = await r.app.locator('.u-inbox-menu .u-act').allTextContents();
     assert.ok(items[0] === 'Settings' && items.includes('My QR codes'), 'Settings and more: today\'s ⋯ options ' + JSON.stringify(items));
     await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(700);
-    await r.app.locator('.u-ml-new').click(); await r.page.waitForTimeout(700);
-    assert.equal((await look(r)).sheet, 'New chat', 'the button opens the new chat sheet');
+    await r.app.locator('.u-ml-compose').click(); await r.page.waitForTimeout(700);
+    assert.equal((await look(r)).sheet, 'New chat', 'the icon opens the new chat sheet');
     await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(700);
-    // The n key (Wizard's shell routes it to the control that carries it): still the new-message button, once.
+    // The n key (Wizard's shell routes it to the control that carries it): still the New message icon, once.
     assert.equal((await look(r)).nkeys, 1, 'one n key');
-    assert.ok(await r.frame().evaluate(() => document.querySelector('[data-wz-key="n"]')?.classList.contains('u-ml-new')), 'n is the new-message button');
+    assert.ok(await r.frame().evaluate(() => document.querySelector('[data-wz-key="n"]')?.classList.contains('u-ml-compose')), 'n is the New message icon');
     await r.app.locator('.u-ml-row', {hasText: 'Maya Lin'}).click(); await r.page.waitForTimeout(900);
     assert.equal((await look(r)).tools, null, 'an open chat gives Wizard its header back');
     await r.frame().evaluate(() => window.MessengerUnified?.back?.()); await r.page.waitForTimeout(900);

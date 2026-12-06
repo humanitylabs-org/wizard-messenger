@@ -1,14 +1,15 @@
-// Issue 640 (approved, always on): on a phone the Messages list takes AI chats' look (wizard-ux issue 2483). At phone
-// width:
-//  1. AI chats' rows: 60 px, a 38 px picture 20 px from the left edge, the name above the message line, the time then
-//     the dot at the right, hairlines that start at the text; a long name or message ends in an ellipsis before the time;
+// Issue 640 (approved, always on): on a phone the Messages list takes AI chats' look (wizard-ux issue 2483). Issue 655
+// (approved, always on) finished the list: no row marks, no count by the title, New message as a small top-bar icon
+// instead of a floating button, and the bar always shows the unread number. At phone width:
+//  1. AI chats' rows: 60 px, a 48 px picture 20 px from the left edge, the name above the message line, the time at
+//     the right, hairlines that start at the text; a long name or message ends in an ellipsis before the time;
 //  2. the chat's picture or its initials, the network's badge at the lower right, clear of the face's centre;
-//  3. amber dot = needs you (a one-to-one chat, or a group that mentions you), green = new, nothing once read;
-//  4. one top bar: Messages, a plain grey count and Search (issue 646: Filter moved to the bottom bar); Wizard's header is asked to step aside
-//     (WizardApp.titlebar.set({own: true})) and comes back in an open chat;
-//  5. All · Unread · Filter ▴ (issue 646): one 272 x 36 px bar, 27 px from the left edge and 26 px from the round 52 px
-//     new-message button at 393 px wide, no label cut, in two skins (tests/bottom_filter_browser.cjs: the rest);
-//  6. the button opens the new chat sheet and carries the n key;
+//  3. no row status marks;
+//  4. one top bar: Messages, Search and a 40 px New message icon (issue 646: Filter moved to the bottom bar); Wizard's
+//     header is asked to step aside (WizardApp.titlebar.set({own: true})) and comes back in an open chat;
+//  5. All · Unread · Filter ▴ (issue 646): one centred 272 x 36 px bar, no label cut, in two skins
+//     (tests/bottom_filter_browser.cjs: the rest);
+//  6. the icon opens the new chat sheet and carries the n key;
 //  7. Snoozed and Archived fold at the bottom of All, each hidden at zero;
 //  8. one page colour; 10. every filter of issue 547 (labels, networks, priority, type) and Settings under Filter.
 // On the desktop shell or a wide window, nothing changes: today's list stays.
@@ -88,17 +89,19 @@ const look = r => r.frame().evaluate(() => {
   const seen = n => !!n && n.getClientRects().length > 0 && getComputedStyle(n).display !== 'none' && getComputedStyle(n).visibility !== 'hidden';
   const box = n => { const b = n.getBoundingClientRect(); return {l: Math.round(b.left * 10) / 10, r: Math.round(b.right * 10) / 10, t: Math.round(b.top * 10) / 10, b: Math.round(b.bottom * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10}; };
   const rows = [...document.querySelectorAll('.u-list .u-ml-row')].filter(seen).map(n => {
-    const av = n.querySelector('.u-av-wrap'), net = n.querySelector('.u-net'), name = n.querySelector('strong'), msg = n.querySelector('.u-snippet'), time = n.querySelector('.u-when'), dot = n.querySelector('.u-ml-dot');
+    const av = n.querySelector('.u-av-wrap'), net = n.querySelector('.u-net'), name = n.querySelector('strong'), msg = n.querySelector('.u-snippet'), time = n.querySelector('.u-when');
     return {name: name.textContent, row: box(n), av: box(av), net: net ? box(net) : null, initials: (n.querySelector('.u-avatar')?.textContent || '').trim(),
       nameCut: name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis', msgCut: msg.scrollWidth > msg.clientWidth && getComputedStyle(msg).textOverflow === 'ellipsis',
-      nameR: box(name).r, msgR: box(msg).r, timeL: time ? box(time).l : null, dot: dot ? dot.className.replace('u-ml-dot ', '') : '', dotL: dot ? box(dot).l : null,
+      nameR: box(name).r, msgR: box(msg).r, timeL: time ? box(time).l : null,
       line: getComputedStyle(n, '::before').content !== 'none' ? Math.round(n.getBoundingClientRect().left + parseFloat(getComputedStyle(n, '::before').left)) : null};
   });
   const tabs = [...document.querySelectorAll('.u-ml-tab')].map(t => ({tab: t.dataset.tab, text: t.textContent, shown: seen(t), cut: t.scrollWidth > t.clientWidth + 1, on: t.classList.contains('on'), ...(seen(t) ? box(t) : {})}));
-  const bar = document.querySelector('.u-ml-tabs'), btn = document.querySelector('.u-ml-new'), head = document.querySelector('.u-ml-head');
+  const bar = document.querySelector('.u-ml-tabs'), head = document.querySelector('.u-ml-head');
   return {mark: document.documentElement.hasAttribute('data-messages-list'), vw: innerWidth, vh: innerHeight, rows, tabs,
-    head: head && seen(head) ? {...box(head), title: head.querySelector('.u-ml-name')?.textContent, count: head.querySelector('.u-ml-count:not([hidden])')?.textContent || '', buttons: [...head.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))} : null,
-    bar: bar && seen(bar) ? box(bar) : null, btn: btn && seen(btn) ? {...box(btn), radius: getComputedStyle(btn).borderRadius, bg: getComputedStyle(btn).backgroundColor, ink: getComputedStyle(btn).color, n: btn.dataset.wzKey} : null,
+    head: head && seen(head) ? {...box(head), title: head.querySelector('.u-ml-name')?.textContent, buttons: [...head.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))} : null,
+    bar: bar && seen(bar) ? box(bar) : null, newBtn: !!document.querySelector('.u-ml-new'),
+    compose: (() => { const c = document.querySelector('.u-ml-compose'); return c && seen(c) ? {...box(c), label: c.getAttribute('aria-label'), n: c.dataset.wzKey} : null; })(),
+    dots: document.querySelectorAll('.u-ml-dot').length,
     fbar: seen(document.getElementById('u-fbar')), fab: seen(document.querySelector('.u-fab')), folds: [...document.querySelectorAll('.u-ml-fold')].filter(seen).map(f => f.textContent),
     page: getComputedStyle(document.getElementById('unified-inbox')).backgroundColor, list: document.querySelector('.u-list') ? getComputedStyle(document.querySelector('.u-list')).backgroundColor : null, view: document.getElementById('unified-inbox').dataset.view,
     tools: window.__bar.tools, nkeys: document.querySelectorAll('[data-wz-key="n"]').length, sheet: document.querySelector('#u-overlay .u-sheet h2')?.textContent || ''};
@@ -114,28 +117,27 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       await shot(r, `on-${skin}-393.png`);
       // 4. one top bar, Wizard's header asked to step aside
       assert.ok(S.mark && S.head && S.head.t === 0, skin + ': the top bar at the top ' + JSON.stringify(S.head));
-      assert.equal(S.head.title, 'Messages'); assert.equal(S.head.count, '4', skin + ': unread chats that ping ' + JSON.stringify(S.head));
-      assert.deepEqual(S.head.buttons, ['Search'], skin + ': Search only (issue 646)');
+      assert.equal(S.head.title, 'Messages');
+      assert.deepEqual(S.head.buttons, ['Search', 'New message'], skin + ': Search and New message (issue 655)');
       assert.deepEqual(S.tools, {own: true}, skin + ': Wizard\'s header steps aside ' + JSON.stringify(S.tools));
       // 1. rows
       const first = S.rows[0];
-      for (const x of S.rows) assert.ok(near(x.row.h, 60) && near(x.av.w, 38) && near(x.av.h, 38) && near(x.av.l, 20), skin + ': 60 px row, 38 px picture 20 px from the edge ' + JSON.stringify(x));
+      for (const x of S.rows) assert.ok(near(x.row.h, 60) && near(x.av.w, 48) && near(x.av.h, 48) && near(x.av.l, 20), skin + ': 60 px row, 48 px picture 20 px from the edge ' + JSON.stringify(x));
       for (const x of S.rows.slice(1)) assert.ok(near(x.line, x.av.r + 12, 1), skin + ': the hairline starts at the text ' + JSON.stringify(x));
       // 2. initials, badge clear of the face's centre
       assert.equal(first.initials, 'DC');
       for (const x of S.rows) { const cx = (x.av.l + x.av.r) / 2, cy = (x.av.t + x.av.b) / 2; assert.ok(x.net && (x.net.l > cx || x.net.t > cy) && x.net.r > x.av.r - 4 && x.net.b > x.av.b - 4, skin + ': badge at the lower right ' + JSON.stringify(x)); }
-      // 3. dots
-      const dot = n => S.rows.find(x => x.name === n).dot;
-      assert.deepEqual(['David Cooper', 'Maya Lin', 'Wizard team', 'AXM production', 'Priya Shah', 'Sam Ortiz', 'Mo Medium'].map(dot), ['needs', 'needs', 'new', 'needs', 'new', '', 'new'], skin + ': amber needs you, green new, none read');
+      // 3. no row status marks (issue 655)
+      assert.equal(S.dots, 0, skin + ': no row marks');
       // 9. ellipsis before the time
       const long = S.rows.find(x => x.name.startsWith('Elena'));
       assert.ok(long.nameCut && long.msgCut && long.nameR <= long.timeL, skin + ': long name and message end in an ellipsis before the time ' + JSON.stringify(long));
       // 5. tabs
-      assert.ok(S.bar && near(S.bar.w, 272) && near(S.bar.h, 36) && near(S.bar.l, 27) && near(S.btn.l - S.bar.r, 26), skin + ': 272 x 36 bar, 27 px / 26 px ' + JSON.stringify({bar: S.bar, btn: S.btn}));
+      assert.ok(S.bar && near(S.bar.w, 272) && near(S.bar.h, 36) && Math.abs(S.bar.l - (S.vw - S.bar.r)) <= 1, skin + ': centred 272 x 36 bar ' + JSON.stringify(S.bar));
       assert.deepEqual(S.tabs.map(t => [t.text.replace(/\d+$/, ''), t.shown, t.cut]), [['All', true, false], ['Unread', true, false], ['Filter', true, false]], skin + ': three whole tabs (issue 646) ' + JSON.stringify(S.tabs));
-      assert.ok(near((S.bar.t + S.bar.b) / 2, (S.btn.t + S.btn.b) / 2, 1) && near(S.vh - S.btn.b, 16) && near(S.vw - S.btn.r, 16), skin + ': on the button\'s row, 16 px from the corner');
-      // 6. the button
-      assert.ok(near(S.btn.w, 52) && S.btn.radius === '50%' && S.btn.n === 'n' && S.nkeys === 1, skin + ': round 52 px button with the n key ' + JSON.stringify(S.btn));
+      // 6. the New message icon, top bar (issue 655: no floating button)
+      assert.ok(S.compose && near(S.compose.w, 40) && near(S.compose.h, 40) && S.compose.n === 'n' && S.nkeys === 1, skin + ': 40 px New message icon with the n key ' + JSON.stringify(S.compose));
+      assert.equal(S.newBtn, false, skin + ': no floating New message button');
       assert.ok(!S.fbar && !S.fab, skin + ': no issue 547 bar or old + under it');
       // 8. one page colour
       assert.ok(S.page !== 'rgba(0, 0, 0, 0)' && S.list === 'rgba(0, 0, 0, 0)', skin + ': one page colour ' + JSON.stringify({page: S.page, list: S.list}));
@@ -143,11 +145,11 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       assert.deepEqual(S.folds, [], skin + ': Snoozed and Archived hidden at zero');
       assert.deepEqual(r.errors, [], skin + ': no page errors'); await r.ctx.close();
     }
-    // 5 at 320 px: All, Unread, Filter, every label whole, clear of the edge and the button.
+    // 5 at 320 px: All, Unread, Filter, every label whole, clear of the edge.
     for (const skin of Object.keys(SKINS)) {
       const r = await open(browser, {w: 320, skin}), S = await look(r); await shot(r, `on-${skin}-320.png`);
       assert.deepEqual(S.tabs.filter(t => t.shown).map(t => [t.text.replace(/\d+$/, ''), t.cut]), [['All', false], ['Unread', false], ['Filter', false]], skin + ' 320: three whole tabs ' + JSON.stringify(S.tabs));
-      assert.ok(S.bar.l >= 8 && S.btn.l - S.bar.r >= 8, skin + ' 320: clear of the edge and the button ' + JSON.stringify({bar: S.bar, btn: S.btn}));
+      assert.ok(S.bar.l >= 8 && S.bar.r <= 320 - 8, skin + ' 320: clear of the edge ' + JSON.stringify({bar: S.bar}));
       await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(500);
       await r.app.locator('.u-fmenu .u-fm-row', {hasText: 'Medium'}).first().click(); await r.page.waitForTimeout(500);
       const M = await look(r);
@@ -176,8 +178,8 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
     const items = await r.app.locator('.u-inbox-menu .u-act').allTextContents();
     assert.ok(items[0] === 'Settings' && items.includes('My QR codes') && !items.includes('New chat'), 'Settings and more: today\'s ⋯ options ' + JSON.stringify(items));
     await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(700);
-    await r.app.locator('.u-ml-new').click(); await r.page.waitForTimeout(700);
-    assert.equal((await look(r)).sheet, 'New chat', 'the button opens the new chat sheet');
+    await r.app.locator('.u-ml-compose').click(); await r.page.waitForTimeout(700);
+    assert.equal((await look(r)).sheet, 'New chat', 'the icon opens the new chat sheet');
     await shot(r, 'new-chat.png');
     await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(700);
     await r.app.locator('.u-ml-row', {hasText: 'Maya Lin'}).click(); await r.page.waitForTimeout(900);
