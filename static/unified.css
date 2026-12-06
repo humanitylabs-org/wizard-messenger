@@ -1826,6 +1826,23 @@ html[data-messages-list] #messenger.u-fmenu-open .u-ml-tabs { z-index: 81; }
   html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_) { min-width: 0; padding: 0 .375rem; }
   html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_) { gap: .1875rem; padding: 0 .375rem; }
 }
+/* Issue 655 (app switch messages-phone-list, html[data-ml-tidy]): the finished phone list. 48 px faces in the same 60 px
+   rows (face x 20-68, text and dividers from x 80), no row marks, New message as a 40 px icon in the top bar, and the
+   bar centred (All 68 · Unread 68 · Filter 136 at 393 px) now that no floating button sits beside it. */
+html[data-messages-list][data-ml-tidy] .u-ml-card > .u-person.u-ml-row:not(#_) { padding-top: .375rem; padding-bottom: .375rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-card > .u-person.u-ml-row + .u-person.u-ml-row::before { left: 4.5rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-row > .u-av-wrap:not(#_) { flex: 0 0 3rem; width: 3rem; height: 3rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-row > .u-av-wrap > .u-avatar:not(#_) { flex: 0 0 3rem; width: 3rem; height: 3rem; font-size: 1.0625rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-row > .u-av-wrap > .u-net:not(#_) { right: -.125rem; bottom: -.125rem; width: 1.125rem; height: 1.125rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-row > .u-av-wrap > .u-net.u-net-1:not(#_) { right: .75rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-row > .u-av-wrap > .u-net.u-net-2:not(#_) { right: 1.625rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-dot { display: none; }
+html[data-messages-list][data-ml-tidy] #unified-inbox > .u-ml-head .u-ml-actions > .icon-button.u-ml-compose:not(#_) { width: 2.5rem; height: 2.5rem; }
+html[data-messages-list][data-ml-tidy] #unified-inbox > .u-ml-head .u-ml-actions > .icon-button.u-ml-compose svg { width: 1.3125rem; height: 1.3125rem; stroke-width: 2; }
+html[data-messages-list][data-ml-tidy] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100% - 17rem) / 2); left: round(down, calc((100% - 17rem) / 2), 1px); width: 17rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_):not(#_) { flex: 0 0 4.25rem; width: 4.25rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_):not(#_) { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: auto; min-width: 4.25rem; padding: 0 .25rem; }
+html[data-messages-list][data-ml-tidy] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_):not(#_) { flex: 1 1 0; padding: 0 .5rem; }
 html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.5rem + env(safe-area-inset-bottom)); }
 html[data-filter-bar] .u-fmenu .u-fm-more { position: relative; }
 html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; flex: none; width: .5rem; height: .5rem; margin-right: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }

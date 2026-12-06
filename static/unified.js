@@ -1129,6 +1129,7 @@
     search: ['M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z', 'M16 16l5 5'],
     settings: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
     compose: ['M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z', 'M15 5l4 4'],
+    squarepen: ['M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7', 'M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z'],
     merge: ['M6 4v5a6 6 0 0 0 6 6h0a6 6 0 0 0 6-6V4', 'M12 15v5'],
     more: ['M12 5.5v.01', 'M12 12v.01', 'M12 18.5v.01'],
     sparkle: ['M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9z', 'M19 15.5v4', 'M17 17.5h4'],
@@ -1370,7 +1371,7 @@
     if (find) delete sl.dataset.wzKey; else sl.dataset.wzKey = '/';
     // Issue 547: n stays New chat when the list has no + (the one filter bar is on).
     const nk = hotkeys.nav.children[4];
-    if (nk) { if (filterBarOn() && s.tab === 'people' && ![...document.querySelectorAll('.u-fab, .u-ml-new')].some(seen)) nk.dataset.wzKey = 'n'; else delete nk.dataset.wzKey; }
+    if (nk) { if (filterBarOn() && s.tab === 'people' && ![...document.querySelectorAll('.u-fab, .u-ml-new, .u-ml-compose')].some(seen)) nk.dataset.wzKey = 'n'; else delete nk.dataset.wzKey; }
   }
   function newChatKey() { if (s.overlay) return; if (split.on) newMessagePane(); else newChat(); }
   // Fallback for a plain browser tab only (16.18, one anchor: left ⌥ for every Wizard key). data-wz-key="j" means ⌥J.
@@ -1508,6 +1509,13 @@
   // Issue 640 (approved, always on): html[data-messages-list] while the phone list takes AI chats' look
   // (unified.css, end).
   const mlOn = () => 'messagesList' in document.documentElement.dataset;
+  // Issue 655 (app switch messages-phone-list): the finished phone Messages list: 48 px faces, no row marks, no count
+  // by the title, New message as a small icon in the top bar (no floating button), the bar centred with Unread's number
+  // always beside it (0 too). html[data-ml-tidy] carries it; this device keeps the box's last answer for the next paint.
+  const ML_TIDY_SWITCH = 'messages-phone-list', ML_TIDY_KEY = 'messenger.messagesPhoneList';
+  let mlTidyBox = (() => { try { return localStorage.getItem(ML_TIDY_KEY) === '1'; } catch { return false; } })();
+  const mlTidy = () => mlTidyBox && mlOn();
+  document.documentElement.toggleAttribute('data-ml-tidy', mlTidyBox);
   function readMessagesList() {
     const on = messagesListWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
     if (on === mlOn()) return false;
@@ -1999,10 +2007,15 @@
       // Filter lives in the bottom bar).
       head.classList.add('u-ml-head');
       const title = node('h1', 'u-ml-title'), count = node('span', 'u-ml-count'); count.id = 'u-ml-count'; count.hidden = true;
-      title.append(node('span', 'u-ml-name', 'Messages'), count);
+      title.append(node('span', 'u-ml-name', 'Messages')); if (!mlTidy()) title.append(count); // (issue 655: no count by the title)
       const actions = node('div', 'u-head-actions u-ml-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-ml-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
-      actions.append(find); head.append(title, actions);
+      actions.append(find);
+      if (mlTidy()) { // Issue 655: New message is a small icon at the top right; it and n open the same New chat sheet.
+        const fresh = iconButton('squarepen', 'New message', () => split.on ? newMessagePane() : newChat(), 'u-ml-compose'); fresh.dataset.wzKey = 'n'; fresh.dataset.wzKeyLabel = 'New chat';
+        actions.append(fresh);
+      }
+      head.append(title, actions);
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons.
       // Settings lives in the ⋯ menu (inboxMenu), which carries the reconnect dot.
@@ -2485,7 +2498,7 @@
     }
     const fresh = iconButton('newmsg', 'New message', () => split.on ? newMessagePane() : newChat(), 'u-ml-new');
     fresh.dataset.wzKey = 'n'; fresh.dataset.wzKeyLabel = 'New chat';
-    dock.append(tabs, fresh);
+    dock.append(tabs); if (!mlTidy()) dock.append(fresh); // (issue 655: New message moved to the top bar)
     return dock;
   }
   function paintMessagesList(tabs, all) {
@@ -2500,7 +2513,9 @@
     if (count) { count.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; count.hidden = !n; count.setAttribute('aria-label', n ? n + ' unread' : ''); }
     // Issue 646: Unread carries its quiet count; Filter names the one chosen filter ([mark] Name ▴) and is selected.
     const unread = tabs.querySelector('[data-tab=unread]'), un = unread?.querySelector('.u-ml-tab-n');
-    if (un) { un.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; un.hidden = !n; unread.setAttribute('aria-label', n ? 'Unread, ' + n + ' chats' : 'Unread'); }
+    // Issue 655: with the finished list on, the number always shows, Unread 0 too.
+    const always = mlTidy();
+    if (un) { un.textContent = n || always ? (n > 99 ? '99+' : String(n)) : ''; un.hidden = !n && !always; unread.setAttribute('aria-label', n || always ? 'Unread, ' + n + (n === 1 ? ' chat' : ' chats') : 'Unread'); }
     const pick = tabs.querySelector('.u-ml-pick'); if (!pick) return;
     const name = tab === 'filter' ? choiceName(c) : '', mark = pick.querySelector('.u-ml-pick-ic');
     mark.replaceChildren(...(name ? [choiceMark(c, barLists(all).tones)].filter(Boolean) : [])); mark.hidden = !mark.childElementCount;
@@ -2877,7 +2892,7 @@
       if (p.last) top.append(node('time', 'u-when', when(p.last.timestamp)));
       if (ml) {
         // AI chats' marks: amber when the chat needs you, green when it is new, nothing once read.
-        card.classList.add('u-ml-row'); const mark = chatDot(p);
+        card.classList.add('u-ml-row'); const mark = mlTidy() ? '' : chatDot(p); // (issue 655: no row marks)
         if (mark) { const dot = node('span', 'u-ml-dot ' + mark); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', mark === 'needs' ? 'Needs you' : 'New'); top.append(dot); }
       }
       const bottom = node('span', 'u-chat-bottom');
@@ -7666,6 +7681,13 @@
     if (on === settingsSheetBox) return;
     try { if (on) localStorage.setItem(SETTINGS_SHEET_KEY, '1'); else localStorage.removeItem(SETTINGS_SHEET_KEY); } catch { /* this visit only */ }
     settingsSheetBox = on; syncBar();
+    if (s.ready && (split.on || !s.person)) renderList();
+  };
+  switchState.paints[ML_TIDY_SWITCH] = () => {
+    const on = switchState.on[ML_TIDY_SWITCH] === true;
+    if (on === mlTidyBox) return;
+    try { if (on) localStorage.setItem(ML_TIDY_KEY, '1'); else localStorage.removeItem(ML_TIDY_KEY); } catch { /* this visit only */ }
+    mlTidyBox = on; document.documentElement.toggleAttribute('data-ml-tidy', on);
     if (s.ready && (split.on || !s.person)) renderList();
   };
   switchState.paints[ONE_ROW_SWITCH] = () => {
