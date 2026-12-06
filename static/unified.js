@@ -7632,16 +7632,6 @@
     syncBar();
     if (s.ready && (split.on || !s.person)) renderList();
   };
-  // Issue 649 (app switch list-name-first): the Messages list rows show the name as the big line and the message as
-  // the small grey one (unified.css, html[data-list-name-first]). This device keeps the box's last answer so a reload
-  // paints the right rows at once.
-  const LIST_NAME_FIRST_SWITCH = 'list-name-first', LIST_NAME_FIRST_KEY = 'messenger.listNameFirst';
-  try { document.documentElement.toggleAttribute('data-list-name-first', localStorage.getItem(LIST_NAME_FIRST_KEY) === '1'); } catch { /* no storage: off until the box answers */ }
-  switchState.paints[LIST_NAME_FIRST_SWITCH] = () => {
-    const on = switchState.on[LIST_NAME_FIRST_SWITCH] === true;
-    try { if (on) localStorage.setItem(LIST_NAME_FIRST_KEY, '1'); else localStorage.removeItem(LIST_NAME_FIRST_KEY); } catch { /* this visit only */ }
-    document.documentElement.toggleAttribute('data-list-name-first', on);
-  };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
     const headers = {Accept: 'application/json'};

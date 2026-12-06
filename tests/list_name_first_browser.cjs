@@ -1,10 +1,10 @@
-// Issue 649 (app switch list-name-first): on the phone Messages list, the chat name is the big line in the skin's main
-// text colour and the message preview the small, regular, grey line under it (the "You:" prefix muted); an unread row
-// has a bold name and the preview in the main text colour. With the switch off the rows are exactly as before, and with
-// it on nothing but those two lines changes (row height, picture, badge, time, dot, hairline, card, header, bottom bar).
-// Checked in Nebula and Light; the switch follows the box live and a reload paints it at once.
+// Issue 649 (on for everyone, as James asked): on the phone Messages list, the chat name is the big line in the skin's
+// main text colour and the message preview the small, regular, grey line under it (the "You:" prefix muted); an unread
+// row has a bold name and the preview in the main text colour. Nothing else changes (row height, picture, badge, time,
+// dot, hairline, card, header, bottom bar): with BEFORE_STATIC=<static dir of main> the test also opens the old view
+// and compares everything but those two lines. Checked in Nebula and Light; desktop and wide windows untouched.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/list_name_first_browser.cjs [outdir]
-// SHOTS=1 also saves 412 px wide shots (off.png / on.png) for the pitch.
+// SHOTS=1 also saves 412 px wide shots (before.png with BEFORE_STATIC, after.png) for the pitch.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'list-name-first-shots');
@@ -26,8 +26,7 @@ const SKINS = {
   light: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': 'Roboto, system-ui, sans-serif'}},
 };
 
-async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false, on = false}) {
-  const box = {on};
+async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false, dir = root}) {
   const mobile = w < 600;
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
   await ctx.addInitScript(({skin}) => {
@@ -53,10 +52,7 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula'
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') {
-      if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === 'list-name-first') box.on = b.on === true; }
-      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [{id: 'list-name-first', name: 'Names first in the chat list', description: '', on: box.on, default: false, issues: ['humanitylabs-org/wizard-messenger#649']}]})});
-    }
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -68,8 +64,8 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula'
     if (p === 'api/unified/labels') return ok({labels: LABELS.map(name => ({name, chats: 1})), rev: 1});
     if (p.startsWith('api/unified/updates')) { await new Promise(r => setTimeout(r, 20000)); return ok({seq: 5}); }
     if (p.startsWith('api/')) return ok({});
-    const file = path.join(root, p || 'index.html');
-    if (!file.startsWith(root) || !fs.existsSync(file)) return route.fulfill({status: 404, body: ''});
+    const file = path.join(dir, p || 'index.html');
+    if (!file.startsWith(dir) || !fs.existsSync(file)) return route.fulfill({status: 404, body: ''});
     return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
   });
   await page.goto('https://messenger.test/wizard.html');
@@ -77,7 +73,7 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula'
   await app.locator('.u-person', {hasText: 'Maya Lin'}).first().waitFor({timeout: 20000});
   await page.waitForTimeout(1200); // layout settles
   await frame().evaluate(() => document.fonts.ready);
-  return {ctx, page, app, frame, errors, box};
+  return {ctx, page, app, frame, errors};
 }
 
 
@@ -102,52 +98,42 @@ const look = r => r.frame().evaluate(() => {
     rest: {head: other('.u-ml-head, .u-ml-head *'), card: other('.u-ml-card'), tabs: other('.u-ml-tabs, .u-ml-tab'), btn: other('.u-ml-new'), folds: other('.u-ml-fold')}};
 });
 const shot = (r, name) => r.page.screenshot({path: path.join(out, name)});
-const flip = (r, on) => r.frame().evaluate(async on => {
-  // The Try new features card (or the Tracker's Try it) sets the switch on the box; the view follows on its next poll.
-  await fetch('api/view/switches', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1'}, body: JSON.stringify({id: 'list-name-first', on})});
-}, on);
-const waitOn = (r, on) => r.frame().waitForFunction(on => document.documentElement.hasAttribute('data-list-name-first') === on, on, {timeout: 12000});
+const before = process.env.BEFORE_STATIC ? path.resolve(process.env.BEFORE_STATIC) : '';
 
 (async () => {
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
     for (const skin of Object.keys(SKINS)) {
-      const r = await open(browser, {skin, folded: true}), OFF = await look(r);
-      assert.ok(OFF.list && !OFF.on, skin + ': off by default');
-      // Off: today's look (name small accent 600, preview big text 500, 650 unread).
-      for (const x of OFF.rows) {
-        assert.deepEqual([x.nameFont.color, x.nameFont.size, x.nameFont.weight], [OFF.ink.accent, '13px', '600'], skin + ' off: name as before ' + JSON.stringify(x));
-        assert.deepEqual([x.msgFont.color, x.msgFont.size, x.msgFont.weight], [OFF.ink.text, '15px', x.unread ? '650' : '500'], skin + ' off: preview as before ' + JSON.stringify(x));
-      }
-      if (process.env.SHOTS && skin === 'nebula') { const s = await open(browser, {skin, w: 412, h: 860}); await shot(s, 'off.png'); await s.ctx.close(); }
-      await flip(r, true); await waitOn(r, true); await r.page.waitForTimeout(300);
-      const ON = await look(r);
-      assert.ok(ON.rows.some(x => x.unread) && ON.rows.some(x => !x.unread), skin + ': read and unread rows');
-      for (const x of ON.rows) {
-        // 1. the name is the big line in the main text colour; the preview small, regular, grey.
-        assert.deepEqual(x.nameFont, {color: ON.ink.text, size: '15px', weight: x.unread ? '700' : '500', lh: '19.5px'}, skin + ' on: name ' + JSON.stringify(x));
+      const r = await open(browser, {skin, folded: true}), NOW = await look(r);
+      assert.ok(NOW.list, skin + ': the phone Messages list');
+      assert.ok(NOW.rows.some(x => x.unread) && NOW.rows.some(x => !x.unread) && NOW.rows.some(x => x.whoColor), skin + ': read, unread and "You:" rows');
+      for (const x of NOW.rows) {
+        // 1. the name is the big line in the main text colour; the preview small, regular, grey; the prefix muted.
+        assert.deepEqual(x.nameFont, {color: NOW.ink.text, size: '15px', weight: x.unread ? '700' : '500', lh: '19.5px'}, skin + ': name ' + JSON.stringify(x));
         // 2. unread: bold name, preview in the main text colour (still regular).
-        assert.deepEqual(x.msgFont, {color: x.unread ? ON.ink.text : ON.ink.secondary, size: '13px', weight: '400', lh: '16.25px'}, skin + ' on: preview ' + JSON.stringify(x));
-        if (x.whoColor) assert.equal(x.whoColor, ON.ink.muted, skin + ' on: the sender prefix is muted');
+        assert.deepEqual(x.msgFont, {color: x.unread ? NOW.ink.text : NOW.ink.secondary, size: '13px', weight: '400', lh: '16.25px'}, skin + ': preview ' + JSON.stringify(x));
+        if (x.whoColor) assert.equal(x.whoColor, NOW.ink.muted, skin + ': the sender prefix is muted');
+        // The time and the dot stay centred on the name's line; the row stays 60 px.
+        assert.ok(x.centres.every(c => Math.abs(c - x.centres[0]) <= 1), skin + ': time and dot on the name line ' + JSON.stringify(x.centres));
+        assert.ok(Math.abs(x.geo.row[3] - 60) <= 0.6, skin + ': 60 px row ' + JSON.stringify(x.geo.row));
       }
-      assert.ok(ON.rows.some(x => x.whoColor), skin + ': a row with a sender prefix');
-      // 3. nothing else moves or changes colour.
-      assert.deepEqual(ON.rows.map(x => x.geo), OFF.rows.map(x => x.geo), skin + ': rows keep their height, picture, time, dot and hairline');
-      for (const x of ON.rows) assert.ok(x.centres.every(c => Math.abs(c - x.centres[0]) <= 1), skin + ' on: time and dot on the name line ' + JSON.stringify(x.centres));
-      assert.deepEqual(ON.rest, OFF.rest, skin + ': header, card, tabs, new-message button and folds unchanged');
-      await shot(r, `on-${skin}-393.png`);
-      // A reload paints the rows at once from this device's copy of the box's answer.
-      await r.page.reload(); await r.app.locator('.u-person', {hasText: 'Maya Lin'}).first().waitFor({timeout: 20000});
-      assert.ok((await look(r)).on, skin + ': on after a reload');
-      await flip(r, false); await waitOn(r, false); await r.page.waitForTimeout(300);
-      const BACK = await look(r);
-      assert.deepEqual(BACK.rows.map(x => [x.nameFont, x.msgFont, x.geo]), OFF.rows.map(x => [x.nameFont, x.msgFont, x.geo]), skin + ': off again is exactly as before');
+      await shot(r, `after-${skin}-393.png`);
+      if (before) {
+        // 3. nothing else moves or changes colour compared with the view before this change.
+        const o = await open(browser, {skin, folded: true, dir: before}), OLD = await look(o);
+        assert.deepEqual(NOW.rows.map(x => x.geo), OLD.rows.map(x => x.geo), skin + ': rows keep their height, picture, badge, time, dot and hairline');
+        assert.deepEqual(NOW.rest, OLD.rest, skin + ': header, card, tabs, new-message button and folds unchanged');
+        assert.ok(OLD.rows.every(x => x.nameFont.color === OLD.ink.accent && x.nameFont.size === '13px'), skin + ': the old view had the small accent name');
+        await shot(o, `before-${skin}-393.png`); await o.ctx.close();
+      }
       assert.deepEqual(r.errors, [], 'no page errors'); await r.ctx.close();
     }
-    if (process.env.SHOTS) { const s = await open(browser, {skin: 'nebula', w: 412, h: 860, on: true}); await waitOn(s, true); await s.page.waitForTimeout(300); await shot(s, 'on.png'); await s.ctx.close(); }
-    // The desktop shell and a wide window keep today's list (the switch only shapes the phone Messages list).
+    if (process.env.SHOTS) {
+      for (const [name, dir] of [['after.png', root], ...(before ? [['before.png', before]] : [])]) { const s = await open(browser, {skin: 'nebula', w: 412, h: 860, dir}); await shot(s, name); await s.ctx.close(); }
+    }
+    // The desktop shell and a wide window keep today's list (only the phone Messages list rows change).
     for (const [shell, w] of [['desktop', 393], ['phone', 800]]) {
-      const x = await open(browser, {w, h: 844, shell, on: true}), S = await look(x);
+      const x = await open(browser, {w, h: 844, shell}), S = await look(x);
       assert.ok(!S.list && !S.rows.length, `${shell} ${w}: untouched`); await x.ctx.close();
     }
     console.log('list name first: all checks passed; shots in', out);
