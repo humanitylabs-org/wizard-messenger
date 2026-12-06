@@ -100,6 +100,12 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.200
+
+- Phone bottom bar back to All · Unread · Filter ▴ (Refs issue 646, James 6 Dec): the four tabs All / Unread / Medium /
+  Low go; Filter opens its list upward from the bar (Medium and Low under Priority, Settings and more last), names the
+  chosen filter, and leaves the top bar (Messages, count, Search). On for everyone, no switch. Image `sha-c3ac4c8`.
+
 ## 0.2.0-unified.16.199
 
 - Messages list is always on (Refs issue 640): show-and-tell approved it, so the `messages-list` switch is gone and
