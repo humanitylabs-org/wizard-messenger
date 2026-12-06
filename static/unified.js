@@ -772,6 +772,16 @@
   function draftShows(d) {
     return !!d && d.state === 'draft' && (!!String(d.text || '').trim() || (Array.isArray(d.attachments) && d.attachments.length > 0));
   }
+  // Issue 651: is this device's kept draft `kept` ({text, box}) of chat `id`, whose composer words are `text`, a copy of
+  // a box draft that no longer exists in `rows` (the box's whole drafts list)? Words that never reached the box
+  // (box null) are never stale. A copy kept by an older version (no `box`) is stale when the chat has no draft on the
+  // box at all: the composer saves its words to the box within a second, so such a copy was a box draft once.
+  function staleDraftCopy(kept, text, id, rows) {
+    if (!kept || !text || kept.text !== text || kept.box === null) return false;
+    const live = (rows || []).filter(d => d && d.state === 'draft');
+    if (typeof kept.box === 'string' && kept.box) return !live.some(d => d.id === kept.box);
+    return !('box' in kept) && !live.some(d => d.person_id === id);
+  }
   // An empty draft left on the box this long is not an upload about to land (that takes moments): it can go.
   const EMPTY_DRAFT_MS = 60000;
   // Issue 353: the drafts waiting as stacked bubbles above the box, oldest first (the box
@@ -1070,7 +1080,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, chatDot, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, chatDot, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -5357,11 +5367,15 @@
   }
   async function refreshDraftIndex() {
     if (!s.ready || document.hidden) return;
+    const gen = draftWrites;
     let rows; try { rows = await fetchDrafts(); } catch { return; }
     rows = rows.filter(d => !closedDrafts.has(d.id));
+    // Issue 651: a list from before one of this screen's own writes may miss a draft just saved: drop nothing then.
+    // The open chat's composer keeps its own words (its poll clears a box draft that went away).
+    const dropped = gen === draftWrites && dropStaleDrafts(rows, view.sd?.alive && s.person ? s.person : null);
     const next = {}; for (const d of rows) if (draftShows(d) && (!next[d.person_id] || (d.updated || 0) > (next[d.person_id].updated || 0))) next[d.person_id] = d;
     const key = JSON.stringify(Object.entries(next).map(([k, d]) => [k, d.revision, d.text, (d.attachments || []).length]));
-    if (key !== s.draftKey) { s.draftKey = key; s.draftIndex = next; if ((!s.person || split.on) && s.tab === 'people') drawList(); }
+    if (key !== s.draftKey || dropped) { s.draftKey = key; s.draftIndex = next; if ((!s.person || split.on) && s.tab === 'people') drawList(); }
   }
   function serverDraft(id, ui, after = null) {
     const sd = {id, row: null, saved: null, timer: null, busy: null, conflict: null, alive: true, poll: null, loadError: false, uploadError: false, epoch: 0, closing: null, late: null, all: [], stack: [], pinned: null};
@@ -5467,7 +5481,7 @@
     }
     async function apply(row) {
       sd.row = row; sd.saved = row.text; sd.conflict = null; sd.loadError = false;
-      if (!view.edit) { ui.draft.value = row.text; s.drafts[id] = row.text; saveDrafts(); ui.grow(); }
+      if (!view.edit) { ui.draft.value = row.text; s.drafts[id] = row.text; saveDrafts(); linkDraft(id, row); ui.grow(); }
       if (row.identity_id && [...ui.channel.options].some(o => o.value === row.identity_id)) { ui.channel.value = row.identity_id; ui.paintVia(); }
       await loadItems(row);
     }
@@ -5544,6 +5558,7 @@
         else if (e.code === 'not_found' || e.code === 'draft_closed') { sd.row = null; sd.saved = null; }
         else error(e, true);
       } finally { if (sd.busy === run) sd.busy = null; draftWrote(); }
+      if (sd.row) linkDraft(id, sd.row);
       if (alive()) { ui.paintBar(); if (!sd.conflict && dirty()) schedule(); } refreshDraftIndex();
     }
     const schedule = () => { clearTimeout(sd.timer); sd.timer = setTimeout(save, SD_SAVE_MS); };
@@ -5695,6 +5710,10 @@
       if (!alive() || sd.busy || sd.timer || sd.closing || sd.attachmentPending) return;
       if (gen !== draftWrites) return check(first); // this screen wrote meanwhile: that list may predate it
       rows = rows.filter(d => !closedDrafts.has(d.id));
+      // Issue 651: the box's words were only this device's copy of a box draft that is gone: never save them back.
+      if (first && !sd.row && ui.draft.value && ui.draft.value === s.drafts[id] && staleDraftCopy(draftAt[id], s.drafts[id], id, rows)) {
+        ui.draft.value = ''; s.drafts[id] = ''; saveDrafts(); ui.grow(); ui.paintBar();
+      }
       {
         // Issue 353: with two or more drafts the box stays empty and they wait as stacked bubbles. An agent's draft
         // the owner hasn't touched (or picked with Edit) goes back to the stack when another one arrives.
@@ -6758,11 +6777,15 @@
     return new Blob([oggFromOpus(packets, 1)], {type: 'audio/ogg'});
   }
   // Unsent drafts survive closing Messenger or a reload, like Chats' drafts: per person, newest 50, kept 30 days.
+  // Issue 651: each kept draft also says which box draft it is a copy of (`box`: its id), or null for words that never
+  // reached the box. A copy whose box draft is gone (sent, discarded or deleted by the agent, here or on another
+  // device) is dropped on the next drafts list, so this device never shows a draft the box no longer has, and never
+  // saves one back. Drafts kept by older versions carry no `box` at all (see staleDraftCopy).
   const DRAFTS_KEY = 'messenger-drafts-v2', DRAFT_DAYS = 30, DRAFTS_KEPT = 50;
   let draftAt = {};
   function saveDrafts() {
     const now = Date.now();
-    for (const [k, v] of Object.entries(s.drafts)) { if (v) draftAt[k] = draftAt[k] && draftAt[k].text === v ? draftAt[k] : {text: v, at: now}; else delete draftAt[k]; }
+    for (const [k, v] of Object.entries(s.drafts)) { if (v) draftAt[k] = draftAt[k] && draftAt[k].text === v ? draftAt[k] : {text: v, at: now, box: null}; else delete draftAt[k]; }
     for (const k of Object.keys(draftAt)) if (!s.drafts[k]) delete draftAt[k];
     draftAt = Object.fromEntries(Object.entries(draftAt).sort((x, y) => y[1].at - x[1].at).slice(0, DRAFTS_KEPT));
     try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(draftAt)); } catch { /* storage full or blocked: drafts stay in memory */ }
@@ -6774,6 +6797,24 @@
     // One-time move from the old per-tab drafts.
     try { const old = JSON.parse(sessionStorage.getItem('messenger-unified-drafts') || '{}') || {}; for (const [k, v] of Object.entries(old)) if (v && !draftAt[k]) draftAt[k] = {text: v, at: Date.now()}; sessionStorage.removeItem('messenger-unified-drafts'); } catch { /* none */ }
     return Object.fromEntries(Object.entries(draftAt).map(([k, v]) => [k, v.text]));
+  }
+  // The composer's words are now the box's draft `row`: remember the link (issue 651).
+  function linkDraft(id, row) {
+    const v = draftAt[id];
+    if (!row?.id || !v || v.text !== s.drafts[id] || v.text !== row.text || v.box === row.id) return;
+    draftAt[id] = {...v, box: row.id};
+    try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(draftAt)); } catch { /* drafts stay in memory */ }
+  }
+  // Drop every kept copy whose box draft is gone; `rows` is a whole, current drafts list. True when one was dropped.
+  function dropStaleDrafts(rows, skip = null) {
+    const native = new Set([...(store.lists.people || []), ...(store.lists.groups || [])].filter(p => p.native).map(p => p.id));
+    let dropped = false;
+    for (const k of Object.keys(s.drafts)) {
+      if (k === skip || native.has(k) || !staleDraftCopy(draftAt[k], s.drafts[k], k, rows)) continue;
+      s.drafts[k] = ''; dropped = true;
+    }
+    if (dropped) saveDrafts();
+    return dropped;
   }
   // Issue 485: photos are prepared two at a time (page-wide), in the order they were picked. Until its picture is read,
   // a picked photo's chip is an empty tile (BLANK_PHOTO, one clear pixel); afterPaint() waits for the next frame.
