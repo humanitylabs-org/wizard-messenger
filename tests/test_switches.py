@@ -98,14 +98,7 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
                                'clears every unread chat and group at once, on every network, the same as opening '
                                'each one. The Unread counts and the app badge go to zero, also on your other devices.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
-                'id': 'messages-list', 'name': 'Messages list like AI chats',
-                'description': 'On a phone the chat list looks like the AI chats list: one bar at the top (Messages, how '
-                               'many are unread, Search and Filter), each chat\'s profile picture with its network\'s '
-                               'badge, an amber dot when a chat needs you and a green one when it is new, and four tabs '
-                               'at the bottom (All, Unread, Medium, Low) beside a round new-message button. Every '
-                               'filter and Settings stay under Filter.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#640']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -551,7 +544,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'messages-list'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -560,7 +553,8 @@ class SwitchStorage(unittest.TestCase):
         gone = ('photo-warm', 'photo-instant', 'viewer-placeholder', 'photo-prefetch', 'synapse-postgres',
                 'telegram-originals',  # issue 525: old "Too large file" lines always open as the file
                 'full-reactions',  # issue 471: any emoji as a reaction
-                'filter-bar')  # issue 547: one phone filter bar
+                'filter-bar',  # issue 547: one phone filter bar
+                'messages-list')  # issue 640: the Messages list in AI chats' look
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},
