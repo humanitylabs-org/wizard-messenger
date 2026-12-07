@@ -3981,14 +3981,19 @@
     const counted = (row?.unread || unreadById[view.id] || 0) > 0;
     // The thread's own person record has no read mark; the list row's is the server's.
     const mark = Math.max(t.person.last_read_ts || 0, row?.last_read_ts || 0);
+    // Issue 674: a reaction to my message or an @mention the network still shows as unseen (the box's read_due) reads
+    // too, also with no newer incoming message, once per due event.
+    const idents = (row || t.person).identities || [], due = idents.map(i => i.read_due).filter(Boolean).join(',');
     // Keyed by chat: two chats can share a newest timestamp (Telegram's are whole seconds), and the second must still read.
-    const reading = view.id + ' ' + last?.timestamp;
-    if (!last || (last.timestamp <= mark && !counted) || view.reading === reading) return;
-    view.reading = reading; t.person.last_read_ts = Math.max(mark, last.timestamp); if (row) row.last_read_ts = t.person.last_read_ts;
+    const reading = view.id + ' ' + last?.timestamp + ' ' + due;
+    if ((!last || (last.timestamp <= mark && !counted)) && !due || view.reading === reading) return;
+    view.reading = reading;
+    for (const i of idents) i.read_due = null;
+    if (last) { t.person.last_read_ts = Math.max(mark, last.timestamp); if (row) row.last_read_ts = t.person.last_read_ts; }
     if (row) row.unread = 0;
     if (typeof markLocal === 'function') markLocal(view.id);
     unreadById[view.id] = 0; syncBadge(); if (split.on && s.tab !== 'messenger') drawList();
-    call('people/' + view.id + '/read', {timestamp: last.timestamp}).catch(() => {});
+    call('people/' + view.id + '/read', {timestamp: last?.timestamp || 0}).catch(() => {});
   }
   const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
   // Bubble text, built as nodes (never innerHTML): @mention chips, links, and the light formatting the networks
