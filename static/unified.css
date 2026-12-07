@@ -1840,3 +1840,9 @@ html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_):not
 html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.5rem + var(--u-safe-b, env(safe-area-inset-bottom))); }
 html[data-filter-bar] .u-fmenu .u-fm-more { position: relative; }
 html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; flex: none; width: .5rem; height: .5rem; margin-right: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }
+/* wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): in Wizard's one app frame the Messages list's
+ * title, Search and New message are Wizard's header and All · Unread · Filter are Wizard's tab bar (unified.js
+ * syncBar / syncFrameTabs). Once Wizard shows them, Messenger's own top bar goes and its tab bar stays in place unseen
+ * (Filter's list still rises from it). Nothing changes while Wizard does not show them. */
+html[data-frame-head][data-messages-list] #unified-inbox[data-view=list] > .u-header.u-ml-head:not(#_) { display: none; }
+html[data-frame-tabs][data-messages-list] #unified-inbox .u-ml-dock:not(#_) { visibility: hidden; }
