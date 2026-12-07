@@ -3160,6 +3160,49 @@
     switchState.paints['blocked-settings'] = () => { if (wrap.isConnected) paint(); };
     paint(); return wrap;
   }
+  // Issue 669 (switch passphrase-lock): Settings › Passphrase lock, only on a Wizard that keeps Messenger's key. The
+  // owner chooses a passphrase (16+ characters, typed twice); the box wraps its key with it, so a restart, Lock
+  // Messenger and a new device ask for it again. Taking it off needs the passphrase once. The box decides whether it
+  // is offered (api/view/passphrase-lock): with the switch off and no passphrase set there is nothing here.
+  function passphraseLockSettings() {
+    const wrap = node('div', 'u-blocked u-pass-lock'), head = node('h3', 'u-more-head', 'Passphrase lock');
+    const group = node('div', 'u-settings-group u-more u-more-pass-lock'), note = node('p', 'helper u-pass-lock-note');
+    const form = node('form', 'u-pass-lock-form'), err = node('p', 'error u-pass-lock-error'); err.setAttribute('role', 'status');
+    const field = auto => { const input = node('input'); input.type = 'password'; input.autocomplete = auto; return input; };
+    const first = field('new-password'), again = field('new-password');
+    again.placeholder = 'Type it again'; again.setAttribute('aria-label', 'Type it again');
+    const submit = node('button', 'primary wide'); submit.type = 'submit';
+    // Locks the vault, then opens Messenger again from the start: the box no longer vouches for this Wizard, so it
+    // shows the passphrase screen (app.js boot reads api/view/trusted-owner afresh).
+    const lockNow = button('Lock Messenger now', () => action(async () => { await api('api/setup', {method: 'POST', body: {action: 'lock'}}); location.reload(); }), 'secondary wide u-pass-lock-now');
+    for (const input of [first, again]) input.oninput = () => { err.textContent = ''; };
+    form.append(first, again, submit, err); group.append(note, form, lockNow); wrap.append(head, group); wrap.hidden = true;
+    let on = false;
+    const paint = state => {
+      on = state.on === true; wrap.hidden = state.available !== true;
+      note.textContent = on ? 'On. Messenger asks for your passphrase after Wizard restarts, when you lock it and on a device that isn\'t signed in yet.'
+        : 'Off. Messenger opens without a passphrase. Choose one to have it asked after Wizard restarts, when you lock Messenger and on new devices.';
+      first.placeholder = on ? 'Your passphrase' : 'Passphrase (at least 16 characters)'; first.autocomplete = on ? 'current-password' : 'new-password';
+      first.setAttribute('aria-label', first.placeholder); again.hidden = on; lockNow.hidden = !on;
+      submit.textContent = on ? 'Take the passphrase off' : 'Turn on passphrase lock';
+      first.value = ''; again.value = ''; err.textContent = '';
+    };
+    form.onsubmit = event => {
+      event.preventDefault(); err.textContent = '';
+      const passphrase = first.value;
+      if (!on && [...passphrase].length < 16) { err.textContent = 'Needs at least 16 characters.'; return; }
+      if (!on && passphrase !== again.value) { err.textContent = "Passphrases don't match."; return; }
+      if (!passphrase) return;
+      submit.disabled = true;
+      api('api/view/passphrase-lock', {method: 'POST', body: {action: on ? 'off' : 'on', passphrase}})
+        .then(state => { paint(state); toast(state.on ? 'Passphrase lock is on' : 'Passphrase lock is off', 2400); })
+        .catch(e => { err.textContent = e.code === 'vault_unlock_failed' ? "That passphrase isn't right." : e.code === 'login_rate_limited' ? 'Please wait a minute before trying again.' : (e.message || "That didn't work. Try again."); })
+        .finally(() => { submit.disabled = false; });
+    };
+    const load = () => api('api/view/passphrase-lock').then(paint).catch(() => { wrap.hidden = true; });
+    switchState.paints['passphrase-lock'] = () => { if (wrap.isConnected) load(); };
+    load(); return wrap;
+  }
   // Unread again stays on this Messenger only; opening the chat reads it as usual.
   async function setUnread(p, on) {
     const flip = v => { markLocal(p.id); for (const k of ['people', 'groups']) for (const x of store.lists[k] || []) if (x.id === p.id) x.unread = v; p.unread = v; drawList(); syncBadge(); };
@@ -8085,7 +8128,7 @@
     const paintView = () => { for (const b of group.children) { const on = b.dataset.view === inboxView(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
     for (const [id, label] of VIEWS) { const b = button(label, () => { setInboxView(id); paintView(); }, 'u-view-btn'); b.dataset.view = id; b.setAttribute('role', 'radio'); group.append(b); }
     paintView(); more.append(viewRow);
-    body.append(blockedSettings(), kitTryFeatures());
+    body.append(passphraseLockSettings(), blockedSettings(), kitTryFeatures());
   }
   // An agent's page: what it may do, as one choice per level with its plain words.
   async function agentPage(id) {
@@ -8125,7 +8168,7 @@
     const paintStats = () => { draftStats.hidden = agents.hidden; draftStats.textContent = draftFeedbackLine(draftWatch.stats); return draftStats.isConnected || !draftStats.parentNode; };
     draftWatch.paints.push(paintStats);
     group.append(agentDraftsChoice());
-    sheet.append(head, agents, draftStats, group, blockedSettings(), kitTryFeatures());
+    sheet.append(head, agents, draftStats, group, passphraseLockSettings(), blockedSettings(), kitTryFeatures());
     // Each part stays away while it has nothing to show.
     const sync = () => {
       head.hidden = agents.hidden = !agents.children.length;
