@@ -222,8 +222,9 @@ class ViewServer(MessengerServer):
         if self.remote_required and not data:
             raise ValueError('remote-required needs persistent credential-free data')
         self.auth=BrowserAuth(Path(data)/'browser-auth.json' if data else None)
-        from trusted_owner import TrustedOwner
+        from trusted_owner import TrustedOwner, BoxKey
         self.trusted_owner=TrustedOwner.from_environment(data)
+        self.box_key=BoxKey(data)
         if self.trusted_owner.enabled and any(hmac.compare_digest(key,token.encode()) for key in (self.trusted_owner.proof_key,self.trusted_owner.wrap_key)):
             raise ValueError('Trusted owner keys must not reuse the machine API token')
         if self.trusted_owner.enabled and (self.remote_required or self.remote_authority.endpoint):
@@ -413,6 +414,24 @@ class ViewHandler(Handler):
         if not getattr(self, '_trusted_owner_verified', False):
             self.service.trusted_owner.require(self)
             self._trusted_owner_verified=True
+    def _box_kept(self):
+        """Issue 667: on a Wizard without the platform owner proof (the App Manager default) Messenger keeps its own
+        vault key (BoxKey), so the owner never invents or retypes a passphrase. True when this box does: the key is
+        kept, or the install is fresh and setup will keep one. Never on a trusted Wizard, a setup-link box, or for an
+        owner who already chose a passphrase (credential without a kept key)."""
+        service=self.service
+        box=getattr(service,'box_key',None)
+        if box is None or service.trusted_owner.enabled or first_setup_needs_link(service): return False
+        if box.exists(): return True
+        return not service.auth.credential and not service.engine.status().get('account_configured',False)
+    def _box_unlock(self):
+        """Open the vault from the box-kept key (after a restart). Call under setup_lock."""
+        password=self.service.box_key.password()
+        if password is None:
+            raise EngineError('remembered_unlock_unavailable','Messenger could not read its key on this Wizard.',401)
+        self.service.auth.verify_password(password)
+        if self.service.engine.status().get('state')!='ready':
+            self.service.engine.setup({'action':'unlock','vault_password':password})
     def _authorize(self):
         if urlsplit(self.path).path=='/mcp' and self.command=='POST':
             # Without a key /mcp offers only status/identity. The Wizard gateway authenticates with its per-app key
@@ -814,6 +833,9 @@ class ViewHandler(Handler):
         if path=='/api/view/boot':
             return self._boot(method)
         if path=='/api/view/trusted-owner' and method=='GET':
+            if not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self._box_kept():
+                # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box keeps the key.
+                return 200,{'ok':True,'result':{'enabled':True,'remembered':True,'box':True}}
             self._trusted_owner()
             return 200,{'ok':True,'result':{'enabled':True,'remembered':self.service.trusted_owner.path.exists()}}
         if path == '/api/view/voice-original' or path.startswith('/api/view/voice-original/'):
@@ -991,12 +1013,23 @@ class ViewHandler(Handler):
             return self._passkey(method,path)
         if path=='/api/view/unlock' and method=='POST':
             self._origin(required=True); body=self._body(); password=body.get('vault_password')
-            if body.get('remember_wizard') is True:
+            # Issue 667: without the owner proof, only the fresh first setup (its setup-only session, before any key is
+            # kept) may hand its random vault key to the box. An owner's own passphrase is never stored.
+            box_remember=False
+            if body.get('remember_wizard') is True and not self.service.trusted_owner.enabled:
+                current=self._session()
+                if (self.headers.get('Authorization') or first_setup_needs_link(self.service) or self.service.box_key.exists()
+                        or not (current and current.get('setup_only') and current.get('owner_enrollment'))):
+                    raise EngineError('owner_only','Only a new Messenger keeps its key on this Wizard',403)
+                box_remember=True
+            elif body.get('remember_wizard') is True:
                 self._trusted_owner()
             with self.service.setup_lock:
                 self.service.auth.verify_password(password,rate_limit=True)
                 status=self.service.engine.setup({'action':'unlock','vault_password':password})
-                if body.get('remember_wizard') is True:
+                if box_remember:
+                    self.service.box_key.remember(password)
+                elif body.get('remember_wizard') is True:
                     self.service.trusted_owner.remember(password,self.service.auth.credential)
             token,session=self.service.auth.create(); self.pending_cookie=self._cookie(token)
             return self._session_result(session,status=status)
@@ -1033,6 +1066,19 @@ class ViewHandler(Handler):
                         token,session=self.service.auth.create()
                         self.pending_cookie=self._cookie(token)
                     return self._session_result(session)
+                if (not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self.service.auth.credential
+                        and self.service.box_key.exists() and not first_setup_needs_link(self.service)):
+                    # Issue 667: the box keeps this Messenger's key. A restart (vault locked) or a new browser (no
+                    # cookie) opens with no passphrase, like a trusted Wizard; Wizard's sign-in is the lock.
+                    current=self._session()
+                    if current is None or current.get('setup_only') or self.service.engine.status().get('state')!='ready':
+                        if current is None: self._origin()
+                        with self.service.setup_lock:
+                            self._box_unlock()
+                            if current is None or current.get('setup_only'):
+                                token,session=self.service.auth.create()
+                                self.pending_cookie=self._cookie(token)
+                                return self._session_result(session)
                 # Nothing to unlock before the first address exists: a setup-only session just keeps going.
                 if self.service.trusted_owner.enabled and self.service.auth.credential and self.service.engine.status().get('state')!='ready':
                     with self.service.setup_lock:

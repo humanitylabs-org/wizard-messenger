@@ -373,8 +373,11 @@
     $('gate-title').textContent = locked ? 'Unlock Messenger' : 'Messenger';
     // On a Wizard that vouches for its owner there is no Messenger password: Wizard sign-in is the lock.
     const keyless = trustedWizard && create;
-    $('gate-description').textContent = locked ? (trustedWizard ? 'Enter your old Messenger passphrase one last time. Wizard remembers it, so you will not be asked again.' : 'Enter your passphrase to open your messages.') : keyless ? 'Create your Wizard Messenger address. Chats are end-to-end encrypted and go straight to the other person\'s Wizard.' : create ? 'Create a messaging address for this Wizard. It is separate from your Wizard ID and is used only for chats.' : enrollment ? 'Your private setup link is ready. Continue here to create your Messenger address.' : mode === 'reconnect' ? "Couldn't reach Messenger. Tap Try again." : mode === 'first_open' ? 'Finish setup using the private Messenger setup link in your Wizard chat.' : 'Opening your messages…';
-    $('setup-form').hidden = !(create || locked); $('reconnect').hidden = !enrollment && mode !== 'reconnect' && mode !== 'first_open';
+    // Issue 667: with nothing to type, Messenger creates the address by itself and opens its home; the card (name,
+    // Create address) only shows when that first try failed, so Try again is one tap.
+    const autoCreate = keyless && !state.setupFailed;
+    $('gate-description').textContent = autoCreate ? 'Opening your messages…' : locked ? (trustedWizard ? 'Enter your old Messenger passphrase one last time. Wizard remembers it, so you will not be asked again.' : 'Enter your passphrase to open your messages.') : keyless ? 'Create your Wizard Messenger address. Chats are end-to-end encrypted and go straight to the other person\'s Wizard.' : create ? 'Create a messaging address for this Wizard. It is separate from your Wizard ID and is used only for chats.' : enrollment ? 'Your private setup link is ready. Continue here to create your Messenger address.' : mode === 'reconnect' ? "Couldn't reach Messenger. Tap Try again." : mode === 'first_open' ? 'Finish setup using the private Messenger setup link in your Wizard chat.' : 'Opening your messages…';
+    $('setup-form').hidden = !(create || locked) || autoCreate; $('reconnect').hidden = !enrollment && mode !== 'reconnect' && mode !== 'first_open';
     $('reconnect').textContent = enrollment ? 'Continue setup' : 'Try again';
     $('name-label').hidden = !create; $('confirm-label').hidden = !create || keyless; $('confirm-passphrase').required = create && !keyless;
     $('passphrase-label').hidden = keyless; $('passphrase').required = !keyless;
@@ -387,6 +390,7 @@
     }
     if (changed && locked) { refreshPasskey(); refreshPhoneVault(); }
     updateSetup(); renderActivity(); renderPasskey();
+    if (autoCreate && changed) setTimeout(() => { if (state.mode === 'setup_required' && trustedWizard && !state.setupFailed && !isBusy()) { state.autoCreated = true; $('setup-form').onsubmit({preventDefault() {}}); } }, 0);
   }
   function renderActivity() {
     const active = !!state.operation, gateBusy = (active && (state.mode === 'opening' || (isBusy() && ['locked', 'setup_required'].includes(state.mode)))) || (state.retrying && state.mode === 'opening');
@@ -986,13 +990,13 @@
         if (!(await unlockWith(password, signal, creating, name))) return;
         phone.typed = password;
         $('passphrase').value = ''; $('confirm-passphrase').value = ''; state.setupFailed = false;
-        await snapshot(signal); if (creating && state.mode === 'ready') openSheet('address');
+        await snapshot(signal); if (creating && state.mode === 'ready' && !state.autoCreated) openSheet('address');
         if (!creating) offerPhoneFingerprint(password);
         if (!phone.available && !creating && state.passkey && !state.passkeyWrapped) rememberOnFingerprint(password).catch(e => console.warn('fingerprint seal', e?.name, e?.message));
       } catch (error) {
         $('passphrase').value = ''; $('confirm-passphrase').value = '';
         if (error.name !== 'AbortError') { state.setupFailed = creating; $('setup-error').textContent = friendly(error); $('passphrase').focus(); }
-      } finally { updateSetup(); }
+      } finally { state.autoCreated = false; updateSetup(); if (creating && state.setupFailed && state.mode === 'setup_required') gate('setup_required'); }
     });
   };
   async function unlockWith(password, signal, creating = false, name = '') {
