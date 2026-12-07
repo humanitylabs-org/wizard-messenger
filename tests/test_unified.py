@@ -1266,6 +1266,44 @@ class SignalMvpTests(unittest.TestCase):
         time.sleep(0.2)
         self.assertIn('/receipt/m.read/%242', self.inbox.mx.call_args.args[0])
 
+    def receipts(self):
+        time.sleep(0.2)
+        return [c.args[0].rsplit('/', 1)[1] for c in self.inbox.mx.call_args_list if '/receipt/m.read/' in c.args[0]]
+
+    def test_reaction_to_my_message_sends_one_receipt_on_open(self):
+        # Issue 674: a reaction newer than the read mark, no newer incoming message: one receipt, on the reaction.
+        self.ingest(self.event('$in', {'msgtype': 'm.text', 'body': 'hi'}, ts=10))
+        self.inbox.mx = Mock(return_value={})
+        self.inbox.read(self.pid, {'timestamp': 10})
+        self.inbox.store.add_message('$mine', self.a, '@owner:messenger.internal', True, 'my msg', 20)
+        react = lambda eid, target, sender='@telegram_1:messenger.internal', live=True: self.inbox.ingest(self.a, self.inbox.rooms['!a'], self.event(
+            eid, {'m.relates_to': {'rel_type': 'm.annotation', 'event_id': target, 'key': '👍'}}, etype='m.reaction', sender=sender, ts=30), live=live)
+        react('$r', '$mine')
+        self.assertTrue(self.inbox.store.person(self.pid)['identities'][0]['read_due'])
+        self.assertEqual(self.receipts(), ['%24in'])
+        self.inbox.mx = Mock(return_value={})
+        self.inbox.read(self.pid, {'timestamp': 10})
+        self.inbox.read(self.pid, {'timestamp': 10})
+        self.assertEqual(self.receipts(), ['%24r'])  # once, then nothing new: no receipt
+        self.assertIsNone(self.inbox.store.person(self.pid)['identities'][0]['read_due'])
+        # Not news the network notifies about: my own reaction, a reaction to their message, backfilled history.
+        react('$r2', '$mine', sender='@owner:messenger.internal')
+        react('$r3', '$in')
+        react('$r4', '$mine', live=False)
+        self.inbox.mx = Mock(return_value={})
+        self.inbox.read(self.pid, {'timestamp': 10})
+        self.assertEqual(self.receipts(), [])
+
+    def test_unseen_mention_sends_receipt_after_read_mark_passed_it(self):
+        # Issue 674: an @mention the network still counts as unseen reads even when my own reply moved the mark.
+        self.inbox.is_me = lambda sender: sender == '@owner:messenger.internal'
+        self.inbox.ingest(self.a, self.inbox.rooms['!a'], self.event('$m', {'msgtype': 'm.text', 'body': 'hey owner', 'm.mentions': {'user_ids': ['@owner:messenger.internal']}}, ts=10), live=True)
+        self.assertEqual(self.inbox.store.person(self.pid)['identities'][0]['read_due'], '$m')
+        self.inbox.store.add_message('$reply', self.a, '@owner:messenger.internal', True, 'ok', 20)
+        self.inbox.mx = Mock(return_value={})
+        self.inbox.read(self.pid, {'timestamp': 10})
+        self.assertEqual(self.receipts(), ['%24m'])
+
     def test_bridge_error_notice_marks_send_failed_not_a_chat_line(self):
         self.inbox.store.add_message('$mine', self.a, '@owner:messenger.internal', True, 'yo', 50000)
         self.ingest(self.event('$n', {'msgtype': 'm.notice', 'body': 'Failed to bridge'}, sender='@telegrambot:messenger.internal', ts=51000))

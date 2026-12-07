@@ -36,3 +36,21 @@ test('reading one chat never stops another chat with the same newest timestamp f
   vm.runInNewContext(fn('markRead') + '; markRead(); view.id = "b"; markRead(); markRead();', env);
   assert.deepEqual(calls, ['people/a/read', 'people/b/read']);
 });
+
+test('issue 674: a reaction or mention the box marks read_due reads once, with no newer incoming message', () => {
+  const calls = [];
+  const at = 1793980000000;
+  const ident = {id: 'a-i', network: 'telegram', read_due: null};
+  const env = {calls, document: {hidden: false}, split: {on: false}, s: {tab: 'people'}, unreadById: {}, syncBadge() {}, drawList() {},
+    listKey: () => 'people', nearBottom: () => true, call: (p, b) => { calls.push([p, b.timestamp]); return Promise.resolve(); }};
+  env.store = {threads: {a: {person: {id: 'a', last_read_ts: at}, messages: [{id: 'in', timestamp: at, outgoing: false}, {id: 'mine', timestamp: at + 5, outgoing: true}]}},
+    lists: {people: [{id: 'a', unread: 0, last_read_ts: at, identities: [ident]}]}};
+  env.view = {id: 'a', scroll: {}, unread: {settled: true}};
+  env.ident = ident;
+  vm.runInNewContext(fn('markRead') + '; markRead(); ident.read_due = "$r"; markRead(); markRead(); ident.read_due = "$r"; markRead();', env);
+  // Nothing new: no call. The reaction: one call. The same due event again (a late list update): still one.
+  assert.deepEqual(calls, [['people/a/read', at]]);
+  env.store.threads.b = {person: {id: 'b', last_read_ts: 0, identities: [{id: 'b-i', read_due: '$m'}]}, messages: [{id: 'x', timestamp: at, outgoing: true}]};
+  vm.runInNewContext(fn('markRead') + '; view.id = "b"; markRead();', env);
+  assert.deepEqual(calls[1], ['people/b/read', 0]);  // a chat with no incoming message at all still reads
+});

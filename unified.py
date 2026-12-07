@@ -701,6 +701,11 @@ MIGRATIONS = [
     ('identity', 'last_read_ts', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'peer_read_ts', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'seq', 'INTEGER NOT NULL DEFAULT 0'),
+    # Issue 674: the newest live event the network still counts as unseen although no incoming message is newer
+    # than the read mark (a reaction to one of the owner's messages, a message that @mentions the owner). Opening the
+    # chat sends one read receipt for it, so Telegram clears its reaction/mention notification; then it is cleared.
+    ('identity', 'read_due', 'TEXT'),
+    ('identity', 'read_due_ts', 'INTEGER NOT NULL DEFAULT 0'),
     # 1 once the owner renamed the person: synced network names never overwrite it.
     ('person', 'name_locked', 'INTEGER NOT NULL DEFAULT 0'),
     # 1 = the owner moved this chat to Low priority: it leaves the Inbox, unread counts and notifications.
@@ -1175,6 +1180,20 @@ class PeopleStore:
         if timestamp < (time.time() - HISTORY_UNREAD_HOURS * 3600) * 1000:
             with self.db() as db:
                 db.execute('UPDATE identity SET last_read_ts=MAX(last_read_ts,?) WHERE id=?', (timestamp, identity_id))
+
+    def note_read_due(self, identity_id, event_id, timestamp):
+        """Issue 674: remember the chat's newest unseen reaction or mention (never an older one over a newer one)."""
+        with self.db() as db:
+            moved = db.execute('UPDATE identity SET read_due=?,read_due_ts=?,seq=? WHERE id=? AND read_due_ts<=?',
+                               (event_id, int(timestamp or 0), self.next_seq(), identity_id, int(timestamp or 0))).rowcount
+        if moved:
+            self.changed()
+
+    def clear_read_due(self, identity_id, event_id):
+        """Issue 674: the receipt for `event_id` went out; a newer reaction that came meanwhile stays due."""
+        with self.db() as db:
+            db.execute('UPDATE identity SET read_due=NULL,read_due_ts=0,seq=? WHERE id=? AND read_due=?', (self.next_seq(), identity_id, event_id))
+        self.changed()
 
     def touch_identity(self, identity_id, **fields):
         with self.db() as db:
@@ -2585,11 +2604,14 @@ class UnifiedInbox:
             return
         if etype == 'm.reaction' and relates.get('rel_type') == 'm.annotation' and isinstance(relates.get('key'), str):
             with self.store.db() as db:
-                target = db.execute('SELECT 1 FROM message WHERE id=? AND identity_id=?', (relates.get('event_id', ''), identity['id'])).fetchone()
+                target = db.execute('SELECT outgoing FROM message WHERE id=? AND identity_id=?', (relates.get('event_id', ''), identity['id'])).fetchone()
                 redacted = db.execute('SELECT 1 FROM scoped_redaction WHERE identity_id=? AND event_id=?', (identity['id'], event['event_id'])).fetchone()
-                if target and not redacted:
-                    key = self.picture_reaction(relates['key']) if relates['key'].startswith('mxc://') else relates['key']
-                    self.store.react(event['event_id'], relates.get('event_id', ''), sender, key[:32], outgoing)
+            if target and not redacted:
+                key = self.picture_reaction(relates['key']) if relates['key'].startswith('mxc://') else relates['key']
+                self.store.react(event['event_id'], relates.get('event_id', ''), sender, key[:32], outgoing)
+                if live and not outgoing and target[0]:
+                    # Issue 674: someone reacted to my message; the network notified me and waits for a read.
+                    self.store.note_read_due(identity['id'], event['event_id'], event.get('origin_server_ts', 0))
             return
         if etype == 'm.room.message' and relates.get('rel_type') == 'm.replace':
             if self.apply_edit(identity, meta, sender, outgoing, relates.get('event_id'), content.get('m.new_content')):
@@ -2664,6 +2686,8 @@ class UnifiedInbox:
             self.photo_arrived(identity['network'], msgtype, outgoing, media, event.get('origin_server_ts', 0))
             if not outgoing and inserted:
                 self.phone_notify_incoming(event['event_id'])
+                if mentioned:  # issue 674: an @mention of me stays unseen on the network until a receipt
+                    self.store.note_read_due(identity['id'], event['event_id'], event.get('origin_server_ts', 0))
 
     WARM_DAYS = 3
     EDIT_TEXT = ('m.text', 'm.notice', 'm.emote')
@@ -4662,11 +4686,21 @@ class UnifiedInbox:
             with self.store.db() as db:
                 row = db.execute('SELECT id,timestamp FROM message WHERE identity_id=? AND outgoing=0 AND timestamp<=? ORDER BY timestamp DESC LIMIT 1',
                                  (identity['id'], stamp)).fetchone()
-            if not row or row[1] <= identity['last_read_ts']:
+            fresh = bool(row) and row[1] > identity['last_read_ts']
+            # Issue 674: a reaction to my message (or an @mention) is news the network keeps notifying about even when
+            # no incoming message is newer than the read mark; it gets its own receipt, on the newer of the two.
+            due = identity.get('read_due')
+            if not fresh and not due:
                 continue
-            self.store.touch_identity(identity['id'], last_read_ts=row[1])
+            if fresh:
+                self.store.touch_identity(identity['id'], last_read_ts=row[1])
+            if due:
+                self.store.clear_read_due(identity['id'], due)
             if identity['network'] in MATRIX_NETWORKS:
-                event_id = self.store.message(row[0]).get('source_event') or row[0]
+                if due and (not fresh or identity.get('read_due_ts', 0) > row[1]):
+                    event_id = due
+                else:
+                    event_id = self.store.message(row[0]).get('source_event') or row[0]
 
                 def receipt(address=identity['address'], event_id=event_id):
                     try:
