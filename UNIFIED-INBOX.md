@@ -100,6 +100,12 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.205
+
+- The words' selection menu and Look up are opaque (Refs issue 660, bug): holding words in a message on the phone
+  inside Wizard showed the message text through the Copy/Share/Look up menu and the Look up card; both now paint a
+  solid panel in every skin, hosted and standalone. Image `sha-7ddb58b`.
+
 ## 0.2.0-unified.16.204
 
 - Finished Messages list on the phone is always on (Refs issue 655, approved; app switch `messages-phone-list`
