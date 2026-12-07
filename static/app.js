@@ -291,6 +291,9 @@
       if (unlockRequired && trustedWizard) { window.MessengerUnified?.signout(); state.csrf = null; state.mediaTicket = ''; state.authenticated = false; recoverTrusted(); throw new APIError(code, 401); }
       // Issue 667: a browser the kept key is not for stays on its card; a late refused read never turns it into Try again.
       if (state.mode === 'other_device' && !state.authenticated) throw new APIError(code, 401);
+      // Issue 669: the same for the passphrase screen of a device with no session yet (a passphrase-locked Wizard): the
+      // inbox's own early reads (switches, draft watch, Tinfoil) are refused until it unlocks; they never turn it into Try again.
+      if (state.mode === 'locked' && !state.authenticated && !unlockRequired && path !== 'api/view/session' && path !== 'api/view/unlock') throw new APIError(code, 401);
       disconnect(unlockRequired); throw new APIError(code, 401);
     }
     // A restarting release answers through the gateway with an empty or HTML body: say so, never surface a parser error.

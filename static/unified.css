@@ -1391,6 +1391,12 @@ html[data-matched-chats] .u-row.outgoing .u-message .u-original { color: var(--i
 .u-more-blocked > .u-blocked-row + .u-blocked-row { border-top: 1px solid var(--line); }
 .u-blocked-row .u-blocked-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .u-blocked-row .u-blocked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Issue 669 (switch passphrase-lock): Settings › Passphrase lock (reuses the Blocked section's look). */
+.u-more-pass-lock { display: flex; flex-direction: column; gap: .5rem; padding: .75rem .875rem; }
+.u-more-pass-lock .u-pass-lock-note { margin: 0; }
+.u-pass-lock-form { display: flex; flex-direction: column; gap: .5rem; }
+.u-pass-lock-form input[hidden], .u-pass-lock-now[hidden] { display: none; }
+.u-pass-lock-form .u-pass-lock-error:empty { display: none; }
 /* ---- Issue 514 (switch human-chats-header, off by default; unified.js sets html:is([data-human-chats], [data-twin-chats])): the list is
    "Human chats", then ONE row (the All / Unread / Medium / Low tabs, Search, Filters, QR, ⋯), then the chats, at every
    width, on top (also on a phone and inside Wizard, where the controls otherwise sit at the bottom). The networks live

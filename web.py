@@ -235,6 +235,12 @@ def box_mode(service):
     return box is not None and box.path is not None and not service.trusted_owner.enabled and not first_setup_needs_link(service)
 
 
+def box_locked(service):
+    """Issue 669: the owner put a passphrase on the box-kept key (app switch passphrase-lock). Such a Messenger opens
+    the way it did before issue 667: nothing on the box unlocks it, every new device and every restart asks."""
+    return box_mode(service) and service.box_key.locked()
+
+
 def box_setup(service):
     """Issue 667 (fresh Mac): the box makes its own Messenger address, with no browser and no human. True when the box
     keeps the key of a finished address; False where an owner chose a passphrase before (kept unchanged).
@@ -489,6 +495,41 @@ class ViewHandler(Handler):
         import front_door
         if self.headers.get('Authorization'): return False
         return self._front_door() or front_door.host_side(self.client_address[0] if self.client_address else '')
+    def _typed_unlock(self,typed):
+        """Issue 669: on a passphrase-locked box the owner types the passphrase, never the kept key; it unwraps the key
+        (rate limited like a passphrase). Elsewhere what was typed is the vault's own passphrase. Under setup_lock."""
+        if self.headers.get('Authorization') or not box_locked(self.service): return typed
+        self.service.auth.verify_rate()
+        return self.service.box_key.open_with(typed)
+    def _passphrase_lock(self,method):
+        """Issue 669 (app switch passphrase-lock): the owner's optional passphrase on a box-kept Messenger.
+        GET says whether it can be offered and is on; POST {action: on|off, passphrase} sets or removes it. Owner
+        browser sessions only (never an agent key). Turning it on needs the switch; taking it off never does, so an
+        owner is never left with a lock they can't remove."""
+        if self.headers.get('Authorization'):
+            raise EngineError('owner_only','Owner browser access is required',403)
+        self._authorize()
+        box=self.service.box_key
+        if method=='GET':
+            on=box_locked(self.service)
+            return 200,{'ok':True,'result':{'on':on,'available':on or (box_mode(self.service) and box.exists() and self.service.switches.is_on('passphrase-lock'))}}
+        if method!='POST': raise EngineError('not_found','No such view route',404)
+        body=self._body(); action=body.get('action'); passphrase=body.get('passphrase')
+        if not box_mode(self.service) or not box.exists():
+            raise EngineError('passphrase_lock_unavailable','Messenger already uses its own passphrase on this Wizard',409)
+        with self.service.setup_lock:
+            if action=='on':
+                if not self.service.switches.is_on('passphrase-lock'):
+                    raise EngineError('switch_off','Turn on Passphrase lock in Try new features first',403)
+                if box.locked(): raise EngineError('passphrase_lock_on','Messenger already has a passphrase',409)
+                kept=box.password()
+                self.service.auth.verify_password(kept)
+                box.lock_with(passphrase)
+            elif action=='off':
+                self.service.auth.verify_rate()
+                box.unlock_with(passphrase)
+            else: raise EngineError('invalid_input','Say on or off',400)
+        return 200,{'ok':True,'result':{'on':box.locked(),'available':True}}
     def _box_unlock(self):
         """Open the vault from the box-kept key (after a restart). Call under setup_lock."""
         password=self.service.box_key.password()
@@ -897,8 +938,10 @@ class ViewHandler(Handler):
             self._trusted_owner()
         if path=='/api/view/boot':
             return self._boot(method)
+        if path=='/api/view/passphrase-lock':
+            return self._passphrase_lock(method)
         if path=='/api/view/trusted-owner' and method=='GET':
-            if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now():
+            if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now() and not box_locked(self.service):
                 # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box made and keeps the key.
                 return 200,{'ok':True,'result':{'enabled':True,'remembered':True,'box':True}}
             self._trusted_owner()
@@ -1091,6 +1134,7 @@ class ViewHandler(Handler):
             elif body.get('remember_wizard') is True:
                 self._trusted_owner()
             with self.service.setup_lock:
+                password=self._typed_unlock(password)
                 self.service.auth.verify_password(password,rate_limit=True)
                 status=self.service.engine.setup({'action':'unlock','vault_password':password})
                 if box_remember:
@@ -1132,7 +1176,7 @@ class ViewHandler(Handler):
                         token,session=self.service.auth.create()
                         self.pending_cookie=self._cookie(token)
                     return self._session_result(session)
-                if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now():
+                if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now() and not box_locked(self.service):
                     # Issue 667: the box keeps this Messenger's key. Tailscale is the Wizard's sign-in, so a browser
                     # coming in through Wizard's front door (the tailnet, or the Wizard window on the box) is the owner
                     # and gets its session with no passphrase, on every device. Anything else reaching this port from
@@ -1201,6 +1245,9 @@ class ViewHandler(Handler):
             if payload.get('action')=='import':
                 raise EngineError('unsupported_action','Use a new dedicated Messenger address in this release',400)
             action=payload.get('action'); password=payload.get('vault_password')
+            if action=='unlock' and not self.headers.get('Authorization') and box_locked(self.service):
+                with self.service.setup_lock: password=self._typed_unlock(password)
+                payload={**payload,'vault_password':password}
             if action=='lock':
                 # Locking never proves or records a passphrase.
                 with self.service.setup_lock:

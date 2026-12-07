@@ -83,6 +83,12 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
+    {'id': 'passphrase-lock', 'name': 'Passphrase lock',
+     'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after Wizard restarts, '
+                    'when you press Lock Messenger and on any device that is not signed in yet, the way it did before '
+                    'new Wizards kept Messenger\'s key for you. Type it once more to take it off again.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#669']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

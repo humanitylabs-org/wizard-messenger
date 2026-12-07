@@ -98,7 +98,13 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
                                'clears every unread chat and group at once, on every network, the same as opening '
                                'each one. The Unread counts and the app badge go to zero, also on your other devices.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
+                'id': 'passphrase-lock', 'name': 'Passphrase lock',
+                'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after '
+                               'Wizard restarts, when you press Lock Messenger and on any device that is not signed in '
+                               'yet, the way it did before new Wizards kept Messenger\'s key for you. Type it once '
+                               'more to take it off again.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#669']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -544,7 +550,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

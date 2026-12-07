@@ -215,10 +215,13 @@ class BoxKey:
 
     def remember(self, password):
         vault_password(password)
+        self._write({'version': 1, 'vault_password': password})
+
+    def _write(self, value):
         if self.path is None:
-            self._memory = password
+            self._memory = value
             return
-        payload = json.dumps({'version': 1, 'vault_password': password}).encode()
+        payload = json.dumps(value).encode()
         temp = self.path.with_name('.box-unlock-' + secrets.token_hex(12))
         try:
             fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -231,7 +234,7 @@ class BoxKey:
         finally:
             temp.unlink(missing_ok=True)
 
-    def password(self):
+    def _read(self):
         if self.path is None:
             return self._memory
         if not self.path.exists():
@@ -245,9 +248,64 @@ class BoxKey:
                 if info.st_mode & 0o077:
                     os.fchmod(stream.fileno(), 0o600)  # an App Manager backup widened app-data: tighten our own file
                 value = json.loads(stream.read(8193))
-            if value.get('version') != 1:
+            if not isinstance(value, dict) or value.get('version') not in (1, 2):
                 raise ValueError()
-            return vault_password(value['vault_password'])
+            return value
         except Exception:
             # Never replace, clear or log a damaged key file, nor touch account data.
+            raise EngineError('remembered_unlock_unavailable', 'Messenger could not read its key on this Wizard.', 401) from None
+
+    # Issue 669 (app switch passphrase-lock): an owner who wants one puts a passphrase on the kept key. The key is then
+    # stored only wrapped with it (scrypt + AES-GCM, version 2), so nothing on the box can open the vault by itself:
+    # after a restart, a Lock or on a new device Messenger asks for the passphrase, as before issue 667. The
+    # passphrase itself is never stored.
+    LOCK_AAD = b'wizard-messenger-box-lock-v1'
+
+    @staticmethod
+    def _lock_cipher(passphrase, salt):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        vault_password(passphrase)
+        return AESGCM(hashlib.scrypt(passphrase.encode(), salt=salt, n=16384, r=8, p=1, dklen=32))
+
+    def locked(self):
+        """True when the owner put a passphrase on the kept key (issue 669)."""
+        value = self._read()
+        return bool(value) and value.get('version') == 2
+
+    def lock_with(self, passphrase):
+        """Wrap the kept key with the owner's passphrase. Only a plain kept key can be wrapped."""
+        value = self._read()
+        if not value or value.get('version') != 1:
+            raise EngineError('passphrase_lock_unavailable', 'Messenger has no key on this Wizard to lock', 409)
+        if not isinstance(passphrase, str) or len(passphrase) < 16:
+            raise EngineError('invalid_vault_password', 'Needs at least 16 characters.', 400)
+        salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+        sealed = self._lock_cipher(passphrase, salt).encrypt(nonce, value['vault_password'].encode(), self.LOCK_AAD)
+        self._write({'version': 2, 'salt': base64.b64encode(salt).decode(), 'nonce': base64.b64encode(nonce).decode(),
+                     'ciphertext': base64.b64encode(sealed).decode()})
+
+    def open_with(self, passphrase):
+        """The vault key from a passphrase-locked kept key, or vault_unlock_failed for a wrong passphrase."""
+        value = self._read()
+        if not value or value.get('version') != 2:
+            raise EngineError('passphrase_lock_off', 'Messenger has no passphrase on this Wizard', 409)
+        try:
+            cipher = self._lock_cipher(passphrase, base64.b64decode(value['salt'], validate=True))
+            return vault_password(cipher.decrypt(base64.b64decode(value['nonce'], validate=True),
+                base64.b64decode(value['ciphertext'], validate=True), self.LOCK_AAD).decode())
+        except Exception:
+            raise EngineError('vault_unlock_failed', 'That passphrase is not right', 401) from None
+
+    def unlock_with(self, passphrase):
+        """Take the passphrase off again: the kept key goes back to opening Messenger by itself."""
+        self.remember(self.open_with(passphrase))
+
+    def password(self):
+        """The kept vault key, or None when there is none or the owner put a passphrase on it (issue 669)."""
+        value = self._read()
+        if not value or value.get('version') != 1:
+            return None
+        try:
+            return vault_password(value['vault_password'])
+        except Exception:
             raise EngineError('remembered_unlock_unavailable', 'Messenger could not read its key on this Wizard.', 401) from None
