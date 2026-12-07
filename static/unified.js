@@ -1582,6 +1582,10 @@
     });
   }
   function onBarTool({id} = {}) {
+    if (wantFrameHead()) {
+      if (id === 'search') { s.search = ''; renderList(); } else if (id === 'compose') { if (split.on) newMessagePane(); else newChat(); }
+      return;
+    }
     if (!wantBar()) return;
     if (id === 'qr') myCodes();
     else if (id === 'search') { s.search = ''; renderList(); }
@@ -1601,15 +1605,41 @@
   // Issue 640: the Messages list draws its own top bar (Messages, count, Search, Filter), so while it shows Wizard's phone
   // header steps aside for this window (WizardApp.titlebar.set({own: true}), wizard-ux; an older Wizard refuses it and
   // keeps its header above). Search and Messenger's sheets keep it; an open chat brings Wizard's header back.
-  function wantOwnHead() {
+  function wantOwnHead(framed) {
+    if (!framed && frameOn()) return false; // issue 2544: Wizard's frame is the one header
     const inbox = $('unified-inbox');
     return !!(mlOn() && s.ready && !onDesktop && inbox && !inbox.hidden && ['list', 'search'].includes(inbox.dataset.view) && !s.person && !('privateView' in document.documentElement.dataset));
   }
+  // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): Wizard draws this app's only header and its
+  // tabs; it says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list on a
+  // phone, Messenger then gives Wizard its Search and New message (WizardApp.titlebar) and All · Unread · Filter
+  // (WizardApp.tabs) and hides its own top bar and tab bar once Wizard shows them (html[data-frame-head],
+  // html[data-frame-tabs], unified.css). Off, or an older Wizard: nothing changes.
+  function frameOn() { return document.documentElement.hasAttribute('data-wz-frame') && !onDesktop; }
+  function wantFrameHead() { return frameOn() && wantOwnHead(true); }
+  const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
+  const frameTabs = {key: null, gen: 0};
+  function syncFrameTabs() {
+    const tb = window.WizardApp?.tabs, root = document.documentElement, tabs = $('u-ml-tabs');
+    const list = tb?.set && wantFrameHead() && tabs ? [...tabs.querySelectorAll('.u-ml-tab')].map(b => {
+      const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
+      return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
+        ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {})};
+    }) : null;
+    const key = JSON.stringify(list); if (key === frameTabs.key) return; frameTabs.key = key;
+    if (!tb?.set) { root.toggleAttribute('data-frame-tabs', false); return; }
+    const gen = ++frameTabs.gen;
+    let pending; try { pending = Promise.resolve(tb.set(list, ({id} = {}) => { const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
+    pending.then(ok => ok === true, () => false).then(ok => { if (gen === frameTabs.gen) root.toggleAttribute('data-frame-tabs', !!list && ok); });
+  }
+  // The frame comes and goes with Wizard's switch (a new Appearance context): the header and the tabs follow at once.
+  try { new MutationObserver(() => syncBar()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-wz-frame']}); } catch { /* no observer: the next repaint follows */ }
   function barMode(on) { document.documentElement.toggleAttribute('data-bar-tools', on); }
   function syncBar() {
     if (bar.queued) return; bar.queued = true;
     Promise.resolve().then(() => {
       bar.queued = false;
+      syncFrameTabs(); // issue 2544: Wizard's frame shows the tabs only on the Messages list
       const tb = window.WizardApp?.titlebar;
       if (!tb?.set) { barMode(false); return; }
       const want = wantBar(), warn = !!document.querySelector('.u-settings-btn.warn'), own = wantOwnHead();
@@ -1624,6 +1654,7 @@
       // bar keeps four tools; an older shell without the ⋯ icon shows the ⋯ text. It carries the gear's reconnect dot.
       else if (tools && filterBarOn()) tools.splice(tools.findIndex(t => t.id === 'settings'), 1, {id: 'more', kind: 'button', icon: 'more', text: '⋯', label: warn ? 'Inbox options, ' + label.replace(/^Settings, /, '') : 'Inbox options', ...(warn ? {dot: true} : {})});
       if (own) tools = {own: true}; // issue 640: the list's own top bar stands in for Wizard's header
+      const framed = wantFrameHead(); if (framed) tools = FRAME_TOOLS; // issue 2544: Wizard's frame carries them
       const key = JSON.stringify(tools); if (key === bar.key) return; bar.key = key;
       const gen = ++bar.gen;
       let pending; try { pending = Promise.resolve(tb.set(tools, onBarTool)); } catch { pending = Promise.resolve(false); }
@@ -1631,6 +1662,8 @@
         if (gen !== bar.gen) return;
         if (own) { document.documentElement.toggleAttribute('data-own-head', ok); if (!ok) { bar.key = null; try { tb.set(null, onBarTool); } catch { /* the header stays as it was */ } } barMode(false); return; }
         document.documentElement.toggleAttribute('data-own-head', false);
+        document.documentElement.toggleAttribute('data-frame-head', framed && ok);
+        if (framed) { if (!ok) bar.key = null; barMode(false); return; }
         if (tools || !ok) bar.ok = ok;
         if (!ok) bar.key = null; // try again on the next change (a host that connects late)
         barMode(bar.ok && !onDesktop && narrow());
@@ -2509,6 +2542,7 @@
     mark.replaceChildren(...(name ? [choiceMark(c, barLists(all).tones)].filter(Boolean) : [])); mark.hidden = !mark.childElementCount;
     pick.querySelector('.u-ml-tab-text').textContent = name || 'Filter';
     pick.setAttribute('aria-label', name ? 'Filter: ' + name + '. Change filter' : 'Filter'); pick.title = pick.getAttribute('aria-label');
+    queueMicrotask(syncFrameTabs); // issue 2544: Wizard's frame draws these tabs
   }
   // The rows in one rounded card, then AI chats' folded rows under All: "Snoozed n" and "Archived n", each only above
   // zero (Messenger keeps neither today, so they stay hidden until a chat is snoozed or archived). A tap unfolds it.
