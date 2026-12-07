@@ -9,6 +9,7 @@ and wakes `/updates` waiters, so the view never re-fetches whole threads.
 """
 from __future__ import annotations
 from contextlib import contextmanager
+import copy
 import hashlib
 import hmac
 import json
@@ -109,6 +110,17 @@ class Blob:
     def __init__(self, path, mime, filename='', inline=True):
         self.path, self.mime, self.filename, self.inline = Path(path), mime, filename, inline
         self.growing = None  # issue 524: a big file served while it still downloads
+
+
+def saved_as(blob, name):
+    """Issue 670: a media answer for Save (?save=<name>): an attachment under the name the view picked, so a phone's
+    download manager (the Android app's WebView hands it only real downloads) and a browser both keep the original."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', '_', str(name or '')).strip().strip('.')[:200]
+    out = copy.copy(blob)
+    out.inline = False
+    if name:
+        out.filename = name
+    return out
 
 
 _MEDIA_LOCKS = tuple(threading.Lock() for _ in range(32))  # media cache fills, by file key
@@ -4862,6 +4874,8 @@ class UnifiedInbox:
             blob = self.media(message_id, kind, stream=kind == 'full')
             if kind == 'thumb':
                 self.warm_shown(message_id)
+            if kind == 'full' and q('save'):
+                return saved_as(blob, q('save'))
             return blob
         if len(suffix) >= 3 and suffix[0] == 'people' and suffix[2] == 'catch-up':
             # Owner session only: no agent capability maps to these routes (permissions.capability_for -> None).

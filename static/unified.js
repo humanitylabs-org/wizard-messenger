@@ -5157,7 +5157,7 @@
     if (!m.deleted) item('Forward to Wizard', 'forward', () => view.selection.forward([m.id]));
     if (!m.deleted) item('Reply', 'reply', () => startReply(m));
     if (m.original && !m.deleted) item('Copy', 'copy', () => navigator.clipboard?.writeText(shown[m.id] === 'translated' && (deviceText(m) || m.translated) || m.original)?.then(() => toast('Copied')).catch(() => toast('Copy is not available here')));
-    if (m.media && !m.deleted) item(m.photos?.length > 1 ? 'Save photos' : 'Save', 'download', () => { if (m.msgtype === 'm.file' && !m.photos) return saveFile(m); for (const photo of m.photos || [m]) if (!photo.deleted) { const a = node('a'); a.href = mediaURL(photo.id); a.download = savedMediaName(photo); a.click(); } });
+    if (m.media && !m.deleted) item(m.photos?.length > 1 ? 'Save photos' : 'Save', 'download', () => { if (m.msgtype === 'm.file' && !m.photos) return saveFile(m); saveMedia(m); });
     if (m.outgoing && telegram && m.msgtype === 'm.text' && !m.deleted) item('Edit', 'compose', () => startEdit(m));
     if (opts.selectText && m.original && !m.deleted) item('Select text', 'textsel', opts.selectText);
     if (opts.select && !m.deleted && !m.pending) item('Select', 'check', opts.select);
@@ -5233,6 +5233,30 @@
     run.catch(e => toast(sayError(e, 'Could not download that file')));
   }
   const BIG_SAVE = 100 * 1048576;
+  // Issue 670: Save on a photo or video (the message menu) keeps the original on the phone. The menu used to click an
+  // <a download> it never put in the page, at an address the box answers inline: neither the shell nor the Android
+  // app saw a download, so on the phone nothing was saved. Now the box is asked for one byte first (a missing file
+  // says why, and the box holds the file before the phone asks for it), then a link in the page gets the original's
+  // address with save=<name>, which the box answers as an attachment under that name: the Android app hands it to
+  // its download manager (Downloads, no share sheet), a browser downloads it. Never read into this page, so a big
+  // video saves too.
+  const mediaSaveURL = (id, name) => ticketed('api/unified/media/' + encodeURIComponent(id) + '?save=' + encodeURIComponent(name));
+  function saveMedia(m) {
+    const runs = (m.photos || [m]).filter(x => !x.deleted && !x.pending).map(x => {
+      const name = savedMediaName(x), url = mediaSaveURL(x.id, name);
+      return downloads.start('save:' + x.id, async () => {
+        const r = await fetch(url, {credentials: 'same-origin', headers: {Range: 'bytes=0-0'}});
+        if (!r.ok) throw new Error(await boxSaid(r) || 'Could not save ' + name + '. Try again.');
+        try { await r.body?.cancel(); } catch { /* only the answer mattered */ }
+        handTo(url, name);
+      });
+    }).filter(Boolean);
+    if (!runs.length) return toast('Already saving');
+    Promise.allSettled(runs).then(all => {
+      const failed = all.find(r => r.status === 'rejected');
+      toast(failed ? sayError(failed.reason, 'Could not save that') : phoneApp(navigator.userAgent) ? 'Saving to Downloads' : 'Saved');
+    });
+  }
   function fileLink(m) {
     const a = node('a', 'u-file'), name = m.media?.filename || 'File';
     a.dataset.file = m.id; a.dataset.bytes = String(m.media?.size || 0);
