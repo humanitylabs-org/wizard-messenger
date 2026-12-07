@@ -224,10 +224,13 @@
   // Issue 392 (sharp: "Photos open instantly" on): the picture Wizard loads is the screen-size copy (this phone's own
   // when it has it), not the original, and the stand-in is the thumbnail the bubble shows (this phone's own when kept).
   // Wizard's loading wheel shows until its picture is in, and the original is several MB: on mobile data that was 5-10 s
-  // of wheel over a photo already on screen. Save and Share then keep the screen copy (1600 px).
+  // of wheel over a photo already on screen. Share then keeps the screen copy (1600 px); Save keeps the original (download).
   function viewerItems(list, {placeholder = false, sharp = false, url, who = () => 'Photo', blobs = {}} = {}) {
     return (list || []).map(x => {
+      // download: the original's own address (wizard-ux issue 2519, issue 666), so Save keeps the full-size original
+      // whatever copy the viewer shows, and Wizard's Android app saves it with its download manager, never the share sheet.
       const item = {url: url(x.id), kind: x.msgtype === 'm.video' ? 'video' : 'image', name: who(x)};
+      if (!x.local) item.download = url(x.id);
       const stages = (placeholder || sharp) && item.kind === 'image' ? photoStages(x, true, url) : null;
       if (sharp && stages?.sharp) {
         item.url = blobs[stages.sharp] || stages.sharp;
