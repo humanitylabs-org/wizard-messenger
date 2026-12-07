@@ -7,7 +7,7 @@
 //  3. another tailnet device gets the passphrase screen too, and opens with the passphrase;
 //  4. Lock Messenger now: back to the passphrase screen; the passphrase opens it;
 //  5. Take the passphrase off (needs it once): after a restart a new device opens with no passphrase again.
-// PLAYWRIGHT_MODULE=<playwright> PYTHON=<venv python> node tests/passphrase_lock_browser.cjs [outdir]
+// PLAYWRIGHT_MODULE=<playwright> PYTHON=<venv python> [WIZARD_WEB_DIR=<wizard-ux clone>/web] node tests/passphrase_lock_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const {spawn} = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os');
@@ -16,6 +16,7 @@ const repo = path.resolve(process.env.REPO_DIR || path.join(__dirname, '..'));
 const out = process.argv[2] || process.env.TMPDIR || '/tmp';
 const width = Number(process.env.VW || 412);
 const PASS = 'correct horse battery staple';
+const WEB = process.env.WIZARD_WEB_DIR;   // optional wizard-ux checkout's web/ (the real shell client); else a stand-in
 const STAGE = `
 import sys, os, json
 sys.path[:0] = [${JSON.stringify(repo)}, ${JSON.stringify(__dirname)}]
@@ -70,6 +71,15 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
   const TAILNET = {'Tailscale-User-Login': 'owner@example.com'};   // what Tailscale Serve adds for the owner's devices
   const context = async () => {
     const ctx = await browser.newContext({viewport: {width, height: 860}, isMobile: true, hasTouch: true, extraHTTPHeaders: TAILNET});
+    if (WEB) {
+      // The shell's real shared app client (as on a Wizard): it mounts Messenger's inbox code early.
+      await ctx.route('**/wizard-os-home/**', r => {
+        const f = path.join(WEB, new URL(r.request().url()).pathname.replace(/^\/wizard-os-home\//, ''));
+        if (!fs.existsSync(f)) return r.fulfill({status: 404, body: ''});
+        return r.fulfill({status: 200, contentType: f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : 'application/octet-stream', body: fs.readFileSync(f)});
+      });
+      return ctx;
+    }
     await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop},
       // Wizard's title bar: its Settings opens Messenger's Settings, as on a real Wizard.
       titlebar: {set: (tools, fn) => { window.__bar = {tools, fn}; return Promise.resolve(true); }}}; });
@@ -77,10 +87,10 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
   };
   const errors = [];
   // The stage has no networks: its chat lists are empty.
-  const empty = {people: {people: [], seq: 1}, groups: {groups: [], seq: 1}};
+  const empty = {people: {people: [], seq: 1}, groups: {groups: [], seq: 1}, connectors: {providers: []}};
   const newPage = async () => {
     const ctx = await context(), page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message));
-    await page.route(/\/api\/unified\/(people|groups)(\?|$)/, route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result: empty[route.request().url().match(/unified\/(people|groups)/)[1]]})}));
+    await page.route(/\/api\/unified\/(people|groups|connectors)(\?|$)/, route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result: empty[route.request().url().match(/unified\/(people|groups|connectors)/)[1]]})}));
     return page;
   };
   const home = page => page.waitForFunction(() => document.getElementById('gate').hidden === true && document.getElementById('workspace').hidden === false, null, {timeout: 20000});
@@ -92,6 +102,7 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     await page.getByRole('menuitem', {name: /^Settings and more/}).click();
     await page.getByRole('menuitem', {name: /^Settings$/}).click();
     await page.locator('#u-overlay .u-sheet[aria-label="Settings"]').waitFor({timeout: 5000});
+    await page.locator('#u-overlay .u-pass-lock').waitFor({state: 'attached', timeout: 20000});
     await page.waitForTimeout(1200);   // the box's passphrase-lock answer
     return page.locator('.u-pass-lock');
   };
@@ -128,7 +139,12 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     console.log('ok 1 Settings › Passphrase lock turns it on');
     await closeSettings(page);
     // 2. Restart: the owner's browser asks for the passphrase.
-    await restart(); await page.reload(); await unlockScreen(page);
+    await restart();
+    const other = await newPage();   // a device with no session, right after the restart
+    await other.goto(`http://127.0.0.1:${port}/`); await unlockScreen(other); await other.waitForTimeout(4000);
+    assert.equal(await other.locator('#passphrase').isVisible(), true, 'a new device after a restart: still the passphrase screen');
+    await other.context().close();
+    await page.reload(); await unlockScreen(page);
     assert.match(await page.locator('#gate-title').textContent(), /Unlock/);
     await page.screenshot({path: path.join(out, 'passphrase-lock-after-restart.png')});
     await unlock(page, 'not the passphrase at all');
@@ -138,6 +154,12 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     // 3. Another tailnet device.
     const phone = await newPage();
     await phone.goto(`http://127.0.0.1:${port}/`); await unlockScreen(phone);
+    // The inbox's own early reads (switches, draft watch at 0.6 s, Tinfoil at 2.5 s) are refused before it unlocks:
+    // the passphrase screen stays, never "Couldn't reach Messenger".
+    await phone.waitForTimeout(4000);
+    assert.equal(await phone.locator('#passphrase').isVisible(), true, 'still the passphrase screen');
+    assert.doesNotMatch(await phone.locator('#gate-description').textContent(), /Couldn't reach/);
+    await phone.screenshot({path: path.join(out, 'passphrase-lock-new-device.png')});
     await unlock(phone, PASS); await home(phone);
     console.log('ok 3 a new device asks for it and opens with it');
     // 4. Lock Messenger now.
