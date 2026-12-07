@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.210
+
+- No passphrase on a new Wizard (Refs issue 667, hotfix, always on): a new Messenger makes its vault key itself and the
+  box keeps it (0600 `box-unlock.json` in Messenger's data), so the first open lands on Messages and a restart reopens
+  it with nobody typing anything. Tailscale is the Wizard's sign-in (Miguel, 7 Dec): every device through Wizard's
+  front door (tailnet, the Wizard window) opens it; other apps, bridges and a plain call to the host port stay refused.
+  A new Mac's window before its Tailscale sign-in also sets up with no passphrase. Owners who chose a passphrase keep
+  it. Image `sha-6e124f7`.
+
 ## 0.2.0-unified.16.209
 
 - Save in the photo viewer keeps the original (Refs wizard-ux issue 2519 and issue 666, bug, always on, no switch):
