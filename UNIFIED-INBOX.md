@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.214
+
+- The Messages bar on a phone sits where Agents' bar sits (Refs issue 689, bug, always on): inside Wizard's phone
+  shell Messenger counted the phone's bottom safe area a second time, so on a real phone All · Unread · Filter floated
+  about 33 px above the Agents bar. It now keeps the same 25 px over Wizard's phone bar as Agents, with an empty, short
+  or scrolling list, and still clears the safe area when Messenger is opened on its own. The bar is 288 px wide and the
+  active Unread has 14 px either side of `Unread N`. Image `sha-6b8876e` (#690).
+
 ## 0.2.0-unified.16.213
 
 - A fresh Mac never shows "Finish setup or unlock with your passphrase first" (Refs issue 667, hotfix, always on):
