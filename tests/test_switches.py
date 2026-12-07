@@ -98,13 +98,7 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
                                'clears every unread chat and group at once, on every network, the same as opening '
                                'each one. The Unread counts and the app badge go to zero, also on your other devices.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
-                'id': 'messages-row-counts', 'name': 'Unread counts on chat rows',
-                'description': 'On the phone Messages list, every chat with unread messages shows how many at the '
-                               'right of its preview line (99+ above 99), so you can see which chat has one new '
-                               'message and which has many. Muted, Medium and Low chats get a grey number. Read '
-                               'chats keep that space empty.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#662']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -550,7 +544,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'messages-row-counts'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -561,7 +555,8 @@ class SwitchStorage(unittest.TestCase):
                 'full-reactions',  # issue 471: any emoji as a reaction
                 'filter-bar',  # issue 547: one phone filter bar
                 'messages-list',  # issue 640: the Messages list in AI chats' look
-                'messages-phone-list')  # issue 655: the finished Messages list on the phone
+                'messages-phone-list',  # issue 655: the finished Messages list on the phone
+                'messages-row-counts')  # issue 662: per-chat unread counts on Messages rows
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},

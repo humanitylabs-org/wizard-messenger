@@ -1500,10 +1500,8 @@
   // Issue 640 (approved, always on): html[data-messages-list] while the phone list takes AI chats' look
   // (unified.css, end).
   const mlOn = () => 'messagesList' in document.documentElement.dataset;
-  // Issue 662 (switch messages-row-counts): each Messages-list row carries its chat's own unread-message number,
-  // the same badge (muted look, 99+ cap) the other list looks use.
-  const ROW_COUNTS_SWITCH = 'messages-row-counts';
-  const rowCountsOn = () => switchState.on[ROW_COUNTS_SWITCH] === true;
+  // Issue 662 (always on): each Messages-list row carries its chat's own unread-message number, the same badge
+  // (muted look, 99+ cap) the other list looks use.
   const unreadBadge = (p, cls = '') => node('span', 'u-badge' + (cls ? ' ' + cls : '') + (p.muted || isLow(p) || isMedium(p) ? ' muted' : ''), p.unread > 99 ? '99+' : String(p.unread));
   // Issue 655 (approved, always on): the finished phone Messages list: 48 px faces, no row marks, no count by the
   // title, New message as a small icon in the top bar (no floating button), the bar centred with Unread's number
@@ -2898,8 +2896,8 @@
         line.append(snippet(p.last) || ''); bottom.append(line);
       }
       if (ml) {
-        // Issue 662 (switch messages-row-counts): the chat's own unread-message number at the right of the preview line.
-        if (rowCountsOn() && p.unread > 0) bottom.append(unreadBadge(p, 'u-ml-count'));
+        // Issue 662 (always on): the chat's own unread-message number at the right of the preview line.
+        if (p.unread > 0) bottom.append(unreadBadge(p, 'u-ml-count'));
         info.append(top, bottom); card.append(info); frag.append(card); continue;
       }
       if (p.unread_mentions) bottom.append(node('span', 'u-badge u-mention-badge', '@'));
@@ -7658,9 +7656,6 @@
   // Issue 511: blocked chats leave the lists only while spam-block is on, so a flip reloads them.
   let spamBlockShown = false;
   switchState.paints['spam-block'] = () => { const on = switchState.on['spam-block'] === true; if (on === spamBlockShown) return; spamBlockShown = on; if (store.lists.people) loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); };
-  // Issue 662: the Messages-list row counts follow the box's switch live.
-  let rowCountsShown = false;
-  switchState.paints[ROW_COUNTS_SWITCH] = () => { const on = rowCountsOn(); if (on === rowCountsShown) return; rowCountsShown = on; if (store.lists.people && mlOn()) drawList(); };
   // Issue 514: the one-row "Human chats" header follows the box's switch live.
   // Issue 528: the tabs at the bottom follow the box's switch live (and this device remembers it for the next reload).
   switchState.paints[BOTTOM_TABS_SWITCH] = () => {

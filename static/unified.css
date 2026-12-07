@@ -1773,7 +1773,7 @@ html[data-messages-list] .u-ml-row.unread .u-snippet:not(#_) { color: var(--wz-t
 html[data-messages-list] .u-ml-row .u-snippet :is(.u-snippet-who, .u-snippet-fail) { font-weight: 400; color: var(--wz-text-secondary, var(--ink-2)); }
 html[data-messages-list] .u-ml-row .u-snippet .u-snippet-who:not(#_) { color: var(--wz-text-muted, var(--ink-3)); }
 html[data-messages-list] .u-ml-row .u-muted-mark { width: .75rem; height: .75rem; margin-left: .25rem; vertical-align: -1px; color: var(--wz-text-muted, var(--ink-3)); }
-/* Issue 662 (switch messages-row-counts): the chat's own unread number at the right of the preview line. Only the
+/* Issue 662 (always on): the chat's own unread number at the right of the preview line. Only the
    preview shrinks, so the number stays whole; muted/Medium/Low keep the grey badge. */
 html[data-messages-list] .u-ml-row .u-chat-bottom > .u-badge.u-ml-count:not(#_) { flex: none; min-width: 1.25rem; height: 1.25rem; margin: 0 0 0 auto; padding: 0 .375rem; box-sizing: border-box; border-radius: .625rem;
   background: var(--wz-accent, var(--accent)); color: var(--wz-on-accent, var(--on-accent)); font-family: var(--wz-font-ui, inherit); font-size: .75rem; font-weight: 600; line-height: 1; }
