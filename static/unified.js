@@ -4461,6 +4461,8 @@
     const scrub = node('input', 'u-vv-scrub'); scrub.type = 'range'; scrub.min = '0'; scrub.max = '1000'; scrub.step = '1'; scrub.value = '0';
     scrub.setAttribute('aria-label', 'Position in video');
     const bar = node('div', 'u-vv-bar'); bar.append(playBtn, now, scrub, left);
+    // Issue 670: Save, as Wizard's media viewer had before issue 379 replaced it here: the original, through saveMedia.
+    if (!m.pending && !m.deleted) bar.append(iconButton('download', 'Save video', () => { saveMedia(m); chrome(true); }, 'u-vv-save'));
     const closeBtn = iconButton('close', 'Close', () => close(), 'u-vv-close');
     // Issue 443: while it waits for frames (a video still streaming), the player says so.
     const spin = node('div', 'u-vv-load'); spin.setAttribute('role', 'status'); spin.setAttribute('aria-label', 'Loading video'); spin.hidden = true;
@@ -5236,13 +5238,15 @@
   // Issue 670: Save on a photo or video (the message menu) keeps the original on the phone. The menu used to click an
   // <a download> it never put in the page, at an address the box answers inline: neither the shell nor the Android
   // app saw a download, so on the phone nothing was saved. Now the box is asked for one byte first (a missing file
-  // says why, and the box holds the file before the phone asks for it), then a link in the page gets the original's
+  // says why before anything is handed over), then a link in the page gets the original's
   // address with save=<name>, which the box answers as an attachment under that name: the Android app hands it to
   // its download manager (Downloads, no share sheet), a browser downloads it. Never read into this page, so a big
-  // video saves too.
+  // video saves too. The full-screen video player's Save button uses this same route.
   const mediaSaveURL = (id, name) => ticketed('api/unified/media/' + encodeURIComponent(id) + '?save=' + encodeURIComponent(name));
   function saveMedia(m) {
-    const runs = (m.photos || [m]).filter(x => !x.deleted && !x.pending).map(x => {
+    const all = (m.photos || [m]).filter(x => !x.deleted);
+    if (all.length && all.every(x => x.pending)) return toast('Still sending. Save it once it is sent');
+    const runs = all.filter(x => !x.pending).map(x => {
       const name = savedMediaName(x), url = mediaSaveURL(x.id, name);
       return downloads.start('save:' + x.id, async () => {
         const r = await fetch(url, {credentials: 'same-origin', headers: {Range: 'bytes=0-0'}});
@@ -5254,7 +5258,7 @@
     if (!runs.length) return toast('Already saving');
     Promise.allSettled(runs).then(all => {
       const failed = all.find(r => r.status === 'rejected');
-      toast(failed ? sayError(failed.reason, 'Could not save that') : phoneApp(navigator.userAgent) ? 'Saving to Downloads' : 'Saved');
+      toast(failed ? sayError(failed.reason, 'Could not save that') : 'Saved');
     });
   }
   function fileLink(m) {

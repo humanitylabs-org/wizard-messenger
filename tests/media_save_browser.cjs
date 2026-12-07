@@ -1,4 +1,4 @@
-// Issue 670: Save in a message's long-press menu on a video (and photos) saves the original on the phone. The menu
+// Issue 670: Save in the full-screen video player and in a message's long-press menu on a video (and photos) saves the original on the phone. The menu
 // used to click a detached <a download> at an address the box answers `inline`: no listener in the page or the shell
 // ever saw that click, and Android's WebView plays an inline video instead of handing it to the download manager, so
 // on the Android app nothing was saved. Now one route (saveMedia) checks the box has the file, then hands the
@@ -20,7 +20,7 @@ const messages = [
   {id: 'ana-m1', sender: 'Ana Souza', outgoing: false, original: 'Look at this', translated: '', timestamp: now - 3 * min, identity_id: 'ana-i', network: 'telegram', reactions: [], msgtype: 'm.text'},
   {id: '$vid', sender: 'Ana Souza', outgoing: false, original: '', translated: '', timestamp: now - min, identity_id: 'ana-i', network: 'telegram', reactions: [], msgtype: 'm.video', media: {filename: 'video.mp4', size: VIDEO.length, mime: 'video/mp4', duration: 4000, w: 320, h: 240, thumb: true}},
 ];
-async function run(browser, {android, missing}) {
+async function run(browser, {android, missing, player}) {
   const ctx = await browser.newContext({viewport: {width: 412, height: 860}, deviceScaleFactor: 2, acceptDownloads: true,
     ...(android ? {userAgent: 'Mozilla/5.0 (Linux; Android 14) WizardOS-Android/0.10.112'} : {})});
   await ctx.addInitScript(() => {
@@ -58,13 +58,22 @@ async function run(browser, {android, missing}) {
     if (!file.startsWith(root) || !fs.existsSync(file)) return route.fulfill({status: 404, body: ''});
     return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
   });
-  const tag = (android ? 'android' : 'browser') + (missing ? '-missing' : '');
+  const tag = (player ? 'player-' : 'menu-') + (android ? 'android' : 'browser') + (missing ? '-missing' : '');
   await page.goto('https://messenger.test/');
   await page.locator('.u-person', {hasText: 'Ana Souza'}).click();
   const bubble = page.locator('.u-media').last(); await bubble.waitFor({timeout: 15000});
-  await bubble.click({button: 'right'});
-  const save = page.getByRole('menuitem', {name: 'Save', exact: true}); await save.waitFor({timeout: 5000});
-  await page.screenshot({path: path.join(out, `menu-${tag}.png`)});
+  let save;
+  if (player) {
+    // The full-screen player (issue 379's videoView): Save sits in its controls next to the scrubber.
+    await bubble.click();
+    save = page.locator('.u-video-view').getByRole('button', {name: 'Save video'}); await save.waitFor({timeout: 5000});
+    await page.evaluate(() => document.querySelector('.u-video-view video')?.pause());
+  } else {
+    await bubble.click({button: 'right'});
+    save = page.getByRole('menuitem', {name: 'Save', exact: true}); await save.waitFor({timeout: 5000});
+  }
+  await page.screenshot({path: path.join(out, `open-${tag}.png`)});
+  media.length = 0;
   await save.click();
   await page.waitForTimeout(1500);
   const seen = await page.evaluate(() => window.__seen), toast = await page.locator('.u-toast').allInnerTexts();
@@ -77,8 +86,8 @@ async function run(browser, {android, missing}) {
 (async () => {
   const browser = await chromium.launch();
   try {
-    for (const android of [true, false]) {
-      const r = await run(browser, {android});
+    for (const [android, player] of [[true, false], [false, false], [true, true], [false, true]]) {
+      const r = await run(browser, {android, player});
       assert.deepEqual(r.errors, []);
       // The link is in the page, so the shell (or the app frame's boundary client) sees it and the Android app gets it.
       assert.equal(r.seen.length, 1, r.tag + ': one download link the page and shell can see');
@@ -90,12 +99,14 @@ async function run(browser, {android, missing}) {
       assert.ok(r.media.some(x => x.save === NAME && /^bytes=0-0$/.test(x.range)), r.tag + ': the box is asked first (one byte) whether it has the file');
       assert.equal(r.downloads.length, 1, r.tag + ': one download');
       assert.equal(r.downloads[0].name, NAME);
-      assert.deepEqual(r.toast, [android ? 'Saving to Downloads' : 'Saved'], r.tag + ': says it saved');
+      assert.deepEqual(r.toast, ['Saved'], r.tag + ': says it saved');
     }
-    const gone = await run(browser, {android: true, missing: true});
-    assert.equal(gone.seen.length, 0, 'nothing handed over when the box has no file');
-    assert.equal(gone.downloads.length, 0);
-    assert.deepEqual(gone.toast, ['Telegram no longer has this file'], 'a plain error when it cannot save');
+    for (const player of [false, true]) {
+      const gone = await run(browser, {android: true, missing: true, player});
+      assert.equal(gone.seen.length, 0, gone.tag + ': nothing handed over when the box has no file');
+      assert.equal(gone.downloads.length, 0);
+      assert.deepEqual(gone.toast, ['Telegram no longer has this file'], gone.tag + ': a plain error when it cannot save');
+    }
     console.log('media_save_browser: ok');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
