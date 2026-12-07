@@ -1,8 +1,8 @@
-// Issue 662 (switch messages-row-counts): on the phone Messages list each unread chat shows its own unread-message
+// Issue 662 (always on, no switch): on the phone Messages list each unread chat shows its own unread-message
 // number at the right of the preview line (99+ above 99, grey for muted/Medium/Low); read rows keep that space empty.
-// Switch off: no row counts at all. The title, Unread N, phone-bar badge and no row marks stay as they are.
+// The title, Unread N, phone-bar badge and no row marks stay as they are.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/messages_row_counts_browser.cjs [outdir]
-// SHOTS_ONLY=1 takes the 412 px off/on shots only.
+// SHOTS_ONLY=1 takes the 412 px shot only.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'messages-row-counts-shots');
@@ -26,7 +26,7 @@ const SKINS = {
   wide: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': '"DejaVu Sans", Verdana, sans-serif'}},
 };
 
-async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false, unread = null, counts = false}) {
+async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula', folded = false, unread = null}) {
   const mobile = w < 600;
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
   await ctx.addInitScript(({skin}) => {
@@ -55,7 +55,7 @@ async function open(browser, {w = 393, h = 776, shell = 'phone', skin = 'nebula'
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [{id: 'messages-row-counts', name: 'Unread counts on chat rows', on: counts, default: false, issues: ['humanitylabs-org/wizard-messenger#662']}]})});
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -102,21 +102,15 @@ const WANT = {'David Cooper': ['2', false], 'Maya Lin': ['1', false], 'Busy Grou
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
     if (process.env.SHOTS_ONLY) {
-      for (const counts of [false, true]) { const r = await open(browser, {w: 412, h: 915, counts}); await shot(r, counts ? 'row-counts-on-412.png' : 'row-counts-off-412.png'); await r.ctx.close(); }
+      const r = await open(browser, {w: 412, h: 915}); await shot(r, 'row-counts-412.png'); await r.ctx.close();
       console.log('shots in', out); return;
     }
-    const keep = S => JSON.stringify({title: S.title, buttons: S.buttons, tabs: S.tabs, unreadLabel: S.unreadLabel, dots: S.dots, badge: S.badge, names: S.rows.map(x => x.name), heights: S.rows.map(x => Math.round(x.row.h))});
     for (const skin of ['nebula', 'light', 'wide']) for (const w of [320, 360, 393, 412]) {
       const tag = `${skin} ${w}:`;
-      const off = await open(browser, {w, skin, h: 915}), O = await look(off);
-      assert.ok(O.mark, tag + ' phone Messages list');
-      assert.equal(O.counts, 0, tag + ' switch off: no row counts');
-      if (w === 412) await shot(off, `off-${skin}-412.png`);
-      assert.deepEqual(off.errors, [], tag + ' no page errors (off)'); await off.ctx.close();
-      const on = await open(browser, {w, skin, h: 915, counts: true}), S = await look(on);
-      if (w === 412 || w === 320) await shot(on, `on-${skin}-${w}.png`);
-      // Unchanged: title without a count, Search + New message, Unread N, the same phone-bar badge, no row marks, row heights.
-      assert.equal(keep(S), keep(O), tag + ' everything but the counts is unchanged');
+      const r = await open(browser, {w, skin, h: 915}), S = await look(r);
+      assert.ok(S.mark, tag + ' phone Messages list');
+      if (w === 412 || w === 320) await shot(r, `on-${skin}-${w}.png`);
+      // Unchanged: title without a count, Search + New message, no row marks.
       assert.equal(S.title, 'Messages'); assert.equal(S.dots, 0, tag + ' no row marks');
       for (const x of S.rows) {
         const want = WANT[x.name], t = tag + ' ' + x.name + ' ' + JSON.stringify(x);
@@ -132,10 +126,10 @@ const WANT = {'David Cooper': ['2', false], 'Maya Lin': ['1', false], 'Busy Grou
       }
       const muted = S.rows.find(x => x.name === 'Priya Shah').count.bg, loud = S.rows.find(x => x.name === 'David Cooper').count.bg;
       assert.notEqual(muted, loud, tag + ' muted count looks different');
-      assert.deepEqual(on.errors, [], tag + ' no page errors (on)'); await on.ctx.close();
+      assert.deepEqual(r.errors, [], tag + ' no page errors'); await r.ctx.close();
     }
     // Desktop shell: no Messages list, no row counts there.
-    const d = await open(browser, {w: 1280, h: 844, shell: 'desktop', counts: true}), D = await look(d);
+    const d = await open(browser, {w: 1280, h: 844, shell: 'desktop'}), D = await look(d);
     assert.ok(!D.mark && D.counts === 0, 'desktop untouched'); await d.ctx.close();
     console.log('messages row counts: all checks passed; shots in', out);
   } finally { await browser.close(); }

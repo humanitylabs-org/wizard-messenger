@@ -100,11 +100,18 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.207
+
+- Unread counts on chat rows are always on, no switch (Refs issue 662, hotfix): removes the off-by-default
+  `messages-row-counts` switch from #665/#668, so every chat with unread messages shows its own unread-message
+  number at the right of the preview line for everyone (99+ above 99, grey for muted, Medium and Low chats); read
+  rows stay empty. Image `sha-fd651f4`.
+
 ## 0.2.0-unified.16.206
 
-- Unread counts on chat rows (Refs issue 662, feature, switch `messages-row-counts`, off by default): on the phone
-  Messages list each chat with unread messages shows its own unread-message number at the right of the preview line
-  (99+ above 99, grey for muted, Medium and Low chats); read rows stay empty. Image `sha-bfccdb3`.
+- Unread counts on chat rows (Refs issue 662, bug, always on, no switch): on the phone Messages list each chat with
+  unread messages shows its own unread-message number at the right of the preview line (99+ above 99, grey for
+  muted, Medium and Low chats); read rows stay empty. Image `sha-bfccdb3`.
 
 ## 0.2.0-unified.16.205
 
