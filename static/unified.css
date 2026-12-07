@@ -57,6 +57,10 @@ html[data-in-chat] #inbox-tabs, html[data-inbox-tab=messenger] #messenger:has(.w
 /* Issue 592: + opens Wizard's own menu, Chats' attach menu (the shell's core/context-menu.css). It reads a few shell
    tokens the app client does not hand an app; these are the shell's own values (core/base.css, kit/shell-tokens.css). */
 .wos-context-menu { --wz-panel: var(--wz-base, var(--panel-solid)); --wz-text-sm: .8125rem; --wz-text-lg: 1rem; --wz-target: 2.75rem; }
+/* Issue 660: the app client never hands an app --wz-panel, so a panel reading it fell back to --wz-surface-raised,
+   near-transparent ink in every hosted skin (the words' menu and Look up showed the message through them). Give the
+   whole page the shell's own opaque panel role (kit wizard-tokens.css: text 10% into the opaque base). */
+body { --wz-panel: color-mix(in srgb, var(--wz-text, var(--ink)) 10%, var(--wz-base, var(--bg))); }
 .u-message.has-album > .u-text { padding: 7px 8px 0; }
 .u-message.has-album > footer { padding: 0 8px; }
 .u-message.has-album > .u-sender { margin: 4px 8px; }
