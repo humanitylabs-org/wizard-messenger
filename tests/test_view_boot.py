@@ -71,6 +71,7 @@ class PlainBoot(Base):
 
     def test_locked_account_stops_after_status_and_holds_no_identity_or_chats(self):
         self.engine.ready = False
+        self.server.auth.remember_password('synthetic-only-vault-passphrase')   # an owner's own passphrase (Stable)
         _, answers = self.boot({'Cookie': self.cookie})
         self.assertEqual(list(answers), ['api/view/trusted-owner', 'api/view/session', 'api/status'])
         self.assertEqual(answers['api/status']['body']['result']['state'], 'setup_required')
@@ -83,20 +84,21 @@ class PlainBoot(Base):
         self.assertEqual(answers['api/view/session']['body']['error']['code'], 'session_unlock_required')
 
     def test_fresh_install_opens_setup_session_and_later_steps_use_it(self):
-        # Issue 214: no account, no passphrase, no owner proof: the session step opens a setup-only session. The steps
-        # after it must run as that session (status yes; a chat list is never part of it) and the cookie is sent.
-        self.engine.ready = False
+        # Issue 667 (was issue 214's setup-only session): no account, no passphrase, no owner proof, nobody opened it
+        # yet. The box makes the address with a key it keeps, and the first open gets the owner's session and home.
+        self.engine.ready = False; self.server.auth.sessions.clear()
         headers, answers = self.boot()
         self.assertIn('wizard_messenger_session=', headers.get('Set-Cookie', ''))
+        self.assertEqual(answers['api/view/trusted-owner']['body']['result'], {'enabled': True, 'remembered': True, 'box': True})
         self.assertTrue(answers['api/view/session']['body']['result']['authenticated'])
-        self.assertEqual(answers['api/status']['status'], 200)
-        self.assertEqual(answers['api/status']['body']['result']['state'], 'setup_required')
-        self.assertNotIn('api/unified/people', answers)
+        self.assertEqual(answers['api/status']['body']['result']['state'], 'ready')
+        self.assertIn('api/unified/people', answers)
         token = headers['Set-Cookie'].split(';')[0].split('=', 1)[1]
-        self.assertTrue(self.server.auth.lookup(token)['setup_only'])
+        self.assertFalse(self.server.auth.lookup(token)['setup_only'])
+        self.assertTrue((Path(self.temp.name) / 'box-unlock.json').exists())
 
     def test_a_session_from_one_boot_never_leaks_into_the_next_request_on_the_connection(self):
-        self.engine.ready = False
+        self.engine.ready = False; self.server.auth.sessions.clear()
         c = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
         c.request('GET', '/api/view/boot'); r = c.getresponse(); r.read()
         self.assertIn('Set-Cookie', dict(r.getheaders()))

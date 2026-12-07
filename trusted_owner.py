@@ -188,6 +188,31 @@ class BoxKey:
     def exists(self):
         return self._memory is not None if self.path is None else self.path.exists()
 
+    def claimed(self):
+        """Issue 667 (fresh Mac): has any browser had a full owner session from this key yet? Until then the Wizard
+        window on the box may open with no tailnet identity (a Mac before its Tailscale sign-in), as before the first
+        address existed; afterwards a cookieless call needs Wizard's front door."""
+        if self.path is None:
+            return getattr(self, '_claimed', False)
+        return self.path.with_name('box-claimed').exists()
+
+    def claim(self):
+        if self.path is None:
+            self._claimed = True
+            return
+        marker = self.path.with_name('box-claimed')
+        if marker.exists():
+            return
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(b'1'); stream.flush(); os.fsync(stream.fileno())
+
+    def forget_claim(self):
+        if self.path is None:
+            self._claimed = False
+        else:
+            self.path.with_name('box-claimed').unlink(missing_ok=True)
+
     def remember(self, password):
         vault_password(password)
         if self.path is None:

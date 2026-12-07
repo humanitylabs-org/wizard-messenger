@@ -135,6 +135,23 @@ class BrowserAuth:
             if len(self.login_attempts)>=6:
                 raise EngineError('login_rate_limited','Please wait a minute before trying again',429)
             self.login_attempts.append(now)
+    def stranded(self):
+        """Issue 667: a passphrase record whose setup never finished. Its first setup handed out setup-only sessions
+        (they live 30 days) but no browser ever got a full session, which every finished setup gives (the unlock that
+        follows the create). Nobody can know that random key, so nobody can ever open that address."""
+        with self.lock:
+            self._clean()
+            live=list(self.sessions.values())
+            return bool(self.credential) and any(s.get('setup_only') and s.get('owner_enrollment') for s in live) \
+                and not any(not s.get('setup_only') for s in live)
+    def opened(self):
+        """Has any browser a live full (owner) session? (Boxes set up before the box-claimed marker existed.)"""
+        with self.lock:
+            self._clean()
+            return any(not s.get('setup_only') for s in self.sessions.values())
+    def forget_everything(self):
+        with self.lock:
+            self.credential=None; self.sessions={}; self.tickets={}; self.login_attempts=[]; self._save()
     def remember_password(self,password):
         with self.lock:
             if self.credential: return
@@ -209,6 +226,45 @@ def first_setup_needs_link(service):
     if os.environ.get('MESSENGER_PROVISION_OWNER_ENROLLMENT') == '1': return True
     if getattr(service,'remote_required',False) or getattr(service.remote_authority,'endpoint',None): return True
     return service.auth.path is not None and (service.auth.path.parent/'owner-enrollment.json').exists()
+
+
+def box_mode(service):
+    """Issue 667: a Wizard without the platform owner proof and without setup links (the App Manager default, every
+    new Mac): Tailscale is the only sign-in, so Messenger's vault key is made and kept by the box (BoxKey)."""
+    box=getattr(service,'box_key',None)
+    return box is not None and box.path is not None and not service.trusted_owner.enabled and not first_setup_needs_link(service)
+
+
+def box_setup(service):
+    """Issue 667 (fresh Mac): the box makes its own Messenger address, with no browser and no human. True when the box
+    keeps the key of a finished address; False where an owner chose a passphrase before (kept unchanged).
+
+    The key is written to the box BEFORE the vault is made with it, in one server step under setup_lock. Before, the
+    view made the key and sent it in two requests (create, then unlock asking the box to keep it); any break between
+    them (the view cancels its work when the window hides or opens again, a reload, a restart) left an address whose
+    key nobody held: trusted-owner said disabled, the session stayed setup-only, and the Inbox said "Finish setup or
+    unlock with your passphrase first" for good. Such a stranded first setup is set aside (kept, never deleted) and
+    made again here; an address any browser ever opened is never touched."""
+    if not box_mode(service): return False
+    box,auth,engine=service.box_key,service.auth,service.engine
+    if auth.credential and box.exists(): return True
+    with service.setup_lock:
+        if auth.credential and not box.exists():
+            if not auth.stranded(): return False
+            if not hasattr(engine,'set_aside'): return False
+            engine.set_aside(); auth.forget_everything(); box.forget_claim()
+        if auth.credential: return True
+        if not box.exists():
+            if engine.status().get('account_configured',False): return False   # not made by this box: never ours to key
+            stranded=getattr(engine,'stranded_vault',None)
+            if stranded is not None and stranded():
+                engine.set_aside()
+            box.remember(secrets.token_urlsafe(32))
+        password=box.password()
+        result,proved=engine.setup_with_proof({'action':'create','vault_password':password})
+        if proved or engine.status().get('state')=='ready':
+            auth.remember_password(password)
+        return bool(auth.credential)
 
 
 class ViewServer(MessengerServer):
@@ -414,16 +470,12 @@ class ViewHandler(Handler):
         if not getattr(self, '_trusted_owner_verified', False):
             self.service.trusted_owner.require(self)
             self._trusted_owner_verified=True
-    def _box_kept(self):
-        """Issue 667: on a Wizard without the platform owner proof (the App Manager default) Messenger keeps its own
-        vault key (BoxKey), so the owner never invents or retypes a passphrase. True when this box does: the key is
-        kept, or the install is fresh and setup will keep one. Never on a trusted Wizard, a setup-link box, or for an
-        owner who already chose a passphrase (credential without a kept key)."""
-        service=self.service
-        box=getattr(service,'box_key',None)
-        if box is None or service.trusted_owner.enabled or first_setup_needs_link(service): return False
-        if box.exists(): return True
-        return not service.auth.credential and not service.engine.status().get('account_configured',False)
+    def _box_setup_now(self):
+        """box_setup for a request: a vault that can't be made right now (keyring starting, disk) is a restart-like
+        wait for the view (it keeps \"Opening\" and retries), never a passphrase box."""
+        try: return box_setup(self.service)
+        except EngineError as e:
+            raise EngineError('box_setting_up','Messenger is getting ready on this Wizard',503) from None
     def _front_door(self):
         """Issue 667: True when this request is the owner coming in through Wizard's front door (front_door.py)."""
         import front_door
@@ -846,10 +898,8 @@ class ViewHandler(Handler):
         if path=='/api/view/boot':
             return self._boot(method)
         if path=='/api/view/trusted-owner' and method=='GET':
-            if not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self._box_kept() \
-                    and (self.service.box_key.exists() or self._box_setup_door()):
-                # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box keeps the key. A fresh
-                # install only does so for the owner at Wizard's front door, who alone may hand the box its new key.
+            if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now():
+                # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box made and keeps the key.
                 return 200,{'ok':True,'result':{'enabled':True,'remembered':True,'box':True}}
             self._trusted_owner()
             return 200,{'ok':True,'result':{'enabled':True,'remembered':self.service.trusted_owner.path.exists()}}
@@ -1082,21 +1132,24 @@ class ViewHandler(Handler):
                         token,session=self.service.auth.create()
                         self.pending_cookie=self._cookie(token)
                     return self._session_result(session)
-                if (not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self.service.auth.credential
-                        and self.service.box_key.exists() and not first_setup_needs_link(self.service)):
+                if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now():
                     # Issue 667: the box keeps this Messenger's key. Tailscale is the Wizard's sign-in, so a browser
                     # coming in through Wizard's front door (the tailnet, or the Wizard window on the box) is the owner
                     # and gets its session with no passphrase, on every device. Anything else reaching this port from
                     # inside the box (other apps, bridges, the agent engine, a plain call to the port) is refused
                     # unless it already holds an owner session, exactly as before this change (front_door.py).
+                    # Fresh Mac: until a browser first opens it, the Wizard window on the box may come in with no tailnet
+                    # identity (before the Mac's Tailscale sign-in, wizard-local-routes app_location sends none), as it
+                    # could make the first address before (_box_setup_door). The first full session claims the key.
                     current=self._session()
                     if current is None or current.get('setup_only'):
-                        if not self._front_door():
+                        if not self._front_door() and not (not (self.service.box_key.claimed() or self.service.auth.opened()) and self._box_setup_door()):
                             raise EngineError('device_not_signed_in','Open Messenger from your Wizard',401)
                         self._origin()
                         with self.service.setup_lock:
                             self._box_unlock()
                             token,session=self.service.auth.create()
+                            self.service.box_key.claim()
                             self.pending_cookie=self._cookie(token)
                         return self._session_result(session)
                     if self.service.engine.status().get('state')!='ready':
@@ -1141,6 +1194,9 @@ class ViewHandler(Handler):
             self._authorize()
             return 200,{'ok':True,'result':messenger_addresses.resolve(self._body().get('address'))}
         if path=='/api/setup' and method=='POST':
+            # Issue 667: on a box-kept Wizard only the box makes the address (box_setup); a browser's own key is never
+            # the vault's, so a view's create can't strand an address again.
+            if not self.headers.get('Authorization') and box_mode(self.service): self._box_setup_now()
             self._authorize(); payload=self._body()
             if payload.get('action')=='import':
                 raise EngineError('unsupported_action','Use a new dedicated Messenger address in this release',400)
@@ -1243,6 +1299,11 @@ def keep_unlocked(service, interval=60):
     # chats keep arriving after a restart before the owner's browser comes back. That never opens a session.
     box = getattr(service, 'box_key', None)
     while True:
+        try:
+            # Issue 667: a fresh box makes its own address at first start, before anyone opens Messenger.
+            box_setup(service)
+        except Exception:
+            pass  # tried again next round and on the next open
         try:
             trusted = service.trusted_owner.enabled and service.trusted_owner.path.exists()
             kept = not service.trusted_owner.enabled and box is not None and box.exists() and not first_setup_needs_link(service)

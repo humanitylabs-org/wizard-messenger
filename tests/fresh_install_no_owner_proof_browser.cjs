@@ -16,7 +16,9 @@ os.environ['MESSENGER_COOKIE_SECURE'] = '0'
 from pathlib import Path
 from web import ViewServer
 from test_web import FakeEngine, TOKEN
+import tempfile
 class Engine(FakeEngine):
+    data = tempfile.mkdtemp()   # persistent data, as on a real box: the box keeps the key (issue 667)
     def dispatch(self, *a, **k): return {}
 server = ViewServer(('127.0.0.1', 0), Engine(), TOKEN, [])
 server.static_root = Path(${JSON.stringify(path.join(__dirname, '..', 'static'))})
@@ -33,7 +35,8 @@ server.serve_forever()
     await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}}; });
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    const unlock = process.env.BEFORE ? null : page.waitForResponse(r => r.url().endsWith('/api/view/unlock'));
+    const keyed = [];   // Issue 667: the view never sends a vault key now; the box made the address before it asked
+    page.on('request', r => { if (/\/api\/(setup|view\/unlock)$/.test(r.url())) keyed.push(r.url()); });
     await page.goto(`http://127.0.0.1:${port}/`);
     if (process.env.BEFORE) {
       await page.waitForFunction(() => /setup link|reach Messenger/.test(document.getElementById('gate-description')?.textContent || ''), null, {timeout: 15000});
@@ -43,8 +46,8 @@ server.serve_forever()
     }
     // Issue 667: no passphrase on a Wizard without owner proof either: the box keeps a random key, Messenger creates
     // its address by itself and opens (tests/fresh_wizard_no_passphrase_browser.cjs covers restarts).
-    assert.equal((await unlock).status(), 200, 'the box-kept key opens Messenger');
     await page.waitForFunction(() => document.getElementById('gate').hidden === true, null, {timeout: 15000});
+    assert.deepEqual(keyed, [], 'no key from the view: the box made the address');
     assert.doesNotMatch(await page.locator('#gate-description').textContent(), /setup link/i);
     assert.equal(await page.locator('#passphrase').isVisible(), false, 'no passphrase box');
     await page.screenshot({path: path.join(out, 'fresh-install-no-owner-proof-after.png')});

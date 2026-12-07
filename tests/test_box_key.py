@@ -24,7 +24,7 @@ AGENT_SERVICE = 'wizard-agent-service_wizardapps-wizard-agent-service-1.wizard-g
 class VaultEngine:
     """A vault that is locked after every restart and opens only with the key it was created with."""
     relays = []
-    def __init__(self, data): self.data = Path(data); self.open = False; self.unlocks = 0
+    def __init__(self, data): self.data = Path(data); self.open = False; self.unlocks = 0; self.creates = 0; self.asides = 0
     # The vault's key lives for the test process (outlives a server restart), never on disk.
     VAULTS = {}
     def _vault(self): return self.VAULTS.get(str(self.data))
@@ -33,8 +33,10 @@ class VaultEngine:
         return {'state': 'ready' if self.open else 'locked', 'account_configured': True}
     def setup_with_proof(self, body):
         if body['action'] == 'create' and self._vault() is None:
-            self.VAULTS[str(self.data)] = body['vault_password']; self.open = True
+            self.VAULTS[str(self.data)] = body['vault_password']; self.open = True; self.creates += 1
             return self.status(), True
+        if body['action'] == 'create' and not self.open and body.get('vault_password') == self._vault():
+            self.open = True; return self.status(), True
         return self.setup(body), False
     def setup(self, body):
         if body['action'] == 'lock': self.open = False
@@ -42,6 +44,9 @@ class VaultEngine:
             self.open = True; self.unlocks += 1
         else: raise EngineError('vault_unlock_failed', 'Invalid passphrase', 401)
         return self.status()
+    def set_aside(self):
+        self.VAULTS.pop(str(self.data), None); self.open = False; self.asides += 1
+    def stranded_vault(self): return False
     def identity(self): return {'identity': None}
     def contacts(self): return {'contacts': []}
     def lock(self): pass
@@ -80,43 +85,110 @@ class BoxKeyHTTP(unittest.TestCase):
         if set_cookie: cookie = set_cookie.split(';', 1)[0]
         return status, data, cookie
 
-    def first_setup(self):
-        """What the view does on a fresh Wizard: keyless create with a random key, then unlock asking to remember."""
-        s, d, _ = self.request('GET', '/api/view/trusted-owner', headers=TAILNET)
+    def first_setup(self, headers=TAILNET):
+        """What the view does on a fresh Wizard now: it asks, and the box has made (or makes) the address itself."""
+        s, d, _ = self.request('GET', '/api/view/trusted-owner', headers=headers)
         self.assertEqual((s, d['result']), (200, {'enabled': True, 'remembered': True, 'box': True}))
-        s, d, cookie = self.request('GET', '/api/view/session', headers=TAILNET)
-        self.assertEqual(s, 200, d); csrf = d['result']['csrf_token']
-        s, d, _ = self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, cookie, csrf, headers=TAILNET)
-        self.assertEqual(s, 200, d)
-        s, d, cookie = self.request('POST', '/api/view/unlock', {'vault_password': KEY, 'remember_wizard': True}, cookie, headers=TAILNET)
-        self.assertEqual(s, 200, d)
+        s, d, cookie = self.request('GET', '/api/view/session', headers=headers)
+        self.assertEqual(s, 200, d); self.assertTrue(cookie)
         return cookie
 
-    def test_fresh_wizard_keeps_the_key_and_opens_after_restart_with_no_passphrase(self):
-        cookie = self.first_setup()
+    def strand(self, lost='the key only a closed view knew'):
+        """The fresh-Mac failure as it was left on disk by 0.2.0-unified.16.210/16.211: the view got its setup-only
+        session and created the address with its random key, then was cancelled (window hidden, reopened, reloaded)
+        before its unlock asked the box to keep that key. Nobody holds the key now."""
+        token, _ = self.server.auth.create(owner_setup=True)
+        self.engine.VAULTS[str(self.data)] = lost
+        self.server.auth.remember_password(lost)
+        self.assertFalse((self.data / 'box-unlock.json').exists())
+        return 'wizard_messenger_session=' + token
+
+    def assertOwnerHome(self, cookie):
+        s, d, _ = self.request('GET', '/api/status', cookie=cookie)
+        self.assertEqual((s, d['result']['state']), (200, 'ready'), d)
+        s, d, _ = self.request('GET', '/api/contacts', cookie=cookie)   # what a setup-only session never reads
+        self.assertEqual(s, 200, d)
+
+    def test_a_box_opened_before_this_release_stays_closed_to_a_plain_call(self):
+        """16.210/16.211 boxes have a kept key and owner sessions but no box-claimed marker: still claimed."""
+        self.first_setup(); self.server.box_key.forget_claim(); self.start()
+        s, d, cookie = self.request('GET', '/api/view/session', headers={'Origin': None})
+        self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in')); self.assertIsNone(cookie)
+
+    def test_a_fresh_box_makes_its_own_address_with_no_browser(self):
+        """First launch with nobody at the screen: the box makes the key, keeps it (0600) and makes the address."""
+        from web import keep_unlocked
+        with patch('web.time.sleep', side_effect=StopIteration):
+            with self.assertRaises(StopIteration): keep_unlocked(self.server)
         kept = self.data / 'box-unlock.json'
-        self.assertTrue(kept.exists())
-        self.assertEqual(stat.S_IMODE(kept.stat().st_mode), 0o600)
+        self.assertTrue(kept.exists()); self.assertEqual(stat.S_IMODE(kept.stat().st_mode), 0o600)
+        self.assertEqual(self.engine.status()['state'], 'ready'); self.assertEqual(self.engine.creates, 1)
+        self.assertTrue(self.server.auth.credential); self.assertEqual(self.server.auth.sessions, {})
+        self.start()
+        with patch('web.time.sleep', side_effect=StopIteration):
+            with self.assertRaises(StopIteration): keep_unlocked(self.server)
+        self.assertEqual((self.engine.status()['state'], self.engine.creates), ('ready', 0))   # reopened, not remade
+
+    def test_the_fresh_mac_stranded_by_a_cancelled_first_setup_opens_with_no_passphrase(self):
+        """Miguel's new Mac (7 Dec, 16.21x): Inbox skeletons and "Finish setup or unlock with your passphrase first".
+        After the update and a restart the same window (its setup-only cookie, no tailnet identity yet) opens home."""
+        window = self.strand(); self.start()
+        s, d, _ = self.request('GET', '/api/view/trusted-owner')
+        self.assertEqual((s, d.get('result')), (200, {'enabled': True, 'remembered': True, 'box': True}), d)
+        s, d, cookie = self.request('GET', '/api/view/session', cookie=window)
+        self.assertEqual(s, 200, d); self.assertTrue(cookie)
+        self.assertOwnerHome(cookie)
+        self.assertEqual(self.engine.asides, 1)
+        self.assertTrue((self.data / 'box-unlock.json').exists())
+        for _ in range(2):   # and after every restart, with no passphrase
+            self.start()
+            s, d, _ = self.request('GET', '/api/view/session', cookie=cookie)
+            self.assertEqual(s, 200, d); self.assertOwnerHome(cookie)
+        self.assertEqual(self.engine.asides, 0)
+
+    def test_the_fresh_mac_opens_in_any_request_order(self):
+        """The boot answer, the session first, or two windows at once: one address, every window home."""
+        s, d, cookie = self.request('GET', '/api/view/boot')
+        self.assertEqual(s, 200, d)
+        answers = d['result']['answers']
+        self.assertEqual(answers['api/view/trusted-owner']['status'], 200, answers)
+        self.assertEqual(answers['api/view/session']['status'], 200, answers)
+        self.assertEqual(answers['api/status']['body']['result']['state'], 'ready')
+        self.assertOwnerHome(cookie)
+        self.start()
+        results = []
+        def open_one(): results.append(self.request('GET', '/api/view/session', headers=TAILNET))
+        threads = [threading.Thread(target=open_one) for _ in range(4)]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        self.assertEqual([r[0] for r in results], [200] * 4)
+        for r in results: self.assertOwnerHome(r[2])
+
+    def test_a_view_can_no_longer_make_the_address_with_its_own_key(self):
+        """A setup-only cookie from before the update (or any view) cannot create with a key the box doesn't keep."""
+        old = 'wizard_messenger_session=' + self.server.auth.create(owner_setup=True)[0]
+        s, d, _ = self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, old,
+                               self.server.auth.lookup(old.split('=', 1)[1])['csrf'])
+        self.assertNotEqual(s, 200)
+        self.assertTrue((self.data / 'box-unlock.json').exists())
+        self.assertNotEqual(self.engine._vault(), KEY)
+
+    def test_fresh_wizard_opens_after_restart_with_no_passphrase(self):
+        cookie = self.first_setup()
         self.start()  # restart: vault locked, same data
         self.assertEqual(self.engine.status()['state'], 'locked')
         s, d, _ = self.request('GET', '/api/view/session', cookie=cookie)
         self.assertEqual(s, 200, d)
-        self.assertEqual(self.engine.status()['state'], 'ready')
-        s, d, _ = self.request('GET', '/api/status', cookie=cookie)
-        self.assertEqual((s, d['result']['state']), (200, 'ready'))
-        # Another restart: the same browser opens again, its session renewed, still no passphrase.
+        self.assertOwnerHome(cookie)
         self.start()
         s, d, _ = self.request('GET', '/api/view/session', cookie=cookie)
-        self.assertEqual(s, 200, d)
-        s, d, _ = self.request('GET', '/api/identity', cookie=cookie)
         self.assertEqual(s, 200, d)
         s, d, _ = self.request('GET', '/api/view/trusted-owner')
         self.assertEqual(d['result']['box'], True)   # kept key: the view never shows a passphrase box
 
     def test_a_caller_without_the_owners_session_never_gets_in(self):
-        """The tester's second fail: one plain GET with no cookie (another app's container, a bridge, a local
-        process) got a full owner session from the kept key. Without Wizard's front door it is refused and the vault
-        stays shut: a plain call to the port carries no tailnet identity, and two identities are never trusted."""
+        """Once the owner opened it, one plain GET with no cookie (another app, a bridge, a local process) gets no
+        session: a plain call to the port carries no tailnet identity, and two identities are never trusted."""
         self.first_setup(); self.start()
         for headers in ({'Origin': None}, {}, {'Origin': None, 'Sec-Fetch-Site': 'same-origin'}, {'Tailscale-User-Login': ' '}):
             s, d, cookie = self.request('GET', '/api/view/session', headers=headers)
@@ -126,7 +198,6 @@ class BoxKeyHTTP(unittest.TestCase):
             self.assertNotIn('csrf_token', json.dumps(d)); self.assertIsNone(cookie)
             s, d, _ = self.request('GET', '/api/identity', headers=headers)
             self.assertEqual(s, 401, d)
-        self.assertEqual(self.engine.status()['state'], 'locked')
         self.assertEqual(self.engine.unlocks, 0)
 
     def test_two_tailnet_identities_are_never_trusted(self):
@@ -138,20 +209,14 @@ class BoxKeyHTTP(unittest.TestCase):
         self.assertEqual(response.status, 401); self.assertIsNone(response.getheader('Set-Cookie'))
 
     def test_every_tailnet_device_opens_with_no_passphrase_also_after_a_restart(self):
-        """Miguel's acceptance: the paired phone (a second device, no Messenger cookie) opens Messenger with no
-        passphrase, also after a restart. Tailscale Serve is what vouches for it."""
         self.first_setup(); self.start()
         for _ in range(2):
             s, d, phone = self.request('GET', '/api/view/session', headers=TAILNET)
             self.assertEqual(s, 200, d); self.assertTrue(d['result']['authenticated']); self.assertTrue(phone)
-            self.assertEqual(self.engine.status()['state'], 'ready')
-            s, d, _ = self.request('GET', '/api/identity', cookie=phone)
-            self.assertEqual(s, 200, d)
+            self.assertOwnerHome(phone)
             self.start()
 
     def test_the_wizard_window_on_the_box_opens_with_no_passphrase(self):
-        """The Mac window (and the shell over ssh) reaches Messenger through the Agent Service's local app route on
-        the gateway network: Docker names that caller, and only the Agent Service counts."""
         self.first_setup(); self.start()
         with patch('front_door.host_side', return_value=False), patch('front_door.reverse_name', return_value=AGENT_SERVICE):
             s, d, window = self.request('GET', '/api/view/session')
@@ -160,71 +225,49 @@ class BoxKeyHTTP(unittest.TestCase):
 
     def test_other_callers_inside_the_box_are_refused(self):
         """Other apps (link networks), Messenger's own bridges and sign-in browser, the agent engine on the gateway
-        network, and a container that named itself like the Agent Service but sits on a link network."""
-        self.first_setup(); self.start()
-        for name in ('hermes-agent_wizardapps-hermes-agent-engine-1.wizard-gw-messenger',
-                     'hermes-agent_wizardapps-hermes-agent-1.wizard-gw-messenger',
-                     'contacts_wizardapps-contacts-1.wizard-link-contacts--messenger',
-                     'wizard-agent-service_x-wizard-agent-service-1.wizard-link-evil--messenger',
-                     'messenger_wizardapps-mautrix-whatsapp-1.matrix-lane', 'messenger_wizardapps-signin-browser-1', ''):
-            with patch('front_door.host_side', return_value=False), patch('front_door.reverse_name', return_value=name):
-                for headers in ({}, TAILNET):
-                    s, d, cookie = self.request('GET', '/api/view/session', headers=headers)
-                    self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in'), name)
-                    self.assertIsNone(cookie)
-        self.assertEqual(self.engine.status()['state'], 'locked')
+        network, and a container that named itself like the Agent Service but sits on a link network: also on a
+        fresh box, where the box has made the address but nobody opened it yet."""
+        for opened in (False, True):
+            if opened: self.first_setup(); self.start()
+            for name in ('hermes-agent_wizardapps-hermes-agent-engine-1.wizard-gw-messenger',
+                         'hermes-agent_wizardapps-hermes-agent-1.wizard-gw-messenger',
+                         'contacts_wizardapps-contacts-1.wizard-link-contacts--messenger',
+                         'wizard-agent-service_x-wizard-agent-service-1.wizard-link-evil--messenger',
+                         'messenger_wizardapps-mautrix-whatsapp-1.matrix-lane', 'messenger_wizardapps-signin-browser-1', ''):
+                with patch('front_door.host_side', return_value=False), patch('front_door.reverse_name', return_value=name):
+                    for headers in ({}, TAILNET):
+                        s, d, cookie = self.request('GET', '/api/view/session', headers=headers)
+                        self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in'), name)
+                        self.assertIsNone(cookie)
+            self.assertFalse(self.server.box_key.claimed()) if not opened else None
 
-    def test_a_fresh_install_keeps_no_key_for_a_caller_outside_the_front_door(self):
-        """Only the box's own side may hand the box a new Messenger's key; a container on Messenger's networks (another
-        app, a bridge) sees the old passphrase setup (never an address made with a key nobody holds)."""
-        with patch('front_door.host_side', return_value=False), \
-                patch('front_door.reverse_name', return_value='contacts_wizardapps-contacts-1.wizard-link-contacts--messenger'):
-            s, d, _ = self.request('GET', '/api/view/trusted-owner')
-            self.assertEqual(s, 403)
-            s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
-            self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, cookie, csrf)
-            s, d, _ = self.request('POST', '/api/view/unlock', {'vault_password': KEY, 'remember_wizard': True}, cookie)
-        self.assertEqual((s, d['error']['code']), (403, 'owner_only'))
-        self.assertFalse((self.data / 'box-unlock.json').exists())
-
-    def test_the_mac_window_before_its_tailscale_sign_in_sets_up_with_no_passphrase(self):
+    def test_the_mac_window_before_its_tailscale_sign_in_opens_with_no_passphrase(self):
         """A new Mac installs Messenger at first launch, before any Tailscale sign-in. Its window then reaches the
         app's loopback port with no identity header (try-wizard wizard-local-routes app_location). The first open
-        makes the address with a box-kept key, and that window keeps opening after restarts with its own session.
-        A cookieless plain call to the port is still refused afterwards, while a tailnet device gets in."""
-        s, d, _ = self.request('GET', '/api/view/trusted-owner')
-        self.assertEqual((s, d['result']), (200, {'enabled': True, 'remembered': True, 'box': True}))
-        s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
-        s, d, _ = self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, cookie, csrf)
-        self.assertEqual(s, 200, d)
-        s, d, window = self.request('POST', '/api/view/unlock', {'vault_password': KEY, 'remember_wizard': True}, cookie)
-        self.assertEqual(s, 200, d)
-        self.assertTrue((self.data / 'box-unlock.json').exists())
+        gets the owner's session; that window keeps opening after restarts with its own session. A cookieless plain
+        call to the port is refused afterwards, while a tailnet device gets in."""
+        window = self.first_setup(headers={})
+        self.assertTrue(self.server.box_key.claimed())
         for _ in range(2):
             self.start()
             s, d, _ = self.request('GET', '/api/view/session', cookie=window)
             self.assertEqual(s, 200, d)
-            s, d, _ = self.request('GET', '/api/identity', cookie=window)
-            self.assertEqual(s, 200, d)
+            self.assertOwnerHome(window)
         self.start()
         s, d, cookie = self.request('GET', '/api/view/session', headers={'Origin': None})
         self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in')); self.assertIsNone(cookie)
         s, d, phone = self.request('GET', '/api/view/session', headers=TAILNET)
         self.assertEqual(s, 200, d); self.assertTrue(phone)
 
-    def test_a_setup_only_session_is_never_raised_to_the_owners(self):
-        """A setup-only session handed out before the address existed (another tab, another caller) stays setup-only."""
-        s, d, early = self.request('GET', '/api/view/session')
-        self.assertEqual(s, 200, d)
+    def test_a_setup_only_session_is_never_raised_without_the_front_door(self):
+        """After the owner opened it, a leftover setup-only cookie on a plain call stays outside."""
+        early = 'wizard_messenger_session=' + self.server.auth.create(owner_setup=True)[0]
         self.first_setup(); self.start()
         s, d, cookie = self.request('GET', '/api/view/session', cookie=early)
         self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in'))
         self.assertEqual(self.engine.status()['state'], 'locked')
 
-
     def test_the_box_opens_the_vault_by_itself_after_a_restart(self):
-        """Chats keep arriving after a restart before the owner's browser is back: keep_unlocked opens the vault
-        from the kept key without making any session."""
         from web import keep_unlocked
         self.first_setup(); self.start()
         sessions = len(self.server.auth.sessions)
@@ -233,22 +276,33 @@ class BoxKeyHTTP(unittest.TestCase):
         self.assertEqual(self.engine.status()['state'], 'ready')
         self.assertEqual(len(self.server.auth.sessions), sessions)
 
-    def test_an_owners_own_passphrase_is_never_stored_and_still_asked(self):
-        s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
+    def test_an_owners_own_passphrase_is_never_touched(self):
+        """An owner who chose a passphrase before (Stable) and opened Messenger with it keeps it: never set aside,
+        never stored, still asked."""
         password = 'my own sixteen chars'
-        self.request('POST', '/api/setup', {'action': 'create', 'vault_password': password}, cookie, csrf)
-        s, d, cookie = self.request('POST', '/api/view/unlock', {'vault_password': password}, cookie)
-        self.assertEqual(s, 200, d)
-        self.assertFalse((self.data / 'box-unlock.json').exists())
-        # Later asking the box to keep it (full session, not the first setup) is refused.
-        s, d, _ = self.request('POST', '/api/view/unlock', {'vault_password': password, 'remember_wizard': True}, cookie)
-        self.assertEqual((s, d['error']['code']), (403, 'owner_only'))
-        self.assertFalse((self.data / 'box-unlock.json').exists())
+        self.engine.VAULTS[str(self.data)] = password
+        self.server.auth.remember_password(password)
+        self.server.auth.create(owner_setup=True); self.server.auth.create()   # it was opened with the passphrase
         self.start()
         s, d, _ = self.request('GET', '/api/view/trusted-owner')
         self.assertEqual(s, 403)
         s, d, _ = self.request('GET', '/api/view/session')
         self.assertEqual((s, d['error']['code']), (401, 'session_unlock_required'))
+        self.assertFalse((self.data / 'box-unlock.json').exists())
+        self.assertEqual((self.engine._vault(), self.engine.asides), (password, 0))
+        s, d, cookie = self.request('POST', '/api/view/unlock', {'vault_password': password})
+        self.assertEqual(s, 200, d)
+        s, d, _ = self.request('POST', '/api/view/unlock', {'vault_password': password, 'remember_wizard': True}, cookie)
+        self.assertEqual((s, d['error']['code']), (403, 'owner_only'))
+        self.assertFalse((self.data / 'box-unlock.json').exists())
+
+    def test_a_passphrase_owner_with_no_live_session_is_never_touched(self):
+        self.engine.VAULTS[str(self.data)] = 'my own sixteen chars'
+        self.server.auth.remember_password('my own sixteen chars')
+        self.start()
+        s, d, _ = self.request('GET', '/api/view/session')
+        self.assertEqual((s, d['error']['code']), (401, 'session_unlock_required'))
+        self.assertEqual(self.engine.asides, 0); self.assertFalse((self.data / 'box-unlock.json').exists())
 
     def test_a_bearer_never_gets_a_box_session(self):
         self.first_setup(); self.start()
@@ -263,6 +317,7 @@ class BoxKeyHTTP(unittest.TestCase):
             self.assertEqual(s, 403)
             s, d, _ = self.request('GET', '/api/view/session')
             self.assertEqual((s, d['error']['code']), (401, 'setup_link_required'))
+        self.assertFalse((self.data / 'box-unlock.json').exists())
 
     def test_another_site_gets_no_box_session(self):
         self.first_setup(); self.start()
@@ -293,6 +348,24 @@ class FrontDoor(unittest.TestCase):
                      'wizard-agent-service_x-wizard-agent-service-1.wizard-link-a--messenger',
                      'wizard-agent-service_x-wizard-agent-service-1', 'evil-wizard-agent-service-1.wizard-gw-x.evil'):
             self.assertIsNone(front_door.AGENT_SERVICE.fullmatch(name), name)
+
+
+class SetAside(unittest.TestCase):
+    def test_the_real_engine_sets_a_stranded_address_aside_and_keeps_it(self):
+        from engine import MarmotEngine
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'MESSENGER_WND_GUARD': '0', 'XDG_RUNTIME_DIR': d + '/run'}):
+            e = MarmotEngine(d)
+            (Path(d) / 'keyrings').mkdir(); (Path(d) / 'keyrings' / 'login.keyring').write_text('sealed')
+            self.assertTrue(e.stranded_vault())
+            (Path(d) / 'identity-public.json').write_text('{}'); (e.home / 'db').write_text('x')
+            self.assertFalse(e.stranded_vault())   # a finished address is never a stranded vault
+            self.assertTrue(e.status()['account_configured'])
+            aside = e.set_aside()
+            self.assertFalse(e.status()['account_configured'])
+            self.assertTrue(e.home.is_dir()); self.assertEqual(list(e.home.iterdir()), [])
+            self.assertEqual((aside / 'keyrings' / 'login.keyring').read_text(), 'sealed')
+            self.assertEqual((aside / 'marmot' / 'db').read_text(), 'x')
+            self.assertEqual(stat.S_IMODE(aside.stat().st_mode), 0o700)
 
 
 if __name__ == '__main__':

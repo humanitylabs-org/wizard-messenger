@@ -6,7 +6,10 @@
 //  3. a second device on the owner's tailnet (Tailscale Serve's identity header, no Messenger cookie) opens with no
 //     passphrase too; a browser with no tailnet identity gets a plain card, no passphrase box, and a plain GET with no
 //     cookie (another app, a bridge, a local process on the port) is refused;
-//  4. an owner who chose a passphrase before (no box-kept key) still gets the passphrase box, unchanged.
+//  4. an owner who chose a passphrase before (no box-kept key) still gets the passphrase box, unchanged;
+//  5. Miguel's fresh Mac (7 Dec, 16.210/16.211): its first setup made the address with the view's key and broke off
+//     before the box kept it, so the Inbox showed skeletons and "Finish setup or unlock with your passphrase first".
+//     The same window (its setup-only cookie, no tailnet identity: the Mac before its Tailscale sign-in) opens home.
 // PLAYWRIGHT_MODULE=<playwright> PYTHON=<venv python> node tests/fresh_wizard_no_passphrase_browser.cjs [outdir]
 // BEFORE=1 only takes the first-open screenshot (REPO_DIR=<main checkout> shows the old passphrase card).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -50,6 +53,12 @@ class Engine:
     def contacts(self): return {'contacts': []}
     def dispatch(self, *a, **k): return {}
     def lock(self): pass
+    def set_aside(self): os.replace(data / 'vault.json', data / 'vault-set-aside.json'); self.open = False
+if len(sys.argv) > 3:   # the fresh Mac left by 16.210/16.211 (issue 667): see step 5
+    from web import BrowserAuth
+    (data / 'vault.json').write_text(json.dumps({'key': 'a key only a closed view knew'}))
+    auth = BrowserAuth(data / 'browser-auth.json'); token, _ = auth.create(owner_setup=True)
+    auth.remember_password('a key only a closed view knew'); print(token, flush=True); sys.exit(0)
 server = ViewServer(('127.0.0.1', int(sys.argv[2])), Engine(), TOKEN, [])
 server.static_root = Path(${JSON.stringify(path.join(repo, 'static'))})
 print(server.server_port, flush=True)
@@ -141,6 +150,32 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     await page3.locator('#passphrase').waitFor({state: 'visible', timeout: 15000});
     assert.match(await page3.locator('#gate-title').textContent(), /Unlock/);
     console.log('ok 4 an existing passphrase owner keeps the unlock box');
+    // 5. The stranded fresh Mac.
+    await stop(stage);
+    const mac = fs.mkdtempSync(path.join(os.tmpdir(), 'msg667-mac-'));
+    const strand = spawn(process.env.PYTHON || 'python3', ['-c', STAGE, mac, '0', 'strand'], {cwd: repo, stdio: ['ignore', 'pipe', 'inherit'], env: {...process.env, PYTHONPATH: `${repo}:${__dirname}`}});
+    const cookie = await new Promise(r => { let o = ''; strand.stdout.on('data', d => o += d); strand.once('exit', () => r(o.trim())); });
+    const before = JSON.parse(fs.readFileSync(path.join(mac, 'browser-auth.json'))).credential;
+    stage = await start(mac, port);
+    const macCtx = await context({});
+    await macCtx.addCookies([{name: 'wizard_messenger_session', value: cookie, url: `http://127.0.0.1:${port}/`}]);
+    const macPage = await macCtx.newPage(), red = [];
+    macPage.on('pageerror', e => errors.push(e.message));
+    macPage.on('response', async r => { if (r.status() === 403) { try { if (/passphrase first/.test(await r.text())) red.push(r.url()); } catch { /* body gone */ } } });
+    w = watch(macPage); await macPage.goto(`http://127.0.0.1:${port}/`); await home(macPage);
+    await macPage.waitForTimeout(2500); w.stop();
+    assert.equal(w.seen.passphrase, false, 'no passphrase box on the stranded Mac');
+    assert.deepEqual(red, [], 'no "Finish setup or unlock with your passphrase first"');
+    assert.doesNotMatch(await macPage.locator('body').innerText(), /passphrase first/);
+    assert.notEqual(JSON.parse(fs.readFileSync(path.join(mac, 'browser-auth.json'))).credential.digest, before.digest, 'a new address with a kept key');
+    assert.equal(fs.existsSync(path.join(mac, 'vault-set-aside.json')), true, 'the stranded address is kept, set aside');
+    assert.equal(fs.existsSync(path.join(mac, 'box-unlock.json')), true);
+    await macPage.screenshot({path: path.join(out, 'fresh-mac-stranded-after.png')});
+    await stop(stage); stage = await start(mac, port);
+    w = watch(macPage); await macPage.reload(); await home(macPage); w.stop();
+    assert.equal(w.seen.passphrase, false);
+    fs.rmSync(mac, {recursive: true, force: true});
+    console.log('ok 5 the stranded fresh Mac window opens home, also after a restart');
     assert.deepEqual(errors, []);
     console.log('PASS fresh_wizard_no_passphrase_browser');
   } finally { await browser.close(); await stop(stage).catch(() => {}); fs.rmSync(data, {recursive: true, force: true}); }

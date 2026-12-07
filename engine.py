@@ -482,6 +482,25 @@ class MarmotEngine:
                 pass
             self._stop_keyring()
 
+    def stranded_vault(self):
+        """True when a vault provider file exists but no address was ever finished (no identity marker)."""
+        keyrings = self.data / 'keyrings'
+        return not self.marker.exists() and keyrings.is_dir() and any(keyrings.iterdir())
+
+    def set_aside(self):
+        """Issue 667: move an address whose vault key nobody holds out of the way (never delete it), so the box can
+        make a new one with a key it keeps. Only web.box_setup calls this, for a first setup that never finished."""
+        with self._writing():
+            self.lock()
+            aside = self.data / ('stranded-setup-%d' % int(time.time()))
+            aside.mkdir(mode=0o700)
+            for name in ('marmot', 'keyrings', 'identity-public.json', 'keys-pending'):
+                path = self.data / name
+                if path.exists() or path.is_symlink():
+                    os.replace(path, aside / name)
+            self.home.mkdir(exist_ok=True, mode=0o700)
+            return aside
+
     def contacts(self):
         self._require_ready()
         with self._db() as db:
