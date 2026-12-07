@@ -1068,17 +1068,17 @@ class ViewHandler(Handler):
                     return self._session_result(session)
                 if (not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self.service.auth.credential
                         and self.service.box_key.exists() and not first_setup_needs_link(self.service)):
-                    # Issue 667: the box keeps this Messenger's key. A restart (vault locked) or a new browser (no
-                    # cookie) opens with no passphrase, like a trusted Wizard; Wizard's sign-in is the lock.
+                    # Issue 667: the box keeps this Messenger's key, but nothing on a Wizard without the owner proof
+                    # tells the owner apart from another app, a bridge or a local process reaching this port. So the
+                    # kept key only reopens the vault for a browser that already holds its own owner session (the
+                    # one that set Messenger up, renewed on every open). It never mints a session: a caller without
+                    # one (or with a setup-only one) is refused, exactly as before this change.
                     current=self._session()
-                    if current is None or current.get('setup_only') or self.service.engine.status().get('state')!='ready':
-                        if current is None: self._origin()
+                    if current is None or current.get('setup_only'):
+                        raise EngineError('device_not_signed_in','Open Messenger on the device you set it up on',401)
+                    if self.service.engine.status().get('state')!='ready':
                         with self.service.setup_lock:
                             self._box_unlock()
-                            if current is None or current.get('setup_only'):
-                                token,session=self.service.auth.create()
-                                self.pending_cookie=self._cookie(token)
-                                return self._session_result(session)
                 # Nothing to unlock before the first address exists: a setup-only session just keeps going.
                 if self.service.trusted_owner.enabled and self.service.auth.credential and self.service.engine.status().get('state')!='ready':
                     with self.service.setup_lock:
@@ -1216,12 +1216,17 @@ def keep_unlocked(service, interval=60):
     Open the vault at start (and again if it ever closes) from the remembered envelope, so
     chats, notifications and the inbox mirror work before anyone opens the screen.
     Agent access is still decided only by the owner's agent-access mode."""
+    # Issue 667: a Messenger whose key the box keeps (BoxKey, no owner proof) opens its vault the same way, so its
+    # chats keep arriving after a restart before the owner's browser comes back. That never opens a session.
+    box = getattr(service, 'box_key', None)
     while True:
         try:
-            if service.auth.credential and service.trusted_owner.path.exists() \
+            trusted = service.trusted_owner.enabled and service.trusted_owner.path.exists()
+            kept = not service.trusted_owner.enabled and box is not None and box.exists() and not first_setup_needs_link(service)
+            if service.auth.credential and (trusted or kept) \
                     and service.engine.status().get('state') != 'ready':
                 with service.setup_lock:
-                    password = service.trusted_owner.password(service.auth.credential)
+                    password = service.trusted_owner.password(service.auth.credential) if trusted else box.password()
                     if password is not None:
                         service.auth.verify_password(password)
                         if service.engine.status().get('state') != 'ready':
@@ -1263,7 +1268,7 @@ if __name__=='__main__':
         provision_owner_enrollment(server)
     from owner_unix import start_owner_hop
     owner_hop = start_owner_hop(server)
-    if server.trusted_owner.enabled:
+    if server.trusted_owner.enabled or server.box_key.path is not None:
         threading.Thread(target=keep_unlocked, args=(server,), daemon=True).start()
     if server.call_door is not None:
         # Issue 445: the guests' call-only listener (no published port; only the box's own call tunnel reaches it)

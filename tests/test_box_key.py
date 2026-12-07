@@ -66,6 +66,7 @@ class BoxKeyHTTP(unittest.TestCase):
     def request(self, method, path, body=None, cookie=None, csrf=None, headers=None):
         conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
         h = {'Connection': 'close', 'Origin': ORIGIN, **(headers or {})}
+        h = {k: v for k, v in h.items() if v is not None}  # None: send no such header (a plain curl/wget)
         if cookie: h['Cookie'] = cookie
         if csrf: h['X-Messenger-CSRF'] = csrf
         if body is not None: h['Content-Type'] = 'application/json'; body = json.dumps(body)
@@ -99,14 +100,49 @@ class BoxKeyHTTP(unittest.TestCase):
         self.assertEqual(self.engine.status()['state'], 'ready')
         s, d, _ = self.request('GET', '/api/status', cookie=cookie)
         self.assertEqual((s, d['result']['state']), (200, 'ready'))
-        # A new browser (no cookie) after another restart opens too, with a full session.
+        # Another restart: the same browser opens again, its session renewed, still no passphrase.
         self.start()
-        s, d, fresh = self.request('GET', '/api/view/session')
-        self.assertEqual(s, 200, d); self.assertTrue(fresh)
-        s, d, _ = self.request('GET', '/api/identity', cookie=fresh)
+        s, d, _ = self.request('GET', '/api/view/session', cookie=cookie)
+        self.assertEqual(s, 200, d)
+        s, d, _ = self.request('GET', '/api/identity', cookie=cookie)
         self.assertEqual(s, 200, d)
         s, d, _ = self.request('GET', '/api/view/trusted-owner')
         self.assertEqual(d['result']['box'], True)
+
+    def test_a_caller_without_the_owners_session_never_gets_in(self):
+        """The tester's second fail: one plain GET with no cookie (another app's container, a bridge, a local
+        process) got a full owner session from the kept key. Now it is refused and the vault stays shut."""
+        self.first_setup(); self.start()
+        for headers in ({'Origin': None}, {}, {'Origin': None, 'Sec-Fetch-Site': 'same-origin'}):
+            s, d, cookie = self.request('GET', '/api/view/session', headers=headers)
+            self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in'))
+            self.assertIsNone(cookie)
+            s, d, cookie = self.request('GET', '/api/view/boot', headers=headers)
+            self.assertNotIn('csrf_token', json.dumps(d)); self.assertIsNone(cookie)
+            s, d, _ = self.request('GET', '/api/identity', headers=headers)
+            self.assertEqual(s, 401, d)
+        self.assertEqual(self.engine.status()['state'], 'locked')
+        self.assertEqual(self.engine.unlocks, 0)
+
+    def test_a_setup_only_session_is_never_raised_to_the_owners(self):
+        """A setup-only session handed out before the address existed (another tab, another caller) stays setup-only."""
+        s, d, early = self.request('GET', '/api/view/session')
+        self.assertEqual(s, 200, d)
+        self.first_setup(); self.start()
+        s, d, cookie = self.request('GET', '/api/view/session', cookie=early)
+        self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in'))
+        self.assertEqual(self.engine.status()['state'], 'locked')
+
+    def test_the_box_opens_the_vault_by_itself_after_a_restart(self):
+        """Chats keep arriving after a restart before the owner's browser is back: keep_unlocked opens the vault
+        from the kept key without making any session."""
+        from web import keep_unlocked
+        self.first_setup(); self.start()
+        sessions = len(self.server.auth.sessions)
+        with patch('web.time.sleep', side_effect=StopIteration):
+            with self.assertRaises(StopIteration): keep_unlocked(self.server)
+        self.assertEqual(self.engine.status()['state'], 'ready')
+        self.assertEqual(len(self.server.auth.sessions), sessions)
 
     def test_an_owners_own_passphrase_is_never_stored_and_still_asked(self):
         s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
@@ -143,6 +179,7 @@ class BoxKeyHTTP(unittest.TestCase):
         self.first_setup(); self.start()
         s, d, cookie = self.request('GET', '/api/view/session', headers={'Origin': 'https://evil.example'})
         self.assertNotEqual(s, 200); self.assertIsNone(cookie)
+        self.assertEqual(self.engine.status()['state'], 'locked')
 
 
 if __name__ == '__main__':
