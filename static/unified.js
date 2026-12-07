@@ -897,15 +897,6 @@
     if (!choice || choice.kind === 'all') return 'all';
     return choice.kind === 'unread' ? 'unread' : 'filter';
   }
-  // A row's status dot, as AI chats': 'needs' (amber) for an unread chat waiting on you (a one-to-one chat, or a group
-  // that mentions you), 'new' (green) for any other unread chat (a group without a mention, muted, Medium or Low), ''
-  // once read.
-  function chatDot(p) {
-    if (!p || !(p.unread > 0)) return '';
-    const group = (p.identities || []).some(i => i.kind === 'group');
-    if (p.muted || p.low_priority || p.medium_priority) return 'new';
-    return !group || p.unread_mentions > 0 ? 'needs' : 'new';
-  }
   // The folded rows under All (AI chats' Snoozed and Archived): how many chats each holds. A row shows only above zero.
   function foldedCounts(rows) {
     let snoozed = 0, archived = 0;
@@ -1080,7 +1071,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, chatDot, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1509,13 +1500,9 @@
   // Issue 640 (approved, always on): html[data-messages-list] while the phone list takes AI chats' look
   // (unified.css, end).
   const mlOn = () => 'messagesList' in document.documentElement.dataset;
-  // Issue 655 (app switch messages-phone-list): the finished phone Messages list: 48 px faces, no row marks, no count
-  // by the title, New message as a small icon in the top bar (no floating button), the bar centred with Unread's number
-  // always beside it (0 too). html[data-ml-tidy] carries it; this device keeps the box's last answer for the next paint.
-  const ML_TIDY_SWITCH = 'messages-phone-list', ML_TIDY_KEY = 'messenger.messagesPhoneList';
-  let mlTidyBox = (() => { try { return localStorage.getItem(ML_TIDY_KEY) === '1'; } catch { return false; } })();
-  const mlTidy = () => mlTidyBox && mlOn();
-  document.documentElement.toggleAttribute('data-ml-tidy', mlTidyBox);
+  // Issue 655 (approved, always on): the finished phone Messages list: 48 px faces, no row marks, no count by the
+  // title, New message as a small icon in the top bar (no floating button), the bar centred with Unread's number
+  // always beside it (0 too).
   function readMessagesList() {
     const on = messagesListWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
     if (on === mlOn()) return false;
@@ -2003,18 +1990,17 @@
       head.append(iconButton('back', 'Close search', back), field);
       requestAnimationFrame(() => field.focus());
     } else if (mlOn()) {
-      // Issue 640: one top bar as AI chats': Messages, its count as a plain grey number, Search at the right (issue 646:
-      // Filter lives in the bottom bar).
+      // Issue 640: one top bar as AI chats': Messages (issue 655, approved: no count by the title), Search at the right,
+      // then a small New message icon (issue 646: Filter lives in the bottom bar).
       head.classList.add('u-ml-head');
-      const title = node('h1', 'u-ml-title'), count = node('span', 'u-ml-count'); count.id = 'u-ml-count'; count.hidden = true;
-      title.append(node('span', 'u-ml-name', 'Messages')); if (!mlTidy()) title.append(count); // (issue 655: no count by the title)
+      const title = node('h1', 'u-ml-title');
+      title.append(node('span', 'u-ml-name', 'Messages'));
       const actions = node('div', 'u-head-actions u-ml-actions');
       const find = iconButton('search', 'Search', () => { s.search = ''; renderList(); }, 'u-ml-search'); find.dataset.wzKey = '/'; find.dataset.wzKeyLabel = 'Search chats';
       actions.append(find);
-      if (mlTidy()) { // Issue 655: New message is a small icon at the top right; it and n open the same New chat sheet.
-        const fresh = iconButton('squarepen', 'New message', () => split.on ? newMessagePane() : newChat(), 'u-ml-compose'); fresh.dataset.wzKey = 'n'; fresh.dataset.wzKeyLabel = 'New chat';
-        actions.append(fresh);
-      }
+      // Issue 655 (approved, always on): New message is a small icon at the top right; it and n open the same New chat sheet.
+      const fresh = iconButton('squarepen', 'New message', () => split.on ? newMessagePane() : newChat(), 'u-ml-compose'); fresh.dataset.wzKey = 'n'; fresh.dataset.wzKeyLabel = 'New chat';
+      actions.append(fresh);
       head.append(title, actions);
     } else if (hcRow()) {
       // Issue 514: "Human chats", then one row: the tabs (renderList puts #u-filters first in it) and four icons.
@@ -2496,9 +2482,7 @@
       b.append(node('span', 'u-ml-tab-text', text)); if (id === 'unread') { const n = node('span', 'u-ml-tab-n'); n.hidden = true; b.append(n); }
       tabs.append(b);
     }
-    const fresh = iconButton('newmsg', 'New message', () => split.on ? newMessagePane() : newChat(), 'u-ml-new');
-    fresh.dataset.wzKey = 'n'; fresh.dataset.wzKeyLabel = 'New chat';
-    dock.append(tabs); if (!mlTidy()) dock.append(fresh); // (issue 655: New message moved to the top bar)
+    dock.append(tabs); // (issue 655, approved, always on: New message lives in the top bar, not here)
     return dock;
   }
   function paintMessagesList(tabs, all) {
@@ -2508,14 +2492,12 @@
     c = barChoice();
     const tab = messagesTab(c);
     for (const b of tabs.querySelectorAll('.u-ml-tab')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-    // The count: unread chats that would ping, as the Unread tab counts them; a plain grey number, none at zero.
-    const n = all.filter(pings).length, count = $('u-ml-count');
-    if (count) { count.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; count.hidden = !n; count.setAttribute('aria-label', n ? n + ' unread' : ''); }
+    // Issue 655 (approved, always on): the unread count that would ping, as the Unread tab counts them, always shown
+    // beside Unread (Unread 0 too).
+    const n = all.filter(pings).length;
     // Issue 646: Unread carries its quiet count; Filter names the one chosen filter ([mark] Name ▴) and is selected.
     const unread = tabs.querySelector('[data-tab=unread]'), un = unread?.querySelector('.u-ml-tab-n');
-    // Issue 655: with the finished list on, the number always shows, Unread 0 too.
-    const always = mlTidy();
-    if (un) { un.textContent = n || always ? (n > 99 ? '99+' : String(n)) : ''; un.hidden = !n && !always; unread.setAttribute('aria-label', n || always ? 'Unread, ' + n + (n === 1 ? ' chat' : ' chats') : 'Unread'); }
+    if (un) { un.textContent = n > 99 ? '99+' : String(n); un.hidden = false; unread.setAttribute('aria-label', 'Unread, ' + n + (n === 1 ? ' chat' : ' chats')); }
     const pick = tabs.querySelector('.u-ml-pick'); if (!pick) return;
     const name = tab === 'filter' ? choiceName(c) : '', mark = pick.querySelector('.u-ml-pick-ic');
     mark.replaceChildren(...(name ? [choiceMark(c, barLists(all).tones)].filter(Boolean) : [])); mark.hidden = !mark.childElementCount;
@@ -2891,9 +2873,8 @@
       }
       if (p.last) top.append(node('time', 'u-when', when(p.last.timestamp)));
       if (ml) {
-        // AI chats' marks: amber when the chat needs you, green when it is new, nothing once read.
-        card.classList.add('u-ml-row'); const mark = mlTidy() ? '' : chatDot(p); // (issue 655: no row marks)
-        if (mark) { const dot = node('span', 'u-ml-dot ' + mark); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', mark === 'needs' ? 'Needs you' : 'New'); top.append(dot); }
+        // Issue 655 (approved, always on): no amber/green row marks, and no room is kept for them.
+        card.classList.add('u-ml-row');
       }
       const bottom = node('span', 'u-chat-bottom');
       if (typing) bottom.append(node('span', 'u-snippet typing', 'typing…'));
@@ -7658,10 +7639,10 @@
     $('messenger')?.classList.toggle('u-compact', view === 'compact'); drawList();
   }
   // Feature switches live on the box for the owner (api/view/switches, wizard.app-switches/1, issue 150), so the
-  // Tracker's Try it toggle, Settings and every device agree. Drafts at top (issue 133) and the Messages list in AI
-  // chats' look (issue 640) were approved and are always on now; the old per-device keys they left behind are
-  // dropped once.
-  const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList';
+  // Tracker's Try it toggle, Settings and every device agree. Drafts at top (issue 133), the Messages list in AI
+  // chats' look (issue 640) and the finished Messages list on the phone (issue 655) were approved and are always on
+  // now; the old per-device keys they left behind are dropped once.
+  const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList', ML_TIDY_KEY = 'messenger.messagesPhoneList';
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
@@ -7683,19 +7664,12 @@
     settingsSheetBox = on; syncBar();
     if (s.ready && (split.on || !s.person)) renderList();
   };
-  switchState.paints[ML_TIDY_SWITCH] = () => {
-    const on = switchState.on[ML_TIDY_SWITCH] === true;
-    if (on === mlTidyBox) return;
-    try { if (on) localStorage.setItem(ML_TIDY_KEY, '1'); else localStorage.removeItem(ML_TIDY_KEY); } catch { /* this visit only */ }
-    mlTidyBox = on; document.documentElement.toggleAttribute('data-ml-tidy', on);
-    if (s.ready && (split.on || !s.person)) renderList();
-  };
   switchState.paints[ONE_ROW_SWITCH] = () => {
     if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
     syncBar();
     if (s.ready && (split.on || !s.person)) renderList();
   };
-  try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); } catch { /* no storage */ }
+  try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
     const headers = {Accept: 'application/json'};
     if (body) Object.assign(headers, {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': csrf()});

@@ -2,7 +2,7 @@
 // node --test tests/test_messages_list.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {messagesListWanted, messagesTab, ML_TABS, chatDot, foldedCounts, filterChoice} = require('../static/unified.js');
+const {messagesListWanted, messagesTab, ML_TABS, foldedCounts, filterChoice} = require('../static/unified.js');
 
 const person = extra => ({identities: [{network: 'whatsapp', kind: 'person'}], unread: 0, ...extra});
 const group = extra => ({identities: [{network: 'telegram', kind: 'group'}], unread: 0, ...extra});
@@ -24,17 +24,6 @@ test('issue 646: All, Unread, Filter; any other one filter (Medium and Low too) 
   assert.equal(messagesTab(filterChoice('all', {net: 'line'})), 'filter');
   assert.equal(messagesTab(filterChoice('all', {type: 'groups'})), 'filter');
   assert.equal(messagesTab(null), 'all');
-});
-
-test('amber when an unread chat needs you, green when it is new, nothing once read', () => {
-  assert.equal(chatDot(person({unread: 2})), 'needs', 'a person wrote to you');
-  assert.equal(chatDot(group({unread: 1, unread_mentions: 1})), 'needs', 'a group mentions you');
-  assert.equal(chatDot(group({unread: 3})), 'new', 'a group without a mention');
-  assert.equal(chatDot(person({unread: 1, muted: true})), 'new', 'muted never needs you');
-  assert.equal(chatDot(person({unread: 1, medium_priority: true})), 'new');
-  assert.equal(chatDot(person({unread: 1, low_priority: true})), 'new');
-  assert.equal(chatDot(person({unread: 0})), '', 'read: no mark');
-  assert.equal(chatDot(null), '');
 });
 
 test('folded rows count snoozed and archived chats; zero hides them', () => {
