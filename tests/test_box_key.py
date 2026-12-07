@@ -175,15 +175,42 @@ class BoxKeyHTTP(unittest.TestCase):
         self.assertEqual(self.engine.status()['state'], 'locked')
 
     def test_a_fresh_install_keeps_no_key_for_a_caller_outside_the_front_door(self):
-        """Only the owner at the front door may hand the box a new Messenger's key; anyone else sees the old
-        passphrase setup (never an address made with a key nobody holds)."""
-        s, d, _ = self.request('GET', '/api/view/trusted-owner')
-        self.assertEqual(s, 403)
-        s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
-        self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, cookie, csrf)
-        s, d, _ = self.request('POST', '/api/view/unlock', {'vault_password': KEY, 'remember_wizard': True}, cookie)
+        """Only the box's own side may hand the box a new Messenger's key; a container on Messenger's networks (another
+        app, a bridge) sees the old passphrase setup (never an address made with a key nobody holds)."""
+        with patch('front_door.host_side', return_value=False), \
+                patch('front_door.reverse_name', return_value='contacts_wizardapps-contacts-1.wizard-link-contacts--messenger'):
+            s, d, _ = self.request('GET', '/api/view/trusted-owner')
+            self.assertEqual(s, 403)
+            s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
+            self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, cookie, csrf)
+            s, d, _ = self.request('POST', '/api/view/unlock', {'vault_password': KEY, 'remember_wizard': True}, cookie)
         self.assertEqual((s, d['error']['code']), (403, 'owner_only'))
         self.assertFalse((self.data / 'box-unlock.json').exists())
+
+    def test_the_mac_window_before_its_tailscale_sign_in_sets_up_with_no_passphrase(self):
+        """A new Mac installs Messenger at first launch, before any Tailscale sign-in. Its window then reaches the
+        app's loopback port with no identity header (try-wizard wizard-local-routes app_location). The first open
+        makes the address with a box-kept key, and that window keeps opening after restarts with its own session.
+        A cookieless plain call to the port is still refused afterwards, while a tailnet device gets in."""
+        s, d, _ = self.request('GET', '/api/view/trusted-owner')
+        self.assertEqual((s, d['result']), (200, {'enabled': True, 'remembered': True, 'box': True}))
+        s, d, cookie = self.request('GET', '/api/view/session'); csrf = d['result']['csrf_token']
+        s, d, _ = self.request('POST', '/api/setup', {'action': 'create', 'vault_password': KEY}, cookie, csrf)
+        self.assertEqual(s, 200, d)
+        s, d, window = self.request('POST', '/api/view/unlock', {'vault_password': KEY, 'remember_wizard': True}, cookie)
+        self.assertEqual(s, 200, d)
+        self.assertTrue((self.data / 'box-unlock.json').exists())
+        for _ in range(2):
+            self.start()
+            s, d, _ = self.request('GET', '/api/view/session', cookie=window)
+            self.assertEqual(s, 200, d)
+            s, d, _ = self.request('GET', '/api/identity', cookie=window)
+            self.assertEqual(s, 200, d)
+        self.start()
+        s, d, cookie = self.request('GET', '/api/view/session', headers={'Origin': None})
+        self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in')); self.assertIsNone(cookie)
+        s, d, phone = self.request('GET', '/api/view/session', headers=TAILNET)
+        self.assertEqual(s, 200, d); self.assertTrue(phone)
 
     def test_a_setup_only_session_is_never_raised_to_the_owners(self):
         """A setup-only session handed out before the address existed (another tab, another caller) stays setup-only."""

@@ -428,6 +428,15 @@ class ViewHandler(Handler):
         """Issue 667: True when this request is the owner coming in through Wizard's front door (front_door.py)."""
         import front_door
         return bool(front_door.owner(self.client_address[0] if self.client_address else '', self.headers))
+    def _box_setup_door(self):
+        """Issue 667: who may make a brand-new Messenger whose key the box keeps. The owner at Wizard's front door, and
+        also the box's own side of the port with no tailnet identity: that is the Mac window before its Tailscale
+        sign-in (try-wizard wizard-local-routes app_location strips identity headers until Serve has a row). Before
+        the first address exists Stable already gives any caller the setup-only session (issue 214), so this hands
+        out nothing new; containers on Messenger's networks (other apps, bridges) still only get the passphrase setup."""
+        import front_door
+        if self.headers.get('Authorization'): return False
+        return self._front_door() or front_door.host_side(self.client_address[0] if self.client_address else '')
     def _box_unlock(self):
         """Open the vault from the box-kept key (after a restart). Call under setup_lock."""
         password=self.service.box_key.password()
@@ -838,7 +847,7 @@ class ViewHandler(Handler):
             return self._boot(method)
         if path=='/api/view/trusted-owner' and method=='GET':
             if not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self._box_kept() \
-                    and (self.service.box_key.exists() or self._front_door()):
+                    and (self.service.box_key.exists() or self._box_setup_door()):
                 # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box keeps the key. A fresh
                 # install only does so for the owner at Wizard's front door, who alone may hand the box its new key.
                 return 200,{'ok':True,'result':{'enabled':True,'remembered':True,'box':True}}
@@ -1026,7 +1035,7 @@ class ViewHandler(Handler):
                 current=self._session()
                 if (self.headers.get('Authorization') or first_setup_needs_link(self.service) or self.service.box_key.exists()
                         or not (current and current.get('setup_only') and current.get('owner_enrollment'))
-                        or not self._front_door()):
+                        or not self._box_setup_door()):
                     raise EngineError('owner_only','Only a new Messenger keeps its key on this Wizard',403)
                 box_remember=True
             elif body.get('remember_wizard') is True:
