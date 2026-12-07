@@ -1615,7 +1615,7 @@
   // phone, Messenger then gives Wizard its Search and New message (WizardApp.titlebar) and All · Unread · Filter
   // (WizardApp.tabs) and hides its own top bar and tab bar once Wizard shows them (html[data-frame-head],
   // html[data-frame-tabs], unified.css). Off, or an older Wizard: nothing changes.
-  function frameOn() { return document.documentElement.hasAttribute('data-wz-frame') && !onDesktop; }
+  function frameOn() { return 'wzFrame' in document.documentElement.dataset && !onDesktop; }
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
   const frameTabs = {key: null, gen: 0};
