@@ -360,7 +360,11 @@ class SetAside(unittest.TestCase):
             (Path(d) / 'identity-public.json').write_text('{}'); (e.home / 'db').write_text('x')
             self.assertFalse(e.stranded_vault())   # a finished address is never a stranded vault
             self.assertTrue(e.status()['account_configured'])
-            aside = e.set_aside()
+            # A closed vault is not "locked" over D-Bus: that call starts a second keyring provider, which then holds
+            # the bus name so the new vault's unlock fails (seen in the real image: "The messaging vault remains locked").
+            with patch('engine.subprocess.run') as run:
+                aside = e.set_aside()
+            self.assertFalse(any('org.freedesktop.Secret.Service.Lock' in c.args[0] for c in run.call_args_list))
             self.assertFalse(e.status()['account_configured'])
             self.assertTrue(e.home.is_dir()); self.assertEqual(list(e.home.iterdir()), [])
             self.assertEqual((aside / 'keyrings' / 'login.keyring').read_text(), 'sealed')

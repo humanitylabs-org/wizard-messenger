@@ -491,7 +491,12 @@ class MarmotEngine:
         """Issue 667: move an address whose vault key nobody holds out of the way (never delete it), so the box can
         make a new one with a key it keeps. Only web.box_setup calls this, for a first setup that never finished."""
         with self._writing():
-            self.lock()
+            # Lock only a running vault: lock()'s Secret Service call on a closed one makes D-Bus start a second
+            # keyring provider, which then holds the bus name and the new vault's unlock fails ("remains locked").
+            if self.unlocked or (self.daemon is not None and self.daemon.poll() is None):
+                self.lock()
+            else:
+                self._stop_keyring()
             aside = self.data / ('stranded-setup-%d' % int(time.time()))
             aside.mkdir(mode=0o700)
             for name in ('marmot', 'keyrings', 'identity-public.json', 'keys-pending'):
