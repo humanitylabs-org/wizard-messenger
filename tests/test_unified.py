@@ -958,6 +958,22 @@ class SignalMvpTests(unittest.TestCase):
         self.assertTrue(Path(str(thumb.path) + '.thumb').exists())
         self.assertFalse(Path(str(full.path) + '.thumb').exists())
 
+    def test_save_answers_the_original_as_an_attachment_under_the_saved_name(self):
+        # Issue 670: Save (the message menu) asks for ?save=<name>; the Android app's WebView hands only a real
+        # download to the phone's download manager, and the box answered videos inline, so nothing was saved.
+        self.ingest(self.event('$vid', {'msgtype': 'm.video', 'body': 'video.mp4', 'url': 'mxc://messenger.internal/vid', 'info': {'mimetype': 'video/mp4'}}))
+        mp4 = b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + b'\x00' * 64
+        with patch('unified.urlopen', side_effect=lambda *a, **k: self.view_resp(mp4)()):
+            played = self.inbox.dispatch('GET', '/api/unified/media/$vid', {}, {})
+            saved = self.inbox.dispatch('GET', '/api/unified/media/$vid', {}, {'save': ['Messenger video 2026-12-07 15.40.mp4']})
+            odd = self.inbox.dispatch('GET', '/api/unified/media/$vid', {}, {'save': ['../x/\x07clip.mp4']})
+        self.assertTrue(played.inline)  # the player's own address is unchanged
+        self.assertEqual((saved.path, saved.mime, saved.inline, saved.filename), (played.path, played.mime, False, 'Messenger video 2026-12-07 15.40.mp4'))
+        self.assertEqual(odd.filename, '_x__clip.mp4')
+        self.assertTrue(played.inline)  # the cached answer itself is never changed
+        import web
+        self.assertEqual(web.download_disposition(saved), 'attachment; filename="Messenger_video_2026-12-07_15.40.mp4"; filename*=UTF-8\'\'Messenger%20video%202026-12-07%2015.40.mp4')
+
     def view_resp(self, data):
         class Resp:
             headers = {'Content-Type': 'image/jpeg'}
