@@ -100,6 +100,17 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.213
+
+- A fresh Mac never shows "Finish setup or unlock with your passphrase first" (Refs issue 667, hotfix, always on):
+  16.210-16.212 let the view make the vault key and hand it to the box in a second request; when that second request
+  never landed, the address had a key nobody held and the Inbox stayed on skeleton rows with that red line. Now the box
+  writes its own key first and makes the address with it in one step: at first start with nobody at the screen, and on
+  any open, in any order. A Messenger already stuck that way is repaired on update: its never-opened first address is
+  set aside (moved to `stranded-setup-<time>/`, never deleted) and made again, and the same window opens home with no
+  passphrase, also after restarts. An owner who chose and used a passphrase keeps it. Tailscale stays the only sign-in:
+  after the first open a call with no cookie needs Wizard's front door. Image `sha-6b8fb85` (#684, #685; also #683).
+
 ## 0.2.0-unified.16.212
 
 - Opening a chat clears the network's reaction and mention notifications (Refs issue 674, bug, always on): when
