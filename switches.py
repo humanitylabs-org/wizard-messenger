@@ -83,12 +83,6 @@ SWITCHES = (
                     'counts and the app badge go to zero, also on your other devices.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#585']},
-    {'id': 'messages-row-counts', 'name': 'Unread counts on chat rows',
-     'description': 'On the phone Messages list, every chat with unread messages shows how many at the right of its '
-                    'preview line (99+ above 99), so you can see which chat has one new message and which has many. '
-                    'Muted, Medium and Low chats get a grey number. Read chats keep that space empty.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#662']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

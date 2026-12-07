@@ -102,9 +102,9 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.206
 
-- Unread counts on chat rows (Refs issue 662, feature, switch `messages-row-counts`, off by default): on the phone
-  Messages list each chat with unread messages shows its own unread-message number at the right of the preview line
-  (99+ above 99, grey for muted, Medium and Low chats); read rows stay empty. Image `sha-bfccdb3`.
+- Unread counts on chat rows (Refs issue 662, bug, always on, no switch): on the phone Messages list each chat with
+  unread messages shows its own unread-message number at the right of the preview line (99+ above 99, grey for
+  muted, Medium and Low chats); read rows stay empty. Image `sha-bfccdb3`.
 
 ## 0.2.0-unified.16.205
 
