@@ -33,7 +33,8 @@ view:
     dist: static
 health: /healthz
 # Passphrase-free owner access through the platform owner edge (wizard-os spec/OWNER_PROOF.md, DECISIONS 106 approved, amended by 107). An App Manager that
-# doesn't know this key ignores it, and Messenger then keeps its passphrase sign-in.
+# doesn't know this key (or has owner proof off) ignores it; a new Messenger then keeps its random vault key on the box
+# (issue 667, trusted_owner.BoxKey), so the owner is never asked for a passphrase there either.
 owner_proof:
   scheme: hmac-v1
   wrap_key: true                    # independent key for the remembered-unlock envelope, kept outside /data

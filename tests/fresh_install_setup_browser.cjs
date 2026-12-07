@@ -1,5 +1,5 @@
-// Issue 148: a fresh Messenger install on a trusted Wizard opens straight into setup (Create address, no passphrase,
-// no "setup link" dead end), and creating the address opens the inbox.
+// Issue 148: a fresh Messenger install on a trusted Wizard opens straight into setup (no passphrase, no "setup link"
+// dead end). Since issue 667 the address is created by itself and the inbox opens with no tap.
 // node tests/fresh_install_setup_browser.cjs   (needs playwright via PLAYWRIGHT_MODULE). Synthetic APIs only.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -33,16 +33,12 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
     return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
   });
   await page.goto('https://messenger.test/');
-  await page.locator('#setup-submit', {hasText: 'Create address'}).waitFor({state: 'visible', timeout: 15000});
-  assert.equal(await page.locator('#passphrase').isVisible(), false, 'no passphrase on a trusted Wizard');
-  assert.equal(await page.locator('#setup-submit').isDisabled(), false, 'Create address can be tapped right away');
-  assert.match(await page.locator('#gate-description').textContent(), /Create your Wizard Messenger address/);
-  await page.screenshot({path: path.join(process.argv[2] || process.env.TMPDIR || '/tmp', 'fresh-install-setup.png')});
-  await page.fill('#display-name', 'Owner');
-  await page.click('#setup-submit');
+  // Issue 667: nothing to type, so Messenger creates the address by itself and its home shows (no card, no tap).
   await page.waitForFunction(() => document.getElementById('gate').hidden === true, null, {timeout: 15000});
+  assert.equal(await page.locator('#sheet-layer').isHidden(), true, 'home, not the address sheet over it');
+  await page.screenshot({path: path.join(process.argv[2] || process.env.TMPDIR || '/tmp', 'fresh-install-setup.png')});
   assert.ok(calls.includes('POST api/setup') && calls.includes('POST api/view/unlock'), calls.join(', '));
   assert.deepEqual(errors, []);
   await browser.close();
-  console.log('PASS fresh_install_setup_browser: a fresh trusted install opens into Create address and lands in Messenger');
+  console.log('PASS fresh_install_setup_browser: a fresh trusted install creates its address by itself and lands in Messenger');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

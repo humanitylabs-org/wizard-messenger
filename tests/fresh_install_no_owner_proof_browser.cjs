@@ -1,6 +1,6 @@
 // Issue 214: a fresh Messenger install on a Wizard WITHOUT the platform owner proof opens straight into
 // "Create address" against the real view server (web.py ViewServer + a synthetic engine), never the
-// "setup link" dead end. Creating the address then opens Messenger with the new passphrase.
+// "setup link" dead end. Since issue 667 it creates the address by itself, with no passphrase, and opens.
 // PLAYWRIGHT_MODULE=<playwright> PYTHON=<venv python> node tests/fresh_install_no_owner_proof_browser.cjs [outdir]
 // BEFORE=1 only takes the screenshot (use it with a main checkout's web.py to show the old dead end).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -28,10 +28,12 @@ server.serve_forever()
   const port = await new Promise((resolve, reject) => { stage.stdout.once('data', d => resolve(String(d).trim())); stage.once('exit', c => reject(new Error('stage exited ' + c))); });
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({viewport: {width: 390, height: 844}});
+    // The owner comes in through Wizard's front door: Tailscale Serve adds its identity header (issue 667).
+    const ctx = await browser.newContext({viewport: {width: 390, height: 844}, extraHTTPHeaders: {'Tailscale-User-Login': 'owner@example.com'}});
     await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}}; });
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    const unlock = process.env.BEFORE ? null : page.waitForResponse(r => r.url().endsWith('/api/view/unlock'));
     await page.goto(`http://127.0.0.1:${port}/`);
     if (process.env.BEFORE) {
       await page.waitForFunction(() => /setup link|reach Messenger/.test(document.getElementById('gate-description')?.textContent || ''), null, {timeout: 15000});
@@ -39,21 +41,14 @@ server.serve_forever()
       console.log('BEFORE gate:', await page.locator('#gate-description').textContent());
       return;
     }
-    await page.locator('#setup-submit', {hasText: 'Create address'}).waitFor({state: 'visible', timeout: 15000});
-    const text = await page.locator('#gate-description').textContent();
-    assert.doesNotMatch(text, /setup link/i);
-    assert.match(text, /Create a messaging address/);
-    assert.equal(await page.locator('#passphrase').isVisible(), true, 'a Wizard without owner proof keeps the passphrase');
-    await page.screenshot({path: path.join(out, 'fresh-install-no-owner-proof-after.png')});
-    const password = 'fresh-install-browser-passphrase';
-    await page.fill('#display-name', 'Owner');
-    await page.fill('#passphrase', password);
-    await page.fill('#confirm-passphrase', password);
-    const unlock = page.waitForResponse(r => r.url().endsWith('/api/view/unlock'));
-    await page.click('#setup-submit');
-    assert.equal((await unlock).status(), 200, 'the new passphrase opens Messenger');
+    // Issue 667: no passphrase on a Wizard without owner proof either: the box keeps a random key, Messenger creates
+    // its address by itself and opens (tests/fresh_wizard_no_passphrase_browser.cjs covers restarts).
+    assert.equal((await unlock).status(), 200, 'the box-kept key opens Messenger');
     await page.waitForFunction(() => document.getElementById('gate').hidden === true, null, {timeout: 15000});
+    assert.doesNotMatch(await page.locator('#gate-description').textContent(), /setup link/i);
+    assert.equal(await page.locator('#passphrase').isVisible(), false, 'no passphrase box');
+    await page.screenshot({path: path.join(out, 'fresh-install-no-owner-proof-after.png')});
     assert.deepEqual(errors, []);
-    console.log('PASS fresh_install_no_owner_proof_browser: no setup link, Create address, then Messenger opens');
+    console.log('PASS fresh_install_no_owner_proof_browser: no setup link, no passphrase, Messenger opens');
   } finally { await browser.close(); stage.kill(); }
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

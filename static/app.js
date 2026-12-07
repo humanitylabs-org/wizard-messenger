@@ -289,6 +289,8 @@
       // Show the passphrase box once; unlocking with it remembers this Wizard again (issue 162/164).
       if (unlockRequired && trustedWizard && path === 'api/view/session' && passphraseNeeded(code)) { disconnect(true); throw new APIError(code, 401); }
       if (unlockRequired && trustedWizard) { window.MessengerUnified?.signout(); state.csrf = null; state.mediaTicket = ''; state.authenticated = false; recoverTrusted(); throw new APIError(code, 401); }
+      // Issue 667: a browser the kept key is not for stays on its card; a late refused read never turns it into Try again.
+      if (state.mode === 'other_device' && !state.authenticated) throw new APIError(code, 401);
       disconnect(unlockRequired); throw new APIError(code, 401);
     }
     // A restarting release answers through the gateway with an empty or HTML body: say so, never surface a parser error.
@@ -368,13 +370,16 @@
     if (mode === 'ready') { trustedTries = 0; bootTries = 0; state.retrying = false; state.updating = false; clearTimeout(trustedTimer); clearTimeout(bootTimer); }
     const changed = state.mode !== mode;
     state.mode = mode; $('gate').hidden = false; $('workspace').hidden = true;
-    if (['first_open', 'enrollment_ready', 'setup_required', 'locked'].includes(mode)) window.MessengerUnified?.signout();
+    if (['first_open', 'other_device', 'enrollment_ready', 'setup_required', 'locked'].includes(mode)) window.MessengerUnified?.signout();
     const create = mode === 'setup_required', locked = mode === 'locked', enrollment = mode === 'enrollment_ready';
     $('gate-title').textContent = locked ? 'Unlock Messenger' : 'Messenger';
     // On a Wizard that vouches for its owner there is no Messenger password: Wizard sign-in is the lock.
     const keyless = trustedWizard && create;
-    $('gate-description').textContent = locked ? (trustedWizard ? 'Enter your old Messenger passphrase one last time. Wizard remembers it, so you will not be asked again.' : 'Enter your passphrase to open your messages.') : keyless ? 'Create your Wizard Messenger address. Chats are end-to-end encrypted and go straight to the other person\'s Wizard.' : create ? 'Create a messaging address for this Wizard. It is separate from your Wizard ID and is used only for chats.' : enrollment ? 'Your private setup link is ready. Continue here to create your Messenger address.' : mode === 'reconnect' ? "Couldn't reach Messenger. Tap Try again." : mode === 'first_open' ? 'Finish setup using the private Messenger setup link in your Wizard chat.' : 'Opening your messages…';
-    $('setup-form').hidden = !(create || locked); $('reconnect').hidden = !enrollment && mode !== 'reconnect' && mode !== 'first_open';
+    // Issue 667: with nothing to type, Messenger creates the address by itself and opens its home; the card (name,
+    // Create address) only shows when that first try failed, so Try again is one tap.
+    const autoCreate = keyless && !state.setupFailed;
+    $('gate-description').textContent = autoCreate ? 'Opening your messages…' : locked ? (trustedWizard ? 'Enter your old Messenger passphrase one last time. Wizard remembers it, so you will not be asked again.' : 'Enter your passphrase to open your messages.') : keyless ? 'Create your Wizard Messenger address. Chats are end-to-end encrypted and go straight to the other person\'s Wizard.' : create ? 'Create a messaging address for this Wizard. It is separate from your Wizard ID and is used only for chats.' : enrollment ? 'Your private setup link is ready. Continue here to create your Messenger address.' : mode === 'reconnect' ? "Couldn't reach Messenger. Tap Try again." : mode === 'first_open' ? 'Finish setup using the private Messenger setup link in your Wizard chat.' : mode === 'other_device' ? "Open Messenger from your Wizard to sign in on this device." : 'Opening your messages…';
+    $('setup-form').hidden = !(create || locked) || autoCreate; $('reconnect').hidden = !enrollment && mode !== 'reconnect' && mode !== 'first_open' && mode !== 'other_device';
     $('reconnect').textContent = enrollment ? 'Continue setup' : 'Try again';
     $('name-label').hidden = !create; $('confirm-label').hidden = !create || keyless; $('confirm-passphrase').required = create && !keyless;
     $('passphrase-label').hidden = keyless; $('passphrase').required = !keyless;
@@ -387,6 +392,7 @@
     }
     if (changed && locked) { refreshPasskey(); refreshPhoneVault(); }
     updateSetup(); renderActivity(); renderPasskey();
+    if (autoCreate && changed) setTimeout(() => { if (state.mode === 'setup_required' && trustedWizard && !state.setupFailed && !isBusy()) { state.autoCreated = true; $('setup-form').onsubmit({preventDefault() {}}); } }, 0);
   }
   function renderActivity() {
     const active = !!state.operation, gateBusy = (active && (state.mode === 'opening' || (isBusy() && ['locked', 'setup_required'].includes(state.mode)))) || (state.retrying && state.mode === 'opening');
@@ -986,13 +992,13 @@
         if (!(await unlockWith(password, signal, creating, name))) return;
         phone.typed = password;
         $('passphrase').value = ''; $('confirm-passphrase').value = ''; state.setupFailed = false;
-        await snapshot(signal); if (creating && state.mode === 'ready') openSheet('address');
+        await snapshot(signal); if (creating && state.mode === 'ready' && !state.autoCreated) openSheet('address');
         if (!creating) offerPhoneFingerprint(password);
         if (!phone.available && !creating && state.passkey && !state.passkeyWrapped) rememberOnFingerprint(password).catch(e => console.warn('fingerprint seal', e?.name, e?.message));
       } catch (error) {
         $('passphrase').value = ''; $('confirm-passphrase').value = '';
         if (error.name !== 'AbortError') { state.setupFailed = creating; $('setup-error').textContent = friendly(error); $('passphrase').focus(); }
-      } finally { updateSetup(); }
+      } finally { state.autoCreated = false; updateSetup(); if (creating && state.setupFailed && state.mode === 'setup_required') gate('setup_required'); }
     });
   };
   async function unlockWith(password, signal, creating = false, name = '') {
@@ -1337,6 +1343,9 @@
         // Issue 439: an App Store update stops Messenger for minutes. When the App Manager says it is updating this app,
         // any failed answer (502, a gateway 404, a refused session) is that update: say so, keep one steady screen and
         // the spinner, never the Try again card, and open by itself within seconds of Messenger answering again.
+        // Issue 667: the box keeps this Messenger's key but only reopens it for the browser that set it up (its own
+        // owner session). Any other browser gets this answer for good: no passphrase box, no endless retry.
+        if (error.code === 'device_not_signed_in') { bootTries = 0; state.retrying = false; disconnect(); gate('other_device'); return; }
         const mine = state.operation;
         const updating = error.code !== 'setup_link_required' && await checkUpdating();
         if (state.operation && state.operation !== mine) return;   // a newer open took over while we asked

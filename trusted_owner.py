@@ -172,3 +172,57 @@ class TrustedOwner:
         directory = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try: os.fsync(directory)
         finally: os.close(directory)
+
+
+class BoxKey:
+    """Issue 667: the vault key of a Messenger set up on a Wizard WITHOUT the platform owner proof (the App Manager's
+    default). Setup makes a random key (never shown, never typed) and the box keeps it here, a private 0600 file in
+    Messenger's own data, the way other Wizard apps keep their keys. A restart unlocks the vault from it, so the owner
+    never invents or retypes a passphrase. An owner who chose a passphrase before has no such file and keeps it."""
+    NAME = 'box-unlock.json'
+
+    def __init__(self, data):
+        self.path = Path(data) / self.NAME if data else None
+        self._memory = None  # no data dir (tests): kept for the life of the process only
+
+    def exists(self):
+        return self._memory is not None if self.path is None else self.path.exists()
+
+    def remember(self, password):
+        vault_password(password)
+        if self.path is None:
+            self._memory = password
+            return
+        payload = json.dumps({'version': 1, 'vault_password': password}).encode()
+        temp = self.path.with_name('.box-unlock-' + secrets.token_hex(12))
+        try:
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(payload); stream.flush(); os.fsync(stream.fileno())
+            os.replace(temp, self.path)
+            directory = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try: os.fsync(directory)
+            finally: os.close(directory)
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def password(self):
+        if self.path is None:
+            return self._memory
+        if not self.path.exists():
+            return None
+        try:
+            fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, 'rb') as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                    raise ValueError()
+                if info.st_mode & 0o077:
+                    os.fchmod(stream.fileno(), 0o600)  # an App Manager backup widened app-data: tighten our own file
+                value = json.loads(stream.read(8193))
+            if value.get('version') != 1:
+                raise ValueError()
+            return vault_password(value['vault_password'])
+        except Exception:
+            # Never replace, clear or log a damaged key file, nor touch account data.
+            raise EngineError('remembered_unlock_unavailable', 'Messenger could not read its key on this Wizard.', 401) from None
