@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.211
+
+- Save keeps a video on the phone (Refs issue 670, bug, always on): the full-screen video player has a Save button
+  again (download icon, "Save video"; it was lost when Messenger's own player replaced Wizard's viewer), and Save in a
+  message's menu on a video or photo works on the Android app. Both use one route: the box is asked whether it has the
+  file, then the original is handed over as a real download named `Messenger video <date> <time>.mp4` (the box answers
+  `?save=<name>` as an attachment), so the Android app's download manager keeps it and a browser downloads it, never
+  held in page memory (big Telegram videos too). Toast "Saved", or the box's plain reason. Image `sha-13b8e82`.
+
 ## 0.2.0-unified.16.210
 
 - No passphrase on a new Wizard (Refs issue 667, hotfix, always on): a new Messenger makes its vault key itself and the
