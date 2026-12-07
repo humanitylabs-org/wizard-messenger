@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.212
+
+- Opening a chat clears the network's reaction and mention notifications (Refs issue 674, bug, always on): when
+  someone reacts to one of my messages (or @mentions me) and nothing else new came in, opening that chat in Messenger
+  now sends one read receipt, on the reaction itself, so the bridge reads the chat's reactions and mentions on the
+  network (Telegram: `messages.readReactions` / `readMentions`) and the phone notification clears. The box keeps the
+  newest such event per chat (`identity.read_due`, new columns, existing chats start with none); chats with nothing new
+  still send no receipt. Image `sha-abf96c8` (also carries #684).
+
 ## 0.2.0-unified.16.211
 
 - Save keeps a video on the phone (Refs issue 670, bug, always on): the full-screen video player has a Save button
