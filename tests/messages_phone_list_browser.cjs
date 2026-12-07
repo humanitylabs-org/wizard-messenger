@@ -1,6 +1,6 @@
 // Issue 655 (approved, always on): the finished phone Messages list. 48 px faces in 60 px rows (face x 20-68, text and
 // dividers from x 80), no row marks, the top bar reads Messages with Search and a 40 px New message icon (no count, no
-// floating button), and one centred 272 x 36 All · Unread N · Filter ▴ bar (68 · 68 · 136 at 393 px) whose Unread always
+// floating button), and one centred 288 x 36 All · Unread N · Filter ▴ bar (issue 689: 288 wide, All 68, Unread 14 px either side, Filter the rest) whose Unread always
 // carries the live number (0 too), the same number Wizard's phone-bar badge gets. Desktop untouched.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/messages_phone_list_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -140,10 +140,10 @@ const menuInfo = r => r.frame().evaluate(() => {
       assert.deepEqual(S.head.buttons, ['Search', 'New message'], tag + ' Search and New message');
       assert.ok(S.compose && near(S.compose.w, 40) && near(S.compose.h, 40) && S.compose.r <= w && w - S.compose.r <= 12 && S.compose.n === 'n', tag + ' small New message at the top right ' + JSON.stringify(S.compose));
       assert.equal(S.newBtn, false, tag + ' no floating New message button'); assert.equal(S.nkeys, 1, tag + ' one n key');
-      // 4. one centred 272 x 36 bar: All 68, Unread 68, Filter 136; Unread 4 is plain text beside Unread.
-      assert.ok(near(S.bar.w, 272) && near(S.bar.h, 36) && Math.abs(S.bar.l - (w - S.bar.r)) <= 1, tag + ' centred 272 x 36 ' + JSON.stringify(S.bar));
+      // 4. one centred 288 x 36 bar (issue 689): All 68, Unread wider than 68 (room either side), Filter the rest; Unread 4 is plain text beside Unread.
+      assert.ok(near(S.bar.w, 288) && near(S.bar.h, 36) && Math.abs(S.bar.l - (w - S.bar.r)) <= 1, tag + ' centred 288 x 36 ' + JSON.stringify(S.bar));
       assert.deepEqual(S.tabs.map(t => t.text), ['All', 'Unread4', 'Filter'], tag + ' labels');
-      assert.ok(near(S.tabs[0].w, 68) && near(S.tabs[1].w, 68) && near(S.tabs[2].w, 136), tag + ' 68 · 68 · 136 ' + JSON.stringify(S.tabs));
+      assert.ok(near(S.tabs[0].w, 68) && S.tabs[1].w > 68 && near(S.tabs[0].w + S.tabs[1].w + S.tabs[2].w, 288, 1), tag + ' 68 · Unread with room · Filter the rest ' + JSON.stringify(S.tabs));
       assert.ok(S.tabs.every(t => !t.cut) && !S.pick.textCut, tag + ' labels whole');
       assert.equal(S.unreadLabel, 'Unread, 4 chats', tag + ' tab and number read together');
       assert.ok(S.bar.b <= S.vh - 16, tag + ' clear of the bottom ' + JSON.stringify(S.bar));
@@ -166,7 +166,7 @@ const menuInfo = r => r.frame().evaluate(() => {
     for (const [unread, want] of [[0, '0'], [12, '12']]) for (const w of [393, 320]) {
       const r = await open(browser, {w, h: 852, unread}), S = await look(r), tag = `unread ${unread} ${w}:`;
       assert.equal(S.unreadN, want, tag + ' number beside Unread');
-      assert.ok(S.tabs.every(t => !t.cut) && near(S.bar.w, 272) && Math.abs(S.bar.l - (w - S.bar.r)) <= 1, tag + ' fits ' + JSON.stringify(S.tabs));
+      assert.ok(S.tabs.every(t => !t.cut) && near(S.bar.w, 288) && Math.abs(S.bar.l - (w - S.bar.r)) <= 1, tag + ' fits ' + JSON.stringify(S.tabs));
       assert.equal(S.badge ?? 0, unread, tag + ' badge'); assert.equal(S.unreadLabel, `Unread, ${unread} chats`);
       if (w === 393) await shot(r, `unread-${unread}.png`);
       await r.ctx.close();

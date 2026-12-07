@@ -1745,7 +1745,7 @@ html[data-messages-list] #unified-inbox > .u-ml-head .u-ml-actions > .icon-butto
   border: 0; border-radius: 50%; background: none; color: var(--wz-text-secondary, var(--ink-2)); }
 html[data-messages-list] #unified-inbox > .u-ml-head .u-ml-actions > .icon-button svg:not(#_) { width: 1.25rem; height: 1.25rem; stroke-width: 1.8; }
 /* The list: one card of rows, the folded rows under it, room at the end for the tabs. */
-html[data-messages-list] #unified-inbox[data-view=list] > .u-list.u-ml-list:not(#_) { order: 1; padding: .25rem 0 calc(6.5rem + env(safe-area-inset-bottom)); }
+html[data-messages-list] #unified-inbox[data-view=list] > .u-list.u-ml-list:not(#_) { order: 1; padding: .25rem 0 calc(6.5rem + var(--u-safe-b, env(safe-area-inset-bottom))); }
 html[data-messages-list] .u-ml-card { margin: 0 .5rem; border-radius: .875rem; overflow: hidden;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--wz-surface, var(--raised)), var(--wz-surface, var(--raised))); }
 html[data-messages-list] .u-ml-card.u-ml-folded { margin-top: .25rem; }
@@ -1786,11 +1786,15 @@ html[data-messages-list] .u-list > .u-ml-fold:not(#_) { display: flex; align-ite
 html[data-messages-list] .u-ml-fold svg.u-ml-chev { width: .875rem; height: .875rem; stroke-width: 2; transition: transform .16s ease-out; }
 html[data-messages-list] .u-ml-fold.open svg.u-ml-chev { transform: rotate(180deg); }
 html[data-messages-list] .u-ml-fold-n { margin-left: auto; font-variant-numeric: tabular-nums; }
-/* The tabs float over the list's fade, on Wizard's bar, centred now that no floating new-message button sits beside it. */
-html[data-messages-list] #unified-inbox[data-view=list] > .u-ml-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); z-index: 4; height: calc(6rem + env(safe-area-inset-bottom)); pointer-events: none;
+/* The tabs float over the list's fade, on Wizard's bar, centred now that no floating new-message button sits beside it.
+   Issue 689: at the Agents bar's height (25 px over the list's bottom, 36 px tall), and only the part of the screen's safe
+   area that reaches Messenger's frame counts (none inside Wizard's phone shell, whose phone bar already keeps it clear;
+   --u-frame-gap from liftBar()). 18rem wide so the active Unread has 14 px either side of its words and count. */
+html[data-messages-list] #messenger { --u-safe-b: max(0px, env(safe-area-inset-bottom, 0px) - var(--u-frame-gap, 0px)); }
+html[data-messages-list] #unified-inbox[data-view=list] > .u-ml-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); z-index: 4; height: calc(6rem + var(--u-safe-b, env(safe-area-inset-bottom))); pointer-events: none;
   background: linear-gradient(to bottom, transparent 0, color-mix(in srgb, var(--wz-base, var(--bg)) 82%, transparent) 46%, var(--wz-base, var(--bg)) 78%); }
-html[data-messages-list] .u-ml-tabs { position: absolute; left: calc((100% - 17rem) / 2); left: round(down, calc((100% - 17rem) / 2), 1px); bottom: calc(1.5rem + env(safe-area-inset-bottom));
-  display: flex; align-items: stretch; box-sizing: border-box; width: 17rem; height: 2.25rem; margin: 0; padding: 0; border-radius: 1.125rem; overflow: hidden; pointer-events: auto;
+html[data-messages-list] .u-ml-tabs { position: absolute; left: calc((100% - 18rem) / 2); left: round(down, calc((100% - 18rem) / 2), 1px); bottom: calc(25px + var(--u-safe-b, env(safe-area-inset-bottom)));
+  display: flex; align-items: stretch; box-sizing: border-box; width: 18rem; height: 2.25rem; margin: 0; padding: 0; border-radius: 1.125rem; overflow: hidden; pointer-events: auto;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--wz-surface-raised, var(--raised)), var(--wz-surface-raised, var(--raised)));
   box-shadow: 0 .25rem .875rem color-mix(in srgb, black 24%, transparent); }
 html[data-messages-list] .u-ml-tabs > .u-ml-tab:not(#_) { flex: 0 0 4.25rem; box-sizing: border-box; width: 4.25rem; min-width: 0; height: 2.25rem; min-height: 0; margin: 0; padding: 0 .5rem; border: 0; border-radius: 1.125rem;
@@ -1823,10 +1827,10 @@ html[data-messages-list] #messenger.u-fmenu-open .u-ml-tabs { z-index: 81; }
 }
 /* Issue 655 (approved, always on): the finished list no longer needs room beside the bar for a floating button, so its
    fixed 17rem width and 4.25rem tabs stay put even at the narrow width above, instead of shrinking further. */
-html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100% - 17rem) / 2); left: round(down, calc((100% - 17rem) / 2), 1px); width: 17rem; }
+html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100% - 18rem) / 2); left: round(down, calc((100% - 18rem) / 2), 1px); width: 18rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_):not(#_) { flex: 0 0 4.25rem; width: 4.25rem; }
-html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_):not(#_) { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: auto; min-width: 4.25rem; padding: 0 .25rem; }
+html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_):not(#_) { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: auto; min-width: 4.25rem; padding: 0 .875rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_):not(#_) { position: relative; display: flex; align-items: center; justify-content: center; gap: .25rem; flex: 1 1 0; width: auto; min-width: 0; padding: 0 .5rem; }
-html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.5rem + env(safe-area-inset-bottom)); }
+html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.5rem + var(--u-safe-b, env(safe-area-inset-bottom))); }
 html[data-filter-bar] .u-fmenu .u-fm-more { position: relative; }
 html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; flex: none; width: .5rem; height: .5rem; margin-right: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }

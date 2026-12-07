@@ -7,7 +7,7 @@
 //  3. no row status marks;
 //  4. one top bar: Messages, Search and a 40 px New message icon (issue 646: Filter moved to the bottom bar); Wizard's
 //     header is asked to step aside (WizardApp.titlebar.set({own: true})) and comes back in an open chat;
-//  5. All · Unread · Filter ▴ (issue 646): one centred 272 x 36 px bar, no label cut, in two skins
+//  5. All · Unread · Filter ▴ (issue 646): one centred 288 x 36 px bar (issue 689), no label cut, in two skins
 //     (tests/bottom_filter_browser.cjs: the rest);
 //  6. the icon opens the new chat sheet and carries the n key;
 //  7. Snoozed and Archived fold at the bottom of All, each hidden at zero;
@@ -133,7 +133,7 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       const long = S.rows.find(x => x.name.startsWith('Elena'));
       assert.ok(long.nameCut && long.msgCut && long.nameR <= long.timeL, skin + ': long name and message end in an ellipsis before the time ' + JSON.stringify(long));
       // 5. tabs
-      assert.ok(S.bar && near(S.bar.w, 272) && near(S.bar.h, 36) && Math.abs(S.bar.l - (S.vw - S.bar.r)) <= 1, skin + ': centred 272 x 36 bar ' + JSON.stringify(S.bar));
+      assert.ok(S.bar && near(S.bar.w, 288) && near(S.bar.h, 36) && Math.abs(S.bar.l - (S.vw - S.bar.r)) <= 1, skin + ': centred 288 x 36 bar ' + JSON.stringify(S.bar));
       assert.deepEqual(S.tabs.map(t => [t.text.replace(/\d+$/, ''), t.shown, t.cut]), [['All', true, false], ['Unread', true, false], ['Filter', true, false]], skin + ': three whole tabs (issue 646) ' + JSON.stringify(S.tabs));
       // 6. the New message icon, top bar (issue 655: no floating button)
       assert.ok(S.compose && near(S.compose.w, 40) && near(S.compose.h, 40) && S.compose.n === 'n' && S.nkeys === 1, skin + ': 40 px New message icon with the n key ' + JSON.stringify(S.compose));
