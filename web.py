@@ -424,6 +424,10 @@ class ViewHandler(Handler):
         if box is None or service.trusted_owner.enabled or first_setup_needs_link(service): return False
         if box.exists(): return True
         return not service.auth.credential and not service.engine.status().get('account_configured',False)
+    def _front_door(self):
+        """Issue 667: True when this request is the owner coming in through Wizard's front door (front_door.py)."""
+        import front_door
+        return bool(front_door.owner(self.client_address[0] if self.client_address else '', self.headers))
     def _box_unlock(self):
         """Open the vault from the box-kept key (after a restart). Call under setup_lock."""
         password=self.service.box_key.password()
@@ -833,8 +837,10 @@ class ViewHandler(Handler):
         if path=='/api/view/boot':
             return self._boot(method)
         if path=='/api/view/trusted-owner' and method=='GET':
-            if not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self._box_kept():
-                # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box keeps the key.
+            if not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self._box_kept() \
+                    and (self.service.box_key.exists() or self._front_door()):
+                # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box keeps the key. A fresh
+                # install only does so for the owner at Wizard's front door, who alone may hand the box its new key.
                 return 200,{'ok':True,'result':{'enabled':True,'remembered':True,'box':True}}
             self._trusted_owner()
             return 200,{'ok':True,'result':{'enabled':True,'remembered':self.service.trusted_owner.path.exists()}}
@@ -1019,7 +1025,8 @@ class ViewHandler(Handler):
             if body.get('remember_wizard') is True and not self.service.trusted_owner.enabled:
                 current=self._session()
                 if (self.headers.get('Authorization') or first_setup_needs_link(self.service) or self.service.box_key.exists()
-                        or not (current and current.get('setup_only') and current.get('owner_enrollment'))):
+                        or not (current and current.get('setup_only') and current.get('owner_enrollment'))
+                        or not self._front_door()):
                     raise EngineError('owner_only','Only a new Messenger keeps its key on this Wizard',403)
                 box_remember=True
             elif body.get('remember_wizard') is True:
@@ -1068,14 +1075,21 @@ class ViewHandler(Handler):
                     return self._session_result(session)
                 if (not self.service.trusted_owner.enabled and not self.headers.get('Authorization') and self.service.auth.credential
                         and self.service.box_key.exists() and not first_setup_needs_link(self.service)):
-                    # Issue 667: the box keeps this Messenger's key, but nothing on a Wizard without the owner proof
-                    # tells the owner apart from another app, a bridge or a local process reaching this port. So the
-                    # kept key only reopens the vault for a browser that already holds its own owner session (the
-                    # one that set Messenger up, renewed on every open). It never mints a session: a caller without
-                    # one (or with a setup-only one) is refused, exactly as before this change.
+                    # Issue 667: the box keeps this Messenger's key. Tailscale is the Wizard's sign-in, so a browser
+                    # coming in through Wizard's front door (the tailnet, or the Wizard window on the box) is the owner
+                    # and gets its session with no passphrase, on every device. Anything else reaching this port from
+                    # inside the box (other apps, bridges, the agent engine, a plain call to the port) is refused
+                    # unless it already holds an owner session, exactly as before this change (front_door.py).
                     current=self._session()
                     if current is None or current.get('setup_only'):
-                        raise EngineError('device_not_signed_in','Open Messenger on the device you set it up on',401)
+                        if not self._front_door():
+                            raise EngineError('device_not_signed_in','Open Messenger from your Wizard',401)
+                        self._origin()
+                        with self.service.setup_lock:
+                            self._box_unlock()
+                            token,session=self.service.auth.create()
+                            self.pending_cookie=self._cookie(token)
+                        return self._session_result(session)
                     if self.service.engine.status().get('state')!='ready':
                         with self.service.setup_lock:
                             self._box_unlock()

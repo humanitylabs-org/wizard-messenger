@@ -3,8 +3,9 @@
 // with the key it was created with:
 //  1. first open: no passphrase box, Messenger creates its address by itself and its home shows;
 //  2. restart the server (same data dir, vault locked): it opens again with no passphrase;
-//  3. a browser that never set it up (no owner session) gets no session from the kept key: a plain card, no
-//     passphrase box, and a plain GET with no cookie (another app, a bridge, a local process) is refused;
+//  3. a second device on the owner's tailnet (Tailscale Serve's identity header, no Messenger cookie) opens with no
+//     passphrase too; a browser with no tailnet identity gets a plain card, no passphrase box, and a plain GET with no
+//     cookie (another app, a bridge, a local process on the port) is refused;
 //  4. an owner who chose a passphrase before (no box-kept key) still gets the passphrase box, unchanged.
 // PLAYWRIGHT_MODULE=<playwright> PYTHON=<venv python> node tests/fresh_wizard_no_passphrase_browser.cjs [outdir]
 // BEFORE=1 only takes the first-open screenshot (REPO_DIR=<main checkout> shows the old passphrase card).
@@ -64,8 +65,10 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'msg667-'));
   let stage = await start(data);
   const browser = await chromium.launch();
-  const context = async () => {
-    const ctx = await browser.newContext({viewport: {width, height: 860}, isMobile: true, hasTouch: true});
+  // What Tailscale Serve adds for the owner's devices; the view server runs on loopback, Serve's side of the box.
+  const TAILNET = {'Tailscale-User-Login': 'owner@example.com'};
+  const context = async (headers = TAILNET) => {
+    const ctx = await browser.newContext({viewport: {width, height: 860}, isMobile: true, hasTouch: true, extraHTTPHeaders: headers});
     await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}}; });
     return ctx;
   };
@@ -102,22 +105,29 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     await page.reload(); await home(page); w.stop();
     assert.equal(w.seen.passphrase, false, 'no passphrase box after a restart');
     console.log('ok 2 restart: opens with no passphrase');
-    // 3. A browser that never set Messenger up, after another restart: the kept key is not for it.
+    // 3. The owner's phone (another device, no Messenger cookie), after another restart: no passphrase either.
+    await stop(stage); stage = await start(data, port);
+    const phoneCtx = await context(), phone = await phoneCtx.newPage(); phone.on('pageerror', e => errors.push(e.message));
+    w = watch(phone); await phone.goto(`http://127.0.0.1:${port}/`); await home(phone); w.stop();
+    assert.equal(w.seen.passphrase, false, 'no passphrase box on a second tailnet device');
+    await phone.screenshot({path: path.join(out, 'fresh-wizard-second-device.png')});
+    console.log('ok 3a another tailnet device: home, no passphrase');
+    // A browser with no tailnet identity (not Wizard's front door), after another restart: the kept key is not for it.
     await stop(stage); stage = await start(data, port);
     const plain = await fetch(`http://127.0.0.1:${port}/api/view/session`);
     assert.equal(plain.status, 401, 'a plain GET with no cookie gets no session');
     assert.equal((await plain.json()).error.code, 'device_not_signed_in');
     assert.equal(plain.headers.get('set-cookie'), null);
-    const ctx2 = await context(), page2 = await ctx2.newPage(); page2.on('pageerror', e => errors.push(e.message));
+    const ctx2 = await context({}), page2 = await ctx2.newPage(); page2.on('pageerror', e => errors.push(e.message));
     w = watch(page2);
     await page2.goto(`http://127.0.0.1:${port}/`);
-    await page2.waitForFunction(() => /isn't signed in to Messenger/.test(document.getElementById('gate-description').textContent), null, {timeout: 20000});
+    await page2.waitForFunction(() => /Open Messenger from your Wizard/.test(document.getElementById('gate-description').textContent), null, {timeout: 20000});
     await page2.waitForTimeout(3000); w.stop();
     assert.equal(w.seen.passphrase, false, 'no passphrase box in another browser');
     assert.equal(await page2.locator('#workspace').isHidden(), true, 'another browser does not open the chats');
-    assert.match(await page2.locator('#gate-description').textContent(), /isn't signed in to Messenger/, 'the card stays (no Try again loop)');
+    assert.match(await page2.locator('#gate-description').textContent(), /Open Messenger from your Wizard/, 'the card stays (no Try again loop)');
     await page2.screenshot({path: path.join(out, 'fresh-wizard-other-browser.png')});
-    console.log('ok 3 another browser: refused with a plain card, no passphrase, no session');
+    console.log('ok 3 no tailnet identity: refused with a plain card, no passphrase, no session');
     // The owner's own browser still opens after that, also with the vault locked again.
     await stop(stage); stage = await start(data, port);
     w = watch(page); await page.reload(); await home(page); w.stop();

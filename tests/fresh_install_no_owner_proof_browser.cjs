@@ -28,7 +28,8 @@ server.serve_forever()
   const port = await new Promise((resolve, reject) => { stage.stdout.once('data', d => resolve(String(d).trim())); stage.once('exit', c => reject(new Error('stage exited ' + c))); });
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({viewport: {width: 390, height: 844}});
+    // The owner comes in through Wizard's front door: Tailscale Serve adds its identity header (issue 667).
+    const ctx = await browser.newContext({viewport: {width: 390, height: 844}, extraHTTPHeaders: {'Tailscale-User-Login': 'owner@example.com'}});
     await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}}; });
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
