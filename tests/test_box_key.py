@@ -1,6 +1,5 @@
 """Issue 667: a Wizard without the platform owner proof never asks the owner for a passphrase. The box keeps
 Messenger's random vault key (trusted_owner.BoxKey) and opens the vault from it after a restart."""
-import hashlib
 import http.client
 import json
 import os
@@ -22,22 +21,20 @@ class VaultEngine:
     """A vault that is locked after every restart and opens only with the key it was created with."""
     relays = []
     def __init__(self, data): self.data = Path(data); self.open = False; self.unlocks = 0
-    @staticmethod
-    def _digest(key): return hashlib.sha256(str(key).encode()).hexdigest()
-    def _vault(self):
-        p = self.data / 'vault.json'
-        return json.loads(p.read_text()) if p.exists() else None
+    # The vault's key lives for the test process (outlives a server restart), never on disk.
+    VAULTS = {}
+    def _vault(self): return self.VAULTS.get(str(self.data))
     def status(self):
         if self._vault() is None: return {'state': 'setup_required', 'account_configured': False}
         return {'state': 'ready' if self.open else 'locked', 'account_configured': True}
     def setup_with_proof(self, body):
         if body['action'] == 'create' and self._vault() is None:
-            (self.data / 'vault.json').write_text(json.dumps({'key': self._digest(body['vault_password'])})); self.open = True
+            self.VAULTS[str(self.data)] = body['vault_password']; self.open = True
             return self.status(), True
         return self.setup(body), False
     def setup(self, body):
         if body['action'] == 'lock': self.open = False
-        elif body['action'] == 'unlock' and self._vault() and self._digest(body.get('vault_password')) == self._vault()['key']:
+        elif body['action'] == 'unlock' and self._vault() and body.get('vault_password') == self._vault():
             self.open = True; self.unlocks += 1
         else: raise EngineError('vault_unlock_failed', 'Invalid passphrase', 401)
         return self.status()
