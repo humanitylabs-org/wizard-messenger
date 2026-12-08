@@ -34,6 +34,7 @@ import catchup
 import history_cursor
 import tinfoil_link
 import spam_block
+import group_invite
 import telegram_originals
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
@@ -1356,6 +1357,8 @@ class PeopleStore:
                     big = telegram_originals.too_large_file(r['original']) if not gone else None
                     if gone:
                         p['last'].update(text=gone[1][:140], unavailable=gone[0])
+                    elif (invite := group_invite.snippet(r['original'])) and not r['outgoing']:
+                        p['last'].update(text=invite[:140])  # issue 700: never the bridge's accept instructions
                     elif big and any(i['id'] == r['identity_id'] and i['network'] == 'telegram' for i in ident):
                         p['last'].update(text=big[0][:140], msgtype='m.file')  # issue 525: as the chat shows it
                 p['unread'] = unread.get(pid, 0)
@@ -1909,8 +1912,11 @@ class PeopleStore:
                     gone = r['msgtype'] == 'm.text' and unavailable_media(r['original'], r['timestamp'], r['identity_id'] in status)
                     if gone:
                         text = unavailable_label(gone[0]) + (' · ' + gone[1][:160] if gone[1] else '')
+                    elif not r['outgoing'] and (invite := group_invite.snippet(r['original'])):
+                        text = invite[:200]
                     quoted[r['id']] = {'id': r['id'], 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'outgoing': bool(r['outgoing']), 'text': text,
                                        'msgtype': r['msgtype'], 'voice': bool(media.get('voice')), 'gif': bool(media.get('gif')), 'deleted': bool(r['deleted'])}
+        invites = None
         for r in rows:
             r['mentions'] = json.loads(r.get('mentions') or '[]') if not r.get('deleted') else []
             r['mentioned'] = bool(r.get('mentioned')) and not r.get('deleted')
@@ -1941,6 +1947,11 @@ class PeopleStore:
                 if gone:
                     # Media the bridge could not deliver: the view shows a quiet placeholder plus any caption.
                     r['unavailable'], r['original'], r['translated'] = gone[0], gone[1], None
+                elif not r['outgoing']:
+                    if invites is None and group_invite.parse(r.get('original')):
+                        invites = group_invite.states(self)
+                    if invites is not None:
+                        group_invite.view_row(r, invites, self)  # issue 700: a WhatsApp group invite is a card
             r['reactions'] = list(reacts.get(r['id'], {}).values())
             for reaction in r['reactions']:
                 reaction['identities_complete'] = len(reaction.get('reactors', [])) == reaction['count']
@@ -2627,6 +2638,9 @@ class UnifiedInbox:
             # Issue 511: the bridge's answer to a block/unblock command is neither a chat line nor a send failure.
             if spam_block.pending(self, identity['address']) or spam_block.is_reply(content.get('body')):
                 return
+            # Issue 700: nor is its answer to a group invite's accept command.
+            if group_invite.pending(self, identity['address']) or group_invite.is_reply(content.get('body')):
+                return
             reply = ((content.get('m.relates_to') or {}).get('m.in_reply_to') or {}).get('event_id')
             if content.get('msgtype') == 'm.notice' and isinstance(reply, str) and reply:
                 # Issue 541: bridgev2's error notice replies to the event it could not bridge, often minutes later
@@ -2645,6 +2659,8 @@ class UnifiedInbox:
             return
         if outgoing and etype == 'm.room.message' and spam_block.is_command(content.get('body')):
             return  # issue 511: a block/unblock command for the bridge, never a chat line (and never sent on)
+        if outgoing and etype == 'm.room.message' and group_invite.is_command(content.get('body')):
+            return  # issue 700: Join on a group invite card, a command for the bridge, never a chat line
         parts = message_parts(event)
         if parts is None:
             return
@@ -4973,6 +4989,8 @@ class UnifiedInbox:
             if suffix[2] == 'edit': return self.edit(message_id, payload)
             if suffix[2] == 'delete': return self.delete(message_id, payload)
             if suffix[2] == 'retry': return self.retry_send(message_id)  # issue 541
+            # Issue 700, owner session only: no agent capability maps here and there is no MCP tool.
+            if suffix[2] == 'invite': return group_invite.dispatch(self, message_id, payload)
         if len(suffix) == 3 and suffix[0] == 'groups' and suffix[2] == 'labels' and method == 'POST':
             return self.store.labels(suffix[1], payload.get('labels'))
         # Labels: owner-only (no agent capability maps to these routes).
