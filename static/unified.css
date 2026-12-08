@@ -1583,12 +1583,12 @@ html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%
  * that header opens from the top right. */
 html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }
 .u-bar-anchor { position: fixed; top: 0; right: 12px; width: 1px; height: 1px; pointer-events: none; }
-/* Issue 559 (app switch settings-sheet; unified.js settingsSheet): Settings as one list in the look of Wizard's apps menu
+/* Issue 559 (approved, always on; unified.js settingsSheet): Settings as one list in the look of Wizard's apps menu
  * (wizard-ux core/phone-sections.css .ap-panel): opaque, 18 px corners, the skin's hairline border, 44 px rows, 14 px
  * names, quiet 12.5 px section heads with a hairline between sections, a grab handle, and the title with a round X
  * pinned while the list scrolls (a hairline under it once scrolled). Colours are the skin's --wz-* tokens, so a live
  * skin change repaints; standalone falls back to Messenger's own dark palette. Only sheets drawn by settingsSheet
- * carry .u-ss, so with the switch off nothing here applies. */
+ * carry .u-ss. */
 .u-overlay.u-ss-layer { background: color-mix(in srgb, black 42%, transparent); }
 html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in srgb, black 22%, transparent); }
 .u-sheet.u-ss { --ss-ink: var(--wz-text, var(--ink)); --ss-ink-2: var(--wz-text-secondary, var(--ink-2)); --ss-ink-3: var(--wz-text-muted, var(--ink-3));

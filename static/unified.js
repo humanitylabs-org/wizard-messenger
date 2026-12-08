@@ -1038,9 +1038,6 @@
     return {rows, natives: own, count: ids.size + own.length, stamp};
   }
   const markAllWords = n => n === 1 ? '1 chat marked read' : n + ' chats marked read';
-  // Issue 559 (approved, always on): My QR codes lives in Settings, so Wizard's title bar keeps only Search and
-  // Settings (or what stands in for Settings) and the app's name fits a 390 px phone.
-  function settingsBarTools(tools) { return tools ? tools.filter(t => t.id !== 'qr') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
   // Issue 591: words selected in a message get the WizardOS text selection menu Chats has
@@ -1074,7 +1071,7 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {frameGap, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, settingsBarTools, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1397,7 +1394,7 @@
   // tools (a browser tab, an older Wizard) keeps Messenger's own compact toolbar. Never on the desktop shell (issue
   // 409): its window bar holds the width buttons, so there the Inbox row keeps them at every width.
   const bar = {key: null, gen: 0, ok: false, queued: false};
-  const BAR_TOOLS = [['qr', 'My QR codes', 'QR'], ['search', 'Search', 'Search'], ['settings', 'Settings', 'Settings']];
+  const BAR_TOOLS = [['search', 'Search', 'Search'], ['settings', 'Settings', 'Settings']];
   const narrow = () => { const m = $('messenger'); return (m?.clientWidth || innerWidth) < 600; };
   const onDesktop = (() => {
     let shell = '', coarse = false, small = 0;
@@ -1583,8 +1580,7 @@
       return;
     }
     if (!wantBar()) return;
-    if (id === 'qr') myCodes();
-    else if (id === 'search') { s.search = ''; renderList(); }
+    if (id === 'search') { s.search = ''; renderList(); }
     else if (id === 'settings') accounts();
     else if (id === 'more') inboxMenu(barAnchor(), true);
   }
@@ -1643,7 +1639,6 @@
       barMode(!own && bar.ok && !onDesktop && narrow());
       const label = document.querySelector('.u-settings-btn')?.getAttribute('aria-label') || 'Settings';
       let tools = want ? BAR_TOOLS.map(([id, name, text]) => ({id, kind: 'button', icon: id, text, label: id === 'settings' ? label : name, ...(id === 'settings' && warn ? {dot: true} : {})})) : null;
-      tools = settingsBarTools(tools); // issue 559: QR is in Settings
       // wizard-os issue 1205: under Wizard's one app header, two buttons: Search and ⋯ (it carries Settings' reconnect dot).
       if (tools && appHeader()) tools = appHeaderTools(warn);
       // Issue 547: with the one filter bar the list's ⋯ (New chat first, then Settings) takes the gear's place, so the

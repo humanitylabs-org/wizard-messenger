@@ -1,18 +1,7 @@
 // Issue 559 (approved, always on): the pure parts of Settings as one list. node --test tests/test_settings_sheet.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {settingsBarTools, sheetSwipe} = require('../static/unified.js');
-
-const TOOLS = [{id: 'qr'}, {id: 'search'}, {id: 'settings'}];
-
-test('the title bar keeps only Search and Settings', () => {
-  assert.deepEqual(settingsBarTools(TOOLS).map(t => t.id), ['search', 'settings']);
-  assert.deepEqual(settingsBarTools([{id: 'search'}, {id: 'more'}]).map(t => t.id), ['search', 'more'], 'what stands in for Settings stays');
-});
-
-test('no tools: nothing changes', () => {
-  assert.equal(settingsBarTools(null), null);
-});
+const {sheetSwipe} = require('../static/unified.js');
 
 test('a swipe down closes the sheet when it is far or quick, only from the top of the list', () => {
   assert.equal(sheetSwipe(120, 400), true, 'far enough');
