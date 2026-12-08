@@ -223,10 +223,14 @@ class ConnectorTests(unittest.TestCase):
         compose = (root / 'runtipi/docker-compose.yml').read_text()
         self.assertIn('mkdir -p /data/tmp /data/data && rm -rf /data/tmp/*; exec /usr/bin/matrix-line', compose)
         # The recipe runs the image bridges.yml built from it (revision label 6ea0619), not the 72c7a51 one. Issue 637:
-        # sha-8c83de7 carries the patch's key-ID logging and the retry of messages that failed to decrypt.
+        # sha-8c83de7 carried the patch's key-ID logging and the retry of messages that failed to decrypt; sha-2e2a35d
+        # (reopened 637) adds the account key watch.
         self.assertNotIn('wizard-line-bridge:sha-b1c581236bc09568bf781ab54b0d88da7576343e', compose)
         self.assertNotIn('wizard-line-bridge:sha-098d1c03508f40dfe721302bc39b9c396c2a386d', compose)
-        self.assertIn('wizard-line-bridge:sha-8c83de733a4e296eee4be0f0be33ea21724f9c18@sha256:0fe1deb0', compose)
+        self.assertNotIn('wizard-line-bridge:sha-8c83de733a4e296eee4be0f0be33ea21724f9c18', compose)
+        self.assertIn('wizard-line-bridge:sha-2e2a35d004e54376be9ca1d7426cbcfde5136de8@sha256:1a4adecb', compose)
+        self.assertIn('LINE account E2EE key changed', patch_file.read_text())
+        self.assertIn('getE2EEPublicKeysEx', patch_file.read_text())
         self.assertIn('LINE E2EE keys at bridge start', patch_file.read_text())
         self.assertIn('func (lc *LineClient) retryUndecrypted', patch_file.read_text())
 
