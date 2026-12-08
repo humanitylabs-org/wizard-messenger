@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.219
+
+- WhatsApp group invites are a card (Refs issue 700, bug fix, no switch): mautrix-whatsapp's invite line ("This
+  invitation to join ... Reply to this message with `!wa accept`") shows as a card with the group, who invited and
+  the expiry, plus Join group and Ignore; the chat list says "👥 Group invite · <group>". Join sends `!wa accept` as a
+  reply to the invite behind the scenes (`group_invite.py`, owner-only `POST /api/unified/messages/<id>/invite`);
+  neither the command nor the bridge's answer becomes a chat line, and the new group opens once its chat arrives.
+  Expired invites (and ones the bridge can't accept) have no button. Invites already stored show as cards too.
+
 ## 0.2.0-unified.16.218
 
 - Settings in one list is always on (Refs issue 559): show-and-tell approved it, so the `settings-sheet` switch is
