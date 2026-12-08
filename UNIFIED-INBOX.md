@@ -100,6 +100,12 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.218
+
+- Settings in one list is always on (Refs issue 559): show-and-tell approved it, so the `settings-sheet` switch is
+  gone and the one-sheet Settings in the apps-menu look (Accounts, Agent access, More; the header keeps only Search
+  and Settings) is simply on for everyone. A box that had the switch off keeps working; the stored value is ignored.
+
 ## 0.2.0-unified.16.217
 
 - LINE account key watch (issue 637, reopened, bug fix, no switch): the LINE bridge (wizard-line-bridge sha-2e2a35d)
