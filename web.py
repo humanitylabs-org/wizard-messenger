@@ -357,6 +357,8 @@ class ViewServer(MessengerServer):
         """Agent id (as the MCP caller sees it) -> the level the owner picked for it now."""
         levels = {'wizard-' + r['id']: r['level'] for r in self.wizard_agents.list()}
         levels.update({r['id']: r['level'] for r in self.agent_keys.list()})
+        # Issue 706: the Wizard app key is the box's own agent calling through the gateway without a per-agent header.
+        levels['app-key'] = self.agent_access.effective_mode()
         return levels
 
     def server_close(self):

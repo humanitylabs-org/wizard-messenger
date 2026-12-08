@@ -1,5 +1,6 @@
 """Agent keeps a draft ready (issue 178, on for everyone). Synthetic chats only; nothing here may send."""
 import json
+import threading
 import time
 import unittest
 from unittest.mock import Mock
@@ -299,16 +300,76 @@ class DraftAReply(DraftWatch):
         self.inbox.__dict__['app_wake'] = app_wake.BoxWake(call=box)
         self.inbox.wake_levels = lambda: {'wizard-main': 'draft_only', 'wizard-ro': 'read_only', 'k1': 'draft_only',
                                           'wizard-gone': 'draft_only'}
-        self.assertEqual(app_wake.wake_now(self.inbox, draft_watch.WAKE_EVENT, {'reason': 'draft', 'draft_requests': 1}), 1)
+        self.assertEqual(app_wake.wake_now(self.inbox, draft_watch.WAKE_EVENT, {'reason': 'draft', 'draft_requests': 1}),
+                         (1, 'woken'))
         self.assertEqual(calls[-1], ('POST', '/wizard/v1/agent-events',
                                      {'event': 'draft_request', 'agent': 'main', 'data': {'reason': 'draft', 'draft_requests': 1}}))
         # The box's wake switched off (404): nobody is woken and the next wake asks again.
         self.inbox.__dict__['app_wake'] = app_wake.BoxWake(call=lambda m, p, b=None: (404, None))
-        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), 0)
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), (0, 'box_wake_off'))
         # No app token at all: nothing is even tried.
         self.inbox.__dict__['app_wake'] = app_wake.BoxWake()
         self.assertFalse(app_wake.box(self.inbox).possible())
-        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), 0)
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), (0, 'no_token'))
+
+    def test_the_wizard_app_key_at_draft_only_wakes_the_main_agent(self):
+        # Issue 706: the box's agent reaches Messenger through the Wizard app key (the gateway sends no per-agent
+        # header), so its own row stays No access. Draft a reply used to wake nobody, silently.
+        import app_wake
+        calls = []
+
+        def box(method, path, body=None):
+            calls.append((method, body))
+            if method == 'GET':
+                return 200, {'on': True, 'contract': 'wizard.app-wake/1', 'app': 'messenger', 'agents': ['hermes']}
+            return 202, {'woken': True}
+        self.inbox.__dict__['app_wake'] = app_wake.BoxWake(call=box)
+        self.inbox.wake_levels = lambda: {'wizard-hermes': 'no_access', 'app-key': 'draft_only'}
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {'reason': 'draft'}), (1, 'woken'))
+        self.assertEqual(calls[-1], ('POST', {'event': 'draft_request', 'agent': 'hermes', 'data': {'reason': 'draft'}}))
+        # The main agent at Draft-only through both doors is woken once.
+        calls.clear()
+        self.inbox.wake_levels = lambda: {'wizard-hermes': 'draft_only', 'app-key': 'draft_and_send'}
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), (1, 'woken'))
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [('POST', {'event': 'draft_request', 'agent': 'hermes', 'data': {}})])
+        # Only an outside agent key (or a Read-only app key) at Draft-only: nobody on the box to wake, and it says so.
+        self.inbox.wake_levels = lambda: {'wizard-hermes': 'read_only', 'app-key': 'read_only', 'k1': 'draft_only'}
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}), (0, 'no_draft_agent'))
+
+    def test_an_owner_tap_probes_again_and_retries_a_wake_with_no_answer(self):
+        import app_wake
+        answers = {'agents': [], 'posts': [(0, None), (202, {'woken': True})]}
+        seen = []
+
+        def box(method, path, body=None):
+            seen.append(method)
+            if method == 'GET':
+                return 200, {'on': True, 'agents': list(answers['agents'])}
+            return answers['posts'].pop(0)
+        found = app_wake.BoxWake(call=box)
+        self.inbox.__dict__['app_wake'] = found
+        self.inbox.wake_levels = lambda: {'wizard-hermes': 'draft_only'}
+        # The box didn't list the agent yet (its grants were still being written): refused for now, and it says why.
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}, sleep=lambda s: None), (0, 'not_granted'))
+        # Minutes later (well inside the 3-minute cache) the agent is granted: the tap probes again instead of trusting
+        # the cached "nobody", and a wake that got no answer is tried once more.
+        answers['agents'] = ['hermes']
+        seen.clear()
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}, sleep=lambda s: None), (1, 'woken'))
+        self.assertEqual(seen, ['GET', 'POST', 'POST'])
+        # A refusal is not retried.
+        answers['posts'] = [(429, {'error': 'wake_limit'})]
+        self.assertEqual(app_wake.wake_now(self.inbox, 'draft_request', {}, sleep=lambda s: None), (0, 'refused'))
+
+    def test_every_tap_logs_who_was_woken_or_why_nobody_was(self):
+        import app_wake, io, contextlib
+        self.inbox.__dict__['app_wake'] = app_wake.BoxWake()   # no app token
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            app_wake.wake(self.inbox, 'draft_request', {})
+            for thread in [t for t in threading.enumerate() if t.name == 'app-wake']:
+                thread.join(5)
+        self.assertIn('messenger: app wake draft_request: nobody woken (no_token)', out.getvalue())
 
 
 class ToolList(unittest.TestCase):
