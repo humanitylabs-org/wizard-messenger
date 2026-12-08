@@ -54,6 +54,17 @@ const out = path.resolve(process.argv[2] || process.env.EVIDENCE_DIR || dir); fs
   assert.equal(await card.locator('button', {hasText: 'Join group'}).count(), 1, 'Join group button');
   assert.equal(await card.locator('button', {hasText: 'Ignore'}).count(), 1, 'Ignore button');
 
+  // An invite sent with no caption is a card too.
+  const bare = page.locator('.u-invite').filter({hasText: 'Climbing'});
+  await bare.waitFor();
+  // Ignore folds the card at once (no reopen), Undo brings the buttons back; nothing goes to WhatsApp.
+  await bare.locator('button', {hasText: 'Ignore'}).tap();
+  await bare.locator('.u-invite-note', {hasText: 'Ignored'}).waitFor({timeout: 3000});
+  assert.equal(await bare.locator('button', {hasText: 'Join group'}).count(), 0, 'ignored invite has no Join');
+  await page.screenshot({path: path.join(out, 'ignored-412.png')});
+  await bare.locator('button', {hasText: 'Undo'}).tap();
+  await bare.locator('button', {hasText: 'Join group'}).waitFor({timeout: 3000});
+
   await card.locator('button', {hasText: 'Join group'}).tap();
   // The new group opens once its chat arrives.
   await page.locator('.u-thread-body', {hasText: 'welcome to the group!'}).waitFor({timeout: 20000});

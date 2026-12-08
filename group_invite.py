@@ -36,7 +36,8 @@ POLL = 0.6
 ERROR_MAX = 300
 LABEL = '👥 Group invite'
 
-_SEP = r'\s*\n[ \t]*(?:-{3,}|_{3,}|\*{3,})[ \t]*\n\s*'
+# The rule mautrix's HTMLToText makes of <hr/>; with no caption the body starts with it (HTMLToText trims).
+_SEP = r'\s*(?:\A|\n)[ \t]*(?:-{3,}|_{3,}|\*{3,})[ \t]*\n\s*'
 INVITE = re.compile(r'\A(?:(?P<caption>.*?)' + _SEP + r')?This invitation to join "(?P<group>.*)" expires at (?P<expires>[^\n]+?)\. '
                     r'(?:Reply to this message with `?(?P<prefix>![a-z]{1,16}) accept`? to accept the invite|'
                     r'(?P<broken>However, the invite message is broken or unsupported and cannot be accepted))\.\s*\Z', re.S)

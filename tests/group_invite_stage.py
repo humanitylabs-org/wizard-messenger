@@ -28,11 +28,12 @@ now = int(time.time() * 1000)
 FUTURE, PAST = now // 1000 + 3 * 86400, now // 1000 - 86400
 
 
-def invite_event(eid, name, expires, ts):
+def invite_event(eid, name, expires, ts, caption='Invitation to join my WhatsApp group'):
     stamp = time.strftime('%Y-%m-%d %H:%M:%S +0000 UTC', time.gmtime(expires))
-    html = ('Invitation to join my WhatsApp group<hr/>This invitation to join "%s" expires at %s. Reply to this message with '
+    html = (caption + '<hr/>This invitation to join "%s" expires at %s. Reply to this message with '
             '<code>!wa accept</code> to accept the invite.' % (name, stamp))
-    body = ('Invitation to join my WhatsApp group\n\n---\n\nThis invitation to join "%s" expires at %s. Reply to this message with '
+    # mautrix's HTMLToText trims, so with no caption the body starts with the rule.
+    body = ((caption + '\n\n' if caption else '') + '---\n\nThis invitation to join "%s" expires at %s. Reply to this message with '
             '`!wa accept` to accept the invite.' % (name, stamp))
     return {'event_id': eid, 'type': 'm.room.message', 'sender': JET, 'origin_server_ts': ts,
             'content': {'msgtype': 'm.text', 'body': body, 'format': 'org.matrix.custom.html', 'formatted_body': html,
@@ -101,7 +102,8 @@ t = now - 3600000
 inbox.ingest(jet, meta, {'event_id': '$hi', 'type': 'm.room.message', 'sender': JET, 'origin_server_ts': t, 'content': {'msgtype': 'm.text', 'body': 'hey Miguel'}})
 old = invite_event('$old', 'Book club', PAST, t + 60000)
 new = invite_event('$invite', 'Miguel Ref : 2488088', FUTURE, t + 120000)
-for e in (old, new):
+bare = invite_event('$bare', 'Climbing', FUTURE, t + 90000, caption='')
+for e in (old, bare, new):
     hs.events[e['event_id']] = e
     inbox.ingest(jet, meta, e)
 

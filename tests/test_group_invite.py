@@ -55,6 +55,8 @@ class Pure(unittest.TestCase):
         # Another time zone in the bridge container, and no caption.
         got = group_invite.parse('This invitation to join "Book "club"" expires at 2026-12-11 11:23:57 +0700 +07. Reply to this message with `!wa accept` to accept the invite.')
         self.assertEqual((got['group'], got['caption'], got['expires']), ('Book "club"', '', 1796963037000))
+        bare = group_invite.parse('---\n\nThis invitation to join "Climbing" expires at 2026-12-11 04:23:57 +0000 UTC. Reply to this message with `!wa accept` to accept the invite.')
+        self.assertEqual((bare['group'], bare['caption']), ('Climbing', ''))  # no caption: HTMLToText trims to the rule
         broken = group_invite.parse('hi\n---\nThis invitation to join "X" expires at 2026-12-11 04:23:57 +0000 UTC. However, the invite message is broken or unsupported and cannot be accepted.')
         self.assertTrue(broken['broken'])
         for other in ('hello', 'This invitation to join "X" is cool', None, 'Reply to this message with `!wa accept` to accept the invite.'):
