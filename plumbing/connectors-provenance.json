@@ -175,7 +175,7 @@
     "license": "MIT",
     "mautrix_go": "v0.33.1-0.20261201134405-8ab817763b0e",
     "template_sha256": "0f3cab81353b9043ff35b2854feca957a44eb18cd3f7384e2076daf08dc926ca",
-    "local_image_id": "sha256:0fe1deb0e8fc651450b44417de7f6c2bcdb655a35fb4f1f61d16ec8e341d90a7",
+    "local_image_id": "sha256:1a4adecbf5a23147505a75f404941784174b2ae69aa560731f5ef5afcdc9666a",
     "image_executable": "/usr/bin/matrix-line",
     "build_adjustments": [
       "immutable base images",
@@ -183,14 +183,14 @@
       "-gcflags=github.com/beeper/line/pkg/ltsm=-N -l (disable optimizer for huge generated crypto only)"
     ],
     "dockerfile_sha256": "1bf77afee8021fc314ec58c211433479844c3364d3fcc39893ce2a81ada1f7aa",
-    "image_binary_sha256": "b40287f798f321573c9d13221698a69f026409bc8393d142912a560f71eec31d",
+    "image_binary_sha256": "bf7125c78d3dad4322271b9491072422c3cbf2248181d95db9393d71a97ef015",
     "source_license_sha256": "01287a3e9bb97779353d145d79edc9c9862f469a1a651b8c526fafc1a6cbc8c4",
     "build_context_note": "Pinned GitHub source plus plumbing/line-own-read-sync.patch; Dockerfile follows upstream (golang 1.27, libheif-tools) with pinned bases and the bounded ltsm -N -l build.",
     "patches": [
       {
         "file": "plumbing/line-own-read-sync.patch",
-        "sha256": "23634ebbbadfac4683741006c9a75bba873721f6228df142e44c4f54834f24a2",
-        "purpose": "Photo groups (issue 187): LINE's own GID/GSEQ/GTOTAL metadata on a multi-photo send becomes org.wizard.line.album {id, index, count} on each image part, so Messenger shows one album. Sending photo groups (issue 188): an outgoing image marked org.wizard.line.album gets GID/GSEQ/GTOTAL, and is retried once without them if LINE refuses the group. (The owner's own reads, SEND_CHAT_CHECKED type 40, were here until issue 572; upstream bridges them itself since #317.) Undecryptable LINE messages (issue 637): one warn line per start and when the full-reconnect flag is set with the login's E2EE key IDs (own_key_ids, login_key_id, own_key_id, the account's current account_key_id; IDs only); messages bridged as \"[Unable to decrypt LINE message.]\" are remembered (chat, id, time; at most 500 for 14 days, kept across restarts and a new sign-in; notices posted by older bridges are found once in the portal rooms of the last 14 days) and, once the keys work, fetched from LINE again, decrypted and edited into the real message; plus upstream #377 (0e5de9a: own-sent 1:1 messages report the sender key as the missing one)."
+        "sha256": "e3deea6d43e141c13f65cd59d2ada313aad4bf69ab61a88da6bcf45a83e10504",
+        "purpose": "Photo groups (issue 187): LINE's own GID/GSEQ/GTOTAL metadata on a multi-photo send becomes org.wizard.line.album {id, index, count} on each image part, so Messenger shows one album. Sending photo groups (issue 188): an outgoing image marked org.wizard.line.album gets GID/GSEQ/GTOTAL, and is retried once without them if LINE refuses the group. (The owner's own reads, SEND_CHAT_CHECKED type 40, were here until issue 572; upstream bridges them itself since #317.) Undecryptable LINE messages (issue 637): one warn line per start and when the full-reconnect flag is set with the login's E2EE key IDs (own_key_ids, login_key_id, own_key_id, the account's current account_key_id; IDs only); messages bridged as \"[Unable to decrypt LINE message.]\" are remembered (chat, id, time; at most 500 for 14 days, kept across restarts and a new sign-in; notices posted by older bridges are found once in the portal rooms of the last 14 days) and, once the keys work, fetched from LINE again, decrypted and edited into the real message; plus upstream #377 (0e5de9a: own-sent 1:1 messages report the sender key as the missing one). Account key watch (issue 637, reopened): the account's own E2EE keys from LINE (getE2EEPublicKeysEx, as LINE's Chrome extension reads them; negotiateE2EEPublicKey as fallback) are read at every start and every 15 minutes; each change writes one warn line with every key ID and the time LINE registered it (account_keys), whether the login holds the newest key and the previous one; a newest key newer than every key the login holds marks the login for full reconnect at once, before messages fail."
       }
     ]
   }
