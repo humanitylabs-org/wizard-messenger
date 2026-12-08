@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.220
+
+- Links show and copy without `<` `>` (Refs issue 703, bug fix, no switch): a link a bridge leaves as `<url>` or
+  `<url|label>` in the plain text (Slack wraps every URL that way, also inside code; Markdown autolinks) shows as the
+  plain URL in code blocks and inline code, and as a link (with its label) in ordinary text and the chat list. The
+  message menu's Copy gives what the bubble shows (code without its fence marks, `label (url)`), so a copied command
+  runs in a terminal. Other `<` and `>` (`a < b`, `<div>`) stay. Stored messages are untouched.
+
 ## 0.2.0-unified.16.219
 
 - WhatsApp group invites are a card (Refs issue 700, bug fix, no switch): mautrix-whatsapp's invite line ("This
