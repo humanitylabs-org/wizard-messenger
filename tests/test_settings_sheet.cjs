@@ -1,18 +1,17 @@
-// Issue 559 (app switch settings-sheet): the pure parts of Settings as one list. node --test tests/test_settings_sheet.cjs
+// Issue 559 (approved, always on): the pure parts of Settings as one list. node --test tests/test_settings_sheet.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {settingsBarTools, sheetSwipe} = require('../static/unified.js');
 
 const TOOLS = [{id: 'qr'}, {id: 'search'}, {id: 'settings'}];
 
-test('with the switch on, the title bar keeps only Search and Settings', () => {
-  assert.deepEqual(settingsBarTools(TOOLS, true).map(t => t.id), ['search', 'settings']);
-  assert.deepEqual(settingsBarTools([{id: 'search'}, {id: 'more'}], true).map(t => t.id), ['search', 'more'], 'what stands in for Settings stays');
+test('the title bar keeps only Search and Settings', () => {
+  assert.deepEqual(settingsBarTools(TOOLS).map(t => t.id), ['search', 'settings']);
+  assert.deepEqual(settingsBarTools([{id: 'search'}, {id: 'more'}]).map(t => t.id), ['search', 'more'], 'what stands in for Settings stays');
 });
 
-test('switch off or no tools: nothing changes', () => {
-  assert.equal(settingsBarTools(TOOLS, false), TOOLS);
-  assert.equal(settingsBarTools(null, true), null);
+test('no tools: nothing changes', () => {
+  assert.equal(settingsBarTools(null), null);
 });
 
 test('a swipe down closes the sheet when it is far or quick, only from the top of the list', () => {

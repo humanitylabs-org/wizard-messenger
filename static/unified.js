@@ -1038,9 +1038,9 @@
     return {rows, natives: own, count: ids.size + own.length, stamp};
   }
   const markAllWords = n => n === 1 ? '1 chat marked read' : n + ' chats marked read';
-  // Issue 559 (switch settings-sheet): My QR codes lives in Settings, so Wizard's title bar keeps only Search and
+  // Issue 559 (approved, always on): My QR codes lives in Settings, so Wizard's title bar keeps only Search and
   // Settings (or what stands in for Settings) and the app's name fits a 390 px phone.
-  function settingsBarTools(tools, on) { return on && tools ? tools.filter(t => t.id !== 'qr') : tools; }
+  function settingsBarTools(tools) { return tools ? tools.filter(t => t.id !== 'qr') : tools; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
   // Issue 591: words selected in a message get the WizardOS text selection menu Chats has
@@ -1462,6 +1462,7 @@
     try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
     readBottomTabs();
     try { localStorage.removeItem(FILTER_BAR_OLD_KEY); } catch { /* no storage: nothing stored */ }
+    try { localStorage.removeItem('messenger.settingsSheet'); } catch { /* no storage: nothing stored */ }
     readFilterBar(); readMessagesList();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
@@ -1480,11 +1481,6 @@
   // Issue 547: html[data-filter-bar] while the one bar of three pills replaces the filter rows and the + (unified.css,
   // end), at phone width. Its switch is gone; the value this device stored for it is cleared at mount.
   const FILTER_BAR_OLD_KEY = 'messenger.filterBar';
-  // Issue 559 (app switch settings-sheet): Settings is one list in the apps-menu look, and the header keeps only Search
-  // and Settings. This device keeps the box's last answer so a reload paints the right header at once.
-  const SETTINGS_SHEET_SWITCH = 'settings-sheet', SETTINGS_SHEET_KEY = 'messenger.settingsSheet';
-  let settingsSheetBox = (() => { try { return localStorage.getItem(SETTINGS_SHEET_KEY) === '1'; } catch { return false; } })();
-  const settingsSheetOn = () => settingsSheetBox;
   const filterBarOn = () => 'filterBar' in document.documentElement.dataset;
   function readFilterBar() {
     const on = filterBarWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
@@ -1647,7 +1643,7 @@
       barMode(!own && bar.ok && !onDesktop && narrow());
       const label = document.querySelector('.u-settings-btn')?.getAttribute('aria-label') || 'Settings';
       let tools = want ? BAR_TOOLS.map(([id, name, text]) => ({id, kind: 'button', icon: id, text, label: id === 'settings' ? label : name, ...(id === 'settings' && warn ? {dot: true} : {})})) : null;
-      tools = settingsBarTools(tools, settingsSheetOn()); // issue 559: QR is in Settings
+      tools = settingsBarTools(tools); // issue 559: QR is in Settings
       // wizard-os issue 1205: under Wizard's one app header, two buttons: Search and ⋯ (it carries Settings' reconnect dot).
       if (tools && appHeader()) tools = appHeaderTools(warn);
       // Issue 547: with the one filter bar the list's ⋯ (New chat first, then Settings) takes the gear's place, so the
@@ -2051,9 +2047,7 @@
       filters.setAttribute('aria-haspopup', 'menu'); filters.setAttribute('aria-expanded', 'false'); filters.append(node('span', 'u-filter-dot'));
       const more = iconButton('more', 'Inbox options', () => inboxMenu(more), 'u-inbox-more u-hc-more'); more.setAttribute('aria-haspopup', 'menu');
       if (document.querySelector('.u-settings-btn.warn') || accountsBroken().length) more.classList.add('warn');
-      const qr = iconButton('qr', 'My QR codes', () => myCodes(), 'u-hc-qr');
-      if (phoneBar()) actions.append(qr, find, filters, more); else actions.append(find, filters, qr, more); // (issue 2163: AI chats' order)
-      if (settingsSheetOn()) qr.remove(); // issue 559: My QR codes is in Settings
+      actions.append(find, filters, more); // issue 559: My QR codes is in Settings
       row.append(actions); root.append(row);
       // Issue 542: with the tabs at the bottom this whole row sits under the list (unified.css), unchanged; the + button
       // and toasts stand on its real height.
@@ -2067,10 +2061,9 @@
       const more = iconButton('more', 'Inbox options', () => inboxMenu(more), 'u-inbox-more');
       more.setAttribute('aria-haspopup', 'menu');
       // Matched pair (wizard-ux issue 2088): Search leaves the icons for a full-width bar under the title, like Chats.
-      // Issue 559: with Settings as one list (QR, Inbox view and merges are in it) only Search and the
+      // Issue 559 (approved, always on): with Settings as one list (QR, Inbox view and merges are in it) only Search and the
       // gear stay; the one filter bar's ⋯ stays too, it holds New chat.
-      if (settingsSheetOn()) actions.append(...(matched() ? [] : [find]), ...(filterBarOn() ? [more] : []), iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
-      else actions.append(iconButton('qr', 'My QR codes', () => myCodes()), ...(matched() ? [] : [find]), more, iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
+      actions.append(...(matched() ? [] : [find]), ...(filterBarOn() ? [more] : []), iconButton('settings', 'Settings', () => accounts(), 'u-settings-btn'));
       head.append(node('h1', '', title), actions);
     }
     root.append(head);
@@ -7699,7 +7692,7 @@
     });
   }
   async function accounts(focus, network) {
-    if (settingsSheetOn() && !focus) return settingsSheet();
+    if (!focus) return settingsSheet();
     // Accounts first: linking is the main job of this sheet. Agent access and the rest sit below.
     const sheet = overlay(focus === 'accounts' ? 'Accounts' : 'Settings');
     sheet.classList.add('u-settings'); refreshAccounts();
@@ -7790,14 +7783,6 @@
     const on = switchState.on[BOTTOM_TABS_SWITCH] === true;
     try { if (on) localStorage.setItem(BOTTOM_TABS_KEY, '1'); else localStorage.removeItem(BOTTOM_TABS_KEY); } catch { /* this visit only */ }
     bottomTabsBox = on; bottomTabsChanged();
-  };
-  // Issue 559: Settings as one list follows the box's switch live (the header drops QR and the Agent toggle at once).
-  switchState.paints[SETTINGS_SHEET_SWITCH] = () => {
-    const on = switchState.on[SETTINGS_SHEET_SWITCH] === true;
-    if (on === settingsSheetBox) return;
-    try { if (on) localStorage.setItem(SETTINGS_SHEET_KEY, '1'); else localStorage.removeItem(SETTINGS_SHEET_KEY); } catch { /* this visit only */ }
-    settingsSheetBox = on; syncBar();
-    if (s.ready && (split.on || !s.person)) renderList();
   };
   switchState.paints[ONE_ROW_SWITCH] = () => {
     if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
@@ -8055,7 +8040,7 @@
     row.append(node('span', 'u-more-label', label), node('span', 'u-more-value'), node('span', 'u-row-caret', '›'));
     return row;
   }
-  // ---------- Settings as one list (issue 559, app switch settings-sheet, off by default) ----------
+  // ---------- Settings as one list (issue 559, approved, always on) ----------
   // Robert and James (AXM weekly, 30 Nov 2026): Settings is one bottom sheet in the look of Wizard's apps menu
   // (wizard-ux core/phone-sections.css .ap-panel): a grab handle, "Settings" and a round X pinned on top (a hairline
   // under them once the list scrolls), then one list with quiet section heads: Accounts, Agent access, More. Nothing

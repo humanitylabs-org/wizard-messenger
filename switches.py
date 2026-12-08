@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 """
 import json
 import os
@@ -56,13 +56,6 @@ SWITCHES = (
                     'Notifications alert when it starts and one when it works again.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#544']},
-    {'id': 'settings-sheet', 'name': 'Settings in one list',
-     'description': 'Settings opens as one sheet in the look of the apps menu: Accounts (one row per network, with '
-                    'Connected or a Connect pill), Agent access (what each agent may do) and More (My QR codes, '
-                    'Suggested merges, Notifications, Inbox view). Swipe it down to close. The header keeps only '
-                    'Search and Settings, so the Messenger title fits on a phone.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#559']},
     {'id': 'lean-backups', 'name': 'Faster updates',
      'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again (its photo and video '
                     'cache and the chat server\'s thumbnails), so backups leave them out, including the one taken '

@@ -75,12 +75,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'the account), that network\'s chats show a bar saying messages won\'t be delivered, '
                                'and you get one Notifications alert when it starts and one when it works again.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#544']}, {
-                'id': 'settings-sheet', 'name': 'Settings in one list',
-                'description': 'Settings opens as one sheet in the look of the apps menu: Accounts (one row per network, '
-                               'with Connected or a Connect pill), Agent access (what each agent may do) and More (My QR '
-                               'codes, Suggested merges, Notifications, Inbox view). Swipe it down to close. The header '
-                               'keeps only Search and Settings, so the Messenger title fits on a phone.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#559']}, {
                 'id': 'lean-backups', 'name': 'Faster updates',
                 'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again '
                                '(its photo and video cache and the chat server\'s thumbnails), so backups leave them '
@@ -550,7 +544,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'settings-sheet', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
