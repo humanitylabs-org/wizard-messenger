@@ -1071,7 +1071,20 @@
   }
   const LOOKUP_MODEL = 'claude-haiku-4-5';
   const lookupValid = r => !!r && r.model === LOOKUP_MODEL && typeof r.text === 'string' && !!r.text.trim() && r.text.length <= 700 && r.text.trim().split(/\s+/).length <= 70;
-  if (typeof module !== 'undefined') module.exports = {frameGap, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 703: bridges leave links as <url> or <url|label> in the plain text (Slack wraps every URL so, also inside
+  // code; Markdown autolinks are <url>), and a copied command with them breaks in a terminal. Unwrap only those: in
+  // code to the plain URL, in text to a link (a Markdown link when it has its own label). Copy gets what the bubble
+  // shows: code without its ``` or ` marks, and `label (url)`. Any other < and > (a < b, <div>) stays.
+  const ANGLE_LINK = /<(https?:\/\/[^\s<>|]+)(?:\|([^<>\]|\n]{1,300}))?>/g;
+  const CODE_OR_ANGLE_LINK = new RegExp('```[\\s\\S]+?```|`[^`\\n]+`|' + ANGLE_LINK.source, 'g');
+  function unwrapLinks(text, copy) {
+    return (text || '').replace(CODE_OR_ANGLE_LINK, (x, url, label) => {
+      if (url == null) { const code = x.replace(ANGLE_LINK, '$1'); return !copy ? code : code.startsWith('```') ? code.slice(3, -3).replace(/^\n/, '') : code.slice(1, -1); }
+      if (!label || label === url || label === url.replace(/^https?:\/\//, '') || (!copy && url.includes(')'))) return url;
+      return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
+    });
+  }
+  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, appHeaderTools, bottomTabsWanted, filterBarWanted, filterChoice, choiceState, messagesListWanted, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, desktopShell, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2232,7 +2245,7 @@
     return null;
   }
   // Plain words for previews: Markdown links show their text (or the site), bare links show the site.
-  const plainText = text => (text || '').replace(MD_LINK, (_, label, url) => /^https?:\/\//.test(label) ? siteOf(url) : label).replace(/\*\*([^*\n]+)\*\*/g, '$1')
+  const plainText = text => unwrapLinks(text).replace(MD_LINK, (_, label, url) => /^https?:\/\//.test(label) ? siteOf(url) : label).replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/https?:\/\/[^\s)]+/g, url => siteOf(url)).replace(/^>\s?/gm, '').replace(/\s*\n+\s*/g, ' ').trim();
   function siteOf(url) { try { return new URL(url).hostname.replace(/^www\./, '') + (new URL(url).pathname.length > 1 ? '/…' : ''); } catch { return url; } }
   // Media a bridge could not deliver (WhatsApp keeps old media only on the sender's phone for a while) and
@@ -4101,7 +4114,7 @@
     return marks.sort((a, b) => a.start - b.start);
   }
   function inline(parent, text, depth) {
-    let at = 0;
+    let at = 0; text = unwrapLinks(text);
     for (const x of text.matchAll(INLINE)) {
       const pre = x[8] != null ? x[7] : x[10] != null ? x[9] : x[13] != null ? x[12] : '';
       const inner = x[8] ?? x[10] ?? x[13] ?? x[6] ?? x[11];
@@ -5244,7 +5257,7 @@
     if (!m.deleted && !m.pending && forwardOn()) item('Forward', 'forward', () => view.selection.forwardTo([m.id]));
     if (!m.deleted) item('Forward to Wizard', 'forward', () => view.selection.forward([m.id]));
     if (!m.deleted) item('Reply', 'reply', () => startReply(m));
-    if (m.original && !m.deleted) item('Copy', 'copy', () => navigator.clipboard?.writeText(shown[m.id] === 'translated' && (deviceText(m) || m.translated) || m.original)?.then(() => toast('Copied')).catch(() => toast('Copy is not available here')));
+    if (m.original && !m.deleted) item('Copy', 'copy', () => navigator.clipboard?.writeText(unwrapLinks(shown[m.id] === 'translated' && (deviceText(m) || m.translated) || m.original, true))?.then(() => toast('Copied')).catch(() => toast('Copy is not available here')));
     if (m.media && !m.deleted) item(m.photos?.length > 1 ? 'Save photos' : 'Save', 'download', () => { if (m.msgtype === 'm.file' && !m.photos) return saveFile(m); saveMedia(m); });
     if (m.outgoing && telegram && m.msgtype === 'm.text' && !m.deleted) item('Edit', 'compose', () => startEdit(m));
     if (opts.selectText && m.original && !m.deleted) item('Select text', 'textsel', opts.selectText);
