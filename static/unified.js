@@ -1459,7 +1459,7 @@
     try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
     readBottomTabs();
     try { localStorage.removeItem(FILTER_BAR_OLD_KEY); } catch { /* no storage: nothing stored */ }
-    try { localStorage.removeItem('messenger.settingsSheet'); } catch { /* no storage: nothing stored */ }
+    try { localStorage.removeItem(SETTINGS_SHEET_OLD_KEY); } catch { /* no storage: nothing stored */ }
     readFilterBar(); readMessagesList();
     document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
@@ -1478,6 +1478,7 @@
   // Issue 547: html[data-filter-bar] while the one bar of three pills replaces the filter rows and the + (unified.css,
   // end), at phone width. Its switch is gone; the value this device stored for it is cleared at mount.
   const FILTER_BAR_OLD_KEY = 'messenger.filterBar';
+  const SETTINGS_SHEET_OLD_KEY = 'messenger.settingsSheet';
   const filterBarOn = () => 'filterBar' in document.documentElement.dataset;
   function readFilterBar() {
     const on = filterBarWanted(onDesktop, $('messenger')?.clientWidth || innerWidth);
@@ -1562,7 +1563,6 @@
   }
   function fitMarks(row) {
     if (!row || !phoneBar()) return;
-    row.querySelector('.u-hc-qr')?.setAttribute('data-fit', '1');
     [...row.querySelectorAll('.u-seg .u-seg-btn')].reverse().forEach((b, k) => b.setAttribute('data-fit', String(2 + k)));
     fitRow(row);
   }
@@ -1571,7 +1571,7 @@
     return [...row.querySelectorAll('[data-fit-out]')].map(n => {
       const text = (n.querySelector('.u-seg-text')?.textContent || n.getAttribute('aria-label') || n.textContent || '').trim(), count = (n.querySelector('.u-seg-count')?.textContent || '').trim();
       const on = n.getAttribute('aria-checked') === 'true';
-      return {label: count ? text + ' (' + count + ')' : text, icon: n.classList.contains('u-hc-qr') ? 'qr' : on ? 'check' : 'none', ...(n.matches('.u-seg-btn') ? {checked: on} : {}), run: () => n.click()};
+      return {label: count ? text + ' (' + count + ')' : text, icon: on ? 'check' : 'none', ...(n.matches('.u-seg-btn') ? {checked: on} : {}), run: () => n.click()};
     });
   }
   function onBarTool({id} = {}) {
