@@ -1,5 +1,378 @@
+diff --git a/pkg/connector/account_keys.go b/pkg/connector/account_keys.go
+new file mode 100644
+index 0000000..a39638c
+--- /dev/null
++++ b/pkg/connector/account_keys.go
+@@ -0,0 +1,180 @@
++package connector
++
++// Wizard (humanitylabs-org/wizard-messenger#637): when LINE gets a new own E2EE key for the account.
++// The bridge can't make an own LINE key: one of the owner's LINE apps (phone, computer, iPad) makes the key pair and
++// LINE only registers its public half. Its private half reaches a Chrome-type login such as this bridge only through
++// a sign-in with the PIN. LINE's Chrome extension handles this the same way: at every start it compares the account's
++// newest key (getE2EEPublicKeysEx) with the keys it holds and asks for a new sign-in when the account's key is newer.
++// The bridge reads that list at every start and every 15 minutes. It logs each change at warn level with the time LINE
++// registered each key, so the owner can match a new key to a device. When the account's newest key is newer than every
++// key the login holds, it asks for the sign-in right away instead of after messages fail to decrypt.
++
++import (
++	"cmp"
++	"context"
++	"fmt"
++	"slices"
++	"strconv"
++	"time"
++
++	"github.com/beeper/line/pkg/e2ee"
++	"github.com/beeper/line/pkg/line"
++)
++
++// accountKeySyncReason is SyncReason UNKNOWN, what the LINE Chrome extension sends with getE2EEPublicKeysEx.
++const accountKeySyncReason = 1
++
++var (
++	accountKeyWatchInterval = 15 * time.Minute
++
++	getOwnE2EEPublicKeysWithClient = func(client *line.Client) ([]*line.E2EEPublicKey, error) {
++		return client.GetE2EEPublicKeysEx(false, accountKeySyncReason)
++	}
++)
++
++func publicKeyID(key *line.E2EEPublicKey) int64 {
++	if key == nil {
++		return 0
++	}
++	id, err := key.KeyID.Int64()
++	if err != nil {
++		return 0
++	}
++	return id
++}
++
++// accountKeys returns the account's own E2EE public keys, newest first: the list LINE keeps for the account, or only
++// its current key (negotiateE2EEPublicKey) when the list can't be read.
++func accountKeys(client *line.Client, mid string) ([]*line.E2EEPublicKey, error) {
++	keys, err := getOwnE2EEPublicKeysWithClient(client)
++	if err != nil || len(keys) == 0 {
++		pub, negotiateErr := negotiateE2EEPublicKeyWithClient(client, mid)
++		if negotiateErr != nil {
++			return nil, negotiateErr
++		}
++		keys = []*line.E2EEPublicKey{pub}
++	}
++	keys = slices.DeleteFunc(slices.Clone(keys), func(key *line.E2EEPublicKey) bool { return publicKeyID(key) <= 0 })
++	slices.SortFunc(keys, func(a, b *line.E2EEPublicKey) int { return cmp.Compare(publicKeyID(b), publicKeyID(a)) })
++	if len(keys) == 0 {
++		return nil, fmt.Errorf("LINE returned no own E2EE key")
++	}
++	return keys, nil
++}
++
++// describeAccountKeys gives each key as "<id> made <UTC time>" (IDs and times only, never key material).
++func describeAccountKeys(keys []*line.E2EEPublicKey) []string {
++	out := make([]string, 0, len(keys))
++	for _, key := range keys {
++		desc := strconv.FormatInt(publicKeyID(key), 10) + " made "
++		if ms, err := key.CreatedTime.Int64(); err == nil && ms > 0 {
++			if ms < 1e12 {
++				ms *= 1000
++			}
++			desc += time.UnixMilli(ms).UTC().Format(time.RFC3339)
++		} else {
++			desc += "at an unknown time"
++		}
++		if key.RenewalCount > 0 {
++			desc += " renewed " + strconv.Itoa(key.RenewalCount)
++		}
++		if key.Expired {
++			desc += " expired"
++		}
++		out = append(out, desc)
++	}
++	return out
++}
++
++// checkAccountKeys records the account's newest own key. At a start it always writes one warn line; later only when
++// the newest key changed. A newest key that the login doesn't hold and that is newer than all of its keys marks the
++// login for a full sign-in (Messenger then sends its one "LINE needs you to sign in again" note).
++func (lc *LineClient) checkAccountKeys(ctx context.Context, keys []*line.E2EEPublicKey, keyErr error, atStart bool) {
++	if lc.UserLogin == nil || lc.UserLogin.Bridge == nil {
++		return
++	}
++	meta := lc.loginMetadata()
++	newest := int64(0)
++	if len(keys) > 0 {
++		newest = publicKeyID(keys[0])
++	}
++	var previous int64
++	var own []int
++	flagged := false
++	lc.missingE2EEKeyMu.Lock()
++	if meta != nil {
++		previous = meta.AccountKeyID
++		own = exportedKeyIDs(meta.ExportedKeyMap)
++		flagged = meta.ForceFullE2EELogin
++		if newest != 0 {
++			meta.AccountKeyID = newest
++		}
++	}
++	lc.missingE2EEKeyMu.Unlock()
++	changed := newest != 0 && newest != previous
++	if !atStart && !changed {
++		if keyErr != nil {
++			lc.UserLogin.Bridge.Log.Debug().Err(keyErr).Msg("Failed to read the LINE account's E2EE keys")
++		}
++		return
++	}
++	evt := lc.logE2EEKeyIDs(lc.UserLogin.Bridge.Log.Warn())
++	if keyErr != nil {
++		evt = evt.Str("account_key_error", keyErr.Error())
++	}
++	if newest != 0 {
++		evt = evt.Int64("account_key_id", newest).
++			Strs("account_keys", describeAccountKeys(keys)).
++			Bool("account_key_held", slices.Contains(own, int(newest)))
++	}
++	if changed && previous != 0 {
++		evt = evt.Int64("previous_account_key_id", previous)
++	}
++	if atStart {
++		evt.Msg("LINE E2EE keys at bridge start")
++	} else {
++		evt.Msg("LINE account E2EE key changed")
++	}
++	if changed && meta != nil {
++		if err := lc.UserLogin.Save(ctx); err != nil {
++			lc.UserLogin.Bridge.Log.Warn().Err(err).Msg("Failed to save the LINE account's E2EE key ID")
++		}
++	}
++	if !flagged && newest != 0 && len(own) > 0 && newest > int64(slices.Max(own)) && lc.UserLogin.BridgeState != nil {
++		lc.markMissingE2EEKey(ctx, &e2ee.MissingOwnKeyError{KeyID: int(newest)})
++	}
++}
++
++// logE2EEKeysAtStart writes one warn line per bridge start with the login's key IDs and the account's own keys on LINE.
++func (lc *LineClient) logE2EEKeysAtStart(ctx context.Context, client *line.Client) {
++	var keys []*line.E2EEPublicKey
++	var err error
++	if mid := lc.Mid; mid != "" && client != nil && !lc.noE2EE.Load() {
++		keys, err = accountKeys(client, mid)
++	}
++	lc.checkAccountKeys(ctx, keys, err, true)
++}
++
++// watchAccountKey reads the account's own keys every accountKeyWatchInterval while the session runs.
++func (lc *LineClient) watchAccountKey(ctx context.Context) {
++	ticker := time.NewTicker(accountKeyWatchInterval)
++	defer ticker.Stop()
++	for {
++		select {
++		case <-ctx.Done():
++			return
++		case <-ticker.C:
++		}
++		if lc.noE2EE.Load() || lc.Mid == "" {
++			continue
++		}
++		mid := lc.Mid
++		_, keys, err := callLineResult(lc, ctx, func(client *line.Client) ([]*line.E2EEPublicKey, error) {
++			return accountKeys(client, mid)
++		})
++		if ctx.Err() != nil {
++			return
++		}
++		lc.checkAccountKeys(ctx, keys, err, false)
++	}
++}
+diff --git a/pkg/connector/account_keys_test.go b/pkg/connector/account_keys_test.go
+new file mode 100644
+index 0000000..bc1c512
+--- /dev/null
++++ b/pkg/connector/account_keys_test.go
+@@ -0,0 +1,181 @@
++package connector
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"io"
++	"strings"
++	"testing"
++	"time"
++
++	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
++	"maunium.net/go/mautrix/bridgev2/status"
++
++	"github.com/beeper/line/pkg/line"
++)
++
++func stubAccountKeys(t *testing.T, list func() ([]*line.E2EEPublicKey, error), current func() (*line.E2EEPublicKey, error)) {
++	t.Helper()
++	origList, origNegotiate := getOwnE2EEPublicKeysWithClient, negotiateE2EEPublicKeyWithClient
++	t.Cleanup(func() { getOwnE2EEPublicKeysWithClient, negotiateE2EEPublicKeyWithClient = origList, origNegotiate })
++	getOwnE2EEPublicKeysWithClient = func(*line.Client) ([]*line.E2EEPublicKey, error) { return list() }
++	negotiateE2EEPublicKeyWithClient = func(*line.Client, string) (*line.E2EEPublicKey, error) {
++		if current == nil {
++			return nil, errors.New("negotiate not expected")
++		}
++		return current()
++	}
++}
++
++func testAccountKey(id, created string) *line.E2EEPublicKey {
++	return &line.E2EEPublicKey{KeyID: json.Number(id), PublicKey: "cHVi", CreatedTime: json.Number(created)}
++}
++
++func warnLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
++	t.Helper()
++	var out []map[string]any
++	for _, l := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
++		if l == "" {
++			continue
++		}
++		var got map[string]any
++		if err := json.Unmarshal([]byte(l), &got); err != nil {
++			t.Fatal(err)
++		}
++		out = append(out, got)
++	}
++	return out
++}
++
++// A start on a login whose keys still work, while LINE already has a newer key for the account: one warn line with
++// every account key and when LINE made it, and the sign-in state right away, before any message fails to decrypt.
++func TestNewerAccountKeyAtStartAsksForSignIn(t *testing.T) {
++	var buf bytes.Buffer
++	lc, db := undecryptedTestLogin(t, &buf)
++	lc.Mid = "u1"
++	lc.loginMetadata().ForceFullE2EELogin = false
++	matrix := &bridgeStateTestMatrix{states: make(chan status.BridgeState, 4)}
++	bridge := lc.UserLogin.Bridge
++	bridge.Matrix = matrix
++	bridge.Config = &bridgeconfig.BridgeConfig{BridgeStatusNotices: "none"}
++	lc.UserLogin.BridgeState = bridge.NewBridgeStateQueue(lc.UserLogin)
++	t.Cleanup(lc.UserLogin.BridgeState.Destroy)
++	stubAccountKeys(t, func() ([]*line.E2EEPublicKey, error) {
++		return []*line.E2EEPublicKey{testAccountKey("6138435", "1764640000000"), testAccountKey("6142111", "1764905000000")}, nil
++	}, nil)
++
++	lc.logE2EEKeysAtStart(context.Background(), &line.Client{})
++
++	lines := warnLines(t, &buf)
++	if len(lines) < 2 || lines[0]["message"] != "LINE E2EE keys at bridge start" {
++		t.Fatalf("warn log = %s", buf.String())
++	}
++	start := lines[0]
++	keys, _ := start["account_keys"].([]any)
++	if start["account_key_id"] != float64(6142111) || start["account_key_held"] != false || len(keys) != 2 ||
++		keys[0] != "6142111 made 2025-12-05T03:23:20Z" || keys[1] != "6138435 made 2025-12-02T01:46:40Z" {
++		t.Fatalf("start line = %v", start)
++	}
++	if lines[1]["message"] != "LINE E2EE private key missing; marking login for full reconnect" || lines[1]["missing_key_id"] != float64(6142111) {
++		t.Fatalf("reconnect line = %v", lines[1])
++	}
++	if strings.Contains(buf.String(), "cHVi") || strings.Contains(buf.String(), "k1") {
++		t.Fatalf("key material in the log: %s", buf.String())
++	}
++	select {
++	case state := <-matrix.states:
++		if state.StateEvent != status.StateBadCredentials || state.Error != "line-e2ee-key-missing" {
++			t.Fatalf("state = %+v", state)
++		}
++	case <-time.After(5 * time.Second):
++		t.Fatal("no sign-in state")
++	}
++	loaded, err := db.UserLogin.GetByID(context.Background(), "u1")
++	if err != nil || loaded == nil {
++		t.Fatalf("reload: %v", err)
++	}
++	meta := loaded.Metadata.(*UserLoginMetadata)
++	if !meta.ForceFullE2EELogin || meta.AccountKeyID != 6142111 {
++		t.Fatalf("saved metadata: force=%v account_key_id=%d", meta.ForceFullE2EELogin, meta.AccountKeyID)
++	}
++}
++
++// The account's newest key is one the login holds: the start line says so and nothing asks for a sign-in.
++func TestHeldAccountKeyKeepsTheLogin(t *testing.T) {
++	var buf bytes.Buffer
++	lc, _ := undecryptedTestLogin(t, &buf)
++	lc.Mid = "u1"
++	lc.loginMetadata().ForceFullE2EELogin = false
++	stubAccountKeys(t, func() ([]*line.E2EEPublicKey, error) {
++		return []*line.E2EEPublicKey{testAccountKey("6138435", "1764640000000")}, nil
++	}, nil)
++	lc.logE2EEKeysAtStart(context.Background(), &line.Client{})
++	lines := warnLines(t, &buf)
++	if len(lines) != 1 || lines[0]["account_key_held"] != true || lines[0]["force_full_e2ee_login"] != false {
++		t.Fatalf("warn log = %s", buf.String())
++	}
++	if lc.loginMetadata().ForceFullE2EELogin || lc.keysMarkedMissing() {
++		t.Fatal("a held key must not ask for a sign-in")
++	}
++}
++
++// While the session runs, the 15-minute check writes a line only when the account's newest key changed, naming the
++// key it had before.
++func TestAccountKeyWatchLogsOnlyChanges(t *testing.T) {
++	var buf bytes.Buffer
++	lc, _ := undecryptedTestLogin(t, &buf)
++	ctx := context.Background()
++	lc.loginMetadata().AccountKeyID = 6142111
++	first := []*line.E2EEPublicKey{testAccountKey("6142111", "1764905000000")}
++	lc.checkAccountKeys(ctx, first, nil, false)
++	lc.checkAccountKeys(ctx, nil, errors.New("network down"), false)
++	if buf.Len() != 0 {
++		t.Fatalf("unchanged key or a failed read must stay quiet: %s", buf.String())
++	}
++	second := []*line.E2EEPublicKey{testAccountKey("6145669", "1765142400000"), first[0]}
++	lc.checkAccountKeys(ctx, second, nil, false)
++	lines := warnLines(t, &buf)
++	if len(lines) != 1 || lines[0]["message"] != "LINE account E2EE key changed" ||
++		lines[0]["account_key_id"] != float64(6145669) || lines[0]["previous_account_key_id"] != float64(6142111) {
++		t.Fatalf("warn log = %s", buf.String())
++	}
++	if keys, _ := lines[0]["account_keys"].([]any); len(keys) != 2 || keys[0] != "6145669 made 2025-12-07T21:20:00Z" {
++		t.Fatalf("account_keys = %v", lines[0]["account_keys"])
++	}
++	if lc.loginMetadata().AccountKeyID != 6145669 {
++		t.Fatalf("account_key_id = %d", lc.loginMetadata().AccountKeyID)
++	}
++}
++
++// When LINE won't list the keys, the account's current key (negotiateE2EEPublicKey) still answers.
++func TestAccountKeysFallBackToTheCurrentKey(t *testing.T) {
++	stubAccountKeys(t, func() ([]*line.E2EEPublicKey, error) { return nil, errors.New("not served") },
++		func() (*line.E2EEPublicKey, error) { return testAccountKey("6145669", "0"), nil })
++	keys, err := accountKeys(&line.Client{}, "u1")
++	if err != nil || len(keys) != 1 || publicKeyID(keys[0]) != 6145669 {
++		t.Fatalf("keys = %v err = %v", keys, err)
++	}
++	if got := describeAccountKeys(keys); len(got) != 1 || got[0] != "6145669 made at an unknown time" {
++		t.Fatalf("described = %v", got)
++	}
++}
++
++// The watch stops with the session.
++func TestAccountKeyWatchStopsWithTheSession(t *testing.T) {
++	lc, _ := undecryptedTestLogin(t, io.Discard)
++	orig := accountKeyWatchInterval
++	accountKeyWatchInterval = time.Millisecond
++	t.Cleanup(func() { accountKeyWatchInterval = orig })
++	ctx, cancel := context.WithCancel(context.Background())
++	done := make(chan struct{})
++	go func() { lc.watchAccountKey(ctx); close(done) }()
++	time.Sleep(20 * time.Millisecond)
++	cancel()
++	select {
++	case <-done:
++	case <-time.After(5 * time.Second):
++		t.Fatal("watch did not stop")
++	}
++}
 diff --git a/pkg/connector/client.go b/pkg/connector/client.go
-index 8e19bdd..49f0a82 100644
+index 8e19bdd..daeaf48 100644
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
 @@ -63,6 +63,10 @@ var getProfileWithToken = func(ctx context.Context, token string) (*line.Profile
@@ -36,19 +409,20 @@ index 8e19bdd..49f0a82 100644
  		if ctx.Err() != nil {
  			return false
  		}
-+		lc.logE2EEKeysAtStart(client)
++		lc.logE2EEKeysAtStart(ctx, client)
  		var noE2EEErr error
  		if lc.noE2EE.Load() {
  			_, noE2EEErr = lc.callLine(ctx, lc.verifyNoE2EE)
-@@ -961,6 +969,7 @@ func (lc *LineClient) startSession(ctx context.Context) bool {
+@@ -961,6 +969,8 @@ func (lc *LineClient) startSession(ctx context.Context) bool {
  
  	lc.wg.Add(1)
  	go lc.pollLoopFrom(ctx, localRev)
 +	go lc.retryUndecrypted(ctx)
++	go lc.watchAccountKey(ctx)
  	return true
  }
  
-@@ -1210,6 +1219,7 @@ func (lc *LineClient) refreshLoginE2EEKeys(res *line.LoginResult, meta *UserLogi
+@@ -1210,6 +1220,7 @@ func (lc *LineClient) refreshLoginE2EEKeys(res *line.LoginResult, meta *UserLogi
  		return fmt.Errorf("save E2EE secure data after re-login: %w", err)
  	}
  	lc.UserLogin.Bridge.Log.Info().Int("keys", len(exported)).Msg("Refreshed E2EE keys after re-login")
@@ -57,20 +431,22 @@ index 8e19bdd..49f0a82 100644
  }
  
 diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
-index 50dbafb..e9e5eee 100644
+index 50dbafb..77719c3 100644
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
-@@ -146,6 +146,9 @@ type UserLoginMetadata struct {
+@@ -146,6 +146,11 @@ type UserLoginMetadata struct {
  	ForceFullE2EELogin bool              `json:"force_full_e2ee_login,omitempty"`
  	NoE2EE             bool              `json:"no_e2ee,omitempty"`
  	BlockedMIDs        []string          `json:"blocked_mids,omitempty"`
 +	// Wizard issue 637: LINE messages bridged as the decrypt failure notice (IDs and times only).
 +	Undecrypted       []UndecryptedMessage `json:"undecrypted,omitempty"`
 +	UndecryptedSeeded bool                 `json:"undecrypted_seeded,omitempty"`
++	// Wizard issue 637: the newest own E2EE key ID LINE reported for the account, to log when it changes.
++	AccountKeyID int64 `json:"account_key_id,omitempty"`
  
  	BlockedRecommendationMIDs []string `json:"blocked_recommendation_mids"`
  	OpRevision                int64    `json:"op_revision,omitempty"`
-@@ -822,6 +825,13 @@ func (ll *LineEmailLogin) finishLogin(ctx context.Context, res *line.LoginResult
+@@ -822,6 +827,13 @@ func (ll *LineEmailLogin) finishLogin(ctx context.Context, res *line.LoginResult
  		return nil, err
  	}
  	targetLogin := findReusedLineLogin(ll.ExistingLogin, ll.User.GetUserLogins(), detectedLineID)
@@ -437,10 +813,10 @@ index af60287..e0292e4 100644
  	}
 diff --git a/pkg/connector/undecrypted.go b/pkg/connector/undecrypted.go
 new file mode 100644
-index 0000000..899c55a
+index 0000000..f04f9b5
 --- /dev/null
 +++ b/pkg/connector/undecrypted.go
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,328 @@
 +package connector
 +
 +// Wizard (humanitylabs-org/wizard-messenger#637): LINE messages the bridge could not decrypt are not lost for good.
@@ -500,25 +876,6 @@ index 0000000..899c55a
 +		}
 +	}
 +	return evt
-+}
-+
-+// logE2EEKeysAtStart writes one warn line per bridge start with the login's key IDs and the account's current key ID
-+// on LINE: a current key newer than every own key means LINE made a new key on the account (another device).
-+func (lc *LineClient) logE2EEKeysAtStart(client *line.Client) {
-+	if lc.UserLogin == nil || lc.UserLogin.Bridge == nil {
-+		return
-+	}
-+	evt := lc.logE2EEKeyIDs(lc.UserLogin.Bridge.Log.Warn())
-+	if mid := lc.Mid; mid != "" && client != nil && !lc.noE2EE.Load() {
-+		if pub, err := negotiateE2EEPublicKeyWithClient(client, mid); err != nil {
-+			evt = evt.Str("account_key_error", err.Error())
-+		} else if pub != nil {
-+			if id, err := pub.KeyID.Int64(); err == nil {
-+				evt = evt.Int64("account_key_id", id)
-+			}
-+		}
-+	}
-+	evt.Msg("LINE E2EE keys at bridge start")
 +}
 +
 +func (lc *LineClient) loginMetadata() *UserLoginMetadata {
@@ -790,7 +1147,7 @@ index 0000000..899c55a
 +}
 diff --git a/pkg/connector/undecrypted_test.go b/pkg/connector/undecrypted_test.go
 new file mode 100644
-index 0000000..cabe011
+index 0000000..fe3bd7d
 --- /dev/null
 +++ b/pkg/connector/undecrypted_test.go
 @@ -0,0 +1,215 @@
@@ -904,7 +1261,7 @@ index 0000000..cabe011
 +	var buf bytes.Buffer
 +	lc, _ := undecryptedTestLogin(t, &buf)
 +	lc.logE2EEKeyIDs(lc.UserLogin.Bridge.Log.Warn()).Msg("LINE login still needs a full reconnect to refresh E2EE keys")
-+	lc.logE2EEKeysAtStart(nil)
++	lc.logE2EEKeysAtStart(context.Background(), nil)
 +	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 +	if len(lines) != 2 {
 +		t.Fatalf("log lines = %q", buf.String())
@@ -1104,3 +1461,75 @@ index c5934ab..f220495 100644
  	if !errors.Is(err, ErrMissingOwnPrivateKey) {
  		t.Fatalf("err = %v, want ErrMissingOwnPrivateKey", err)
  	}
+diff --git a/pkg/line/e2ee_public_keys_ex_test.go b/pkg/line/e2ee_public_keys_ex_test.go
+new file mode 100644
+index 0000000..8cfaa2a
+--- /dev/null
++++ b/pkg/line/e2ee_public_keys_ex_test.go
+@@ -0,0 +1,23 @@
++package line
++
++import "testing"
++
++// Wizard issue 637: the account's own key list as LINE's Chrome gateway returns it for getE2EEPublicKeysEx.
++func TestParseE2EEPublicKeyList(t *testing.T) {
++	resp := []byte(`{"code":0,"message":"OK","data":[
++		{"version":1,"keyId":6142111,"keyData":"QUJDRA==","createdTime":"1764905000000"},
++		{"version":1,"keyId":"6145669","keyData":"RUZHSA==","createdTime":1765142400000,"renewalCount":2},
++		{"version":1,"keyId":0}
++	]}`)
++	keys, err := parseE2EEPublicKeyList(resp)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(keys) != 2 || keys[0].KeyID.String() != "6142111" || keys[0].CreatedTime.String() != "1764905000000" ||
++		keys[1].KeyID.String() != "6145669" || keys[1].CreatedTime.String() != "1765142400000" || keys[1].RenewalCount != 2 {
++		t.Fatalf("keys = %+v", keys)
++	}
++	if _, err := parseE2EEPublicKeyList([]byte(`{"code":10051,"message":"not allowed","data":null}`)); err == nil {
++		t.Fatal("a LINE error code must be an error")
++	}
++}
+diff --git a/pkg/line/methods.go b/pkg/line/methods.go
+index f488691..c262636 100644
+--- a/pkg/line/methods.go
++++ b/pkg/line/methods.go
+@@ -400,6 +400,38 @@ func parseE2EEPublicKey(rawData []byte) (*E2EEPublicKey, error) {
+ 	}, nil
+ }
+ 
++// GetE2EEPublicKeysEx lists the account's own E2EE public keys with the time LINE registered each one. It is the call
++// the LINE Chrome extension makes at every start to see whether the account has a newer key than the ones it holds
++// (Wizard issue humanitylabs-org/wizard-messenger#637).
++func (c *Client) GetE2EEPublicKeysEx(ignoreE2EEStatus bool, syncReason int) ([]*E2EEPublicKey, error) {
++	resp, err := c.callRPC("TalkService", "getE2EEPublicKeysEx", ignoreE2EEStatus, syncReason)
++	if err != nil {
++		return nil, err
++	}
++	return parseE2EEPublicKeyList(resp)
++}
++
++func parseE2EEPublicKeyList(resp []byte) ([]*E2EEPublicKey, error) {
++	var wrapper struct {
++		Code    int               `json:"code"`
++		Message string            `json:"message"`
++		Data    []json.RawMessage `json:"data"`
++	}
++	if err := json.Unmarshal(resp, &wrapper); err != nil {
++		return nil, err
++	}
++	if wrapper.Code != 0 {
++		return nil, fmt.Errorf("getE2EEPublicKeysEx failed: %s", wrapper.Message)
++	}
++	keys := make([]*E2EEPublicKey, 0, len(wrapper.Data))
++	for _, raw := range wrapper.Data {
++		if key, err := parseE2EEPublicKey(raw); err == nil {
++			keys = append(keys, key)
++		}
++	}
++	return keys, nil
++}
++
+ func (c *Client) GetE2EEPublicKey(mid string, keyVersion, keyID int) (*E2EEPublicKey, error) {
+ 	resp, err := c.callRPC("TalkService", "getE2EEPublicKey", mid, keyVersion, keyID)
+ 	if err != nil {
