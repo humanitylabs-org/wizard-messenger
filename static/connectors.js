@@ -814,7 +814,7 @@
         if (mine === generation && root.contains(holder)) selectProvider(p);
       } catch (e) { if (mine !== generation || !root.contains(holder)) return; problem(e); t.disabled = false; t.classList.remove('busy'); if (name) name.textContent = p.label; }
     }
-    // Issue 559 (Messenger switch settings-sheet): Settings' Accounts as one row per network, like the apps menu's rows:
+    // Issue 559 (approved, always on): Settings' Accounts as one row per network, like the apps menu's rows:
     // the brand tile, the name, the account (number, handle or workspace), then Connected as plain words or a Connect
     // pill. A row does what its tile does (options, reconnect, add).
     function accountRow(p, kind) {

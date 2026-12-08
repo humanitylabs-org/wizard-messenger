@@ -29,19 +29,23 @@ async function fixture(level='no_access'){
   await f.context.MessengerUnified.settings();await flush();
   const all=()=>{const list=[];const walk=e=>{list.push(e);e.children.forEach(walk);};walk(document.body);return list;};
   const select=label=>all().find(e=>e.tagName==='select'&&e.getAttribute('aria-label')===label);
-  return {...f,calls,unexpected,all,select};
+  const nameIn=row=>{const list=[];const walk=e=>{list.push(e);e.children.forEach(walk);};walk(row);return list.find(e=>e.classList&&e.classList.contains('u-ss-nm'))?.textContent;};
+  const agentRow=id=>all().find(e=>e.tagName==='button'&&e.dataset&&e.dataset.agent===id);
+  const levelRows=()=>all().filter(e=>e.tagName==='button'&&e.dataset&&e.dataset.level);
+  return {...f,calls,unexpected,all,select,nameIn,agentRow,levelRows};
 }
 test('current Settings exposes Wizard permissions, hides legacy controls, and saves only an explicit owner change',async()=>{
   const f=await fixture();
   try{
-    const choice=f.select('What Synthetic Wizard may do');assert.ok(choice);
-    assert.deepEqual(Array.from(choice.children,e=>e.textContent),['No access','Read-only','Draft-only (recommended)']);
-    assert.equal(choice.value,'no_access');
+    const row=f.agentRow('synthetic');assert.ok(row,'agent row for the Wizard agent');
+    assert.equal(f.nameIn(row),'Synthetic Wizard');
     for(const text of ['Review agent drafts','Add an agent','Add agent'])assert(!f.all().some(e=>e.tagName==='button'&&e.textContent===text));
-    assert.equal(f.select('What Synthetic older key may do'),undefined);
+    assert.equal(f.agentRow('older'),undefined,'legacy keys stay out of the Wizard agent list');
     assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
-    choice.value='draft_only';await choice.onchange();await flush();
-    assert.equal(f.select('What Synthetic Wizard may do').value,'draft_only');
+    row.onclick();await flush();
+    assert.deepEqual(f.levelRows().map(f.nameIn),['No access','Read-only','Draft-only (recommended)']);
+    const draftOnly=f.levelRows().find(r=>f.nameIn(r)==='Draft-only (recommended)');
+    draftOnly.onclick();await flush();
     assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>({path:c.path,body:JSON.parse(JSON.stringify(c.body))})),
       [{path:'api/view/agents/wizard/synthetic',body:{level:'draft_only'}}]);
     f.navigateHash('#advanced');await flush();
@@ -53,9 +57,9 @@ test('current Settings exposes Wizard permissions, hides legacy controls, and sa
 test('existing Draft-and-send is visible without granting or sending anything on settings entry',async()=>{
   const f=await fixture('draft_and_send');
   try{
-    const choice=f.select('What Synthetic Wizard may do');assert.ok(choice);
-    assert.equal(choice.value,'draft_and_send');assert.equal(choice.children.length,4);
-    assert.equal(choice.children[3].textContent,'Draft-and-send');
+    const row=f.agentRow('synthetic');assert.ok(row);
+    row.onclick();await flush();
+    assert.deepEqual(f.levelRows().map(f.nameIn),['No access','Read-only','Draft-only (recommended)','Draft-and-send']);
     assert.equal(f.calls.filter(c=>c.method&&c.method!=='GET').length,0);
     assert.deepEqual(f.unexpected,[]);assert.deepEqual(f.violations,[]);
   }finally{f.dispose();}

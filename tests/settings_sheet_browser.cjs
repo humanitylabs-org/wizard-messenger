@@ -1,4 +1,4 @@
-// Issue 559 (app switch settings-sheet, off by default): Messenger Settings is one bottom sheet in the look of Wizard's
+// Issue 559 (approved, always on): Messenger Settings is one bottom sheet in the look of Wizard's
 // apps menu (wizard-ux .ap-panel): opaque, 18 px corners, the skin's border, 44 px rows, a grab handle, "Settings" and a
 // round X pinned on top (a hairline under them once the list scrolls), then one list: Accounts (one row per network with
 // its account line, Connected as words or a Connect pill), Agent access (one row per agent, what it may do as the second
@@ -6,15 +6,13 @@
 // Notifications as a switch, Inbox view; issue 571: no Agent and Reports row any more), Try new features. Swipe down
 // from the top, a tap outside, the X and Back each close it. Wizard's title bar then carries only Search and Settings,
 // so "Messenger" fits.
-// Switch off: today's title-bar tools and today's Settings sheet.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/settings_sheet_browser.cjs [outdir]
-// SHOTS_ONLY=1 writes the 412 px pitch shots (off-<skin>.png, on-<skin>.png) and stops.
+// SHOTS_ONLY=1 writes the 412 px pitch shot (<skin>.png) and stops.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'settings-sheet-shots');
 const L = require(path.join(root, 'app.js'));
 fs.mkdirSync(out, {recursive: true});
-const SWITCH = 'settings-sheet';
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml'};
 const now = Date.now(), min = 60e3;
 const base = (id, name, net, text, unread, ago, extra = {}) => ({id, display_name: name, avatar: null, identities: [{id: id + '-i', network: net, kind: 'person', label: name}], labels: [], unread, muted: false, low_priority: false, last: {text, timestamp: now - ago * min, outgoing: false}, language: '', peer_read_ts: 0, ...extra});
@@ -42,8 +40,8 @@ const SKINS = {
   light: {scheme: 'light', tokens: {canvas: 'transparent', base: '#f6f3ec', surface: 'color-mix(in srgb, #1d1b17 6%, transparent)', 'surface-raised': 'color-mix(in srgb, #1d1b17 10%, transparent)', text: '#1d1b17', 'text-secondary': '#4a463e', 'text-muted': '#7a7468', border: 'rgba(60,50,30,.18)', accent: '#6b4bd8', 'on-accent': '#fffdf8', 'font-ui': 'Roboto, system-ui, sans-serif'}},
 };
 
-async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'nebula', barTools = true, tweaks = ''}) {
-  const mobile = w < 600, state = {on, levels: []};
+async function open(browser, {w = 390, h = 844, shell = 'phone', skin = 'nebula', barTools = true, tweaks = ''}) {
+  const mobile = w < 600, state = {levels: []};
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: SKINS[skin].scheme});
   await ctx.addInitScript(({skin, barTools}) => {
     if (window === top) return; // the stand-in Wizard page
@@ -67,11 +65,7 @@ async function open(browser, {w = 390, h = 844, shell = 'phone', on, skin = 'neb
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="${shell}" data-tweaks="${tweaks}"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:${SKINS[skin].tokens.base}"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') {
-      if (route.request().method() === 'POST') { const b = JSON.parse(route.request().postData() || '{}'); if (b.id === SWITCH && 'on' in b) state.on = b.on; }
-      return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [
-        {id: SWITCH, name: 'Settings in one list', description: '', on: state.on, default: false, issues: ['humanitylabs-org/wizard-messenger#559'], tried: false, vote: null}]})});
-    }
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -144,33 +138,23 @@ async function swipe(r, from, dy) {
   try {
     if (process.env.SHOTS_ONLY) {
       for (const skin of Object.keys(SKINS)) {
-        const off = await open(browser, {w: 412, h: 860, on: false, skin}); await off.frame().evaluate(() => window.__bar.fn({id: 'settings'})); await off.page.waitForTimeout(1200); await shot(off, `off-${skin}.png`); await off.ctx.close();
-        const r = await open(browser, {w: 412, h: 860, on: true, skin}); await openSettings(r); await shot(r, `on-${skin}.png`); await r.ctx.close();
+        const r = await open(browser, {w: 412, h: 860, skin}); await openSettings(r); await shot(r, `${skin}.png`); await r.ctx.close();
       }
       console.log('settings sheet: pitch shots in', out); return;
     }
-    // 0. Switch off: today's four title-bar tools and today's Settings sheet.
-    const off = await open(browser, {on: false});
-    const O = await look(off.frame);
-    assert.deepEqual(O.tools, ['qr', 'search', 'settings'], 'switch off: today\'s title-bar tools');
-    await off.frame().evaluate(() => window.__bar.fn({id: 'settings'})); await off.page.waitForTimeout(1200);
-    const O2 = await look(off.frame); await shot(off, 'off-settings.png');
-    assert.ok(O2.overlay === 'Settings' && !O2.ss, 'switch off: today\'s Settings sheet ' + JSON.stringify(O2));
-    assert.ok(off.errors.length === 0, 'no page errors (off): ' + off.errors.join(' | '));
-    await off.ctx.close();
     // Without Wizard's title bar (a browser tab): the list's own header keeps only Search and Settings.
-    const tab = await open(browser, {on: true, barTools: false});
+    const tab = await open(browser, {barTools: false});
     const T = await look(tab.frame);
     assert.deepEqual(T.header, ['Search', 'Settings'], 'own header: only Search and Settings ' + JSON.stringify(T.header));
     await tab.ctx.close();
     for (const skin of Object.keys(SKINS)) {
-      const r = await open(browser, {on: true, skin});
-      const L0 = await look(r.frame); await shot(r, `on-${skin}-list.png`);
+      const r = await open(browser, {skin});
+      const L0 = await look(r.frame); await shot(r, `${skin}-list.png`);
       // 6. The title bar carries only Search and Settings.
       assert.deepEqual(L0.tools, ['search', 'settings'], skin + ': title bar keeps only Search and Settings ' + JSON.stringify(L0.tools));
       // 1./2. The gear opens one sheet in the apps-menu look, header pinned.
       await openSettings(r);
-      const S = await look(r.frame); await shot(r, `on-${skin}-settings.png`);
+      const S = await look(r.frame); await shot(r, `${skin}-settings.png`);
       assert.ok(S.ss && S.overlay === 'Settings', skin + ': the gear opens the one-list sheet');
       assert.ok(S.panel.radius === '18px' && S.panel.border === '1px solid' && S.panel.grab && (opaque(S.panel.bg) || S.panel.img !== 'none'), skin + ': opaque, 18 px corners, border, grab handle ' + JSON.stringify(S.panel));
       assert.ok(S.head.title === 'Settings' && S.head.titleLeft < 40 && S.head.x.right < 24 && S.head.x.label === 'Close' && S.head.x.round === '50%', skin + ': Settings left, round X right ' + JSON.stringify(S.head));
@@ -197,7 +181,7 @@ async function swipe(r, from, dy) {
       // 2. Scrolling: the header stays put and a hairline shows under it.
       await r.frame().evaluate(() => { const b = document.querySelector('.u-ss-body'); b.scrollTop = 300; b.dispatchEvent(new Event('scroll')); });
       await r.page.waitForTimeout(300);
-      const S2 = await look(r.frame); await shot(r, `on-${skin}-scrolled.png`);
+      const S2 = await look(r.frame); await shot(r, `${skin}-scrolled.png`);
       assert.ok(S2.scroll.top > 0 && S2.head.t === S.head.t && S2.panel.t === S.panel.t, skin + ': header stays while the list scrolls ' + JSON.stringify([S.head, S2.head, S2.scroll]));
       assert.ok(!/rgba\(.*, 0\)$|transparent/.test(S2.head.line), skin + ': hairline once scrolled ' + S2.head.line);
       // 5. Close: X.
@@ -229,7 +213,7 @@ async function swipe(r, from, dy) {
       // An agent's page: its levels, a pick saves, Back returns to Settings.
       await openSettings(r);
       await r.app.locator('.u-ss-agent', {hasText: 'Nebula'}).click();
-      await r.app.locator('.u-ss-level').first().waitFor({timeout: 5000}); await r.page.waitForTimeout(300); await shot(r, `on-${skin}-agent.png`);
+      await r.app.locator('.u-ss-level').first().waitFor({timeout: 5000}); await r.page.waitForTimeout(300); await shot(r, `${skin}-agent.png`);
       const levels = await r.frame().evaluate(() => [...document.querySelectorAll('.u-ss-level')].map(x => [x.dataset.level, x.getAttribute('aria-checked')]));
       assert.deepEqual(levels, [['no_access', 'false'], ['read_only', 'true'], ['draft_only', 'false']], skin + ': Nebula\'s levels ' + JSON.stringify(levels));
       await r.app.locator('.u-ss-level[data-level=draft_only]').click(); await r.page.waitForTimeout(400);
@@ -248,6 +232,6 @@ async function swipe(r, from, dy) {
       assert.ok(r.errors.length === 0, skin + ': no page errors: ' + r.errors.join(' | '));
       await r.ctx.close();
     }
-    console.log('settings sheet: ok (switch off unchanged; on: title bar Search + Settings, one-list sheet in two skins, header pinned with hairline, every setting reachable, X / outside / Back / swipe close)');
+    console.log('settings sheet: ok (title bar Search + Settings, one-list sheet in two skins, header pinned with hairline, every setting reachable, X / outside / Back / swipe close)');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

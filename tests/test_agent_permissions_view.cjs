@@ -63,9 +63,13 @@ test('connector settings retire legacy keys; Advanced retains existing agents an
     const f = await fixture({connectors:true, connectorsUnavailable});
     assert.equal(f.find('select','What Oscar may do'),undefined);
     assert.equal(f.find('button','Review agent drafts'),undefined);
+    const telegramRow = f.find('button','Telegram');
+    assert.equal(!!telegramRow, connectorsUnavailable, 'the Telegram fallback row only appears once connectors fail');
+    assert.equal(f.calls.some(c => c.path === 'api/unified/telegram/status'), false, 'no eager fetch before the row opens');
+    if (connectorsUnavailable) await f.click('Telegram');
+    assert.equal(f.calls.some(c => c.path === 'api/unified/telegram/status'), connectorsUnavailable);
     await f.advanced();assert.ok(f.find('select','What Oscar may do'));
     assert.equal(f.find('select','What Wizard app key may do'),undefined);
-    assert.equal(f.calls.some(c => c.path === 'api/unified/telegram/status'), connectorsUnavailable);
     assert.equal(f.calls.some(c => c.path.endsWith('/send')), false);
   }
 });

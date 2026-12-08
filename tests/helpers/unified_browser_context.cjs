@@ -29,6 +29,7 @@ function storage() {
     removeItem: key => values.delete(String(key)), clear: () => values.clear()};
 }
 function matches(el, selector) {
+  if (selector === ':scope') return true; // resolved relative to the query root by the caller
   // Supported subset is explicit; unsupported selectors must fail, not match null.
   if (!/^(?:[a-zA-Z][\w-]*)?(?:#[\w-]+)?(?:\.[\w-]+)*(?:\[[\w-]+(?:=(?:"[^"]*"|'[^']*'|[\w-]+))?\])*$/.test(selector) || !selector)
     throw new Error('Unsupported fixture selector: ' + selector);
@@ -92,14 +93,24 @@ class Element {
   getBoundingClientRect() {return {x:0,y:0,top:0,left:0,right:this.clientWidth,bottom:this.clientHeight,width:this.clientWidth,height:this.clientHeight};}
   contains(child) {return child===this||this.children.some(c=>c.contains(child));}
   querySelectorAll(selector) {
-    const alternatives=selector.split(',').map(s=>s.trim().split(/\s+/));
+    const tokenize = s => {
+      const toks = []; let child = false;
+      for (const r of s.trim().split(/\s+/)) { if (r === '>') { child = true; continue; } toks.push({sel: r, child}); child = false; }
+      return toks;
+    };
+    const alternatives=selector.split(',').map(tokenize);
     // Validate even an empty tree: unsupported selectors must never silently pass.
-    for(const parts of alternatives)for(const part of parts)matches(this,part);
+    for(const toks of alternatives)for(const t of toks)matches(this,t.sel);
     const out=[];
-    const test = el => alternatives.some(parts=>{
-      if(!matches(el,parts.at(-1)))return false;
-      let parent=el.parent;
-      for(let i=parts.length-2;i>=0;i--){while(parent&&!matches(parent,parts[i]))parent=parent.parent;if(!parent)return false;parent=parent.parent;}
+    const scope=this;
+    const matchNode=(el,sel)=>sel===':scope'?el===scope:matches(el,sel);
+    const test = el => alternatives.some(toks=>{
+      if(!matchNode(el,toks.at(-1).sel))return false;
+      let node=el;
+      for(let i=toks.length-2;i>=0;i--){
+        if(toks[i+1].child){node=node.parent;if(!node||!matchNode(node,toks[i].sel))return false;}
+        else{let p=node.parent;while(p&&!matchNode(p,toks[i].sel))p=p.parent;if(!p)return false;node=p;}
+      }
       return true;
     });
     const walk=el=>{for(const c of el.children){if(test(c))out.push(c);walk(c);}};walk(this);return out;
