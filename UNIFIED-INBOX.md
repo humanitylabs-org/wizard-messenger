@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.221
+
+- Draft a reply wakes the agent (Refs issue 706, bug fix, no switch): when the box's agent reaches Messenger through
+  the Wizard app key (Settings > Agents > Wizard app key at Draft-only, its own row left at No access), a Draft a reply
+  tap now wakes the box's main agent through the box's app wake (`messenger.draft_request`); before, Messenger woke
+  nobody and the request sat until the next poll. An owner's tap also asks the box again when its cached answer left
+  the agent out, retries a wake that got no answer once, and logs `messenger: app wake draft_request: woke N agent(s)`
+  or `nobody woken (<why>)`. Image built from main 5535aca (PR #707).
+
 ## 0.2.0-unified.16.220
 
 - Links show and copy without `<` `>` (Refs issue 703, bug fix, no switch): a link a bridge leaves as `<url>` or
