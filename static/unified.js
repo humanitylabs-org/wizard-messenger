@@ -4179,6 +4179,7 @@
       gone.append(node('small', '', m.unavailable === 'status' ? '(view it in WhatsApp on your phone)' : m.unavailable === 'waiting' ? '(' + netLabel(m.network) + ' is still sending it)' : m.unavailable === 'undecryptable' ? '(on ' + netLabel(m.network) + ')' : '(expired on ' + netLabel(m.network) + ')'));
       b.append(gone);
     }
+    else if (m.invite) b.append(inviteCard(m));  // issue 700: a WhatsApp group invite
     else if (visual && m.photos?.length > 1) {
       b.classList.add('has-album'); row.dataset.album = m.album;
       const photos = m.photos.filter(p => !p.deleted);
@@ -5421,6 +5422,44 @@
       op.resolve();
     }
     return done;
+  }
+  // Issue 700: a WhatsApp group invite is a card (group, who invited, expiry) with Join group and Ignore, never the
+  // bridge's "reply with !wa accept" text. Join asks the box, which sends that command behind the scenes; the new
+  // group opens once its chat has arrived. Expired invites, and ones the bridge can't accept, get no button.
+  function inviteCard(m) {
+    const inv = m.invite, card = node('div', 'u-invite'); card.dataset.state = inv.state;
+    card.append(node('p', 'u-invite-kind', '👥 ' + netLabel(m.network || 'whatsapp') + ' group invite'), node('strong', 'u-invite-group', inv.group || 'A group'));
+    card.append(node('p', 'u-invite-from', (nameOf(m.sender) || 'Someone') + ' invited you to join'));
+    const day = ms => dayLabel(ms) + ' ' + new Date(ms).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    if (inv.expires && inv.state === 'open') card.append(node('p', 'u-invite-when', (inv.expired ? 'Expired ' : 'Expires ') + day(inv.expires)));
+    const row = node('div', 'u-invite-actions');
+    if (inv.state === 'joined') {
+      row.append(node('span', 'u-invite-note', '✓ Joined'));
+      if (inv.chat) row.append(button('Open group', () => openPerson(inv.chat), 'primary'));
+    } else if (inv.state === 'ignored') {
+      row.append(node('span', 'u-invite-note', 'Ignored'), button('Undo', () => inviteAct(m, 'unignore'), 'secondary'));
+    } else if (inv.broken) row.append(node('span', 'u-invite-note', 'Open this invite in ' + netLabel(m.network || 'whatsapp') + ' on your phone'));
+    else if (inv.expired) row.append(node('span', 'u-invite-note', 'This invite has expired'));
+    else {
+      const join = button(m.inviteBusy ? 'Joining…' : 'Join group', () => inviteAct(m, 'join'), 'primary');
+      const skip = button('Ignore', () => inviteAct(m, 'ignore'), 'secondary');
+      join.disabled = skip.disabled = !!m.inviteBusy;
+      row.append(join, skip);
+    }
+    card.append(row);
+    return card;
+  }
+  async function inviteAct(m, action) {
+    if (m.inviteBusy) return;
+    const pid = view.id; m.inviteBusy = true; paintThread();
+    try {
+      const r = await call('messages/' + encodeURIComponent(m.id) + '/invite', {action});
+      m.invite = {...m.invite, state: r.state, chat: r.chat || null};
+      if (action === 'join' && !r.chat) toast('Joined. The group shows in your chats in a moment.', 3500);
+    } catch (e) { error(e); }
+    m.inviteBusy = false;
+    if (s.person === pid) paintThread();
+    if (action === 'join' && m.invite.chat && s.person === pid) openPerson(m.invite.chat);
   }
   // Issue 541: send a message its network never took again. The box answers with the new row (same client id,
   // so it takes the failed bubble's place) and the ids it replaced (a photo group's other tiles).

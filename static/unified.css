@@ -1164,6 +1164,13 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-message.outgoing .u-unavailable { color: inherit; opacity: 0.8; }
 /* Issue 637: a LINE message locked by out-of-date keys says so plainly and leads to the LINE sign-in. */
 .u-locked { font-style: normal; }
+.u-invite { display: flex; flex-direction: column; gap: 2px; min-width: min(240px, 60vw); padding: 8px 10px; margin: 0 0 4px; border-radius: 12px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.u-invite-kind, .u-invite-from, .u-invite-when { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+.u-message.outgoing .u-invite-kind, .u-message.outgoing .u-invite-from, .u-message.outgoing .u-invite-when { color: inherit; opacity: 0.8; }
+.u-invite-group { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.u-invite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.u-invite-actions button { min-height: 2.75rem; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; }
+.u-invite-note { font-size: 0.875rem; color: var(--ink-3); }
 .u-locked-signin { font: inherit; font-weight: 600; color: var(--link); background: none; border: 0; padding: 0.25rem 0; min-height: 2.75rem; cursor: pointer; text-decoration: underline; }
 .u-mention { padding: 0 0.2em; border-radius: 0.35em; font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: var(--link); background: var(--accent-soft); }
 .u-mention.me { color: var(--on-accent); background: var(--accent); }

@@ -73,8 +73,12 @@ def preview(row):
     gone = row['msgtype'] == 'm.text' and unavailable_media(original, row['timestamp'] if 'timestamp' in row.keys() else None, status)
     if gone:
         original = gone[1]
+    import group_invite
+    invite = row['msgtype'] == 'm.text' and not gone and group_invite.snippet(original)
+    if invite:
+        original = ''  # issue 700: a group invite, never the bridge's accept instructions
     body = _plain(original)
-    label = unavailable_label(gone[0]) if gone else media_label(row['msgtype'], media)
+    label = invite or (unavailable_label(gone[0]) if gone else media_label(row['msgtype'], media))
     if label:
         body = label + (' · ' + body if body and body != label else '')
     if row['kind'] == 'group' and row['sender']:
