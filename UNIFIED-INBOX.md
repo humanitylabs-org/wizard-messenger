@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.217
+
+- LINE account key watch (issue 637, reopened, bug fix, no switch): the LINE bridge (wizard-line-bridge sha-2e2a35d)
+  reads the account's own E2EE keys from LINE (`getE2EEPublicKeysEx`, as LINE's Chrome extension does) at every start
+  and every 15 minutes. It logs each change at warn level in wizard-errors.log with every key ID and the time LINE
+  made it ("LINE account E2EE key changed"). When LINE has a newer key than the login holds, it asks for the LINE
+  sign-in at once (one "LINE needs you to sign in again" note), before messages fail to decrypt.
+
 ## 0.2.0-unified.16.216
 
 - One app frame (Refs humanitylabs-org/wizard-ux issue 2544, feature, Wizard's switch `wizard/app-frame`, off): when
