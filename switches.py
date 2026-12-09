@@ -3,6 +3,8 @@
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
 (Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
+replaced the list they changed, and issue 711 removed that list at every size.
 """
 import json
 import os
@@ -30,12 +32,6 @@ SWITCHES = (
                     'unblocks them again and brings the chat back.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#511']},
-    {'id': 'human-chats-header', 'name': 'Human chats header',
-     'description': 'The chat list is called Human chats and its header is one row: the All / Unread / Medium / Low '
-                    'tabs, Search, Filters, your QR codes and ⋯ (which holds Settings), then the '
-                    'chats straight away. The new-chat button is a + like in AI chats.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#514']},
     {'id': 'forward-to-chat', 'name': 'Forward to a person or chat',
      'description': 'Messages get Forward next to Forward to Wizard (hold a message, or Select several): pick one or '
                     'more chats, recent first, add a note if you like, and Send. Each copy arrives as a normal message '
@@ -43,13 +39,6 @@ SWITCHES = (
                     'an album stays one album.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#521']},
-    {'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
-     'description': 'On a phone, Human chats\' whole top menu (the All / Unread / Medium / Low tabs, search, filters '
-                    'and the other icons) moves to the bottom of the screen, right above Wizard\'s bar, in thumb '
-                    'reach, looking exactly as it does at the top. Only the title stays on top. The desktop is '
-                    'unchanged.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#528']},
     {'id': 'network-warnings', 'name': 'Warn when a network stops working',
      'description': 'When a network refuses your connected account (for example Instagram after it locks the '
                     'account), that network\'s chats show a bar saying messages won\'t be delivered, and you get one '

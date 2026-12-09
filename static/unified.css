@@ -73,14 +73,11 @@ body { --wz-panel: color-mix(in srgb, var(--wz-text, var(--ink)) 10%, var(--wz-b
 .u-when { font-size: 12px; color: var(--ink-3); flex-shrink: 0; }
 .u-snippet { color: var(--ink-2); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-snippet:empty { display: none; }
-.u-tags { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-loading { color: var(--ink-3); font-size: 13px; padding: 12px 18px; }
 .u-empty { color: var(--ink-3); text-align: center; line-height: 1.6; margin: 56px auto; max-width: 300px; padding: 0 18px; }
 .u-chips { display: flex; gap: 8px; padding: 2px 18px 10px; overflow-x: auto; flex-shrink: 0; scrollbar-width: none; }
 .u-chip { min-height: 34px; padding: 0 14px; border-radius: 17px; background: var(--raised); color: var(--ink-2); font-size: 14px; white-space: nowrap; }
 .u-chip[aria-pressed=true] { background: var(--accent-soft); color: var(--link); }
-.u-fab { position: absolute; right: 18px; bottom: 18px; width: 56px; height: 56px; border-radius: 18px; background: var(--raised-2); color: var(--ink); box-shadow: 0 6px 20px rgba(0,0,0,.45); z-index: 2; }
-.u-fab:not(:disabled):hover, .u-fab:not(:disabled):active { background: #3b3b41; }
 
 /* Conversation */
 .u-note { margin: 10px 18px 0; padding: 8px 12px; border-radius: 12px; background: var(--surface); color: var(--ink-2); font-size: 13px; text-align: center; flex-shrink: 0; }
@@ -183,10 +180,7 @@ button { touch-action: manipulation; }
 .u-person.unread .u-when { color: var(--link); }
 .u-person.unread .u-snippet { color: var(--ink); }
 .u-badge { flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
-.u-ticks { flex-shrink: 0; font-size: 12px; color: var(--ink-3); letter-spacing: -2px; }
-.u-ticks.read { color: var(--link); }
 /* Issue 541: the chat's last message never reached its network. */
-.u-ticks.fail { color: var(--err); font-weight: 700; letter-spacing: 0; }
 .u-snippet-fail { color: var(--err); font-weight: 600; }
 .u-when, .u-message footer, .u-dur, .u-rec-time { font-variant-numeric: tabular-nums; }
 /* skeletons instead of "Loading…" */
@@ -475,15 +469,12 @@ button { touch-action: manipulation; }
 .u-chat-top strong { font-weight: 500; }
 .u-person.unread .u-chat-top strong { font-weight: 700; }
 .u-person.unread .u-when { color: var(--link); }
-.u-fab { background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 24px rgba(44,107,237,.35); }
-.u-fab:not(:disabled):hover, .u-fab:not(:disabled):active { background: var(--accent-press); }
 .u-acct-dot { font-size: 10px; letter-spacing: -.02em; }
 .u-net { font-size: 8px; letter-spacing: -.03em; }
 .c-pill { color: var(--ink-2); }
 .c-card { scroll-margin: 12px; }
 body { font-family: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans","Noto Sans CJK JP","Noto Sans Thai","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; }
 .c-card .c-link:last-child { margin-bottom: -4px; } .c-card-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .c-pill { background: transparent; padding: 0; } .c-pill.on, .c-pill.warn { background: transparent; }
-
 
 /* ---------- Clarity pass: sent vs received, real platform icons, platform filters ---------- */
 :root { --bubble-in-ink: var(--ink); --bubble-out-ink: #fff; --link: color-mix(in srgb, var(--accent) 62%, var(--ink)); --badge-ring: var(--bg); --chip-on: var(--accent); --chip-on-ink: var(--on-accent); }
@@ -513,7 +504,6 @@ body { font-family: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","
 .u-chip { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 36px; padding: 0 14px; border-radius: 18px; background: var(--raised); color: var(--ink-2); font-size: 14px; font-weight: 500; }
 .u-chip.net { padding-left: 6px; }
 .u-chip.net::before { content: none; }
-.u-chip .u-chip-icon { width: 24px; height: 24px; box-shadow: none; }
 .u-chip[aria-pressed=true] { background: var(--chip-on); color: var(--chip-on-ink); }
 .u-chip-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 600 11px/18px system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
 .u-chip-count[hidden] { display: none; }
@@ -583,7 +573,7 @@ html[data-color-scheme=light] .u-overlay, html[data-color-scheme=light] .sheet-l
 html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions { background: white; box-shadow: 0 8px 24px color-mix(in srgb, black 18%, transparent); }
 html[data-color-scheme=light] .u-toast { background: #2a2b30; color: #fff; }
 html[data-color-scheme=light] .u-acct-cta, html[data-color-scheme=light] .c-link, html[data-color-scheme=light] .u-person.unread .u-when,
-html[data-color-scheme=light] .u-snippet.typing, html[data-color-scheme=light] .u-message .u-translate, html[data-color-scheme=light] .u-ticks.read { color: var(--link); }
+html[data-color-scheme=light] .u-snippet.typing, html[data-color-scheme=light] .u-message .u-translate { color: var(--link); }
 html[data-color-scheme=light] .u-message .u-sender { color: var(--link); }
 html[data-color-scheme=light] .tone-text-0 { color: #3b4bc0 !important; } html[data-color-scheme=light] .tone-text-1 { color: #17707f !important; }
 html[data-color-scheme=light] .tone-text-2 { color: #6a3ba8 !important; } html[data-color-scheme=light] .tone-text-3 { color: #a8335d !important; }
@@ -593,7 +583,7 @@ html[data-color-scheme=light] .tone-text-8 { color: #157a5d !important; } html[d
 html[data-color-scheme=light] .tone-text-10 { color: #484ea0 !important; } html[data-color-scheme=light] .tone-text-11 { color: #6e5b10 !important; }
 html[data-color-scheme=light] .u-quote { background: rgba(0,0,0,.06); }
 html[data-color-scheme=light] .outgoing .u-quote { background: rgba(0,0,0,.16); }
-html[data-color-scheme=light] .u-fab, html[data-color-scheme=light] .u-down { box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+html[data-color-scheme=light] .u-down { box-shadow: 0 6px 18px rgba(0,0,0,.18); }
 html[data-color-scheme=light] .net-badge:not([data-network=private]) { box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
 html[data-color-scheme=light] .u-av-wrap .u-net { box-shadow: 0 0 0 2.5px var(--badge-ring); }
 html[data-color-scheme=light] .c-mark.has-icon { box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
@@ -651,7 +641,6 @@ button:not(:disabled):active { background-color: color-mix(in srgb, var(--ink) 1
 /* Platform chips are icon-only: a round target with the brand mark, count beside it when unread. */
 .u-chips { gap: 6px; }
 .u-chip.net { min-width: 40px; height: 40px; padding: 0 8px; justify-content: center; gap: 4px; }
-.u-chip.net .u-chip-icon { width: 24px; height: 24px; }
 .u-chips .u-chip[aria-pressed=true], .u-chips .u-chip[aria-pressed=true]:not(:disabled):hover { background: var(--chip-on); color: var(--chip-on-ink); box-shadow: none; }
 .u-chips .u-chip.net[aria-pressed=true], .u-chips .u-chip.net[aria-pressed=true]:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); color: var(--ink); }
 .u-chip.net .u-chip-count:not([hidden]) { margin-right: 2px; }
@@ -663,24 +652,12 @@ button:not(:disabled):active { background-color: color-mix(in srgb, var(--ink) 1
 .u-low-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 2px 8px 8px 4px; }
 .u-low-head strong { font-size: 17px; }
 .u-low-head .u-low-note { flex-basis: 100%; padding-left: 50px; margin-top: -10px; color: var(--ink-3); font-size: 13px; }
-#unified-inbox.u-in-low #u-filters { display: none; }
 .u-badge.muted { background: var(--raised-2); color: var(--ink-2); }
 .u-chips .u-chip[aria-pressed=true]:not(.net) .u-chip-count { background: var(--on-accent); color: var(--accent); }
-.u-settings-btn { position: relative; }
-.u-settings-btn.warn::after { content: ""; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--surface); }
 .u-sheet .u-accounts .u-acct-open { cursor: default; }
 .c-add-title { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .c-add-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .c-steps textarea, .c-form textarea { width: 100%; min-height: 72px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-/* Platform chips: the bare brand glyph on the chip itself (no white disc inside a dark pill). */
-.u-chips .u-chip.net .net-badge.u-chip-icon:not(.text) { width: 22px; height: 22px; background: transparent; box-shadow: none; border-radius: 0; overflow: visible; }
-.u-chips .u-chip.net .net-badge.u-chip-icon:not(.text) .brand-icon { width: 100%; height: 100%; }
-.u-chips .u-chip.net .net-badge.u-chip-icon[data-network=private] .brand-icon,
-.u-chips .u-chip.net .net-badge.u-chip-icon[data-network=messenger] .brand-icon { fill: var(--accent); }
-/* Near-black brand marks would vanish on a dark chip: they take the ink colour instead. */
-html:not([data-color-scheme=light]) .u-chips .net-badge.u-chip-icon[data-network=twitter] .brand-icon,
-html:not([data-color-scheme=light]) .u-chips .net-badge.u-chip-icon[data-network=slack] .brand-icon { fill: var(--ink); }
-.u-chips .u-chip.net .net-badge.u-chip-icon.text { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }
 .u-chips .u-chip.low:not([aria-pressed=true]) { color: var(--ink-3); }
 .u-avatar { position: relative; overflow: hidden; }
 .u-avatar .u-av-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
@@ -714,8 +691,6 @@ html:not([data-color-scheme=light]) .u-chips .net-badge.u-chip-icon[data-network
 .u-av-wrap.small .u-net.u-net-1 { right: 8px; }
 .u-av-wrap.small .u-net.u-net-2 { right: 19px; }
 /* Calmer filter row: network icons in grey until chosen; counts as quiet text, not bright bubbles */
-.u-chip.net .u-chip-icon { filter: grayscale(1); opacity: .72; transition: filter 120ms, opacity 120ms; }
-.u-chip.net:hover .u-chip-icon, .u-chip.net[aria-pressed=true] .u-chip-icon { filter: none; opacity: 1; }
 .u-chips .u-chip .u-chip-count { min-width: 0; height: auto; padding: 0; background: none; color: var(--ink-3); font-weight: 600; }
 .u-chips .u-chip[aria-pressed=true] .u-chip-count { background: none; color: inherit; }
 /* Owner sign-in uses the existing sheet and framebuffer, not another browser. The app's
@@ -871,21 +846,17 @@ a.u-story-tag:hover .u-story-open { text-decoration: underline; }
 .u-draft-actions button { padding: .25rem .75rem; min-height: 0; font-size: .8125rem; }
 .u-snippet.draft .u-snippet-who { color: var(--danger, var(--accent)); font-weight: 600; }
 
-/* Issue 409 (James): the filter rows (All / Unread / ... and the network icons) sit at the bottom of the chat list at
-   every width, in the one-pane Inbox and in the desktop split's list, so nothing jumps when the window is resized.
-   unified.js keeps --u-filters-h on #messenger at their real height, so the compose button and toasts clear them. */
+/* The list sits above the bottom bar (issue 547) in the one-pane list and in the split's list pane alike; toasts
+   stand clear of it. */
 :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-list { order: 1; }
-:is(#unified-inbox, .u-pane-list)[data-view=list] > #u-filters { order: 2; padding: .5rem .75rem .25rem; border-top: 1px solid var(--line); }
-:is(#unified-inbox, .u-pane-list)[data-view=list] > .u-fab { bottom: calc(var(--u-filters-h, 0rem) + 1.125rem); }
-html:not([data-in-chat]) .u-toast { bottom: max(9.375rem, calc(var(--u-filters-h, 0rem) + 5.25rem)); }
-/* ---- Phone-width windows (Miguel, 30 Oct 2026): Inbox controls move to the bottom, in thumb reach. ----
-   Sized by Messenger's own window width (a Wizard window or a browser tab), never by device. Desktop is unchanged. */
+html:not([data-in-chat]) .u-toast { bottom: 9.375rem; }
+/* ---- Phone-width windows (Miguel, 30 Oct 2026): full-size thread targets, full-width sheets. Sized by Messenger's own
+   window width, never by device. The list itself looks the same at every width (issue 711; Messages list below). ---- */
 .u-head-actions { display: flex; align-items: center; gap: 2px; }
 #messenger { container: messenger / inline-size; }
 @container messenger (max-width: 599px) {
   #unified-inbox[data-view=list], #unified-inbox[data-view=search] { display: flex; flex-direction: column; }
   #unified-inbox[data-view=list] > .u-list, #unified-inbox[data-view=search] > .u-list { order: 1; padding-top: 6px; padding-bottom: 88px; }
-  #unified-inbox[data-view=list] > #u-filters { order: 2; padding: 8px 12px 4px; border-top: 1px solid var(--line); }
   #unified-inbox > .error { order: 0; }
   /* Thread: the header stays on top (the composer owns the bottom), but its targets are full size. */
   .u-thread-head { padding-top: env(safe-area-inset-top); height: auto; min-height: 56px; }
@@ -1051,11 +1022,6 @@ a.u-connector-open { display: flex; align-items: center; justify-content: center
 @media (prefers-reduced-motion: reduce) { #unified-inbox.u-enter { animation: none; } }
 /* Compact list (default; Settings > Message previews brings the last line back): one line per chat with a small
    picture, the name, a one-word state, the time and the unread count, like Chats' session list. */
-.u-compact .u-person { min-height: 52px; padding-top: 7px; padding-bottom: 7px; gap: 12px; }
-.u-compact .u-chat-top { align-items: center; gap: 8px; }
-.u-compact .u-chat-top strong { flex: 1 1 auto; min-width: 0; font-size: 0.97em; }
-.u-compact .u-chat-top .u-when { flex: none; }
-.u-compact .u-chat-top .u-badge { flex: none; }
 .u-state { flex: none; font-size: 0.8em; color: var(--ink-3); }
 .u-state.draft { color: var(--link); }
 .u-state.typing { color: var(--link); font-style: italic; }
@@ -1065,52 +1031,11 @@ a.u-connector-open { display: flex; align-items: center; justify-content: center
    chat's ✕ live, so the headers drop below it. */
 html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presentation="immersive"] .u-pane-thread > .u-newmsg-close { margin-top: 40px; }
 
-/* ---- Inbox filters in two rows (Miguel, 2 Nov 2026: "no scrolling sideways"). Row 1 is one segmented control
-   (All, Unread, Medium, Low; equal widths), row 2 one icon per network plus Filters on the right. Networks that do
-   not fit fold into "+N" (unified.js fitNets), so neither row ever scrolls. Skin tokens only. ---- */
-#u-filters.u-filter-rows { display: flex; flex-direction: column; align-items: stretch; gap: .375rem; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-.u-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .125rem; padding: .1875rem; border-radius: .75rem; background: var(--raised); }
-.u-seg .u-seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: .3125rem; min-width: 0; min-height: 2rem; padding: 0 .375rem; border: 0; border-radius: .5625rem; background: transparent; color: var(--ink-2); font-size: .8125rem; font-weight: 500; box-shadow: none; transition: background-color 120ms, color 120ms; }
-.u-seg .u-seg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.u-seg .u-seg-count { color: var(--ink-3); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.u-seg .u-seg-count[hidden] { display: none; }
-@media (hover: hover) { .u-seg .u-seg-btn:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); } }
-.u-seg .u-seg-btn[aria-checked=true], .u-seg .u-seg-btn[aria-checked=true]:not(:disabled):hover { background: var(--chip-on); color: var(--chip-on-ink); }
-.u-seg .u-seg-btn[aria-checked=true] .u-seg-count { color: inherit; opacity: .8; }
-/* 16.3: in the desktop split the list pane can be 16.25rem narrow. Segments stay equal while they fit; a label with a
-   count ("Medium 1") keeps its full width instead of being cut, and the others give up the room. Phones unchanged. */
-#unified-inbox[data-split] .u-seg { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
-#unified-inbox[data-split] .u-seg .u-seg-btn { gap: .25rem; padding: 0 .3125rem; }
-.u-netrow { display: flex; align-items: center; gap: .375rem; min-width: 0; }
-.u-nets { display: flex; align-items: center; gap: .375rem; min-width: 0; overflow: hidden; }
-.u-netrow .u-chip[hidden] { display: none; }
-.u-netrow .u-chip.net { flex: 0 0 auto; width: 2.25rem; min-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; padding: 0; justify-content: center; gap: 0; }
-.u-netrow .u-more-nets { color: var(--ink-2); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.u-netrow .u-filter-btn { flex: 0 0 auto; gap: .375rem; margin-left: auto; height: 2.25rem; min-height: 2.25rem; padding: 0 .875rem; font-size: .8125rem; }
 .u-filter-dot { display: none; width: .375rem; height: .375rem; border-radius: 50%; background: var(--accent); }
-.u-filter-btn.on { color: var(--ink); }
-.u-filter-btn.on .u-filter-dot { display: inline-block; }
 .u-menu-head { padding: .625rem 1.125rem .25rem; color: var(--ink-3); font-size: .75rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .u-menu-head:first-child { padding-top: .25rem; }
-.u-filter-menu .u-actions { max-height: min(70vh, 32rem); overflow-y: auto; }
-.u-menu.u-filter-menu.at { width: max-content; min-width: 13.75rem; max-width: calc(100% - 1.5rem); }
-.u-filter-menu .u-actions { min-width: 13.75rem; }
-.u-filter-menu .u-act { min-height: 2.5rem; font-size: .875rem; }
 .u-act.checked { font-weight: 600; }
 .u-act.checked svg { color: var(--accent); }
-@container messenger (max-width: 599px) {
-  #unified-inbox[data-view=list] > #u-filters.u-filter-rows { gap: .375rem; padding-top: .5rem; }
-}
-/* 16.14 friendliness pass (Miguel: "extremely friendly, easy to use, intuitive, and also mobile friendly").
-   Touch: every Inbox filter control is a full 44px target (segments, network icons, +N, Filters, filter menu rows).
-   The rows grow by 1.25rem together, so the compose button and toasts move up by the same amount. Mouse unchanged. */
-@media (pointer: coarse) {
-  .u-seg .u-seg-btn { min-height: 2.75rem; }
-  .u-netrow, .u-nets { gap: .25rem; }
-  .u-netrow .u-chip.net { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
-  .u-netrow .u-filter-btn { height: 2.75rem; min-height: 2.75rem; padding: 0 .75rem; }
-  .u-filter-menu .u-act { min-height: 2.75rem; }
-}
 /* Empty folders say what they are for and how to fill them; a filter that hides everything offers one-tap Clear. */
 .u-empty .u-empty-hint { margin: -.5rem 0 0; font-size: .875rem; line-height: 1.45; color: var(--ink-3); }
 .u-empty .u-empty-clear { min-height: 2.75rem; padding: 0 1.25rem; }
@@ -1301,68 +1226,6 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
   .u-menu.u-react-full:not(.at) { width: auto; }
 }
 
-/* ---- Chats and Messenger as a matched pair (wizard-ux issue 2088, the Wizard's switch wizard/matched-chats, off by
-   default; unified.js sets html[data-matched-chats] from the page around Messenger). The same list header, tabs, rows,
-   thread header and bubbles as Chats with that switch on (wizard-ux web/tweaks/wizard/tg-list-header, top-tabs,
-   tg-sizing, header-actions), on every width, in the skin's tokens only. ---- */
-/* The list reads top to bottom like Chats: title and actions, a full-width search bar, the tabs, the chats. */
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > :is(.u-header, .u-mc-find, #u-filters, .error):not(#_) { order: 0; }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-list:not(#_) { order: 1; }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(#_) { display: flex; height: 3.5rem; flex: 0 0 3.5rem; min-height: 0; justify-content: flex-start; padding: 0 .625rem 0 1rem; border-top: 0; }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header h1:not(#_) { display: block; flex: 1; font-size: 1.125rem; font-weight: 600; letter-spacing: 0; }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header .u-head-actions { gap: .125rem; }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header .icon-button:not(#_) { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: .6875rem; color: var(--ink-2); }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header .icon-button svg { width: 1.3125rem; height: 1.3125rem; }
-html[data-matched-chats] .u-mc-find { display: flex; flex: 0 0 auto; align-items: center; gap: .375rem; padding: 0 .625rem .375rem .75rem; }
-html[data-matched-chats] .u-mc-search:not(#_) { flex: 1 1 auto; min-width: 0; height: 2.75rem; min-height: 2.75rem; display: flex; align-items: center; justify-content: flex-start; gap: .625rem; padding: 0 .875rem; border-radius: 1.375rem;
-  background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-3); font-size: .9375rem; text-align: left; cursor: text; }
-html[data-matched-chats] .u-mc-search svg { width: 1.125rem; height: 1.125rem; }
-html[data-matched-chats] .u-mc-filter:not(#_) { position: relative; flex: 0 0 auto; width: 2.5rem; height: 2.5rem; min-width: 2.5rem; min-height: 2.5rem; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); }
-html[data-matched-chats] .u-mc-filter svg { width: 1.3125rem; height: 1.3125rem; }
-html[data-matched-chats] .u-mc-filter .u-filter-dot { position: absolute; top: .5rem; right: .5rem; }
-html[data-matched-chats] .u-mc-filter.on { color: var(--ink); }
-html[data-matched-chats] .u-mc-filter.on .u-filter-dot { display: inline-block; }
-/* The folders (All, Unread, Medium, Low) are Chats' tab row: the word and its count, the open one in the accent with a
-   3 px underline, one hairline under the row. The network row goes: networks are in Filters. */
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > #u-filters.u-filter-rows:not(#_) { flex: 0 0 auto; gap: 0; padding: 0 .25rem; border-top: 0; border-bottom: 1px solid var(--line-2); }
-html[data-matched-chats] #u-filters .u-netrow { display: none; }
-html[data-matched-chats] #u-filters .u-seg:not(#_) { display: flex; gap: 0; padding: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; }
-html[data-matched-chats] #u-filters .u-seg .u-seg-btn:not(#_) { position: relative; flex: 0 1 auto; min-width: 0; min-height: 0; height: auto; padding: .625rem .375rem .5625rem; border-radius: 0; background: none; color: var(--ink-2); font-size: .84375rem; font-weight: 500; gap: .25rem; }
-html[data-matched-chats] #u-filters .u-seg .u-seg-btn[aria-checked=true]:not(#_) { background: none; color: var(--accent); }
-html[data-matched-chats] #u-filters .u-seg .u-seg-btn[aria-checked=true]::after { content: ""; position: absolute; left: .375rem; right: .375rem; bottom: -1px; height: .1875rem; border-radius: .1875rem .1875rem 0 0; background: var(--accent); }
-html[data-matched-chats] #u-filters .u-seg .u-seg-count:not(#_) { min-width: 1.125rem; height: 1.125rem; padding: 0 .3125rem; border-radius: .625rem; display: grid; place-items: center; background: color-mix(in srgb, var(--ink-2) 55%, transparent); color: var(--on-accent); font-size: .75rem; font-weight: 600; line-height: 1; opacity: 1; }
-html[data-matched-chats] #u-filters .u-seg .u-seg-count[hidden] { display: none; }
-html[data-matched-chats] #u-filters .u-seg .u-seg-btn[aria-checked=true] .u-seg-count { background: var(--accent); }
-@media (hover: hover) { html[data-matched-chats] #u-filters .u-seg .u-seg-btn:not([aria-checked=true]):hover { background: none; color: var(--ink); } }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-list:not(#_) { padding-top: .25rem; padding-bottom: 6rem; }
-html[data-matched-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-fab:not(#_) { bottom: calc(1.125rem + env(safe-area-inset-bottom)); }
-html[data-matched-chats]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
-/* Rows: Chats' size, a 54 px avatar, the name with the time on its right, one 15 px preview line, 70 px rows. */
-html[data-matched-chats] .u-list .u-person:not(#_) { min-height: 4.375rem; gap: .625rem; padding: .5rem .75rem; }
-html[data-matched-chats] .u-list .u-person > .u-avatar:not(.small), html[data-matched-chats] .u-list .u-person > .u-av-wrap:not(.small) > .u-avatar:not(.small) { flex-basis: 3.375rem; width: 3.375rem; height: 3.375rem; font-size: 1.1875rem; }
-html[data-matched-chats] .u-list .u-person-info { gap: .1875rem; }
-html[data-matched-chats] .u-list .u-chat-top strong { font-size: 1rem; line-height: 1.3; }
-html[data-matched-chats] .u-list .u-when { font-size: .78125rem; }
-html[data-matched-chats] .u-list .u-snippet { font-size: .9375rem; line-height: 1.35; }
-/* The open chat: its actions are 36 px buttons fixed at the top right of the header, like Chats. */
-html[data-matched-chats] .u-thread-head:not(#_) { height: 3.3125rem; flex-basis: 3.3125rem; min-height: 0; padding-right: .625rem; gap: .125rem; }
-html[data-matched-chats] .u-thread-head .u-who { margin-right: auto; }
-html[data-matched-chats] .u-thread-head .u-who-text strong { font-size: 1rem; font-weight: 700; }
-html[data-matched-chats] .u-thread-head > .icon-button:not(#_) { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: .6875rem; color: var(--ink-2); }
-html[data-matched-chats] .u-thread-head > .icon-button svg { width: 1.3125rem; height: 1.3125rem; }
-html[data-matched-chats] .u-thread-head > .u-back:not(#_) { color: var(--ink); }
-html[data-matched-chats] .u-thread-head > .u-draft-toggle:not(#_) { min-height: 0; height: 2rem; border-radius: 1rem; }
-/* Messages: Chats' bubbles in the skin's colours (own words: the accent mixed into the canvas with its edge, like Chats'
-   owner bubble; theirs: the raised surface), 15.5 px text, 15 px corners with a 4 px tail corner. */
-html[data-matched-chats] { --bubble-out: color-mix(in srgb, var(--accent) 40%, var(--wz-base, var(--bg))); --bubble-out-ink: var(--ink); --bubble-in: var(--wz-surface-raised, var(--raised)); --bubble-in-ink: var(--ink); }
-html[data-matched-chats][data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--accent) 22%, var(--wz-base, var(--bg))); }
-html[data-matched-chats] .u-timeline:not(#_) { padding-left: .625rem; padding-right: .625rem; }
-html[data-matched-chats] .u-row .u-message:not(#_) { padding: .4375rem .6875rem .5rem; border-radius: .9375rem; }
-html[data-matched-chats] .u-row.outgoing .u-message:not(#_) { max-width: min(86%, 35rem); border: 1px solid color-mix(in srgb, var(--accent) 64%, var(--wz-base, var(--bg))); border-bottom-right-radius: .25rem; }
-html[data-matched-chats] .u-row.incoming .u-message:not(#_) { max-width: min(92%, 40rem); border-bottom-left-radius: .25rem; }
-html[data-matched-chats] .u-row .u-message p { font-size: .96875rem; line-height: 1.38; }
-html[data-matched-chats] .u-row .u-message footer { font-size: .75rem; }
-html[data-matched-chats] .u-row.outgoing .u-message .u-original { color: var(--ink-2); }
 /* Issue 511 (switch spam-block): Settings › Blocked, one row per blocked chat with Unblock. */
 .u-blocked[hidden] { display: none; }
 .u-blocked > h3.u-more-head { margin: 1.125rem 0 .5rem; text-transform: none; letter-spacing: 0; font-size: .875rem; color: var(--ink-2); }
@@ -1376,79 +1239,6 @@ html[data-matched-chats] .u-row.outgoing .u-message .u-original { color: var(--i
 .u-pass-lock-form { display: flex; flex-direction: column; gap: .5rem; }
 .u-pass-lock-form input[hidden], .u-pass-lock-now[hidden] { display: none; }
 .u-pass-lock-form .u-pass-lock-error:empty { display: none; }
-/* ---- Issue 514 (switch human-chats-header, off by default; unified.js sets html:is([data-human-chats], [data-twin-chats])): the list is
-   "Human chats", then ONE row (the All / Unread / Medium / Low tabs, Search, Filters, QR, ⋯), then the chats, at every
-   width, on top (also on a phone and inside Wizard, where the controls otherwise sit at the bottom). The networks live
-   in Filters. The + button is Chats' round ink button. ---- */
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > :is(.u-header, .u-hc-row, .error):not(#_) { order: 0; }
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-list:not(#_) { order: 1; padding-top: .25rem; padding-bottom: 6rem; }
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-hc-head:not(#_) { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-start; height: auto; min-height: 0; padding: .875rem 1rem .25rem; border: 0; }
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-hc-head h1:not(#_) { display: block; flex: 1; margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: 0; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row { display: flex; flex: 0 0 auto; align-items: center; gap: .375rem; padding: .25rem .5rem .5rem .75rem; border-bottom: 1px solid var(--line-2, var(--line)); }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row > #u-filters:not(#_) { flex: 0 1 auto; min-width: 0; display: block; margin: 0; padding: 0; border: 0; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row #u-filters .u-netrow:not(#_) { display: none; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-seg:not(#_) { display: flex; gap: .125rem; overflow-x: auto; scrollbar-width: none; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-seg::-webkit-scrollbar { display: none; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-seg .u-seg-btn:not(#_) { flex: 0 0 auto; min-height: 2rem; padding: 0 .5rem; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-hc-actions:not(#_) { flex: 0 0 auto; display: flex; gap: 0; margin-left: auto; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-hc-actions .icon-button:not(#_) { position: relative; width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: .6875rem; color: var(--ink-2); }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-hc-actions .icon-button svg { width: 1.3125rem; height: 1.3125rem; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-filter .u-filter-dot { position: absolute; top: .375rem; right: .375rem; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-filter.on { color: var(--ink); }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-filter.on .u-filter-dot { display: inline-block; }
-html:is([data-human-chats], [data-twin-chats]) .u-hc-more.warn::after { content: ""; position: absolute; top: .375rem; right: .375rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--surface); }
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-fab:not(#_) { right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--ink); color: var(--wz-base, var(--bg)); box-shadow: 0 .25rem .875rem color-mix(in srgb, black 24%, transparent); }
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-fab:not(#_):not(:disabled):is(:hover, :active) { background: color-mix(in srgb, var(--ink) 88%, var(--wz-base, var(--bg))); }
-html:is([data-human-chats], [data-twin-chats]) :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-fab svg { width: 1.5rem; height: 1.5rem; stroke-width: 2.2; }
-html:is([data-human-chats], [data-twin-chats]):not([data-in-chat]) .u-toast:not(#_) { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
-/* Narrow phones (under 23.75rem, e.g. 360 px): the row keeps all four tabs and four icons on screen. */
-@container messenger (max-width: 379px) {
-  html:is([data-human-chats], [data-twin-chats]) .u-hc-row:not(#_) { gap: .25rem; padding-left: .5rem; padding-right: .25rem; }
-  html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-seg .u-seg-btn:not(#_) { padding: 0 .375rem; gap: .25rem; font-size: .75rem; }
-  html:is([data-human-chats], [data-twin-chats]) .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 2rem; min-width: 2rem; }
-}
-/* ---- wizard-ux issue 2160 (shell switch wizard/twin-chats, off by default; unified.js sets html[data-twin-chats] only
-   inside a Wizard window with its own bar): Human chats is the twin of AI chats. The window's bar is the one title (the
-   shell names it Human chats), so Messenger draws none, and its one row has AI chats' exact shape: 48 px high, the
-   tabs as words with a 3 px accent underline and a count pill, 38 px icons, one hairline under it. ---- */
-html[data-twin-chats] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-hc-head:not(#_) { display: none; }
-html[data-twin-chats] .u-hc-row:not(#_) { gap: 0; min-height: 48px; margin: 0; padding: 2px 4px 0; border-top: 0; border-bottom: 1px solid var(--line-2, var(--line)); container: twinrow / inline-size; }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg:not(#_) { gap: 0; padding: 0; border-radius: 0; background: none; align-self: stretch; }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not(#_) { position: relative; flex: 0 0 auto; min-width: 0; min-height: 45px; height: 45px; padding: 0 6px; border-radius: 0; background: none; color: var(--ink-2); font-size: .875rem; font-weight: 500; letter-spacing: 0; gap: 4px; white-space: nowrap; }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn[aria-checked=true]:not(#_) { background: none; color: var(--wz-accent, var(--accent)); }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn[aria-checked=true]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--wz-accent, var(--accent)); }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-count:not(#_) { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink-2) 55%, transparent); color: var(--on-accent); font-size: .75rem; font-weight: 600; line-height: 1; opacity: 1; }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-count[hidden] { display: none; }
-html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn[aria-checked=true] .u-seg-count:not(#_) { background: var(--wz-accent, var(--accent)); }
-@media (hover: hover) { html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not([aria-checked=true]):hover { background: none; color: var(--ink); } }
-html[data-twin-chats] .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 38px; min-width: 38px; height: 44px; min-height: 44px; border-radius: 10px; }
-/* A narrow window (a 360 px phone): the four icons tighten so every tab word stays whole at AI chats' size; under 300 px
-   the tabs tighten too, as AI chats' do. */
-@container twinrow (max-width: 379px) {
-  html[data-twin-chats] .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 32px; min-width: 32px; }
-}
-@container twinrow (max-width: 300px) {
-  html[data-twin-chats] .u-hc-row #u-filters .u-seg .u-seg-btn:not(#_) { padding: 0 4px; font-size: .8125rem; }
-}
-
-/* ---- Wizard UX issue 2163 (Wizard's switch wizard/phone-chat-bar; unified.js sets html[data-phone-chat-bar] only inside
- * Wizard's phone shell): Wizard's bottom bar says AI / Humans, so no "Human chats" title; the one row is AI chats' twin:
- * 48 px tall, the same padding, its tabs in AI chats' look (words, accent and an underline on the one shown), then QR,
- * Search, Filters and ⋯. It is one line at any width: nothing scrolls sideways, what does not fit moves into ⋯
- * (data-fit-out, a dot on ⋯ when a moved tab has a count). */
-html[data-phone-chat-bar] .u-hc-row:not(#_) { min-height: 3rem; gap: 0; padding: .125rem .25rem 0; overflow: hidden; flex-wrap: nowrap; }
-html[data-phone-chat-bar] .u-hc-row > #u-filters:not(#_) { flex: 0 0 auto; align-self: stretch; display: flex; }
-html[data-phone-chat-bar] .u-hc-row .u-seg:not(#_) { display: flex; gap: 0; padding: 0; border-radius: 0; background: none; overflow: visible; }
-html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-btn:not(#_) { position: relative; flex: 0 0 auto; min-height: 2.75rem; height: auto; padding: 0 .375rem; border-radius: 0; background: none; color: var(--ink-2); font-size: .875rem; font-weight: 500; gap: .25rem; }
-html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-btn[aria-checked=true]:not(#_) { background: none; color: var(--accent); }
-html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-btn[aria-checked=true]::after { content: ""; position: absolute; left: .375rem; right: .375rem; bottom: -1px; height: .1875rem; border-radius: .1875rem .1875rem 0 0; background: var(--accent); }
-html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-count:not(#_) { min-width: 1.125rem; height: 1.125rem; padding: 0 .3125rem; border-radius: .625rem; display: grid; place-items: center; background: color-mix(in srgb, var(--ink-2) 55%, transparent); color: var(--on-accent); font-size: .75rem; font-weight: 600; line-height: 1; opacity: 1; }
-html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-count:empty, html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-count[hidden] { display: none; }
-html[data-phone-chat-bar] .u-hc-row .u-seg .u-seg-btn[aria-checked=true] .u-seg-count { background: var(--accent); }
-html[data-phone-chat-bar] .u-hc-row .u-hc-actions:not(#_) { flex: 0 0 auto; margin-left: auto; }
-html[data-phone-chat-bar] .u-hc-row .u-hc-actions .icon-button:not(#_) { width: 2.375rem; min-width: 2.375rem; height: 2.75rem; min-height: 2.75rem; border-radius: .625rem; }
-html[data-phone-chat-bar] .u-hc-row [data-fit-out]:not(#_) { display: none; }
-html[data-phone-chat-bar] .u-hc-more.fit-dot:not(.warn)::after { content: ""; position: absolute; top: .625rem; right: .4375rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
 /* Issue 521 (switch forward-to-chat): the Forward picker and the Forwarded line on a copy. Opaque panel, skin tokens. */
 .u-forward-sheet .u-fw-what { margin: 0 0 8px; font-size: .8125rem; color: var(--wz-text-muted, var(--muted)); }
 .u-fw-row[aria-selected=true] { background: color-mix(in srgb, var(--wz-accent, var(--accent)) 16%, transparent); }
@@ -1460,15 +1250,6 @@ html[data-phone-chat-bar] .u-hc-more.fit-dot:not(.warn)::after { content: ""; po
 .u-fw-send:disabled { opacity: .5; }
 .u-forwarded { display: flex; align-items: center; gap: .25rem; margin: 0 0 .125rem; font-size: .75rem; font-style: italic; color: var(--wz-text-muted, var(--muted)); }
 .u-forwarded svg { width: .875rem; height: .875rem; flex: 0 0 auto; }
-/* ---- Issue 528 / 542 (switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs; unified.js sets html[data-bottom-tabs]
- * only at phone width outside the desktop shell): Human chats' whole one-row menu (the All / Unread / Medium / Low tabs,
- * Search, Filters, QR, ⋯) moves under the list, so it sits at the bottom of the screen, right above Wizard's bar. It
- * keeps exactly the look it has at the top (no restyle here); only its hairline moves to the edge facing the chats.
- * The title stays alone at the top. The + button and toasts stand on the row's real height (--u-hc-row-h). */
-html[data-bottom-tabs] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-hc-row:not(#_) { order: 2; border-top: 1px solid var(--line-2, var(--line)); border-bottom: 0; }
-html[data-bottom-tabs] #unified-inbox[data-view=list] > .u-fab:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 1rem); }
-html[data-bottom-tabs]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 5.25rem); }
-
 /* ---- Issue 547 (on for everyone; issue 711: unified.js sets html[data-filter-bar] at every width and in every shell):
  * exactly one filter is on, chosen from the Messages list's All · Unread · Filter ▴ bar (issue 646, below), whose Filter
  * opens one short menu in the phone apps menu's panel look (wizard-ux core/phone-sections.css .ap-panel: radius, 44 px
@@ -1530,9 +1311,6 @@ html[data-filter-bar] .u-fmenu[data-ptr]::before { left: calc(var(--u-fm-ptr, 50
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-line), var(--fm-line)), linear-gradient(var(--fm-fill), var(--fm-fill)); }
 html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%) - 6px); width: 12px; height: 7px; margin-top: -1px;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill)); }
-/* wizard-os issue 1205 (on for everyone; unified.js sets html[data-app-header] inside any Wizard page, issue 711):
- * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"). */
-html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }
 /* Issue 559 (approved, always on; unified.js settingsSheet): Settings as one list in the look of Wizard's apps menu
  * (wizard-ux core/phone-sections.css .ap-panel): opaque, 18 px corners, the skin's hairline border, 44 px rows, 14 px
  * names, quiet 12.5 px section heads with a hairline between sections, a grab handle, and the title with a round X
@@ -1589,9 +1367,8 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-ss .u-ss-level[aria-checked=true] .u-ss-nm { color: var(--wz-accent, var(--accent)); font-weight: 600; }
 .u-ss .u-ss-note { margin: 0; padding: .125rem .5rem .375rem; color: var(--ss-ink-3); font-size: .78125rem; line-height: 1.4; }
 .u-ss .u-ss-note[hidden] { display: none; }
-.u-ss .u-ss-view { flex-wrap: wrap; }
-.u-ss :is(.u-ss-view, .u-more-agent-drafts-pick) .u-view-choice { flex: 0 0 auto; grid-template-columns: repeat(2, auto); gap: .125rem; padding: .125rem; border-radius: .625rem; background: var(--ss-hover); }
-.u-ss :is(.u-ss-view, .u-more-agent-drafts-pick) .u-view-btn { min-height: 2.25rem; padding: 0 .625rem; border-radius: .5rem; font-size: .8125rem; white-space: nowrap; }
+.u-ss .u-more-agent-drafts-pick .u-view-choice { flex: 0 0 auto; grid-template-columns: repeat(2, auto); gap: .125rem; padding: .125rem; border-radius: .625rem; background: var(--ss-hover); }
+.u-ss .u-more-agent-drafts-pick .u-view-btn { min-height: 2.25rem; padding: 0 .625rem; border-radius: .5rem; font-size: .8125rem; white-space: nowrap; }
 .u-ss .u-more-agent-drafts-pick:not(#_) { flex-wrap: wrap; gap: .375rem .625rem; min-height: 2.75rem; padding: .375rem .5rem; font-family: var(--wz-font-ui, inherit); font-size: .875rem; }
 .u-ss .u-more-agent-drafts-pick .u-more-timings { font-size: .78125rem; color: var(--ss-ink-3); }
 .u-ss .u-try-kit { margin-top: .125rem; padding: .25rem .5rem 0; }

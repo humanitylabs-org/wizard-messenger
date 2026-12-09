@@ -838,30 +838,6 @@
     for (const p of current || []) if (!seen.has(p.id) && newer(p.id)) out.push(p);
     return out.sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
   }
-  // Issue 409: which Wizard shell Messenger runs in. On the desktop shell the window bar already holds the width
-  // buttons, so the Inbox tools never move there and the Inbox row stays on top at every window width. The Wizard
-  // page says it itself (html data-shell); when Messenger can't read it (a plain tab, the browser boundary) a phone
-  // is a touch-first device with a small screen, and everything else counts as desktop.
-  // wizard-ux issue 2088 (shell switch wizard/matched-chats, off by default): Chats and Messenger as a matched pair. The
-  // switch lives in the Wizard around Messenger (its html data-tweaks, like data-shell above); true only when that
-  // list names it. Any other page (a browser tab, a sandboxed frame) reads as off, so nothing changes there.
-  const MATCHED_SWITCH = 'wizard/matched-chats';
-  function matchedTweak(tweaks) { return String(tweaks || '').split(/\s+/).includes(MATCHED_SWITCH); }
-  // wizard-ux issue 2160 (shell switch wizard/twin-chats, off by default): AI chats and Human chats as twins. Read the
-  // same way, and only when Messenger sits in a Wizard window with its own bar (`windowed`): that bar is then the one
-  // title (the shell names it Human chats), so Messenger draws no title of its own, just the one row of controls.
-  const TWIN_SWITCH = 'wizard/twin-chats';
-  function twinTweak(tweaks, windowed) { return !!windowed && String(tweaks || '').split(/\s+/).includes(TWIN_SWITCH); }
-  // wizard-os issue 1205 (on for everyone; Wizard's switch wizard/app-header is gone): on whenever Messenger sits in a
-  // Wizard page (a window or a home-screen icon, phone or desktop: issue 711, one UI at every size), never in a plain
-  // browser tab. `hosted` is true when the page around Messenger is a Wizard page Messenger can read.
-  function appHeaderWanted(hosted) { return !!hosted; }
-  // Issue 528 (app switch bottom-tabs, off by default): on a phone Human chats' whole top menu (the tabs, Search, Filters,
-  // QR, ⋯) moves to the bottom, above Wizard's bar, exactly as it looks at the top (issue 542). Also on while
-  // Wizard's own switch for that AI chats half (wizard/phone-bottom-tabs, read from the page around Messenger) is, so
-  // the pair flips together. Issue 711: at every width and in every shell (one list UI).
-  const BOTTOM_TABS_TWEAK = 'wizard/phone-bottom-tabs';
-  function bottomTabsWanted(box, tweaks) { return box === true || String(tweaks || '').split(/\s+/).includes(BOTTOM_TABS_TWEAK); }
   // Issue 547 (on for everyone, the switch filter-bar is gone): the list's bottom is one floating bar of three pills,
   // All, Unread and Filter, and exactly one filter is on at a time. Issue 711 (James, 9 Dec 2026: "Desktop and mobile
   // UXes should update together"): at every width and in the desktop shell too, so it has no condition left.
@@ -1077,7 +1053,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, matchedTweak, twinTweak, appHeaderWanted, bottomTabsWanted, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1399,122 +1375,23 @@
   // at every width and in every shell; Wizard decides what it does with them (its desktop keeps its window bar, with
   // the width buttons of issue 409, and Messenger's own top bar sits under it).
   const bar = {key: null, gen: 0, queued: false};
-  // The matched pair (wizard-ux issue 2088): html[data-matched-chats] carries the look (unified.css, end), and the list
-  // header is drawn in Chats' order (listBase). Follows the switch live: the shell flips data-tweaks on its own page.
-  const matched = () => 'matchedChats' in document.documentElement.dataset;
-  function readMatched() {
-    let tweaks = '', windowed = false; try { if (window.parent && window.parent !== window) tweaks = window.parent.document?.documentElement?.dataset?.tweaks || ''; } catch { /* another origin: off */ }
-    try { windowed = !!window.frameElement?.closest?.('[data-win]')?.querySelector?.(':scope > .wbar'); } catch { /* another origin: no window */ }
-    const on = matchedTweak(tweaks), twin = twinTweak(tweaks, windowed);
-    if (on === matched() && twin === twinned()) return false;
-    document.documentElement.toggleAttribute('data-matched-chats', on);
-    document.documentElement.toggleAttribute('data-twin-chats', twin);
-    return true;
-  }
-  function watchMatched() {
-    readMatched(); readAppHeader();
-    let root = null; try { root = window.parent !== window ? window.parent.document?.documentElement : null; } catch { /* another origin */ }
-    if (!root || typeof MutationObserver !== 'function') return;
-    try {
-      new MutationObserver(() => {
-        const bar = readPhoneBar(), low = readBottomTabs(), head = readAppHeader(); if (bar || low) applyOneRow(); // (issue 2163: the phone bar brings the one row along; issue 528 the bottom tabs)
-        if (!readMatched() && !bar && !low && !head) return;
-        syncBar();
-        if (s.ready && !s.person && !split.on) renderList(); else if (s.ready && split.on) renderList();
-      }).observe(root, {attributes: true, attributeFilter: ['data-tweaks', 'data-shell']});
-    } catch { /* the page around went away */ }
-  }
-  // Issue 514 (switch human-chats-header, off by default): the list reads "Human chats" with one row of controls (the
-  // All / Unread / Medium / Low tabs, Search, Filters, QR, ⋯), then the chats, and a + button like Chats'. The box holds
-  // the switch; this device keeps its last answer so a reload paints the right header before the box answers.
-  const ONE_ROW_SWITCH = 'human-chats-header', ONE_ROW_KEY = 'messenger.humanChatsHeader';
-  const oneRow = () => 'humanChats' in document.documentElement.dataset;
-  // Twins (wizard-ux issue 2160): the shell's twin switch draws this one-row header too, without its title.
-  const twinned = () => 'twinChats' in document.documentElement.dataset;
-  // The one row is on when the box's switch is, or while Wizard's phone shows AI / Humans in its bar (phoneBar below).
-  let oneRowBox = false;
-  function applyOneRow() {
-    const on = oneRowBox || phoneBar() || bottomTabs(); // (issue 528: the bottom tabs bring the one row along)
-    if (on === oneRow()) return false;
-    document.documentElement.toggleAttribute('data-human-chats', on);
-    return true;
-  }
-  function setOneRow(on) {
-    try { if (on) localStorage.setItem(ONE_ROW_KEY, '1'); else localStorage.removeItem(ONE_ROW_KEY); } catch { /* this visit only */ }
-    oneRowBox = on;
-    return applyOneRow();
-  }
-  function readOneRow() {
-    let on = false; try { on = localStorage.getItem(ONE_ROW_KEY) === '1'; } catch { /* no storage: off */ }
-    oneRowBox = on; readPhoneBar();
-    try { bottomTabsBox = localStorage.getItem(BOTTOM_TABS_KEY) === '1'; } catch { /* no storage: off until the box answers */ }
-    readBottomTabs();
-    try { localStorage.removeItem(FILTER_BAR_OLD_KEY); } catch { /* no storage: nothing stored */ }
-    try { localStorage.removeItem(SETTINGS_SHEET_OLD_KEY); } catch { /* no storage: nothing stored */ }
-    // Issue 711: the Messages list (issue 640) and its one filter bar (issue 547) at every width and in every shell.
+  // Issue 547's one filter bar and issue 640's Messages list: html[data-filter-bar] and html[data-messages-list] stay the
+  // CSS hooks of the list's look (unified.css), set once at mount at every width and in every shell (issue 711, James,
+  // 9 Dec 2026: "Desktop and mobile UXes should update together"; one list, no fork). What older versions stored on
+  // this device for switches and choices that are gone (filter-bar, settings-sheet, human-chats-header, bottom-tabs,
+  // the Inbox view) is cleared at mount.
+  const OLD_KEYS = ['messenger.filterBar', 'messenger.settingsSheet', 'messenger.humanChatsHeader', 'messenger.bottomTabs', 'messenger.inboxView'];
+  function markList() {
+    for (const key of OLD_KEYS) try { localStorage.removeItem(key); } catch { /* no storage: nothing stored */ }
     document.documentElement.toggleAttribute('data-filter-bar', true);
     document.documentElement.toggleAttribute('data-messages-list', true);
-    document.documentElement.toggleAttribute('data-human-chats', on || phoneBar() || bottomTabs());
   }
-  // Issue 528 (app switch bottom-tabs, or Wizard's wizard/phone-bottom-tabs): html[data-bottom-tabs] while the menu sits
-  // at the bottom (unified.css, end). This device keeps the box's last answer so a reload paints the right list at once.
-  const BOTTOM_TABS_SWITCH = 'bottom-tabs', BOTTOM_TABS_KEY = 'messenger.bottomTabs';
-  let bottomTabsBox = false;
-  const bottomTabs = () => 'bottomTabs' in document.documentElement.dataset;
-  function readBottomTabs() {
-    let tweaks = ''; try { if (window.parent && window.parent !== window) tweaks = window.parent.document?.documentElement?.dataset?.tweaks || ''; } catch { /* another origin: Messenger's own switch only */ }
-    const on = bottomTabsWanted(bottomTabsBox, tweaks);
-    if (on === bottomTabs()) return false;
-    document.documentElement.toggleAttribute('data-bottom-tabs', on);
-    return true;
-  }
-  // Issue 547's one filter bar and issue 640's Messages list: html[data-filter-bar] and html[data-messages-list] are the
-  // CSS hooks of the list's look (unified.css, end), set at mount (readOneRow). Issue 547's switch is gone; the value this
-  // device stored for it is cleared at mount.
-  const FILTER_BAR_OLD_KEY = 'messenger.filterBar';
-  const SETTINGS_SHEET_OLD_KEY = 'messenger.settingsSheet';
   // Issue 662 (always on): each Messages-list row carries its chat's own unread-message number, the same badge
   // (muted look, 99+ cap) the other list looks use.
   const unreadBadge = (p, cls = '') => node('span', 'u-badge' + (cls ? ' ' + cls : '') + (p.muted || isLow(p) || isMedium(p) ? ' muted' : ''), p.unread > 99 ? '99+' : String(p.unread));
   // Issue 655 (approved, always on): the finished phone Messages list: 48 px faces, no row marks, no count by the
   // title, New message as a small icon in the top bar (no floating button), the bar centred with Unread's number
   // always beside it (0 too).
-  // Something that decides the bottom tabs changed (the box's switch, Wizard's switch): repaint the list.
-  function bottomTabsChanged() {
-    if (!readBottomTabs()) return false;
-    applyOneRow(); syncBar();
-    if (s.ready && (split.on || !s.person)) renderList();
-    return true;
-  }
-  // Wizard UX issue 2163 (Wizard's switch wizard/phone-chat-bar, off by default): on Wizard's phone the bottom bar says
-  // AI / Humans, so this list draws no "Human chats" title; its one row is AI chats' twin (same height, spacing and
-  // order: tabs, QR, Search, Filters, ⋯) and fits one line at any width (fitRow). Follows the shell's data-tweaks live,
-  // like the matched pair. Off or a browser tab: nothing changes.
-  // wizard-os issue 1205 (on for everyone): on Wizard's phone every app opens under the same header, the app's name at
-  // the top left and its own one or two buttons on the right. Messenger then draws no title of its own (no "Human chats"
-  // or "Inbox" under Wizard's "Messenger"), and its title-bar buttons are Search and ⋯ (QR and Settings move into ⋯).
-  // A browser tab: nothing changes. Issue 711: the desktop shell does the same (one UI at every size).
-  const appHeader = () => 'appHeader' in document.documentElement.dataset;
-  function readAppHeader() {
-    let on = false;
-    try { const r = window.parent && window.parent !== window ? window.parent.document?.documentElement : null; on = appHeaderWanted(!!r); } catch { /* another origin: off */ }
-    if (on === appHeader()) return false;
-    document.documentElement.toggleAttribute('data-app-header', on);
-    return true;
-  }
-  const PHONE_BAR = 'wizard/phone-chat-bar';
-  const phoneBar = () => 'phoneChatBar' in document.documentElement.dataset;
-  function readPhoneBar() {
-    let on = false;
-    try { const r = window.parent && window.parent !== window ? window.parent.document?.documentElement : null; on = !!r && (r.dataset.tweaks || '').split(' ').includes(PHONE_BAR); } catch { /* another origin: off */ }
-    if (on === phoneBar()) return false;
-    document.documentElement.toggleAttribute('data-phone-chat-bar', on);
-    return true;
-  }
-  /* The row fits one line (issue 2163's overflow rule): a. words to icons (none here: the tabs are words and QR is an
-   * icon already); b. then QR, then the tabs from the right (Low, Medium, Unread, All last) move into ⋯ one at a
-   * time; Search, Filters and ⋯ never move; c. a moved tab with a count puts a dot on ⋯. inboxMenu lists the moved ones
-   * first. Never a second row, never a sideways scroll. Runs after each paint and on every resize. */
   function onBarTool({id} = {}) {
     if (!wantFrameHead()) return;
     if (id === 'search') { s.search = ''; renderList(); } else if (id === 'compose') { if (split.on) newMessagePane(); else newChat(); }
@@ -2442,8 +2319,9 @@
   // above the bar at the right, a pointer to the Filter pill, 44 px rows with a 24 px icon tile and a 14 px name, quiet
   // heads between groups. All chats first (the way back to every chat, issue 587); Labels (+ New label), Networks,
   // Priority and Type on one level. As tall as its rows up to the room above the bar; it scrolls only past that. The
-  // chosen row is the accent one with a check; tapping it again goes back to All chats.
-  const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && r.dataset.shell !== 'desktop' && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
+  // chosen row is the accent one with a check; tapping it again goes back to All chats. Wide like Wizard's apps menu
+  // while Wizard's switch wizard/apps-menu-list is on, in any shell (issue 711: no shell-keyed list look).
+  const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
   function filterBarMenu(pill) {
     const all = inboxRows(), lists = barLists(all), c = barChoice(), bar = pill.closest('.u-ml-tabs');
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
@@ -2650,7 +2528,6 @@
     // Issue 640: AI chats' two-line rows whatever the Inbox view; snoozed and archived chats fold under All.
     const folded = foldedCounts(people);
     const q = (s.search || '').trim().toLowerCase(), frag = document.createDocumentFragment();
-    $('messenger')?.classList.remove('u-compact'); // (issue 640: one row look whatever the Inbox view)
     const shown = people.filter(p => !(p.archived || p.snoozed) && (!q || p.display_name.toLowerCase().includes(q) || (p.last?.text || '').toLowerCase().includes(q) || numberMatch(q, p)));
     hotkeys.order = shown.map(p => ({key: p.native ? 'native:' + p.group_id : p.id, p})); syncKeys(); // j/k walk exactly these rows
     for (const p of shown) {
@@ -7528,16 +7405,6 @@
     row.append(node('strong', 'u-agent-name', name), choice);
     return row;
   }
-  // Inbox view (James, 6 Nov 2026): "Chats" is the default, the way Messenger has always read: picture, name, last message
-  // (a group names its sender), time and unread badge. "Compact" is the denser 16.x row (name, time, badge; no last line).
-  // One row renderer in drawList() draws both; this only flips the flag. Saves at once and is remembered on this device.
-  const VIEW_KEY = 'messenger.inboxView';
-  const VIEWS = [['chats', 'Chats', 'Last message under each name'], ['compact', 'Compact', 'Names only, more chats on screen']];
-  function inboxView() { try { const v = localStorage.getItem(VIEW_KEY); if (v === 'chats' || v === 'compact') return v; } catch { /* default */ } return 'chats'; }
-  function setInboxView(view) {
-    try { localStorage.setItem(VIEW_KEY, view); } catch { /* this visit only */ }
-    $('messenger')?.classList.toggle('u-compact', view === 'compact'); drawList();
-  }
   // Feature switches live on the box for the owner (api/view/switches, wizard.app-switches/1, issue 150), so the
   // Tracker's Try it toggle, Settings and every device agree. Drafts at top (issue 133), the Messages list in AI
   // chats' look (issue 640) and the finished Messages list on the phone (issue 655) were approved and are always on
@@ -7549,18 +7416,6 @@
   // Issue 511: blocked chats leave the lists only while spam-block is on, so a flip reloads them.
   let spamBlockShown = false;
   switchState.paints['spam-block'] = () => { const on = switchState.on['spam-block'] === true; if (on === spamBlockShown) return; spamBlockShown = on; if (store.lists.people) loadLists(true).then(() => { drawList(); syncBadge(); }).catch(() => {}); };
-  // Issue 514: the one-row "Human chats" header follows the box's switch live.
-  // Issue 528: the tabs at the bottom follow the box's switch live (and this device remembers it for the next reload).
-  switchState.paints[BOTTOM_TABS_SWITCH] = () => {
-    const on = switchState.on[BOTTOM_TABS_SWITCH] === true;
-    try { if (on) localStorage.setItem(BOTTOM_TABS_KEY, '1'); else localStorage.removeItem(BOTTOM_TABS_KEY); } catch { /* this visit only */ }
-    bottomTabsBox = on; bottomTabsChanged();
-  };
-  switchState.paints[ONE_ROW_SWITCH] = () => {
-    if (!setOneRow(switchState.on[ONE_ROW_SWITCH] === true)) return;
-    syncBar();
-    if (s.ready && (split.on || !s.person)) renderList();
-  };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
     const headers = {Accept: 'application/json'};
@@ -7707,7 +7562,6 @@
   // Issue 202: the inbox list's own ⋯ menu holds what acts on the list.
   async function inboxMenu(anchor) {
     const [merges, push] = await Promise.all([call('merge-suggestions').then(r => (r.suggestions || []).length).catch(() => 0), api('api/view/push').then(r => r?.enabled === true).catch(() => false)]);
-    const shown = inboxView();
     const broken = accountsBroken();
     // Issue 514: with the one-row header, Settings is the first item here.
     // wizard-os issue 1205: under Wizard's one app header (Search and ⋯ only) QR and Settings are here too.
@@ -7720,8 +7574,6 @@
     actionMenu(anchor, 'Inbox options', [
       ...clear,
       ...top,
-      {head: 'Inbox view'},
-      ...VIEWS.map(([id, label]) => ({label, icon: shown === id ? 'check' : 'none', checked: shown === id, run: () => setInboxView(id)})),
       ...(merges ? [{label: 'Suggested merges (' + merges + ')', icon: 'merge', run: () => mergeSuggestions()}] : []),
       ...(push ? [{label: 'Notifications', icon: 'bell', run: () => { const sheet = overlay('Notifications'); sheet.classList.add('u-settings'); notificationSettings(sheet, api); }}] : []),
     ], {cls: 'u-inbox-menu', flip: true, side: 'right'});
@@ -7922,12 +7774,6 @@
       };
       new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
     }).catch(() => {});
-    // Inbox view (it was in the list's ⋯).
-    const viewRow = node('div', 'u-ss-row u-ss-view'), group = node('div', 'u-view-choice'); group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', 'Inbox view');
-    const viewText = node('span', 'u-ss-text'); viewText.append(node('span', 'u-ss-nm', 'Inbox view')); viewRow.append(viewText, group);
-    const paintView = () => { for (const b of group.children) { const on = b.dataset.view === inboxView(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
-    for (const [id, label] of VIEWS) { const b = button(label, () => { setInboxView(id); paintView(); }, 'u-view-btn'); b.dataset.view = id; b.setAttribute('role', 'radio'); group.append(b); }
-    paintView(); more.append(viewRow);
     body.append(passphraseLockSettings(), blockedSettings(), kitTryFeatures());
   }
   // An agent's page: what it may do, as one choice per level with its plain words.
@@ -8379,7 +8225,7 @@
     forwardOn: () => forwardOn(), forwardOpen: () => s.overlay === 'Forward to…', closeForward() { if (s.overlay !== 'Forward to…') return false; closeOverlay(); return true; },
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
-    mount(options) { readOneRow(); watchMatched(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
+    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
     // Cached chats are restored only after ready account status, never over enrollment/unlock.
     paintSaved() {
       if (!s.ready || !restore()) return false;
