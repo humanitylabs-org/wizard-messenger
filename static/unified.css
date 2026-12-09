@@ -1571,3 +1571,27 @@ html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; f
  * (Filter's list still rises from it). Nothing changes while Wizard does not show them. */
 html[data-frame-head][data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-ml-head:not(#_) { display: none; }
 html[data-frame-tabs][data-messages-list] :is(#unified-inbox, .u-pane-list) .u-ml-dock:not(#_) { visibility: hidden; }
+
+/* ---- Chats and Messenger as a matched pair (wizard-ux issue 2088, on for everyone since 9 Dec 2026; was the Wizard's
+   switch wizard/matched-chats). The list half is the Messages list (issue 711); this is the thread half, the same as
+   Chats' thread: a 53 px header with its actions as 36 px buttons at the top right, and Chats' TG bubbles in the skin's
+   colours (own words: the accent mixed into the canvas with its edge, like Chats' owner bubble; theirs: the raised
+   surface), 15.5 px text, 15 px corners with a 4 px tail corner. ---- */
+html:root { --bubble-out: color-mix(in srgb, var(--accent) 40%, var(--wz-base, var(--bg))); --bubble-out-ink: var(--ink); --bubble-in: var(--wz-surface-raised, var(--raised)); --bubble-in-ink: var(--ink); }
+html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--accent) 22%, var(--wz-base, var(--bg))); }
+.u-thread-head:not(#_) { height: 3.3125rem; flex-basis: 3.3125rem; min-height: 0; padding-right: .625rem; gap: .125rem; }
+.u-thread-head .u-who { margin-right: auto; }
+.u-thread-head .u-who-text strong { font-size: 1rem; font-weight: 700; }
+.u-thread-head > .icon-button:not(#_) { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: .6875rem; color: var(--ink-2); }
+.u-thread-head > .icon-button svg { width: 1.3125rem; height: 1.3125rem; }
+.u-thread-head > .u-back:not(#_) { color: var(--ink); }
+.u-thread-head > .u-draft-toggle:not(#_) { min-height: 0; height: 2rem; border-radius: 1rem; }
+.u-timeline:not(#_) { padding-left: .625rem; padding-right: .625rem; }
+.u-row .u-message:not(.sticker-only):not(#_) { border-radius: .9375rem; }
+.u-row .u-message:not(.has-album, .bare, .sticker-only):not(#_) { padding: .4375rem .6875rem .5rem; }
+.u-row.outgoing .u-message:not(#_) { max-width: min(86%, 35rem); border-bottom-right-radius: .25rem; }
+.u-row.outgoing .u-message:not(.sticker-only):not(#_) { border: 1px solid color-mix(in srgb, var(--accent) 64%, var(--wz-base, var(--bg))); }
+.u-row.incoming .u-message:not(#_) { max-width: min(92%, 40rem); border-bottom-left-radius: .25rem; }
+.u-row .u-message p { font-size: .96875rem; line-height: 1.38; }
+.u-row .u-message footer { font-size: .75rem; }
+.u-row.outgoing .u-message .u-original { color: var(--ink-2); }

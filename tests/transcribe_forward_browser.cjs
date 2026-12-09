@@ -158,8 +158,8 @@ s.add_message('$v2',a,'You',True,'',1792869960000,msgtype='m.audio',media={'voic
   // A live skin change: retain the transcript, use the host's token roles, no state reset.
   await page.evaluate(() => {document.documentElement.dataset.wzHosted=''; document.documentElement.dataset.colorScheme='light'; const s=document.documentElement.style; for(const [k,v] of Object.entries({'base':'#f5f2ec','canvas':'#f5f2ec','surface':'#ffffff','surface-raised':'#eee8dd','chrome':'#e9e3d8','text':'#211c17','text-secondary':'#62584c','text-muted':'#756958','accent':'#674a29','accent-soft':'#e9ddcb','on-accent':'#ffffff','border':'#d4c7b8'})) s.setProperty('--wz-'+k,v);});
   const outgoing = await page.locator('.u-row.outgoing .u-message').evaluate(el => getComputedStyle(el).backgroundColor);
-  assert.equal(outgoing,'rgb(44, 107, 237)','outgoing retains the original blue, not brown host accent');
-  await page.screenshot({path:ev+'/outgoing-blue-light.png'});
+  assert.notEqual(outgoing,'rgb(44, 107, 237)','outgoing follows the skin (matched pair, wizard-ux issue 2088), not the old fixed blue');
+  await page.screenshot({path:ev+'/outgoing-skin-light.png'});
   await page.screenshot({path:ev+'/transcript-light.png'});
   await pick(page.locator('.u-message').first());
   assert.deepEqual(await geometry(),[]); await page.screenshot({path:ev+'/selection-light.png'});
