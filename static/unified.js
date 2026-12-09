@@ -138,6 +138,16 @@
     if (!item?.url) return 'none';
     fallback(item); return 'messenger';
   }
+  // Issue 713: a file someone sent (a Markdown note, a text file, a PDF, anything) opens in Wizard's own viewer, which
+  // shows Markdown rendered, text as text, a PDF inline and anything else as its file card with Download. Only a
+  // Wizard whose viewer takes files says so (WizardApp.media.files, wizard-ux 2662); an older one would show the file
+  // as a broken photo, so then, with no Wizard around, or when the viewer says no, the tap downloads it as before.
+  // Returns 'wizard' or 'messenger' (downloaded).
+  function fileOpen(media, item, save) {
+    return openMedia(media?.files === true ? media : null, [item], 0, save);
+  }
+  // The viewer's item for a file: Download in the viewer asks the box for the original under its own name.
+  const fileItem = (name, mime, bytes, url, download) => ({url, kind: 'file', name, ...(mime ? {mime} : {}), ...(bytes > 0 ? {bytes} : {}), ...(download ? {download} : {})});
   // Issue 354: a photo staged in the composer (picked, pasted, shared in, or restored from a saved draft) opens full
   // size on a tap, like a sent one. The items are the tray's photos (files and voice takes stay out), with the tapped
   // one's index; at is -1 when the tapped item is not a photo with a preview.
@@ -1053,7 +1063,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -4963,12 +4973,17 @@
       toast(failed ? sayError(failed.reason, 'Could not save that') : 'Saved');
     });
   }
+  // Issue 713: a tapped file opens in Wizard's viewer when it shows files, else it downloads (saveFile) as before.
+  function openFile(m) {
+    const name = m.media?.filename || 'file';
+    fileOpen(hostViewer(window.WizardApp, window.parent !== window), fileItem(name, m.media?.mime, m.media?.size || 0, mediaURL(m.id), mediaSaveURL(m.id, name)), () => saveFile(m));
+  }
   function fileLink(m) {
     const a = node('a', 'u-file'), name = m.media?.filename || 'File';
     a.dataset.file = m.id; a.dataset.bytes = String(m.media?.size || 0);
     a.append(node('span', 'u-file-icon', '📎'), node('span', 'u-file-text'), node('span', 'u-file-bar'));
     a.firstChild.nextSibling.append(node('span', 'u-file-name', name), node('span', 'u-file-size', fmtSize(m.media?.size)));
-    if (!m.pending && !m.failed) { a.href = mediaURL(m.id); a.download = m.media?.filename || 'file'; a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); saveFile(m); }); }
+    if (!m.pending && !m.failed) { a.href = mediaURL(m.id); a.download = m.media?.filename || 'file'; a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openFile(m); }); }
     a.querySelector('.u-file-size').setAttribute('aria-live', 'polite');
     paintFile(a); return a;
   }
@@ -5734,12 +5749,17 @@
         bar.append(q, iconButton('close', 'Cancel', () => { if (view.edit) { draft.value = s.drafts[id] || ''; grow(); } view.reply = view.edit = null; paintBar(); }));
       }
       // Each staged photo or file is Wizard's one attachment chip, the same chip Chats' composer shows (WizardApp.attachChip).
-      if (a.length) { const strip = node('div', 'u-attach-strip'); for (const it of a) { const chip = WizardApp.attachChip.node({key: it.key, name: it.name || (it.video ? 'Video' : 'Photo'), bytes: it.bytes, kind: it.file ? 'file' : 'image', preview: it.file ? '' : it.url || (it.preparing ? BLANK_PHOTO : '')}, {onRemove: () => { it.removed = true; if (it.url) URL.revokeObjectURL(it.url); if (it.pickUrl && it.pickUrl !== it.url) URL.revokeObjectURL(it.pickUrl); if (it.local) URL.revokeObjectURL(it.local); view.attach = (view.attach || []).filter(x => x !== it); if (!view.attach.length) view.attach = null; paintBar(); grow(); view.sd?.detach(it); }});
+      if (a.length) { const strip = node('div', 'u-attach-strip'); for (const it of a) { const chip = WizardApp.attachChip.node({key: it.key, name: it.name || (it.video ? 'Video' : 'Photo'), bytes: it.bytes, kind: it.file ? 'file' : 'image', preview: it.file ? '' : it.url || (it.preparing ? BLANK_PHOTO : '')}, {onRemove: () => { it.removed = true; if (it.url) URL.revokeObjectURL(it.url); if (it.pickUrl && it.pickUrl !== it.url) URL.revokeObjectURL(it.pickUrl); if (it.local) URL.revokeObjectURL(it.local); if (it.view) URL.revokeObjectURL(it.view); view.attach = (view.attach || []).filter(x => x !== it); if (!view.attach.length) view.attach = null; paintBar(); grow(); view.sd?.detach(it); }});
         // Issue 485: a photo still being prepared shows the picked file, dimmed, with Wizard's chip spinner.
         if (it.preparing) { chip.classList.add('u-attach-preparing'); chip.setAttribute('aria-busy', 'true'); const spin = node('i', 'ch-attspin'); spin.setAttribute('aria-hidden', 'true'); chip.append(spin); }
         // Issue 402: a staged video shows its first frame (the chip's picture) with a play badge and its length.
         if (it.video) { chip.classList.add('u-attach-video'); chip.prepend(node('span', 'u-attach-play', '▶')); if (it.duration) chip.append(node('span', 'u-attach-dur', fmtDur(it.duration))); }
         // Issue 354: tapping a staged photo opens it full size (Wizard's viewer, else Messenger's own), never the Remove button.
+        // Issue 713: a staged file opens in Wizard's viewer too, when Wizard shows files (else a tap does nothing, as before).
+        const files = it.file && it.blob && !it.unavailable ? hostViewer(window.WizardApp, window.parent !== window) : null;
+        if (files?.files === true) { chip.classList.add('u-attach-open'); chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.setAttribute('aria-label', 'Open ' + (it.name || 'file'));
+          const open = e => { if (e.target?.closest?.('.ch-attrm')) return; e.preventDefault(); if (!it.view) it.view = URL.createObjectURL(it.blob); fileOpen(files, fileItem(it.name || 'File', it.blob.type || '', it.bytes || it.blob.size || 0, it.view), () => {}); };
+          chip.addEventListener('click', open); chip.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === chip) open(e); }); }
         if (!it.file && (it.url || it.local)) { chip.classList.add('u-attach-open'); chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.setAttribute('aria-label', (it.video ? 'Play ' + (it.name || 'video') : 'Open ' + (it.name || 'photo') + ' full size'));
           const open = e => { if (e.target?.closest?.('.ch-attrm')) return; e.preventDefault(); const t = trayPhotos(view.attach, it); if (t.at >= 0) openMedia(hostViewer(window.WizardApp, window.parent !== window), t.items, t.at, item => photoView(item)); };
           chip.addEventListener('click', open); chip.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === chip) open(e); }); }

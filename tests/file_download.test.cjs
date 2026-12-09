@@ -35,5 +35,7 @@ test('the file bubble is wired to the one-at-a-time download, also from the mess
   const src=fs.readFileSync(path.join(__dirname,'../static/unified.js'),'utf8');
   assert.match(src,/m\.msgtype === 'm\.file'\) b\.append\(fileLink\(m\)\)/);
   assert.match(src,/if \(m\.msgtype === 'm\.file' && !m\.photos\) return saveFile\(m\)/);
-  assert.match(src,/e\.preventDefault\(\); e\.stopPropagation\(\); saveFile\(m\)/);
+  // Issue 713: the tap opens Wizard's viewer when it shows files, and otherwise falls back to this same download.
+  assert.match(src,/e\.preventDefault\(\); e\.stopPropagation\(\); openFile\(m\)/);
+  assert.match(src,/mediaSaveURL\(m\.id, name\)\), \(\) => saveFile\(m\)\);/);
 });
