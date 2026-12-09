@@ -163,7 +163,7 @@ async function appMenu(browser, skin, w, h) {
       // 2. Rows, not tiles.
       assert.deepEqual(M.heads.map(h => h.text), ['Labels', 'Networks', 'Priority', 'Type'], tag + 'section heads');
       assert.ok(M.heads.every(h => h.size === '12.5px' && h.weight === '600' && h.line === '1px' && h.h >= 36), tag + 'quiet heads with a hairline ' + JSON.stringify(M.heads));
-      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups'], tag + 'every choice, All chats first, no Unread ' + JSON.stringify(S.rows.map(t => t.name)));
+      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups', 'Settings and more'], tag + 'every choice, All chats first, no Unread, Settings and more last (issue 646) ' + JSON.stringify(S.rows.map(t => t.name)));
       assert.ok(S.rows.every(t => t.h === 44), tag + '44 px rows ' + JSON.stringify(S.rows.map(t => t.h)));
       assert.ok(S.rows.filter(t => !t.add).every(t => t.ic && t.ic.w === 24 && t.ic.h === 24 && t.nameSize === '14px'), tag + '24 px icon tile and 14 px name in every row');
       assert.ok(S.rows.slice(1, 3).every(t => t.dot) && S.rows.slice(4, 10).every(t => t.brand), tag + 'label dots and network brand marks');

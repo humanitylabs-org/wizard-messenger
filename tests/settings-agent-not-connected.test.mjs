@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../static/unified.js',import.meta.url),'utf8');
 const settings=source.indexOf('  function moreSettings(sheet)');
 const paintBody=source.slice(source.indexOf('    const sync = () => {',settings),source.indexOf("    api('api/view/agents').then",settings));
-const rowBody=source.slice(source.indexOf('  const LEVEL_TEXT ='),source.indexOf('  // Inbox view (James, 6 Nov 2026)'));
+const rowBody=source.slice(source.indexOf('  const LEVEL_TEXT ='),source.indexOf('  // Feature switches live on the box for the owner'));
 const el=(tag,className='',text='')=>({tag,className,textContent:text,children:[],hidden:false,title:'',value:'',attrs:{},
   setAttribute(k,v){this.attrs[k]=v;},replaceChildren(){this.children=[];},append(...c){this.children.push(...c);}});
 const LEVELS=[{id:'no_access',label:'No access'},{id:'read_only',label:'Read-only'},{id:'draft_only',label:'Draft-only',recommended:true}];

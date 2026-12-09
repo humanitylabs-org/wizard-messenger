@@ -97,14 +97,14 @@ const SKINS = {
       return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
     });
     const shot = name => page.screenshot({path: path.join(out, `${name}-${label}-${scheme}.png`)});
-    const rows = () => page.locator('.u-list > .u-person strong').allTextContents();
+    const rows = () => page.locator('.u-list .u-person strong').allTextContents();
     const outside = async () => { await page.mouse.click(viewport.width - 4, 4); await page.waitForTimeout(550); /* Messenger swallows the release click of an outside tap */ };
     const tall = async (loc, what) => { for (const b of await loc.all()) { const r = await b.boundingBox(); assert.ok(r && r.height >= 44 - 0.5 && r.width >= 44 - 0.5, what + ' tap target >= 44px: ' + JSON.stringify(r)); } };
     await page.goto('https://messenger.test/');
     await page.locator('.u-person', {hasText: 'James Carter'}).waitFor({timeout: 15000});
 
     // 1. An empty label exists in Filters from the start (WizardOS seeded); choosing it shows the how-to empty state.
-    const openFilters = async () => { await page.locator('.u-ml-pick').click(); await page.locator('.u-fmenu').waitFor(); }; // the Messages list's Filter ▴ (issue 711: every size)
+    const openFilters = async () => { await page.locator('.u-ml-pick').click(); await page.locator('.u-fmenu').waitFor(); await page.waitForTimeout(350); }; // the Messages list's Filter ▴ (issue 711: every size); 350 ms: its rise (scale .985) ends before sizes are read
     const pickLabel = async name => { await openFilters(); await page.locator('.u-fmenu').getByRole('menuitemradio', {name}).click(); };
     await openFilters();
     assert.equal(await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'WizardOS'}).count(), 1, 'empty WizardOS is listed in Filters > Labels');
@@ -114,7 +114,7 @@ const SKINS = {
     const empty = await page.locator('.u-empty').innerText();
     assert.match(empty, /No chats in WizardOS yet/); assert.match(empty, /Labels/);
     await shot('empty-label');
-    await pickLabel('Any label');
+    await page.locator('.u-ml-tab[data-tab="all"]').click(); // back to every chat (one filter at a time)
 
     // 2. Hold/right-click a PERSON (not just groups): Labels in the row menu, tick WizardOS.
     await page.locator('.u-person', {hasText: 'James Carter'}).click({button: 'right'});

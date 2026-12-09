@@ -125,7 +125,7 @@ const providers = [
     await page.locator(ML.filter).click(); await page.locator('.u-fmenu').waitFor();
     const nets = await page.locator('.u-fmenu .u-fm-row').evaluateAll(els => els.filter(e => e.querySelector('.net-badge')).map(e => [e.querySelector('.u-fm-nm').textContent, !!e.querySelector('svg.brand-icon path')]));
     const order = nets.map(c => c[0]);
-    for (const n of ['WhatsApp', 'Telegram', 'LINE', 'Slack', 'Instagram', 'Signal', 'Wizard']) {
+    for (const n of ['WhatsApp', 'Telegram', 'LINE', 'Slack', 'Instagram', 'Wizard']) { // the networks that have chats
       const c = nets.find(x => x[0] === n); assert.ok(c, 'Filter row ' + n + ' in ' + order); assert.equal(c[1], true, n + ' row shows its icon');
     }
     assert.equal(order.at(-1), 'Wizard', 'Wizard after the bridged platforms');

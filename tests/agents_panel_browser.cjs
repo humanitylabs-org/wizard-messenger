@@ -6,6 +6,7 @@
 // Synthetic APIs only.
 // node tests/agents_panel_browser.cjs [outdir]   (needs playwright via PLAYWRIGHT_MODULE)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../static'), out = path.resolve(process.argv[2] || 'agents-panel-shots');
 fs.mkdirSync(out, {recursive: true});
@@ -72,7 +73,7 @@ const tokens = p => ({canvas: 'transparent', base: p.bg, surface: `color-mix(in 
     });
     await page.goto('https://messenger.test/');
     await page.locator('#u-ml-tabs').waitFor({timeout: 15000});
-    await page.locator('[aria-label="Settings"]').first().click();
+    await openSettings(page);
     // Agent access (Miguel, 31 Oct): one plain list under the accounts. No folds, no eyebrow inside, no boxes in boxes.
     const more = page.locator('.u-settings .u-more-agents');
     await more.locator('.u-more-agent').first().waitFor();

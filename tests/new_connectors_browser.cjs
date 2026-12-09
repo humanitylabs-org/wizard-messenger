@@ -73,7 +73,7 @@ const prov = (network, label, state, flows = []) => ({network, label, supported:
     await shot('inbox');
 
     // Settings: the account status lives here, without an "x of y" metric; dormant networks are an Add grid.
-    await gear.click();
+    await openSettings(page);
     await page.locator('.c-plus').waitFor();
     assert.equal(await page.locator('.u-sheet', {hasText: /of \d+ (accounts )?connected/}).count(), 0, 'no x-of-y score anywhere');
     // No duplicate banner: the account's own row says it needs reconnecting, above the connected list.

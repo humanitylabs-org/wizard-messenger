@@ -69,13 +69,13 @@ let providers = [
     assert.equal(await page.locator('#inbox-tabs [data-tab="groups"]').count(), 0, 'no separate Groups tab');
     assert.equal(await page.locator('#unified-inbox .u-acct-open').count(), 0, 'account status lives in Settings, not the Inbox');
     // Issue 711 (the Messages list at every size): All · Unread · Filter ▴ on the bar; Filter holds the networks (each with
-    // its badge), Medium / Low and the types and labels. One filter at a time.
+    // its badge; the networks that have chats), Medium / Low and the types and labels. One filter at a time.
     assert.deepEqual(await page.locator('#u-ml-tabs .u-ml-tab-text').allTextContents(), ['All', 'Unread', 'Filter']);
     const fmRow = name => page.locator('.u-fmenu .u-fm-row', {has: page.locator('.u-fm-nm', {hasText: new RegExp('^' + name + '$')})});
     const pick = async name => { await page.locator(ML.filter).click(); await fmRow(name).click(); await page.waitForTimeout(300); };
     await page.locator(ML.filter).click(); await page.locator('.u-fmenu').waitFor();
     const menuItems = await page.locator('.u-fmenu .u-fm-nm').allTextContents();
-    for (const c of ['All chats', 'WhatsApp', 'LINE', 'Slack', 'Telegram', 'Instagram', 'Medium', 'Low', 'Direct', 'Groups', 'Family']) assert.ok(menuItems.map(x => x.trim()).includes(c), 'Filter has ' + c + ' in ' + menuItems);
+    for (const c of ['All chats', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups', 'Family']) assert.ok(menuItems.map(x => x.trim()).includes(c), 'Filter has ' + c + ' in ' + menuItems);
     await page.keyboard.press('Escape'); await page.locator('.u-fmenu').waitFor({state: 'detached'});
     assert.ok(await page.locator('.u-person .u-net').count() >= rows, 'every row wears its network badge');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
