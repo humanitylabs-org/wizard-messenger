@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.223
+
+- One Messages list at every size (Refs humanitylabs-org/wizard-messenger#711; on for everyone): Wizard's desktop
+  shell and wide windows show the same list as the phone (Messages title, Search, New message, 48 px faces, All ·
+  Unread · Filter with the Filter list); a wide window keeps the list beside the open chat. The old list is gone: the
+  Inbox header, filter rows, floating +, the Inbox view choice (Compact) and the box switches human-chats-header
+  (#514) and bottom-tabs (#528). Image built from main fa5293a (PR #712).
+
 ## 0.2.0-unified.16.222
 
 - Messages list in Wizard's bottom bar (Refs humanitylabs-org/wizard-ux#2648, Wizard's switch
