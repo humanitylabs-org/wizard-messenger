@@ -1074,9 +1074,11 @@
   // code to the plain URL, in text to a link (a Markdown link when it has its own label). Copy gets what the bubble
   // shows: code without its ``` or ` marks, and `label (url)`. Any other < and > (a < b, <div>) stays.
   const ANGLE_LINK = /<(https?:\/\/[^\s<>|]+)(?:\|([^<>\]|\n]{1,300}))?>/g;
-  const CODE_OR_ANGLE_LINK = new RegExp('```[\\s\\S]+?```|`[^`\\n]+`|' + ANGLE_LINK.source, 'g');
+  // Issue 720: a mail or phone link ([a@b.com](mailto:a@b.com)) copies as the words the bubble shows.
+  const CODE_OR_ANGLE_LINK = new RegExp('```[\\s\\S]+?```|`[^`\\n]+`|' + ANGLE_LINK.source + '|\\[([^\\]\\n]{1,300})\\]\\((mailto:|tel:)([^)\\s]+)\\)', 'g');
   function unwrapLinks(text, copy) {
-    return (text || '').replace(CODE_OR_ANGLE_LINK, (x, url, label) => {
+    return (text || '').replace(CODE_OR_ANGLE_LINK, (x, url, label, mdLabel, scheme, to) => {
+      if (mdLabel != null) return !copy ? x : mdLabel === to || mdLabel === scheme + to ? mdLabel : mdLabel + ' (' + to + ')';
       if (url == null) { const code = x.replace(ANGLE_LINK, '$1'); return !copy ? code : code.startsWith('```') ? code.slice(3, -3).replace(/^\n/, '') : code.slice(1, -1); }
       if (!label || label === url || label === url.replace(/^https?:\/\//, '') || (!copy && url.includes(')'))) return url;
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
@@ -2006,7 +2008,7 @@
   // Instagram story replies/reactions arrive as a photo whose caption is Markdown:
   // "> Replied to @Name's story\n\n[https://instagram.com/stories/…](…)". Read it as words, not markup.
   const STORY = /^>\s*(Replied|Reacted) to @(.+?)['’]s story\s*(?:\n+\s*\[(https?:\/\/[^\]\s]+)\]\((https?:\/\/[^)\s]+)\))?\s*$/s;
-  const MD_LINK = /\[([^\]\n]{1,300})\]\((https?:\/\/[^)\s]+)\)/g;
+  const MD_LINK = /\[([^\]\n]{1,300})\]\(((?:https?:\/\/|mailto:|tel:)[^)\s]+)\)/g;
   function storyOf(text, outgoing) {
     text = text || '';
     const m = STORY.exec(text.trim());
@@ -3723,8 +3725,9 @@
   }
   const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
   // Bubble text, built as nodes (never innerHTML): @mention chips, links, and the light formatting the networks
-  // write as plain text (**bold** / *bold*, _italic_, ~strike~, `code`, ```blocks```).
-  const INLINE = /```([\s\S]+?)```|`([^`\n]+)`|\[([^\]\n]{1,300})\]\((https?:\/\/[^)\s]+)\)|(\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])|\*\*([^*\n]+?)\*\*|(^|[^\w*])\*([^\s*][^*\n]*?)\*(?![\w*])|(^|[^\w_])_([^\s_][^_\n]*?)_(?![\w_])|~~([^~\n]+?)~~|(^|[^\w~])~([^\s~][^~\n]*?)~(?![\w~])/g;
+  // write as plain text (**bold** / *bold*, _italic_, ~strike~, `code`, ```blocks```). Links are http(s), and mail and
+  // phone links (issue 720: [a@b.com](mailto:a@b.com) and a bare a@b.com); any other scheme stays text.
+  const INLINE = /```([\s\S]+?)```|`([^`\n]+)`|\[([^\]\n]{1,300})\]\(((?:https?:\/\/|mailto:|tel:)[^)\s]+)\)|(\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])|\*\*([^*\n]+?)\*\*|(^|[^\w*])\*([^\s*][^*\n]*?)\*(?![\w*])|(^|[^\w_])_([^\s_][^_\n]*?)_(?![\w_])|~~([^~\n]+?)~~|(^|[^\w~])~([^\s~][^~\n]*?)~(?![\w~])|(?<![\w.%+\-@\/:])([\w.%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,})(?![\w@-])/g;
   const TG_USER = /(^|[\s(])(@[A-Za-z][A-Za-z0-9_]{3,31})(?![\w@])/g;
   function contactName(net, acc) { try { return contacts.map.get(accKey(net, acc))?.name || ''; } catch { return ''; } }
   function mentionMarks(text, m) {
@@ -3758,11 +3761,13 @@
       else if (x[2] != null) el = node('code', 'u-code', x[2]);
       else if (x[4] != null) { el = node('a', '', /^https?:\/\//.test(x[3]) ? siteOf(x[4]) : x[3]); el.href = x[4]; }
       else if (x[5] != null) { el = node('a', '', x[5]); el.href = x[5]; }
+      else if (x[14] != null) { el = node('a', '', x[14]); el.href = 'mailto:' + x[14]; }
       else {
         el = node(x[6] != null || x[8] != null ? 'strong' : x[10] != null ? 'em' : 's');
         if (depth < 2) inline(el, inner, depth + 1); else el.textContent = inner;
       }
-      if (el.tagName === 'A') { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+      // mailto:/tel: hand off to the mail or phone app in place; a new tab would only open blank.
+      if (/^a$/i.test(el.tagName) && /^https?:/.test(el.href)) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
       parent.append(el);
     }
     parent.append(text.slice(at));
