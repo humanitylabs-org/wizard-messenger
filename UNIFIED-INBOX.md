@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.222
+
+- Messages list in Wizard's bottom bar (Refs humanitylabs-org/wizard-ux#2648, Wizard's switch
+  wizard/standalone-app-bottom-navigation, off by default): on a phone the Messages list offers All, Unread and Filter
+  to Wizard whether or not Wizard draws its header; opened from its own home-screen icon, Wizard puts them in its
+  bottom bar around the orb and Messenger hides its own tab bar. Off, or an older Wizard: nothing changes. Image built
+  from main 2287805 (PR #709).
+
 ## 0.2.0-unified.16.221
 
 - Draft a reply wakes the agent (Refs issue 706, bug fix, no switch): when the box's agent reaches Messenger through
