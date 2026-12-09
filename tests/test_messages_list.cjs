@@ -2,17 +2,10 @@
 // node --test tests/test_messages_list.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {messagesListWanted, messagesTab, ML_TABS, foldedCounts, filterChoice} = require('../static/unified.js');
+const {messagesTab, ML_TABS, foldedCounts, filterChoice} = require('../static/unified.js');
 
 const person = extra => ({identities: [{network: 'whatsapp', kind: 'person'}], unread: 0, ...extra});
 const group = extra => ({identities: [{network: 'telegram', kind: 'group'}], unread: 0, ...extra});
-
-test('on at phone width, never the desktop shell', () => {
-  assert.equal(messagesListWanted(false, 393), true);
-  assert.equal(messagesListWanted(false, 320), true);
-  assert.equal(messagesListWanted(false, 600), false, 'a wide window keeps today\'s list');
-  assert.equal(messagesListWanted(true, 393), false, 'the desktop shell is never touched');
-});
 
 test('issue 646: All, Unread, Filter; any other one filter (Medium and Low too) lights Filter', () => {
   assert.deepEqual(ML_TABS.map(t => t[1]), ['All', 'Unread', 'Filter']);

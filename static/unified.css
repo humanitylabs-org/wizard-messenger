@@ -886,22 +886,6 @@ html:not([data-in-chat]) .u-toast { bottom: max(9.375rem, calc(var(--u-filters-h
   #unified-inbox[data-view=list], #unified-inbox[data-view=search] { display: flex; flex-direction: column; }
   #unified-inbox[data-view=list] > .u-list, #unified-inbox[data-view=search] > .u-list { order: 1; padding-top: 6px; padding-bottom: 88px; }
   #unified-inbox[data-view=list] > #u-filters { order: 2; padding: 8px 12px 4px; border-top: 1px solid var(--line); }
-  /* Issue 409: on the desktop shell (html[data-desktop-shell]) the Inbox row stays on top at every width. */
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-header, html:not([data-desktop-shell]) #unified-inbox[data-view=search] > .u-header { order: 3; flex: 0 0 auto; height: auto;
-    min-height: 56px; padding: 4px 8px max(4px, env(safe-area-inset-bottom)); }
-  html:not([data-desktop-shell]) #unified-inbox[data-view=search] > .u-header { border-top: 1px solid var(--line); }
-  /* No "Inbox" word on a phone: just the three controls, at the right in thumb reach. */
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-header h1 { display: none; }
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-header { justify-content: flex-end; }
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-header .u-head-actions { gap: 6px; }
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-header .icon-button { width: 48px; height: 48px; }
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-fab { bottom: calc(124px + env(safe-area-inset-bottom)); right: 16px; }
-  /* Inside Wizard those controls live in the window's title bar (WizardApp.titlebar.set, unified.js syncBar):
-   * the toolbar row goes and the filter chips are the last row, straight on top of the Wizard dock. */
-  html[data-bar-tools] #unified-inbox[data-view=list] > .u-header { display: none; }
-  html[data-bar-tools] #unified-inbox[data-view=list] > #u-filters { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-  html[data-bar-tools] #unified-inbox[data-view=list] > .u-fab { bottom: calc(68px + env(safe-area-inset-bottom)); }
-  html[data-bar-tools]:not([data-in-chat]) .u-toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   #unified-inbox > .error { order: 0; }
   /* Thread: the header stays on top (the composer owns the bottom), but its targets are full size. */
   .u-thread-head { padding-top: env(safe-area-inset-top); height: auto; min-height: 56px; }
@@ -1116,10 +1100,6 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-act.checked svg { color: var(--accent); }
 @container messenger (max-width: 599px) {
   #unified-inbox[data-view=list] > #u-filters.u-filter-rows { gap: .375rem; padding-top: .5rem; }
-  html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-fab { bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
-  html[data-bar-tools] #unified-inbox[data-view=list] > .u-fab { bottom: calc(7rem + env(safe-area-inset-bottom)); }
-  html:not([data-in-chat]):not([data-desktop-shell]) .u-toast { bottom: calc(10.75rem + env(safe-area-inset-bottom)); }
-  html[data-bar-tools]:not([data-in-chat]) .u-toast { bottom: calc(7.75rem + env(safe-area-inset-bottom)); }
 }
 /* 16.14 friendliness pass (Miguel: "extremely friendly, easy to use, intuitive, and also mobile friendly").
    Touch: every Inbox filter control is a full 44px target (segments, network icons, +N, Filters, filter menu rows).
@@ -1130,14 +1110,6 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
   .u-netrow .u-chip.net { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
   .u-netrow .u-filter-btn { height: 2.75rem; min-height: 2.75rem; padding: 0 .75rem; }
   .u-filter-menu .u-act { min-height: 2.75rem; }
-}
-@container messenger (max-width: 599px) {
-  @media (pointer: coarse) {
-    html:not([data-desktop-shell]) #unified-inbox[data-view=list] > .u-fab { bottom: calc(11.75rem + env(safe-area-inset-bottom)); }
-    html[data-bar-tools] #unified-inbox[data-view=list] > .u-fab { bottom: calc(8.25rem + env(safe-area-inset-bottom)); }
-    html:not([data-in-chat]):not([data-desktop-shell]) .u-toast { bottom: calc(12rem + env(safe-area-inset-bottom)); }
-    html[data-bar-tools]:not([data-in-chat]) .u-toast { bottom: calc(9rem + env(safe-area-inset-bottom)); }
-  }
 }
 /* Empty folders say what they are for and how to fill them; a filter that hides everything offers one-tap Clear. */
 .u-empty .u-empty-hint { margin: -.5rem 0 0; font-size: .875rem; line-height: 1.45; color: var(--ink-3); }
@@ -1497,14 +1469,14 @@ html[data-bottom-tabs] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-hc
 html[data-bottom-tabs] #unified-inbox[data-view=list] > .u-fab:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 1rem); }
 html[data-bottom-tabs]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-hc-row-h, 3.0625rem) + 5.25rem); }
 
-/* ---- Issue 547 (on for everyone; unified.js sets html[data-filter-bar] only at phone width outside the desktop shell):
+/* ---- Issue 547 (on for everyone; issue 711: unified.js sets html[data-filter-bar] at every width and in every shell):
  * the list's bottom is one floating bar of three pills, All · Unread · Filter ▴, the same component as AI chats' pill
  * bar (wizard-ux issue 2235: its phone height of 44 px, round, opaque, three equal-weight words, the one shown in a soft accent tint with a
  * thin accent ring, over a fade of the list), and no + button. Filter opens one short menu in the phone apps menu's
  * panel look (wizard-ux core/phone-sections.css .ap-panel: radius, 44 px rows, 14 px names, quiet 12.5 px headers) with
  * a pointer on the pill. Every colour is a skin token, so a live skin change repaints; bar and menu stay opaque. */
-html[data-filter-bar] #unified-inbox[data-view=list] > .u-list:not(#_) { padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
-html[data-filter-bar] #unified-inbox[data-view=list] > .u-fbar-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); height: calc(6.5rem + max(0px, env(safe-area-inset-bottom) - var(--u-fbar-lift, 0px))); pointer-events: none; }
+html[data-filter-bar] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-list:not(#_) { padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
+html[data-filter-bar] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-fbar-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); height: calc(6.5rem + max(0px, env(safe-area-inset-bottom) - var(--u-fbar-lift, 0px))); pointer-events: none; }
 html[data-filter-bar] .u-fbar-dock::before { content: ""; position: absolute; inset: 0; z-index: 4;
   background: linear-gradient(to bottom, transparent 0, color-mix(in srgb, var(--wz-base, var(--bg)) 82%, transparent) 46%, var(--wz-base, var(--bg)) 78%); }
 html[data-filter-bar] .u-fbar { position: absolute; left: .75rem; right: .75rem; bottom: calc(.75rem + max(0px, env(safe-area-inset-bottom) - var(--u-fbar-lift, 0px))); z-index: 5; height: 2.75rem;
@@ -1538,18 +1510,19 @@ html[data-filter-bar]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--
  * marks and the wizard/menu-pointer pointer), the same rules on Messenger's --wz-* tokens so a live skin repaints it:
  * the scrim, the panel at the right right above the bar, 18 px corners, the skin's hairline, opaque, the same shadow and
  * rise; 44 px rows with a 24 px icon tile and a 14 px name; the shown one in the accent with a check. The bar stays above
- * the scrim. As wide as the app switcher (75% with Wizard's wizard/apps-menu-list on, .u-fm-wide). */
+ * the scrim. As wide as the app switcher (75% with Wizard's wizard/apps-menu-list on, .u-fm-wide), of the list it
+ * belongs to (--u-fm-list, issue 711: the split's list pane in a wide window), and never wider than 360 px. */
 html[data-filter-bar] .u-fmenu-layer:not(#_) { display: block; background: color-mix(in srgb, black 30%, transparent); opacity: 0; transition: opacity 200ms; animation: none; }
 html[data-filter-bar] .u-fmenu-layer.open:not(#_) { opacity: 1; }
 html[data-filter-bar] #messenger.u-fmenu-open .u-fbar { z-index: 81; }
 html[data-filter-bar] .u-fmenu { --fm-ink: var(--wz-text, var(--ink)); --fm-ink-2: var(--wz-text-secondary, var(--ink-2)); --fm-ink-3: var(--wz-text-muted, var(--ink-3)); --fm-line: var(--wz-border, var(--line-2));
   --fm-accent: var(--wz-accent, var(--accent)); --fm-hover: color-mix(in srgb, var(--fm-ink) 8%, transparent); --fm-fill: var(--wz-panel, var(--panel-solid));
-  position: absolute; right: max(6px, env(safe-area-inset-right, 0px)); width: max(190px, 54%); max-width: calc(100% - 12px); box-sizing: border-box; display: flex; flex-direction: column;
+  position: absolute; right: max(6px, env(safe-area-inset-right, 0px)); width: max(190px, calc(var(--u-fm-list, 100%) * .54)); max-width: min(calc(var(--u-fm-list, 100%) - 12px), 22.5rem); box-sizing: border-box; display: flex; flex-direction: column;
   border-radius: 18px; border: 1px solid var(--fm-line); color: var(--fm-ink); font-family: var(--wz-font-ui, inherit);
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill));
   box-shadow: 0 18px 44px -12px color-mix(in srgb, black 55%, transparent);
   transform-origin: 100% 100%; transform: translateY(14px) scale(.96); opacity: 0; transition: transform 200ms var(--ease, ease), opacity 160ms; }
-html[data-filter-bar] .u-fmenu.u-fm-wide { width: 75%; }
+html[data-filter-bar] .u-fmenu.u-fm-wide { width: calc(var(--u-fm-list, 100%) * .75); }
 html[data-filter-bar] .u-fmenu:focus { outline: none; }
 html[data-filter-bar] .u-fmenu.open { transform: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { html[data-filter-bar] :is(.u-fmenu, .u-fmenu-layer):not(#_) { transition: none; } }
@@ -1585,11 +1558,9 @@ html[data-filter-bar] .u-fmenu[data-ptr]::before { left: calc(var(--u-fm-ptr, 50
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-line), var(--fm-line)), linear-gradient(var(--fm-fill), var(--fm-fill)); }
 html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%) - 6px); width: 12px; height: 7px; margin-top: -1px;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill)); }
-/* wizard-os issue 1205 (on for everyone; unified.js sets html[data-app-header] on Wizard's phone only):
- * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"), and the ⋯ menu of
- * that header opens from the top right. */
+/* wizard-os issue 1205 (on for everyone; unified.js sets html[data-app-header] inside any Wizard page, issue 711):
+ * Wizard's header names the app, so the list draws no title of its own (the matched pair's "Inbox"). */
 html[data-app-header] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header:not(.u-hc-head) > h1:not(#_) { display: none; }
-.u-bar-anchor { position: fixed; top: 0; right: 12px; width: 1px; height: 1px; pointer-events: none; }
 /* Issue 559 (approved, always on; unified.js settingsSheet): Settings as one list in the look of Wizard's apps menu
  * (wizard-ux core/phone-sections.css .ap-panel): opaque, 18 px corners, the skin's hairline border, 44 px rows, 14 px
  * names, quiet 12.5 px section heads with a hairline between sections, a grab handle, and the title with a round X
@@ -1732,8 +1703,8 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-lookup small { display: block; margin-top: 12px; color: var(--wz-text-muted, var(--ink-2)); font-size: .66rem; font-weight: 700; line-height: 1; letter-spacing: .12em; text-transform: uppercase; }
 .u-lookup .lk-retry { display: inline-flex; align-items: center; min-width: 0; min-height: 32px; margin-left: 4px; padding: 0 12px; border-radius: 999px;
   border: 1px solid var(--wz-border, var(--line)); background: var(--wz-accent-soft, transparent); color: var(--wz-accent, var(--accent)); font-size: .8125rem; font-weight: 650; line-height: 1; }
-/* Issue 640 (approved, always on; unified.js sets html[data-messages-list] on a phone-width list outside the desktop
- * shell only) and issue 655 (approved, always on): the finished Messages list in AI chats' look (wizard-ux issue
+/* Issue 640 (approved, always on; issue 711: unified.js sets html[data-messages-list] at every width and in every
+ * shell, one list UI, in the split's list pane too) and issue 655 (approved, always on): the finished Messages list in AI chats' look (wizard-ux issue
  * 2483, core/slim-chat-rows.css and core/phone-sections.css), the same sizes, fonts and spacing:
  * 1. one top bar: Messages, no count by the title; Search and a small New message icon at the right. Issue 663 (bug,
  *    always on): it wears the Agents title bar's sizes (wizard-ux core/chats-title-bar.css .ch-tbar): 56 px tall with
@@ -1745,20 +1716,22 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
  *    the text (12 + 48 + 20 = 80 px), no row status marks;
  * 3. All · Unread · Filter ▴ in one 272 x 36 px bar, centred between the screen's edges (no floating button beside it);
  * 4. one page colour from the top to Wizard's bar. Every colour is a skin token, so a live skin change repaints. */
-html[data-messages-list] #unified-inbox:is([data-view=list], [data-view=search]):not(#_) { background-color: var(--wz-base, var(--bg)); }
-html[data-messages-list] #unified-inbox[data-view=list] > .u-header.u-ml-head:not(#_),
-html[data-messages-list] #unified-inbox[data-view=search] > .u-header:not(#_) { order: 0; display: flex; align-items: center; gap: 0; flex: 0 0 auto; box-sizing: border-box; height: 3.5rem; min-height: 0;
+html[data-messages-list] :is(#unified-inbox, .u-pane-list):is([data-view=list], [data-view=search]):not(#_) { background-color: var(--wz-base, var(--bg)); }
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-ml-head:not(#_),
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=search] > .u-header:not(#_) { order: 0; display: flex; align-items: center; gap: 0; flex: 0 0 auto; box-sizing: border-box; height: 3.5rem; min-height: 0;
   margin: 0; padding: 0 .375rem 0 1rem; border: 0; background: none; }
-html[data-messages-list] #unified-inbox[data-view=list] > .u-header.u-ml-head:not(#_) { gap: .125rem; padding: .375rem .5rem .125rem 1rem; }
-html[data-messages-list] #unified-inbox[data-view=list] > .u-header.u-ml-head > h1.u-ml-title:not(#_) { display: flex; align-items: center; gap: .5rem; flex: 1; min-width: 0; margin: 0; padding: 0;
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-ml-head:not(#_) { gap: .125rem; padding: .375rem .5rem .125rem 1rem; }
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-ml-head > h1.u-ml-title:not(#_) { display: flex; align-items: center; gap: .5rem; flex: 1; min-width: 0; margin: 0; padding: 0;
   color: var(--wz-text, var(--ink)); font-family: var(--wz-font-ui, inherit); font-weight: 600; font-size: 1.125rem; line-height: 1.2; letter-spacing: 0; white-space: nowrap; }
 html[data-messages-list] .u-ml-name { overflow: hidden; text-overflow: ellipsis; }
-html[data-messages-list] #unified-inbox > .u-ml-head .u-ml-actions:not(#_) { display: flex; flex: none; align-items: center; gap: .125rem; margin-left: auto; }
-html[data-messages-list] #unified-inbox > .u-ml-head .u-ml-actions > .icon-button:not(#_) { position: relative; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-width: 0; min-height: 0; margin: 0; padding: 0;
+html[data-messages-list] :is(#unified-inbox, .u-pane-list) > .u-ml-head .u-ml-actions:not(#_) { display: flex; flex: none; align-items: center; gap: .125rem; margin-left: auto; }
+html[data-messages-list] :is(#unified-inbox, .u-pane-list) > .u-ml-head .u-ml-actions > .icon-button:not(#_) { position: relative; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-width: 0; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 50%; background: none; color: var(--wz-text-secondary, var(--ink-2)); }
-html[data-messages-list] #unified-inbox > .u-ml-head .u-ml-actions > .icon-button svg:not(#_) { width: 1.25rem; height: 1.25rem; stroke-width: 1.8; }
+html[data-messages-list] :is(#unified-inbox, .u-pane-list) > .u-ml-head .u-ml-actions > .icon-button svg:not(#_) { width: 1.25rem; height: 1.25rem; stroke-width: 1.8; }
 /* The list: one card of rows, the folded rows under it, room at the end for the tabs. */
-html[data-messages-list] #unified-inbox[data-view=list] > .u-list.u-ml-list:not(#_) { order: 1; padding: .25rem 0 calc(6.5rem + var(--u-safe-b, env(safe-area-inset-bottom))); }
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-list.u-ml-list:not(#_) { order: 1; padding: .25rem 0 calc(6.5rem + var(--u-safe-b, env(safe-area-inset-bottom))); }
+/* Issue 711: search lists the same way at every width (it used to get this only from the phone-width block above). */
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=search] > .u-list:not(#_) { order: 1; padding-top: 6px; padding-bottom: 88px; }
 html[data-messages-list] .u-ml-card { margin: 0 .5rem; border-radius: .875rem; overflow: hidden;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--wz-surface, var(--raised)), var(--wz-surface, var(--raised))); }
 html[data-messages-list] .u-ml-card.u-ml-folded { margin-top: .25rem; }
@@ -1804,7 +1777,7 @@ html[data-messages-list] .u-ml-fold-n { margin-left: auto; font-variant-numeric:
    area that reaches Messenger's frame counts (none inside Wizard's phone shell, whose phone bar already keeps it clear;
    --u-frame-gap from liftBar()). 18rem wide so the active Unread has 14 px either side of its words and count. */
 html[data-messages-list] #messenger { --u-safe-b: max(0px, env(safe-area-inset-bottom, 0px) - var(--u-frame-gap, 0px)); }
-html[data-messages-list] #unified-inbox[data-view=list] > .u-ml-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); z-index: 4; height: calc(6rem + var(--u-safe-b, env(safe-area-inset-bottom))); pointer-events: none;
+html[data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-ml-dock { position: absolute; left: 0; right: 0; bottom: var(--u-fbar-lift, 0px); z-index: 4; height: calc(6rem + var(--u-safe-b, env(safe-area-inset-bottom))); pointer-events: none;
   background: linear-gradient(to bottom, transparent 0, color-mix(in srgb, var(--wz-base, var(--bg)) 82%, transparent) 46%, var(--wz-base, var(--bg)) 78%); }
 html[data-messages-list] .u-ml-tabs { position: absolute; left: calc((100% - 18rem) / 2); left: round(down, calc((100% - 18rem) / 2), 1px); bottom: calc(25px + var(--u-safe-b, env(safe-area-inset-bottom)));
   display: flex; align-items: stretch; box-sizing: border-box; width: 18rem; height: 2.25rem; margin: 0; padding: 0; border-radius: 1.125rem; overflow: hidden; pointer-events: auto;
@@ -1830,14 +1803,8 @@ html[data-messages-list] .u-ml-pick .u-filter-dot { display: none; }
 html[data-messages-list] .u-ml-pick.warn .u-filter-dot { display: block; position: absolute; top: .375rem; right: .5rem; width: .375rem; height: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }
 html[data-messages-list] .u-ml-pick[aria-expanded=true]:not(.on):not(#_) { background-color: color-mix(in srgb, var(--wz-text, var(--ink)) 8%, var(--wz-surface-raised, var(--raised))); }
 /* While the Filter list is open the bar stays above its scrim (as the issue 547 bar), so Filter again closes it. */
-html[data-messages-list] #messenger.u-fmenu-open #unified-inbox[data-view=list] > .u-ml-dock:not(#_) { z-index: auto; }
+html[data-messages-list] #messenger.u-fmenu-open :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-ml-dock:not(#_) { z-index: auto; }
 html[data-messages-list] #messenger.u-fmenu-open .u-ml-tabs { z-index: 81; }
-@container messenger (max-width: 355.98px) {
-  html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_) { left: .75rem; width: calc(100% - 5.625rem); }
-  html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_) { flex-basis: 3rem; width: 3rem; }
-  html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_) { min-width: 0; padding: 0 .375rem; }
-  html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_) { gap: .1875rem; padding: 0 .375rem; }
-}
 /* Issue 655 (approved, always on): the finished list no longer needs room beside the bar for a floating button, so its
    fixed 17rem width and 4.25rem tabs stay put even at the narrow width above, instead of shrinking further. */
 html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100% - 18rem) / 2); left: round(down, calc((100% - 18rem) / 2), 1px); width: 18rem; }
@@ -1851,5 +1818,5 @@ html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; f
  * title, Search and New message are Wizard's header and All · Unread · Filter are Wizard's tab bar (unified.js
  * syncBar / syncFrameTabs). Once Wizard shows them, Messenger's own top bar goes and its tab bar stays in place unseen
  * (Filter's list still rises from it). Nothing changes while Wizard does not show them. */
-html[data-frame-head][data-messages-list] #unified-inbox[data-view=list] > .u-header.u-ml-head:not(#_) { display: none; }
-html[data-frame-tabs][data-messages-list] #unified-inbox .u-ml-dock:not(#_) { visibility: hidden; }
+html[data-frame-head][data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-ml-head:not(#_) { display: none; }
+html[data-frame-tabs][data-messages-list] :is(#unified-inbox, .u-pane-list) .u-ml-dock:not(#_) { visibility: hidden; }

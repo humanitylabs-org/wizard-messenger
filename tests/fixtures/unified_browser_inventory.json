@@ -21,6 +21,7 @@
       "clearInterval",
       "requestAnimationFrame",
       "cancelAnimationFrame",
+      "queueMicrotask",
       "innerWidth",
       "innerHeight",
       "navigator",

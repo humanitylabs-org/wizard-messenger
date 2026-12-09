@@ -1,7 +1,7 @@
 // Issue 646 (James, 6 Dec; on for everyone, replacing issue 640's four tabs): on a phone the Messages list's bottom bar is All · Unread · Filter ▴
 // in issue 640's tab styling beside the new-message button; Filter opens its list upward from the bar (pointer on the
 // pill, Priority holds Medium and Low, Settings and more last); a chosen filter names the pill; the top bar keeps only
-// Search. Desktop untouched.
+// Search. Issue 711: the desktop shell and wide windows show the same list.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/bottom_filter_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -192,10 +192,11 @@ const open646 = (b, o) => open(b, o);
     // Folded rows stay.
     const fo = await open646(browser, {folded: true}), FO = await look(fo);
     assert.deepEqual(FO.folds, ['Snoozed1', 'Archived2'], 'folded rows ' + JSON.stringify(FO.folds)); await fo.ctx.close();
-    // Desktop (1280 px) and a wide window: untouched.
+    // Issue 711: the desktop shell (1280 and 393 px) and a wide window show the same list and bar (one UI at every
+    // size; tests/one_list_browser.cjs compares them part by part).
     for (const [shell, w] of [['desktop', 1280], ['desktop', 393], ['phone', 800]]) {
       const x = await open646(browser, {w, h: 844, shell}), S = await look(x);
-      assert.ok(!S.mark && !S.head && !S.bar && !S.pick && !S.rows.length, `${shell} ${w}: untouched`);
+      assert.ok(S.mark && S.head && S.bar && S.pick && S.rows.length, `${shell} ${w}: the same Messages list`);
       if (w === 1280) await shot(x, 'desktop-1280.png');
       await x.ctx.close();
     }

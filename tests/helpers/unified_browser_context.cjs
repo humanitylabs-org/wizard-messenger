@@ -140,6 +140,8 @@ function browserContext({document, url='https://synthetic.invalid/apps/messenger
     setTimeout:(...args)=>schedule('timeout',...args),setInterval:(...args)=>schedule('interval',...args),
     clearTimeout:id=>timers.delete(id),clearInterval:id=>timers.delete(id),
     requestAnimationFrame:fn=>schedule('animation',fn,16),cancelAnimationFrame:id=>timers.delete(id),
+    // Issue 711: the Messages list (now drawn at every width) hands its tabs to Wizard in a microtask.
+    queueMicrotask:fn=>queueMicrotask(fn),
     // Never contact a network or pretend to implement media playback.
     fetch:async path=>{
       // Contacts is an optional separately installed app, absent in this fixture.
