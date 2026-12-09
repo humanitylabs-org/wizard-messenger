@@ -25,7 +25,7 @@ test('Chats\' TG sizes: 15.5 px text, 15 px corners, a 4 px tail corner; sticker
 });
 
 test('the thread header: 53 px, its actions 36 px buttons at the top right', () => {
-  assert.match(block, /\.u-thread-head:not\(#_\) \{ height: 3\.3125rem;/);
+  assert.match(block, /\.u-thread-head:not\(#_\) \{ height: calc\(3\.3125rem \+ env\(safe-area-inset-top, 0px\)\);/, 'the notch inset sits on top of the 53 px');
   assert.match(block, /\.u-thread-head \.u-who \{ margin-right: auto; \}/);
   assert.match(block, /\.u-thread-head > \.icon-button:not\(#_\) \{ width: 2\.25rem; height: 2\.25rem;/);
 });

@@ -1579,7 +1579,8 @@ html[data-frame-tabs][data-messages-list] :is(#unified-inbox, .u-pane-list) .u-m
    surface), 15.5 px text, 15 px corners with a 4 px tail corner. ---- */
 html:root { --bubble-out: color-mix(in srgb, var(--accent) 40%, var(--wz-base, var(--bg))); --bubble-out-ink: var(--ink); --bubble-in: var(--wz-surface-raised, var(--raised)); --bubble-in-ink: var(--ink); }
 html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--accent) 22%, var(--wz-base, var(--bg))); }
-.u-thread-head:not(#_) { height: 3.3125rem; flex-basis: 3.3125rem; min-height: 0; padding-right: .625rem; gap: .125rem; }
+/* A standalone phone's notch inset (padding-top, the narrow rule above) sits on top of the 53 px, never inside it. */
+.u-thread-head:not(#_) { height: calc(3.3125rem + env(safe-area-inset-top, 0px)); flex-basis: calc(3.3125rem + env(safe-area-inset-top, 0px)); min-height: 0; padding-right: .625rem; gap: .125rem; }
 .u-thread-head .u-who { margin-right: auto; }
 .u-thread-head .u-who-text strong { font-size: 1rem; font-weight: 700; }
 .u-thread-head > .icon-button:not(#_) { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: .6875rem; color: var(--ink-2); }
