@@ -741,7 +741,7 @@ class ConnectorInbox(UnifiedInbox):
                     # ingest() also refuses to notify for backfilled (old-timestamp) lines.
                     self.ingest(identity, meta, event, live=bool(since))
                 self.import_history(identity, meta)
-                self.ephemeral(identity, data.get('ephemeral', {}).get('events', []))
+                self.ephemeral(identity, data.get('ephemeral', {}).get('events', []), live=bool(since))
             self.store.put('sync_token', result['next_batch'])
             self.store.put('sync_error', '')
             self.rescan_dropped()

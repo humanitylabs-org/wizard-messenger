@@ -2996,7 +2996,7 @@ class UnifiedInbox:
         timer.daemon = True
         timer.start()
 
-    def ephemeral(self, identity, events):
+    def ephemeral(self, identity, events, live=False):
         for event in events:
             if event.get('type') == 'm.typing':
                 users = [u for u in (event.get('content') or {}).get('user_ids', []) if not self.is_me(u)]
@@ -3010,7 +3010,9 @@ class UnifiedInbox:
                     for kind in ('m.read', 'm.read.private'):
                         for user in (kinds.get(kind) or {}):
                             mine = self.is_me(user)
-                            stamp = self.receipt_stamp(identity, event_id, fetch=mine)
+                            # Issue 715: the contact's read may point at an event we keep no row for (an edit, an
+                            # album tile, a line Messenger skips); on a live sync ask the homeserver, as for mine.
+                            stamp = self.receipt_stamp(identity, event_id, fetch=mine or live)
                             if stamp is None:
                                 continue
                             if mine:
@@ -3118,7 +3120,7 @@ class UnifiedInbox:
                 self.fill_gap(identity, meta, data, since)
                 for event in data.get('timeline', {}).get('events', []):
                     self.ingest(identity, meta, event, live=bool(since))
-                self.ephemeral(identity, data.get('ephemeral', {}).get('events', []))
+                self.ephemeral(identity, data.get('ephemeral', {}).get('events', []), live=bool(since))
             self.store.put('sync_token', result['next_batch'])
             self.store.put('sync_error', '')
             return {'state': 'ready'}
@@ -3235,6 +3237,9 @@ class UnifiedInbox:
         except Exception:
             person['faces'] = {}
         person['members'] = [m for identity in person['identities'] for m in self.store.members(identity) if not self.is_me(m['id'])]
+        # Issue 715: the opened chat carries how far the other side has read (each identity keeps its own), as the
+        # chat list does, so my sent lines show ✓✓ on open and not only after a live update.
+        person['peer_read_ts'] = max((i['peer_read_ts'] for i in person['identities']), default=0)
         if before is None:
             for identity in person['identities']:
                 if identity['network'] == 'messenger':

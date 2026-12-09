@@ -1318,5 +1318,27 @@ class SignalMvpTests(unittest.TestCase):
         self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 50)
         self.assertEqual(self.inbox.timeline(self.pid)['typing'], ['Alice'])
 
+    def test_opened_chat_carries_the_contacts_read_mark(self):
+        # Issue 715: the chat the view opens says how far the contact read (each account its own), not only the list.
+        self.inbox.store.add_message('$mine', self.a, '@owner:messenger.internal', True, 'yo', 50)
+        self.inbox.store.add_message('$mine2', self.a, '@owner:messenger.internal', True, 'still there?', 70)
+        # As mautrix bridgev2 relays it (handleRemoteReadReceipt -> the ghost's m.read on our event).
+        self.inbox.ephemeral(dict(self.a), [{'type': 'm.receipt', 'content': {'$mine': {'m.read': {'@whatsapp_lid-81234:messenger.internal': {'ts': 1765270000000}}}}}])
+        person = self.inbox.timeline(self.pid)['person']
+        self.assertEqual(person['peer_read_ts'], 50)
+        self.assertEqual([i['peer_read_ts'] for i in person['identities'] if i['id'] == self.a['id']], [50])
+
+    def test_contacts_read_on_an_event_without_a_row_counts_on_a_live_sync(self):
+        # Issue 715: a read pointing at an event Messenger keeps no row for (an edit, a skipped line) is looked up.
+        self.inbox.store.add_message('$mine', self.a, '@owner:messenger.internal', True, 'yo', 50)
+        receipt = [{'type': 'm.receipt', 'content': {'$edit': {'m.read': {'@telegram_1:messenger.internal': {'ts': 90}}}}}]
+        self.inbox.mx = Mock(return_value={'origin_server_ts': 60})
+        self.inbox.ephemeral(dict(self.a), receipt)  # the first (whole) sync: no lookups
+        self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 0)
+        self.assertEqual(self.inbox.mx.call_count, 0)
+        self.inbox.ephemeral(dict(self.a), receipt, live=True)
+        self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 50)
+        self.assertIn('/event/%24edit', self.inbox.mx.call_args.args[0])
+
 
 if __name__ == '__main__': unittest.main()
