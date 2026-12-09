@@ -2,7 +2,7 @@
 // Synthetic APIs only, stateful label catalogue; two skins x phone/desktop screenshots. node tests/labels_browser.cjs [outdir]
 // (inherited header) Inbox tweaks (Miguel, 30 Oct 2026): readable selected chips on hosted skins (transparent canvas), icon-only platform
 // chips, no bottom tab bar, and a Low priority folder that keeps chats out of the Inbox, unread counts and the badge.
-// node tests/inbox_tweaks_browser.cjs [outdir]   (needs playwright via PLAYWRIGHT_MODULE). Synthetic APIs only.
+// node tests/labels_browser.cjs [outdir]   (needs playwright via PLAYWRIGHT_MODULE). Synthetic APIs only.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const L = require('../static/app.js');
@@ -97,24 +97,24 @@ const SKINS = {
       return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
     });
     const shot = name => page.screenshot({path: path.join(out, `${name}-${label}-${scheme}.png`)});
-    const rows = () => page.locator('.u-list > .u-person strong').allTextContents();
+    const rows = () => page.locator('.u-list .u-person strong').allTextContents();
     const outside = async () => { await page.mouse.click(viewport.width - 4, 4); await page.waitForTimeout(550); /* Messenger swallows the release click of an outside tap */ };
     const tall = async (loc, what) => { for (const b of await loc.all()) { const r = await b.boundingBox(); assert.ok(r && r.height >= 44 - 0.5 && r.width >= 44 - 0.5, what + ' tap target >= 44px: ' + JSON.stringify(r)); } };
     await page.goto('https://messenger.test/');
     await page.locator('.u-person', {hasText: 'James Carter'}).waitFor({timeout: 15000});
 
     // 1. An empty label exists in Filters from the start (WizardOS seeded); choosing it shows the how-to empty state.
-    const openFilters = async () => { await page.locator('.u-filter-btn').click(); await page.locator('.u-menu.u-filter-menu').waitFor(); };
-    const pickLabel = async name => { await openFilters(); await page.locator('.u-filter-menu').getByRole('menuitemradio', {name}).click(); };
+    const openFilters = async () => { await page.locator('.u-ml-pick').click(); await page.locator('.u-fmenu').waitFor(); await page.waitForTimeout(350); }; // the Messages list's Filter ▴ (issue 711: every size); 350 ms: its rise (scale .985) ends before sizes are read
+    const pickLabel = async name => { await openFilters(); await page.locator('.u-fmenu').getByRole('menuitemradio', {name}).click(); };
     await openFilters();
-    assert.equal(await page.locator('.u-filter-menu').getByRole('menuitemradio', {name: 'WizardOS'}).count(), 1, 'empty WizardOS is listed in Filters > Labels');
-    await tall(page.locator('.u-filter-menu button'), 'filter menu item');
-    await page.locator('.u-filter-menu').getByRole('menuitemradio', {name: 'WizardOS'}).click();
+    assert.equal(await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'WizardOS'}).count(), 1, 'empty WizardOS is listed in Filters > Labels');
+    await tall(page.locator('.u-fmenu button'), 'filter menu item');
+    await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'WizardOS'}).click();
     assert.equal(await page.locator('.u-person').count(), 0, 'empty label shows no chats');
     const empty = await page.locator('.u-empty').innerText();
     assert.match(empty, /No chats in WizardOS yet/); assert.match(empty, /Labels/);
     await shot('empty-label');
-    await pickLabel('Any label');
+    await page.locator('.u-ml-tab[data-tab="all"]').click(); // back to every chat (one filter at a time)
 
     // 2. Hold/right-click a PERSON (not just groups): Labels in the row menu, tick WizardOS.
     await page.locator('.u-person', {hasText: 'James Carter'}).click({button: 'right'});
@@ -164,8 +164,8 @@ const SKINS = {
     assert.equal(await page.locator('.u-person').count(), 3);
     await shot('filtered');
 
-    // 6. Manage labels: reachable from the filters, rename, delete (two taps), create.
-    await openFilters(); await page.locator('.u-filter-menu').getByRole('menuitem', {name: 'Manage labels'}).click();
+    // 6. Manage labels: reachable from Filter's New label, rename, delete (two taps), create.
+    await openFilters(); await page.locator('.u-fmenu').getByRole('menuitem', {name: 'New label'}).click();
     const mg = page.locator('.u-sheet.u-manage-labels'); await mg.waitFor();
     await page.waitForTimeout(400); await tall(mg.locator('.u-label-act'), 'manage action');
     await mg.getByLabel('New label name').fill('Ideas'); await mg.getByRole('button', {name: 'Create'}).click();
@@ -183,11 +183,11 @@ const SKINS = {
     assert.equal(await page.locator('.u-sheet').count(), 0);
     assert.deepEqual((await rows()).sort(), ['Family', 'James Carter', 'Marco Bianchi'], 'chats survive label edits');
     // Deleting the label you are looking at falls back to All instead of an empty dead end.
-    await openFilters(); await page.locator('.u-filter-menu').getByRole('menuitem', {name: 'Manage labels'}).click();
+    await openFilters(); await page.locator('.u-fmenu').getByRole('menuitem', {name: 'New label'}).click();
     await page.locator('.u-sheet .u-label-manage', {hasText: 'WizardOS'}).getByRole('button', {name: 'Delete'}).click();
     await page.getByRole('button', {name: 'Delete label?'}).click(); await page.waitForTimeout(200);
     await outside();
-    await openFilters(); assert.equal(await page.locator('.u-filter-menu').getByRole('menuitemradio', {name: 'WizardOS'}).count(), 0, 'deleted label leaves Filters'); await outside();
+    await openFilters(); assert.equal(await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'WizardOS'}).count(), 0, 'deleted label leaves Filters'); await outside();
     assert.equal(await page.locator('.u-person').count(), 5, 'filter fell back to All, every chat is still there');
     assert.deepEqual(errors, [], 'no page errors');
     summary.push(`${scheme}-${label}: ok`);

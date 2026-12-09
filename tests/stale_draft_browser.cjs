@@ -2,7 +2,7 @@
 // (so the composer and this device's saved drafts held its words) and that the agent then deleted, or that was sent or
 // discarded on another device, disappears from the chat list and the composer at the latest on a reload, and is never
 // written back to the box. Words typed on this device that never reached the box still survive a reload.
-// Synthetic, stateful drafts API; phone (412) and desktop (1280); normal and compact list.
+// Synthetic, stateful drafts API; phone (412) and desktop (1280); the Messages list (issue 711 removed Compact).
 // node tests/stale_draft_browser.cjs [outdir]   (STATIC_DIR=<other>/static runs the same steps on another build)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -17,7 +17,7 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
 
 (async () => {
   const browser = await chromium.launch(), summary = [];
-  for (const [label, viewport] of [['412', {width: 412, height: 860}], ['1280', {width: 1280, height: 860}]]) for (const view of ['chats', 'compact']) {
+  for (const [label, viewport] of [['412', {width: 412, height: 860}], ['1280', {width: 1280, height: 860}]]) for (const view of ['chats']) { // issue 711: the Messages list is the one row look (no Compact)
     const PEOPLE = [
       person('james', 'James Carter', 'whatsapp', 'On my way, 10 minutes', 2),
       person('kenji', 'Kenji Tanaka', 'line', 'See you tomorrow', 40),
@@ -43,7 +43,7 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
       const noop = () => {};
       window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}};
       // Sunny's draft was kept on this device by an older Messenger (no link to a box draft); the box has none.
-      try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('messenger.inboxView', v); localStorage.setItem('messenger-drafts-v2', JSON.stringify({sunny: {text: 'Happy birthday Sunny', at: Date.now() - 3600e3}})); sessionStorage.setItem('seeded', '1'); } } catch { /* fixture */ }
+      try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('messenger-drafts-v2', JSON.stringify({sunny: {text: 'Happy birthday Sunny', at: Date.now() - 3600e3}})); sessionStorage.setItem('seeded', '1'); } } catch { /* fixture */ }
     }, view);
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -97,9 +97,9 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
     const tag = `${label}-${view}`;
     const shot = name => page.screenshot({path: path.join(out, `${name}-${tag}.png`)});
     const row = name => page.locator('#unified-inbox .u-person, #u-pane-list .u-person', {hasText: name}).first();
-    // The row's draft mark: "Draft: …" in the normal list, the "Draft" chip in the compact one.
-    const mark = async name => { const r = row(name); const el = r.locator(view === 'compact' ? '.u-state.draft' : '.u-snippet.draft'); return await el.count() ? (await el.innerText()).trim() : null; };
-    const draftLine = text => view === 'compact' ? 'Draft' : 'Draft: ' + text;
+    // The row's draft mark: "Draft: …".
+    const mark = async name => { const r = row(name); const el = r.locator('.u-snippet.draft'); return await el.count() ? (await el.innerText()).trim() : null; };
+    const draftLine = text => 'Draft: ' + text;
     const box = page.locator('.u-composer textarea');
     const backToList = async () => {
       if (viewport.width < 700) await page.getByRole('button', {name: 'Back'}).first().click();

@@ -1,14 +1,12 @@
 // Issue 547 (on for everyone): the pure parts of the one filter bar. node --test tests/test_filter_bar.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {filterBarWanted, filterChoice, choiceState, labelTones} = require('../static/unified.js');
+const U = require('../static/unified.js');
+const {filterChoice, choiceState, labelTones} = U;
 
-test('the bar is on for every phone width, never the desktop shell (no switch since it went on for everyone)', () => {
-  assert.equal(filterBarWanted(false, 390), true);
-  assert.equal(filterBarWanted(false, 599), true);
-  assert.equal(filterBarWanted(false, 600), false, 'a wide window keeps the rows');
-  assert.equal(filterBarWanted(true, 390), false, 'the desktop shell is never touched');
-  assert.equal(filterBarWanted(false, 0), false, 'no width yet: off');
+test('issue 711: the bar has no width or desktop-shell condition left (one list UI at every size)', () => {
+  assert.equal(U.filterBarWanted, undefined);
+  assert.equal(U.messagesListWanted, undefined);
 });
 
 test('one choice from the list state: the narrowest filter wins a mix left from the two rows', () => {

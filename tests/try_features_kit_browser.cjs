@@ -4,6 +4,7 @@
 // Tracker) shows up on the next switch poll. No switches: no section, and Messenger's old own section is gone.
 // PLAYWRIGHT_MODULE=... node tests/try_features_kit_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings, ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'try-features-kit-shots');
 const L = require(path.join(root, 'app.js'));
@@ -79,7 +80,7 @@ const SW = [['sample-switch', 'Sample switch', 'A switch this test turns on.'], 
     await page.goto('https://messenger.test/');
     await page.locator('.u-person', {hasText: 'James Carter'}).waitFor({timeout: 15000});
     await page.waitForTimeout(900);
-    await page.locator('.u-settings-btn').first().click();
+    await openSettings(page);
     await page.locator('.u-sheet .u-more-agent').waitFor({timeout: 10000});
     const sheet = page.locator('.u-sheet');
     if (!kit) {

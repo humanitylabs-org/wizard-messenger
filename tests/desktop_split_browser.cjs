@@ -4,6 +4,7 @@
 // node tests/desktop_split_browser.cjs [outdir]   (PLAYWRIGHT_MODULE=<playwright>; WIZARD_WEB_DIR=<wizard-ux>/web reads
 // the real Landscapes Light skin tokens from the shell CSS, else a fixed copy is used).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const L = require('../static/app.js');
 const root = path.resolve(__dirname, '../static');
@@ -52,7 +53,6 @@ function fixture() {
     const drafts = [], updates = [];
     let draftSeq = 0;
     const ctx = await browser.newContext({viewport: {width: 1280, height: 860}, deviceScaleFactor: 1, colorScheme: tokens.scheme});
-    await ctx.addInitScript(() => { try { localStorage.setItem('messenger.inboxView', 'compact'); } catch {} }); // this test reads the compact rows; Chats is the default since 16.27
     await ctx.addInitScript(([s, tk]) => {
       const noop = () => {};
       window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}};
@@ -119,11 +119,11 @@ function fixture() {
     await page.locator('#u-pane-list .u-person', {hasText: 'Ana Souza'}).waitFor(); await page.waitForTimeout(400);
     const box = sel => page.locator(sel).first().boundingBox();
     assert.ok(await page.evaluate(() => document.documentElement.hasAttribute('data-split')), skin + ': split on at 1280');
-    // List and detail (Miguel, 31 Oct 2026): nothing open = the list fills the window, no right pane, compact rows.
+    // List and detail (Miguel, 31 Oct 2026): nothing open = the list fills the window, no right pane. Issue 711: the
+    // Messages list's 60 px rows, the same as the phone's.
     { const lb = await box('#u-pane-list'); assert.ok(lb.width >= 1270, skin + ': list fills the window with nothing open (' + lb.width + ')'); }
     assert.equal(await page.locator('#u-pane-thread').isVisible(), false, skin + ': no detail pane with nothing open');
-    assert.equal(await page.locator('#u-pane-list .u-person .u-snippet').count(), 0, skin + ': compact list has no previews');
-    assert.ok((await box('#u-pane-list .u-person')).height <= 56, skin + ': compact rows');
+    assert.ok(Math.abs((await box('#u-pane-list .u-person')).height - 60) <= 1, skin + ': the Messages list\'s 60 px rows');
     await page.screenshot({path: path.join(out, 'split-list-only-' + skin + '-1280.png')});
     await page.locator('#u-pane-list .u-person', {hasText: 'Ana Souza'}).click(); await page.locator('#u-pane-thread .u-who-text strong', {hasText: 'Ana Souza'}).waitFor(); await page.waitForTimeout(250);
     const listBox = await box('#u-pane-list'), threadBox = await box('#u-pane-thread');
@@ -151,16 +151,16 @@ function fixture() {
       assert.equal(await list.evaluate(el => el.__kept === true), true, 'list not rebuilt by ✕');
       // ---- New chat button opens New message with the search focused; picking someone opens that chat ----
       await rowA.click(); await page.locator('#u-pane-thread .u-who-text strong', {hasText: 'Kira Novak'}).waitFor();
-      await page.locator('#u-pane-list .u-fab').click(); await page.locator('#u-pane-thread .u-newmsg').waitFor();
+      await page.locator('#u-pane-list .u-ml-compose').click(); await page.locator('#u-pane-thread .u-newmsg').waitFor();
       assert.equal(await page.locator('.u-sheet').count(), 0, 'no New chat sheet in the split');
       await page.waitForTimeout(100);
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Search people and groups', 'search focused');
       await page.screenshot({path: path.join(out, 'split-new-message-1280.png')});
       // Escape closes New message back to the full list; the New chat button opens it again
       await page.keyboard.press('Escape'); await page.locator('#unified-inbox[data-detail=none]').waitFor();
-      await page.locator('#u-pane-list .u-fab').click(); await page.locator('#u-pane-thread .u-newmsg').waitFor();
+      await page.locator('#u-pane-list .u-ml-compose').click(); await page.locator('#u-pane-thread .u-newmsg').waitFor();
       await page.locator('#u-pane-thread .u-newmsg-close').click(); await page.locator('#unified-inbox[data-detail=none]').waitFor();
-      await page.locator('#u-pane-list .u-fab').click(); await page.locator('#u-pane-thread .u-newmsg').waitFor(); await page.waitForTimeout(100);
+      await page.locator('#u-pane-list .u-ml-compose').click(); await page.locator('#u-pane-thread .u-newmsg').waitFor(); await page.waitForTimeout(100);
       await page.keyboard.type('pablo'); await page.locator('#u-pane-thread .u-directory-row').first().waitFor();
       assert.equal(await page.locator('#u-pane-thread .u-directory-row').count(), 1, 'typing shows only matching people');
       await page.screenshot({path: path.join(out, 'split-new-message-typed-1280.png')});
@@ -202,10 +202,10 @@ function fixture() {
       await page.locator('#u-pane-thread .u-timeline').click({position: {x: 5, y: 5}});
       await page.keyboard.press('Escape'); await page.locator('#unified-inbox[data-detail=none]').waitFor();
       assert.equal(await page.locator('#u-pane-list input.u-search').count(), 1, 'Escape closed the chat, search still open');
-      await page.keyboard.press('Escape'); await page.locator('#u-pane-list .u-chips').waitFor();
+      await page.keyboard.press('Escape'); await page.locator('#u-pane-list .u-ml-head').waitFor();
       assert.equal(await page.locator('#u-pane-list input.u-search').count(), 0, 'second Escape closes search');
       // ---- settings sheet centred over the window ----
-      await page.locator('#u-pane-list .u-settings-btn').click(); const sheet = await box('.u-sheet');
+      await openSettings(page); const sheet = await box('.u-sheet');
       assert.ok(Math.abs(sheet.x + sheet.width / 2 - 640) < 40, 'settings sheet centred'); await page.keyboard.press('Escape'); await page.locator('.u-sheet').waitFor({state: 'detached'});
       // ---- native Wizard chat opens on the right, list stays ----
       const priv = page.locator('#u-pane-list .u-person', {hasText: 'Private Alice'});
@@ -243,8 +243,8 @@ function fixture() {
       assert.equal(drafts.filter(d => d.person_id === 'p10').length, 1, 'no duplicate draft after resizing');
       // ---- 16.3 (Miguel: "even at the biggest size it only shows the chat"): the split starts at 640px. At 640, 760
       // and 1280 the list sits beside the open chat (chat >= 380px), the chat has ✕ (no Back) and ✕ / Escape return to
-      // the full-width list with no chat selected; the filter rows never scroll sideways. 599 and 390 stay one pane. ----
-      const overflow = () => page.evaluate(() => [...document.querySelectorAll('#u-filters, #u-filters .u-seg, #u-filters .u-netrow, #u-filters .u-nets, #u-filters .u-seg-text')]
+      // the full-width list with no chat selected; the All · Unread · Filter bar never scrolls sideways. 599 and 390 stay one pane. ----
+      const overflow = () => page.evaluate(() => [...document.querySelectorAll('#u-ml-tabs, #u-ml-tabs .u-ml-tab, #u-ml-tabs .u-ml-tab-text')]
         .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className || e.id));
       for (const w of [640, 760, 1280]) {
         await page.setViewportSize({width: w, height: 860}); await page.waitForTimeout(400);
@@ -254,7 +254,7 @@ function fixture() {
         assert.ok(lb && lb.width >= 259 && tb.width >= 379 && tb.x >= lb.x + lb.width - 1, w + ': list beside the chat (' + lb?.width + ' + ' + tb?.width + ')');
         assert.equal(await page.locator('#u-pane-thread .u-back').isVisible(), false, w + ': no Back in the split');
         assert.equal(await page.locator('#u-pane-thread').getByRole('button', {name: 'Close chat'}).isVisible(), true, w + ': ✕ on the open chat');
-        assert.deepEqual(await overflow(), [], w + ': filter rows fit the list pane');
+        assert.deepEqual(await overflow(), [], w + ': the bar fits the list pane');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), w + ': no sideways page scroll');
         await page.screenshot({path: path.join(out, 'split-open-' + w + '.png')});
         await page.locator('#u-pane-thread').getByRole('button', {name: 'Close chat'}).click(); await page.locator('#unified-inbox[data-detail=none]').waitFor();
@@ -293,6 +293,6 @@ function fixture() {
   }
   await browser.close();
   console.log('PASS desktop split: both panes at 1280/1600, list kept (node + scroll), selected row, autosaved drafts across switches,'
-    + ' live unread + timeline, search on the left, list-only with nothing open, Escape/✕ close the detail, New chat opens New message beside the list, narrow Back keeps the scroll, compact rows, menus/sheets placed, native Wizard thread on the right,'
+    + ' live unread + timeline, search on the left, list-only with nothing open, Escape/✕ close the detail, New chat opens New message beside the list, narrow Back keeps the scroll, the Messages list rows, menus/sheets placed, native Wizard thread on the right,'
     + ' resize 1280 -> 600 -> 1280 keeps the chat, split with ✕/Escape at 640/760/1280 and one pane at 599/390; skins ' + results.join(', ') + '; shots in ' + out);
 })().catch(e => { console.error(e); process.exitCode = 1; });

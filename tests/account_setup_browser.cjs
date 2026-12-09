@@ -2,6 +2,7 @@
 // Synthetic framebuffer ONLY. This harness never opens any provider or a real login page.
 // SHELL_DIR is a pinned wizard-ux/web snapshot; shared host/client and palettes are real.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings, ML} = require('./helpers/messages_list.cjs');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const staticDir = path.resolve(__dirname, '../static'), shellDir = process.env.SHELL_DIR;
 const lineOnly = process.env.LINE_SETUP_ONLY === '1';
@@ -88,7 +89,7 @@ const host = `<!doctype html><html data-shell="proxy"><head><meta name="viewport
     await f.locator('.u-person').first().waitFor({timeout:15000});
     await f.waitForFunction(()=>document.documentElement.dataset.skin==='nebula');
     if(profile.isMobile)await f.addStyleTag({content:'html {font-size:20px} body{font-size:18px}'});
-    await f.locator('.u-settings-btn').click();
+    await openSettings(f);
     await f.getByRole('button',{name:'Add an account',exact:true}).waitFor();
     assert.equal(await f.locator('.c-plus .c-tile-name').innerText(),'Add','original Your accounts → Add tile preserved');
     assert.equal(await f.locator('.c-card').count(),0,'Settings contains NO automatic disconnected setup cards');
@@ -169,7 +170,7 @@ const host = `<!doctype html><html data-shell="proxy"><head><meta name="viewport
       await f.locator('.c-add[data-network=line]').waitFor();
       assert.deepEqual(errors,[]);
       await page.goto('https://messenger.test/app/');
-      await page.locator('.u-person').first().waitFor(); await page.locator('.u-settings-btn').click();
+      await page.locator('.u-person').first().waitFor(); await openSettings(page);
       await page.locator('.c-plus').click(); await page.locator('.c-add[data-network=line]').click();
       assert.equal(await page.locator('html').evaluate(e=>e.classList.contains('wz-hosted')),false);
       await page.screenshot({path:path.join(out,`${profile.name}-line-standalone-dark.png`)});
@@ -229,7 +230,7 @@ const host = `<!doctype html><html data-shell="proxy"><head><meta name="viewport
     assert.equal(await f.locator('.u-overlay').count(),0);assert(await f.locator('.u-person').first().isVisible());
     if(profile.name==='phone-enlarged'){
       await page.goto('https://messenger.test/app/');
-      await page.locator('.u-person').first().waitFor(); await page.locator('.u-settings-btn').click();
+      await page.locator('.u-person').first().waitFor(); await openSettings(page);
       await page.locator('.c-plus').click(); await page.locator('.c-add[data-network=slack]').click(); await page.locator('.c-card .primary').click();
       await page.waitForFunction(()=>document.querySelector('.c-live-img')?.naturalWidth===1280);
       assert.equal(await page.locator('html').getAttribute('data-skin'),null,'standalone does not pretend to be hosted');

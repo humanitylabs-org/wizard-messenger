@@ -1,4 +1,4 @@
-// Issue 574 (bug, no switch; James, 3 Dec 2026: "the same as the app switcher in WizardOS"): on a phone, Human chats'
+// Issue 574 (bug, no switch; James, 3 Dec 2026: "the same as the app switcher in WizardOS"): on a phone, the Messages list's
 // Filter ▴ opens the phone bar's app menu panel (wizard-ux core/phone-sections.css .ap-scrim / .ap-panel, as AI chats'
 // menu draws it with wizard/slot-menus + wizard/menu-pointer): at the right right above the bar, 18 px corners, the
 // skin's hairline, opaque, the same shadow and rise, a pointer to the Filter pill; 44 px rows with a 24 px icon tile and
@@ -81,11 +81,11 @@ async function open(browser, {w = 390, h = 844, skin = 'nebula'}) {
 async function look(frame) {
   return frame().evaluate(() => {
     const box = n => { const b = n.getBoundingClientRect(); return {t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), h: Math.round(b.height), w: Math.round(b.width)}; };
-    const bar = document.getElementById('u-fbar'), menu = document.querySelector('.u-fmenu'), layer = document.querySelector('.u-fmenu-layer');
-    const pick = bar.querySelector('.u-fp-pick');
+    const bar = document.getElementById('u-ml-tabs'), menu = document.querySelector('.u-fmenu'), layer = document.querySelector('.u-fmenu-layer');
+    const pick = bar.querySelector('.u-ml-pick');
     const people = [...document.querySelectorAll('.u-list .u-person')].filter(n => n.getBoundingClientRect().height > 0).map(n => (n.querySelector('strong, .u-name')?.textContent || n.textContent).trim().split('\n')[0]);
-    const pills = [...bar.querySelectorAll('.u-fpill')].map(b => ({kind: b.dataset.kind, on: b.classList.contains('on'), text: b.querySelector('.u-fp-text').textContent}));
-    if (!menu) return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight};
+    const pills = [...bar.querySelectorAll('.u-ml-tab')].map(b => ({kind: b.dataset.tab, on: b.classList.contains('on'), text: b.querySelector('.u-ml-tab-text').textContent}));
+    if (!menu) return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-ml-tab-text').textContent, people, vw: innerWidth, vh: innerHeight};
     const cs = getComputedStyle(menu), body = menu.querySelector('.u-fm-body'), mb = menu.getBoundingClientRect();
     const rows = [...menu.querySelectorAll('.u-fm-row, .u-fm-add')].map(t => {
       const ic = t.querySelector('.u-fm-ic'), nm = t.querySelector('.u-fm-nm'), b = t.getBoundingClientRect();
@@ -96,7 +96,7 @@ async function look(frame) {
         visible: b.top >= mb.top && b.bottom <= mb.bottom && t.contains(hit), brand: !!t.querySelector('.net-badge'), dot: !!t.querySelector('.u-fdot')};
     });
     const after = getComputedStyle(menu, '::after');
-    return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-fp-text').textContent, people, vw: innerWidth, vh: innerHeight,
+    return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-ml-tab-text').textContent, people, vw: innerWidth, vh: innerHeight,
       menu: {...box(menu), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, img: cs.backgroundImage, shadow: cs.boxShadow, transition: cs.transitionProperty, origin: cs.transformOrigin,
         scroll: [body.scrollHeight, body.clientHeight], ptr: menu.hasAttribute('data-ptr') && after.content !== 'none' ? Math.round(mb.left + menu.clientLeft + parseFloat(after.left) + parseFloat(after.width) / 2) : null, ptrTip: Math.round(mb.bottom + parseFloat(after.height) - 1),
         heads: [...menu.querySelectorAll('.u-fm-h')].map(h => ({text: h.textContent, size: getComputedStyle(h.firstChild).fontSize, weight: getComputedStyle(h.firstChild).fontWeight, line: getComputedStyle(h).borderTopWidth, h: Math.round(h.getBoundingClientRect().height)}))},
@@ -105,7 +105,7 @@ async function look(frame) {
 }
 const shot = (r, name) => r.page.screenshot({path: path.join(out, name)});
 const tapAt = async (r, b) => { await r.page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await r.page.waitForTimeout(450); };
-const tapPill = async (r, kind) => tapAt(r, await r.app.locator(`#u-fbar .u-fpill[data-kind=${kind}]`).boundingBox());
+const tapPill = async (r, kind) => tapAt(r, await r.app.locator(`#u-ml-tabs .u-ml-tab[data-tab=${kind}]`).boundingBox());
 const tapTile = async (r, name) => tapAt(r, await r.app.locator('.u-fmenu .u-fm-row', {has: r.app.locator('.u-fm-nm', {hasText: new RegExp('^' + name + '$')})}).boundingBox());
 const opaque = c => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
 
@@ -163,7 +163,7 @@ async function appMenu(browser, skin, w, h) {
       // 2. Rows, not tiles.
       assert.deepEqual(M.heads.map(h => h.text), ['Labels', 'Networks', 'Priority', 'Type'], tag + 'section heads');
       assert.ok(M.heads.every(h => h.size === '12.5px' && h.weight === '600' && h.line === '1px' && h.h >= 36), tag + 'quiet heads with a hairline ' + JSON.stringify(M.heads));
-      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups'], tag + 'every choice, All chats first, no Unread ' + JSON.stringify(S.rows.map(t => t.name)));
+      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups', 'Settings and more'], tag + 'every choice, All chats first, no Unread, Settings and more last (issue 646) ' + JSON.stringify(S.rows.map(t => t.name)));
       assert.ok(S.rows.every(t => t.h === 44), tag + '44 px rows ' + JSON.stringify(S.rows.map(t => t.h)));
       assert.ok(S.rows.filter(t => !t.add).every(t => t.ic && t.ic.w === 24 && t.ic.h === 24 && t.nameSize === '14px'), tag + '24 px icon tile and 14 px name in every row');
       assert.ok(S.rows.slice(1, 3).every(t => t.dot) && S.rows.slice(4, 10).every(t => t.brand), tag + 'label dots and network brand marks');
@@ -196,7 +196,7 @@ async function appMenu(browser, skin, w, h) {
       X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on, tag + 'Back closes it');
       // A tap paints the choice in the same frame: the menu is gone and the bar names Slack before any await.
       await tapPill(r, 'filter');
-      const same = await r.frame().evaluate(() => { const t = [...document.querySelectorAll('.u-fmenu .u-fm-row')].find(b => b.querySelector('.u-fm-nm').textContent === 'Slack'); t.click(); return {menu: !!document.querySelector('.u-fmenu'), pick: document.querySelector('.u-fp-pick .u-fp-text').textContent}; });
+      const same = await r.frame().evaluate(() => { const t = [...document.querySelectorAll('.u-fmenu .u-fm-row')].find(b => b.querySelector('.u-fm-nm').textContent === 'Slack'); t.click(); return {menu: !!document.querySelector('.u-fmenu'), pick: document.querySelector('.u-ml-pick .u-ml-tab-text').textContent}; });
       assert.ok(!same.menu && same.pick === 'Slack', tag + 'the choice shows in the same frame ' + JSON.stringify(same));
       // One filter at a time; the list is Slack's chats only.
       X = await look(r.frame); await shot(r, `slack-${skin}.png`);

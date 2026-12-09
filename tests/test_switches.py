@@ -53,23 +53,12 @@ class SwitchEndpoint(unittest.TestCase):
                                'Signal), and takes the chat out of your lists. WhatsApp, Instagram and Facebook say '
                                'Block & delete. Settings > Blocked unblocks them again and brings the chat back.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#511']}, {
-                'id': 'human-chats-header', 'name': 'Human chats header',
-                'description': 'The chat list is called Human chats and its header is one row: the All / Unread / '
-                               'Medium / Low tabs, Search, Filters, your QR codes and ⋯ (which holds Settings), then '
-                               'the chats straight away. The new-chat button is a + like in AI chats.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#514']}, {
                 'id': 'forward-to-chat', 'name': 'Forward to a person or chat',
                 'description': 'Messages get Forward next to Forward to Wizard (hold a message, or Select several): '
                                'pick one or more chats, recent first, add a note if you like, and Send. Each copy '
                                'arrives as a normal message marked Forwarded; photos, videos, voice notes and files go '
                                'from your Wizard at full quality and an album stays one album.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}, {
-                'id': 'bottom-tabs', 'name': 'Tabs at the bottom',
-                'description': 'On a phone, Human chats\' whole top menu (the All / Unread / Medium / Low tabs, '
-                               'search, filters and the other icons) moves to the bottom of the screen, right above '
-                               'Wizard\'s bar, in thumb reach, looking exactly as it does at the top. Only the title '
-                               'stays on top. The desktop is unchanged.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#528']}, {
                 'id': 'network-warnings', 'name': 'Warn when a network stops working',
                 'description': 'When a network refuses your connected account (for example Instagram after it locks '
                                'the account), that network\'s chats show a bar saying messages won\'t be delivered, '
@@ -544,7 +533,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'human-chats-header', 'forward-to-chat', 'bottom-tabs', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background

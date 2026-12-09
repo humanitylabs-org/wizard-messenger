@@ -3,6 +3,7 @@
 // Synthetic APIs only. STATIC_DIR=<old static> with BEFORE=1 shows the old picker for a before shot.
 // node tests/agent_not_connected_browser.cjs [outdir]   (needs playwright via PLAYWRIGHT_MODULE)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'agent-not-connected-shots');
 fs.mkdirSync(out, {recursive: true});
@@ -68,8 +69,8 @@ const tokens = p => ({canvas: 'transparent', base: p.bg, surface: `color-mix(in 
       return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
     });
     await page.goto('https://messenger.test/');
-    await page.locator('#u-filters').waitFor({timeout: 15000});
-    await page.locator('[aria-label="Settings"]').first().click();
+    await page.locator('#u-ml-tabs').waitFor({timeout: 15000});
+    await openSettings(page);
     const more = page.locator('.u-settings .u-more-agents');
     await more.locator('.u-more-agent').first().waitFor();
     const text = await more.innerText();

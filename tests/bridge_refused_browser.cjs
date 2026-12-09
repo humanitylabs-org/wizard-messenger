@@ -11,6 +11,7 @@
 // AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/bridge_refused_browser.cjs [shots dir]
 // NO_ASSERT=1 prints what happened without failing (for a before run).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings: openMlSettings} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const dir = process.env.AGENT_STAGE_DIR; assert.ok(dir, 'AGENT_STAGE_DIR is required');
 const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
@@ -35,18 +36,13 @@ function refuse(minutes) {
 async function warnState(page) {
   return page.evaluate(() => {
     const shown = el => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
-    const btns = [...document.querySelectorAll('.u-settings-btn, .u-hc-more')].filter(shown);
+    const btns = [...document.querySelectorAll('.u-ml-pick')].filter(shown); // issue 711: Settings lives under Filter
     return {warn: btns.some(b => b.classList.contains('warn')), labels: btns.map(b => b.getAttribute('aria-label'))};
   });
 }
 
 async function openSettings(page) {
-  const gear = page.locator('.u-settings-btn:visible');
-  if (await gear.count()) await gear.first().tap();
-  else {
-    await page.locator('.u-hc-more:visible, .u-inbox-more:visible').first().tap();
-    await page.getByRole('menuitem', {name: /^Settings/}).first().tap();
-  }
+  await openMlSettings(page);
   await page.locator('.u-sheet .c-tile[data-network="instagram"]').waitFor({timeout: 15000});
   await page.waitForTimeout(400);
 }
@@ -92,8 +88,10 @@ async function closeSettings(page) {
     refuse(8);
     await page.reload(); await page.locator('.u-person').first().waitFor({timeout: 20000}); await page.waitForTimeout(1500);
     w = await warnState(page);
-    check(w.warn, '2. warning dot on Settings/⋯ ' + JSON.stringify(w.labels));
-    check(w.labels.some(l => /Instagram.*needs reconnecting/.test(l || '')) || w.labels.some(l => /Inbox options/.test(l || '')), '2. its label names Instagram (or it is the ⋯ holding Settings)');
+    check(w.warn, '2. warning dot on Filter (Settings lives there) ' + JSON.stringify(w.labels));
+    await page.locator('.u-ml-pick:visible').first().tap();
+    check(/Instagram.*needs reconnecting/.test(await page.locator('.u-fm-more').getAttribute('aria-label') || ''), '2. Settings and more (under Filter) names Instagram');
+    await page.keyboard.press('Escape');
     await page.screenshot({path: path.join(out, 'refused-inbox.png')});
     await openSettings(page);
     check(await tile().locator('.c-tile-dot.warn').count() === 1, '2. Settings: Instagram tile has the warning dot');

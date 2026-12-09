@@ -1,8 +1,8 @@
-// Empty drafts (issue 505): a server draft with no words and no attachments never shows "Draft:" (or the compact
-// "Draft" chip) in the chat list and never pins its chat to the top; opening that chat removes it from the box; clearing
+// Empty drafts (issue 505): a server draft with no words and no attachments never shows "Draft:" in the chat
+// list and never pins its chat to the top; opening that chat removes it from the box; clearing
 // a draft's words in the composer removes it too, so nothing comes back on the next poll or after a reload. Real drafts
 // (words, or only an attachment, or an agent's) still show as before.
-// Synthetic, stateful drafts API; phone (412) and desktop (1280); normal and compact list.
+// Synthetic, stateful drafts API; phone (412) and desktop (1280); the Messages list (issue 711 removed Compact).
 // node tests/empty_draft_browser.cjs [outdir]   (STATIC_DIR=<other>/static runs the same steps on another build)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -17,7 +17,7 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
 
 (async () => {
   const browser = await chromium.launch(), summary = [];
-  for (const [label, viewport] of [['412', {width: 412, height: 860}], ['1280', {width: 1280, height: 860}]]) for (const view of ['chats', 'compact']) {
+  for (const [label, viewport] of [['412', {width: 412, height: 860}], ['1280', {width: 1280, height: 860}]]) for (const view of ['chats']) { // issue 711: the Messages list is the one row look (no Compact)
     const PEOPLE = [
       person('james', 'James Carter', 'whatsapp', 'On my way, 10 minutes', 2),
       person('kenji', 'Kenji Tanaka', 'line', 'See you tomorrow', 40),
@@ -40,7 +40,7 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
     await ctx.addInitScript(v => {
       const noop = () => {};
       window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}};
-      try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('messenger.inboxView', v); sessionStorage.setItem('seeded', '1'); } } catch { /* fixture */ }
+      try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); } } catch { /* fixture */ }
     }, view);
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -94,8 +94,8 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
     const shot = name => page.screenshot({path: path.join(out, `${name}-${tag}.png`)});
     const row = name => page.locator('#unified-inbox .u-person, #u-pane-list .u-person', {hasText: name}).first();
     const order = () => page.$$eval('.u-list .u-person strong', els => els.map(e => e.firstChild?.textContent || e.textContent));
-    // The row's draft mark: "Draft: …" in the normal list, the "Draft" chip in the compact one.
-    const mark = async name => { const r = row(name); const el = r.locator(view === 'compact' ? '.u-state.draft' : '.u-snippet.draft'); return await el.count() ? (await el.innerText()).trim() : null; };
+    // The row's draft mark: "Draft: …".
+    const mark = async name => { const r = row(name); const el = r.locator('.u-snippet.draft'); return await el.count() ? (await el.innerText()).trim() : null; };
     const waitMark = async (name, want, ms = 12000) => {
       const end = Date.now() + ms; let got;
       while (Date.now() < end) { got = await mark(name); if (want instanceof RegExp ? want.test(got || '') : got === want) return got; await page.waitForTimeout(150); }
@@ -109,7 +109,7 @@ const OWNER = {id: 'owner', name: 'You'}, AGENT = {id: 'hermes', name: 'Hermes'}
     };
     await page.goto('https://messenger.test/');
     await row('James Carter').waitFor({timeout: 15000});
-    const draftLine = view === 'compact' ? 'Draft' : null;
+    const draftLine = null;
     await waitMark('Marco Bianchi', draftLine || 'Draft: Here is the PDF');
     await waitMark('Ana Souza', draftLine || 'Draft: 1 attachment');
     await page.waitForTimeout(1800); // the server draft index loads 1.5 s after mount

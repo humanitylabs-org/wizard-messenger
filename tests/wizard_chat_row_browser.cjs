@@ -3,6 +3,7 @@
 // attach button and server drafts. Without a mirror the native row still works. Fully synthetic APIs, shipping
 // app.js/unified.js in real Chromium; no account access, nothing is sent.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const L = require('../static/app.js');
 const root = path.resolve(__dirname, '../static'), out = process.argv[2] || '/home/oscar/.hermes/cache/scratch/wizard-chat-row-proof';
@@ -70,12 +71,12 @@ async function scenario(browser, width, mirrored) {
     assert.equal(await page.locator('.u-person[data-native-group="' + invite.group_id + '"]').count(), 1, 'invite keeps its native row');
     await page.locator('.u-person', {hasText: 'Agent drafted reply'}).waitFor({timeout: 8000});
   } else assert.equal(await row.getAttribute('data-native-group'), dm.group_id);
-  await page.getByRole('button', {name: 'Wizard', exact: true}).click();
-  assert.equal(await page.locator('.u-person').count(), 2, 'Wizard chip lists Wizard chats (mirrored or native)');
-  await page.locator('#u-filters [data-seg=unread]').click();
+  await page.locator(ML.filter).click(); await page.locator('.u-fmenu .u-fm-row', {has: page.locator('.u-fm-nm', {hasText: /^Wizard$/})}).click(); // issue 711: networks are in Filter
+  assert.equal(await page.locator('.u-person').count(), 2, 'Filter > Wizard lists Wizard chats (mirrored or native)');
+  await page.locator(ML.tab('unread')).click();
   assert.equal(await page.locator('.u-person', {hasText: 'Wizard Alice'}).count(), 1);
   await page.screenshot({path: path.join(out, `inbox-${mirrored ? 'mirrored' : 'native'}-${width}.png`)});
-  await page.locator('#u-filters [data-seg=all]').click(); await page.getByRole('button', {name: 'Wizard', exact: true}).click();
+  await page.locator(ML.tab('all')).click();
   await row.click();
   if (mirrored) {
     await page.locator('.u-attach').waitFor({state: 'visible'});

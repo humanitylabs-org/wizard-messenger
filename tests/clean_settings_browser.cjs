@@ -1,9 +1,10 @@
 // Clean Settings (issue 202, on for everyone since its switch was removed): Settings shows only Accounts, Agent access
 // (with its drafts line) and one Agent drafts choice, then Try new features at the very bottom (one row per box
-// switch: name, what it does, Off / On, thumbs up / down; the shared kit section since issue 217). Inbox view and Suggested merges are in the list's own ⋯
-// menu. Also with no switches listing at all (an older box), Settings stays clean. Synthetic API only; phone + desktop.
+// switch: name, what it does, Off / On, thumbs up / down; the shared kit section since issue 217). Suggested merges are in the list's own menu
+// (Filter ▴ > Settings and more; issue 711 removed the Inbox view choice). Also with no switches listing at all (an older box), Settings stays clean. Synthetic API only; phone + desktop.
 // PLAYWRIGHT_MODULE=... node tests/clean_settings_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings: openMl, openInboxMenu, ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'clean-settings-shots');
 const L = require(path.join(root, 'app.js'));
@@ -75,15 +76,15 @@ const SW = [['sample-switch', 'Sample switch', 'A switch this test turns on.'], 
     await page.goto('https://messenger.test/');
     await page.locator('.u-person', {hasText: 'James Carter'}).waitFor({timeout: 15000});
     await page.waitForTimeout(900); // switches + draft-watch sync
-    const inboxMore = page.locator('.u-inbox-more');
+    const inboxMenu = () => openInboxMenu(page);
     const openSettings = async () => {
-      await page.locator('.u-settings-btn').first().click();
+      await openMl(page);
       await page.locator('.u-sheet .u-more-agent').waitFor({timeout: 10000});
       await page.waitForTimeout(500);
     };
     const sheet = page.locator('.u-sheet');
     {
-      assert.equal(await inboxMore.isVisible(), true, 'inbox ⋯ shows');
+      assert.equal(await page.locator(ML.filter).first().isVisible(), true, 'Filter (where the list\'s menu lives) shows');
       await openSettings();
       if (!listed) {
         // An older box with no switches listing: the same clean Settings, no old rows, no Try new features.
@@ -94,8 +95,8 @@ const SW = [['sample-switch', 'Sample switch', 'A switch this test turns on.'], 
         await shot('settings', true);
         await page.keyboard.press('Escape'); await page.waitForTimeout(400);
         if (await sheet.count()) { await page.getByRole('button', {name: 'Back'}).first().click().catch(() => {}); await page.waitForTimeout(400); }
-        await inboxMore.click(); await page.locator('.u-menu.u-inbox-menu').waitFor({timeout: 5000});
-        assert.deepEqual(await page.locator('.u-menu .u-act').allInnerTexts(), ['Chats', 'Compact', 'Suggested merges (2)']);
+        await inboxMenu();
+        assert.deepEqual(await page.locator('.u-menu .u-act').allInnerTexts(), ['Settings', 'My QR codes', 'Suggested merges (2)']);
       } else {
       // Order: accounts, Agent access, the drafts line, the one drafts choice, then Try new features last.
       const order = await sheet.evaluate(el => [...el.children].filter(c => !c.hidden && getComputedStyle(c).display !== 'none').map(c => c.className || c.tagName));
@@ -142,21 +143,13 @@ const SW = [['sample-switch', 'Sample switch', 'A switch this test turns on.'], 
       await sheet.evaluate(el => { for (let n = el; n; n = n.parentElement) n.scrollTop = 0; }); await page.waitForTimeout(200);
       await shot('settings-top');
       await tryBox.scrollIntoViewIfNeeded(); await shot('settings-try');
-      // Inbox view and Suggested merges from the list's ⋯ menu.
+      // Suggested merges from the list's menu (no Inbox view choice since issue 711).
       await page.keyboard.press('Escape'); await page.waitForTimeout(400);
       if (await sheet.count()) { await page.getByRole('button', {name: 'Back'}).first().click().catch(() => {}); await page.waitForTimeout(400); }
-      await inboxMore.click();
-      await page.locator('.u-menu.u-inbox-menu').waitFor({timeout: 5000});
+      await inboxMenu();
       const items = await page.locator('.u-menu .u-act').allInnerTexts();
-      assert.deepEqual(items, ['Chats', 'Compact', 'Suggested merges (2)'], JSON.stringify(items));
+      assert.deepEqual(items, ['Settings', 'My QR codes', 'Suggested merges (2)'], JSON.stringify(items));
       await shot('inbox-menu');
-      await page.locator('.u-menu .u-act', {hasText: 'Compact'}).click();
-      await page.waitForFunction(() => document.getElementById('messenger').classList.contains('u-compact'));
-      assert.equal(await page.evaluate(() => localStorage.getItem('messenger.inboxView')), 'compact');
-      await inboxMore.click(); await page.locator('.u-menu').waitFor();
-      assert.equal(await page.locator('.u-menu .u-act.checked').innerText(), 'Compact');
-      await page.locator('.u-menu .u-act', {hasText: 'Chats'}).click();
-      await page.waitForFunction(() => !document.getElementById('messenger').classList.contains('u-compact'));
       }
     }
     assert.deepEqual(errors, [], 'no page errors');

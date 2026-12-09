@@ -6,6 +6,7 @@
 // 2 s late with the list as it stood when asked, and a focus event every 700 ms.
 //   PLAYWRIGHT_MODULE=... node tests/unread_list_steady_browser.cjs [outdir]   (STATIC_DIR=<main>/static BEFORE=1 for before)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'unread-list-steady-shots');
 const before = !!process.env.BEFORE;
@@ -73,11 +74,11 @@ async function run(browser) {
   });
   await page.goto('https://messenger.test/');
   await page.locator('.u-person').first().waitFor({timeout: 20000});
-  await page.locator('.u-seg-btn[data-seg="unread"]').click();
+  await page.locator(ML.tab('unread')).click();
   await page.waitForTimeout(300);
   const snap = () => page.evaluate(() => ({
     rows: [...document.querySelectorAll('#unified-inbox .u-list .u-person')].map(c => ({name: c.querySelector('strong')?.textContent, badge: c.querySelector('.u-badge:not(.u-mention-badge)')?.textContent || '', text: c.querySelector('.u-snippet')?.textContent || ''})),
-    total: document.querySelector('.u-seg-btn[data-seg="unread"] .u-seg-count')?.textContent || ''}));
+    total: document.querySelector('.u-ml-tab[data-tab="unread"] .u-ml-tab-n')?.textContent || ''}));
   const steps = [];
   let last = await snap(), backs = 0, readBack = 0, readId = null;
   const n = r => +((/msg (\d+)/.exec(r.text) || [])[1] || 0);

@@ -12,7 +12,7 @@
 //  6. the icon opens the new chat sheet and carries the n key;
 //  7. Snoozed and Archived fold at the bottom of All, each hidden at zero;
 //  8. one page colour; 10. every filter of issue 547 (labels, networks, priority, type) and Settings under Filter.
-// On the desktop shell or a wide window, nothing changes: today's list stays.
+// Issue 711: the desktop shell and a wide window show the same list (tests/one_list_browser.cjs).
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/messages_list_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -194,10 +194,10 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
     await fo.app.locator('.u-ml-fold[data-fold=archived]').click(); await fo.page.waitForTimeout(400);
     assert.ok((await look(fo)).rows.some(x => x.name === 'Bo Archived'), 'a tap unfolds Archived');
     await shot(fo, 'folded.png'); await fo.ctx.close();
-    // Phone only: the desktop shell and a wide window are untouched.
+    // Issue 711: the desktop shell and a wide window show the same list (one UI at every size).
     for (const [shell, w] of [['desktop', 393], ['phone', 800]]) {
       const x = await open(browser, {w, h: 844, shell}), S = await look(x);
-      assert.ok(!S.mark && !S.head && !S.bar && !S.rows.length, `${shell} ${w}: untouched`); await x.ctx.close();
+      assert.ok(S.mark && S.head && S.bar && S.rows.length, `${shell} ${w}: the same Messages list`); await x.ctx.close();
     }
     console.log('messages list: all checks passed; shots in', out);
   } finally { await browser.close(); }

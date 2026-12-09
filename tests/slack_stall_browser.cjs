@@ -13,6 +13,7 @@
 // BRIDGE_IMAGE=<image> overrides the recipe's Slack image; REPO_DIR=<checkout> runs that checkout's Messenger code;
 // NO_ASSERT=1 reports without failing (for a before run on main).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings} = require('./helpers/messages_list.cjs');
 const {execFileSync, spawn} = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const here = path.join(__dirname, '..');
@@ -87,9 +88,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
   async function settings(shot) {
     await home();
-    const gear = page.locator('.u-settings-btn:visible');
-    if (await gear.count()) await gear.first().tap();
-    else { await page.locator('.u-hc-more:visible, .u-inbox-more:visible').first().tap(); await page.getByRole('menuitem', {name: /^Settings/}).first().tap(); }
+    await openSettings(page);
     const tile = page.locator('.u-sheet .c-tile[data-network="slack"], .u-sheet .c-row[data-network="slack"]').first();
     await tile.waitFor({timeout: 15000});
     await page.waitForTimeout(500);

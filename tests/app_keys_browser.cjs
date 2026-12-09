@@ -118,9 +118,9 @@ const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
     await alt('/');
     assert.equal(await page.evaluate(() => document.activeElement?.matches('input.u-search')), true, tag + ': ⌥/ opens chat search');
     // Escape stays Back: it closes the open chat, then the search (the app's own order).
-    for (let i = 0; i < 4 && !(await page.locator('.u-fab').count()); i++) await press('Escape');
+    for (let i = 0; i < 4 && !(await page.locator('.u-ml-compose').count()); i++) await press('Escape');
     await page.evaluate(() => document.activeElement?.blur());
-    await page.locator('.u-fab').waitFor();
+    await page.locator('.u-ml-compose').waitFor();
     await press('n'); assert.equal(await page.locator('.u-newmsg, [role=dialog][aria-label="New chat"]').count(), 0, tag + ': plain n does nothing');
     await alt('n');
     assert.ok(await page.locator('.u-newmsg, [role=dialog][aria-label="New chat"]').count(), tag + ': ⌥n opens New message');

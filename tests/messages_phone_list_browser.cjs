@@ -1,7 +1,7 @@
 // Issue 655 (approved, always on): the finished phone Messages list. 48 px faces in 60 px rows (face x 20-68, text and
 // dividers from x 80), no row marks, the top bar reads Messages with Search and a 40 px New message icon (no count, no
 // floating button), and one centred 288 x 36 All · Unread N · Filter ▴ bar (issue 689: 288 wide, All 68, Unread 14 px either side, Filter the rest) whose Unread always
-// carries the live number (0 too), the same number Wizard's phone-bar badge gets. Desktop untouched.
+// carries the live number (0 too), the same number Wizard's phone-bar badge gets. Issue 711: the desktop shows the same list.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/messages_phone_list_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -176,9 +176,9 @@ const menuInfo = r => r.frame().evaluate(() => {
     await r.app.locator('.u-ml-compose').click(); await r.page.waitForTimeout(700);
     assert.equal((await look(r)).sheet, 'New chat', 'the icon opens New chat');
     await r.ctx.close();
-    // Desktop: untouched.
+    // Issue 711: the desktop shell shows the same list (one UI at every size).
     const d = await open(browser, {w: 1280, h: 844, shell: 'desktop'}), D = await look(d);
-    assert.ok(!D.mark && !D.head && !D.bar && !D.compose && !D.rows.length, 'desktop untouched'); await d.ctx.close();
+    assert.ok(D.mark && D.head && D.bar && D.compose && D.rows.length, 'issue 711: the desktop shell shows the same Messages list'); await d.ctx.close();
     console.log('messages phone list: all checks passed; shots in', out);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
