@@ -1,6 +1,7 @@
 // Pictures, suggested merges, "Replying on" and Slack browser sign-in (Miguel, 30 Oct 2026).
 // node tests/merge_pictures_browser.cjs [outdir]   (needs playwright via PLAYWRIGHT_MODULE). Synthetic APIs only.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings, openInboxMenu, ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const L = require('../static/app.js');
 const root = path.resolve(__dirname, '../static'), out = path.resolve(process.argv[2] || 'merge-shots');
@@ -91,9 +92,9 @@ await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready
     assert.equal(await page.locator('.u-person', {hasText: 'Family'}).locator('.u-net').count(), 1);
     assert.match(await page.locator('.u-person', {hasText: 'Replied to your story'}).textContent(), /Ana Souza/);
     assert.equal(await page.locator('.u-person', {hasText: 'instagram.com'}).count(), 0, 'no raw links in previews');
-    await page.locator('#u-filters .u-filter-btn').click();
-    assert.equal(await page.locator('.u-filter-menu').getByRole('menuitemradio', {name: 'Merged', exact: true}).count(), 1, 'Merged filter appears when a chat is merged');
-    await page.keyboard.press('Escape'); await page.locator('.u-filter-menu').waitFor({state: 'detached'});
+    await page.locator(ML.filter).click();
+    assert.equal(await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'Merged', exact: true}).count(), 1, 'Merged filter appears when a chat is merged');
+    await page.keyboard.press('Escape'); await page.locator('.u-fmenu').waitFor({state: 'detached'});
     await page.locator('.u-person', {hasText: 'Ana from Contacts'}).waitFor();
     await page.locator('.u-person', {hasText: 'Bo Chen'}).click({button: 'right'});
     await page.getByRole('menuitem', {name: 'Add to Contacts'}).click();
@@ -114,10 +115,9 @@ await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready
     await page.locator('.u-person', {hasText: 'Bo Chen'}).click({button: 'right'});
     await page.getByRole('menuitem', {name: 'Mark as read'}).waitFor(); await page.keyboard.press('Escape');
     if (await page.locator('#u-overlay').count()) await page.locator('#u-overlay').click({position: {x: 5, y: 5}});
-    // Suggested merges live in Settings, merge on a tap and leave the list in place.
-    await page.locator('.u-settings-btn').click();
-    await page.locator('.u-settings-row', {hasText: 'Suggested merges'}).waitFor();
-    await page.locator('.u-settings-row', {hasText: 'Suggested merges'}).click();
+    // Suggested merges live in the list's menu (Filter ▴ > Settings and more), merge on a tap and leave the list in place.
+    await openInboxMenu(page);
+    await page.locator('.u-menu.u-inbox-menu').getByRole('menuitem', {name: /^Suggested merges/}).click();
     await page.locator('.u-merge-card').waitFor();
     assert.match(await page.locator('.u-merge-card').textContent(), /WhatsApp.*Instagram|Instagram.*WhatsApp/s);
     await shot('merges');
@@ -176,7 +176,7 @@ await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready
     await closeChat();
 
     // Slack: browser sign-in first, email second, no developer-tools steps.
-    await page.locator('.u-settings-btn').click();
+    await openSettings(page);
     const card = page.locator('.c-card[data-network=slack]');
     await card.waitFor();
     assert.deepEqual(await card.locator('button').evaluateAll(b => b.map(x => x.textContent.trim())), ['Sign in with your browser', 'Sign in with email']);

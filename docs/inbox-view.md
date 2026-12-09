@@ -1,13 +1,11 @@
-# Inbox view: Chats or Compact (0.2.0-unified.16.27)
+# Inbox view (0.2.0-unified.16.27; Compact removed in issue 711)
 
-James (6 Nov 2026): the 16.x list had no message preview line, which broke the chat feel.
+James (6 Nov 2026): the 16.x list had no message preview line, which broke the chat feel, so the list's rows show
+picture, name, last message (a group names the sender, your own reads "You:"), time and unread badge.
 
-Cause: 15.12 (the Miguel list-and-detail release on the shared 16.x line) made the compact row the default and put previews behind Settings > "Message previews in the list" (off). The 15.15.1 line James had been using never had that switch: its rows always showed the last message.
-
-Now: Settings > Inbox view, saved at once on this device (localStorage `messenger.inboxView`).
-- Chats (default): picture, name, last message (a group names the sender, your own reads "You:"), time, unread badge. The row code is the same one 15.15.1 used; tests/inbox_view_browser.cjs dumps the rows and `STATIC_ROOT=<15.15.1 static>` produces the 15.15.1 rows to diff.
-- Compact: the 16.x denser row (name, time, badge).
-One renderer in unified.js drawList(); the old `messenger.previews` key is no longer read.
+16.27 added Settings > Inbox view with a denser Compact row. The Messages list (issues 640, 655) then became the one
+row design, and issue 711 (one list UI at every size) removed the Compact choice: there is no Inbox view setting any
+more, and the old `messenger.inboxView` key is dropped on load.
 
 ## Drafts at top (#133, always on since #150)
 

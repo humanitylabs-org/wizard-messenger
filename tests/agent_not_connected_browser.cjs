@@ -68,7 +68,7 @@ const tokens = p => ({canvas: 'transparent', base: p.bg, surface: `color-mix(in 
       return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
     });
     await page.goto('https://messenger.test/');
-    await page.locator('#u-filters').waitFor({timeout: 15000});
+    await page.locator('#u-ml-tabs').waitFor({timeout: 15000});
     await page.locator('[aria-label="Settings"]').first().click();
     const more = page.locator('.u-settings .u-more-agents');
     await more.locator('.u-more-agent').first().waitFor();

@@ -5,6 +5,7 @@
 // OFF=1: the switch is off, so no menu offers it and Settings has no Blocked list. Synthetic box only; phone + desktop.
 // PLAYWRIGHT_MODULE=... [OFF=1] [STATIC_DIR=...] [ONLY=412] node tests/spam_block_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings, ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'spam-block-shots');
 const OFF = process.env.OFF === '1';
@@ -112,7 +113,7 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       await open('Crypto Deals');
       assert.equal(blockLabel(await threadMenu()), undefined, 'no item in the thread ⋯ either');
       await shot('thread-menu'); await closeMenu(); await back();
-      await page.locator('.u-settings-btn').first().click(); await page.waitForTimeout(900);
+      await openSettings(page); await page.waitForTimeout(900);
       assert.equal(await page.locator('.u-blocked:not([hidden])').count(), 0, 'no Blocked in Settings');
       assert.deepEqual(box.blocks, []);
       assert.deepEqual(errors, []);
@@ -169,8 +170,8 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
 
     // Settings › Blocked: Unblock brings the chat back.
     await page.waitForTimeout(8200); // the refusal toast goes
-    if (phone && await page.getByRole('button', {name: 'Back'}).count() && !(await page.locator('.u-settings-btn').first().isVisible())) await back();
-    await page.locator('.u-settings-btn').first().click();
+    if (phone && await page.getByRole('button', {name: 'Back'}).count() && !(await page.locator(ML.filter).first().isVisible())) await back();
+    await openSettings(page);
     const blockedList = page.locator('.u-blocked:not([hidden])');
     await blockedList.waitFor({timeout: 8000});
     assert.match(await blockedList.innerText(), /Blocked\s+Crypto Deals\s+Reported and blocked on Telegram\s+Unblock/);

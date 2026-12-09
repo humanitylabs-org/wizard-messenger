@@ -71,7 +71,7 @@ const tokens = p => ({canvas: 'transparent', base: p.bg, surface: `color-mix(in 
       return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
     });
     await page.goto('https://messenger.test/');
-    await page.locator('#u-filters').waitFor({timeout: 15000});
+    await page.locator('#u-ml-tabs').waitFor({timeout: 15000});
     await page.locator('[aria-label="Settings"]').first().click();
     // Agent access (Miguel, 31 Oct): one plain list under the accounts. No folds, no eyebrow inside, no boxes in boxes.
     const more = page.locator('.u-settings .u-more-agents');

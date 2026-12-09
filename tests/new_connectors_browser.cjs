@@ -2,6 +2,7 @@
 // an "Add an account" grid (behind the + tile) for dormant networks, and browser sign-in by pasting one copied request.
 // node tests/new_connectors_browser.cjs [outdir]   (needs playwright via PLAYWRIGHT_MODULE). Synthetic APIs only.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {openSettings, ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const L = require('../static/app.js');
 const root = path.resolve(__dirname, '../static'), out = path.resolve(process.argv[2] || 'new-connectors-shots');
@@ -64,9 +65,11 @@ const prov = (network, label, state, flows = []) => ({network, label, supported:
     // Inbox: no account score, no strip; Settings carries a small dot because Instagram needs reconnecting.
     assert.equal(await page.locator('#unified-inbox > .u-accounts, #unified-inbox .u-acct-open').count(), 0, 'no accounts banner on the Inbox');
     assert.equal(await page.locator('#unified-inbox', {hasText: /of \d+ connected/}).count(), 0);
-    const gear = page.locator('.u-settings-btn');
-    assert.ok(await gear.evaluate(e => e.classList.contains('warn')), 'Settings shows a dot when an account needs reconnecting');
-    assert.match(await gear.getAttribute('aria-label'), /Instagram DMs needs reconnecting/);
+    const pick = page.locator(ML.filter).first();
+    assert.ok(await pick.evaluate(e => e.classList.contains('warn')), 'Filter (where Settings lives) shows a dot when an account needs reconnecting');
+    await pick.click();
+    assert.match(await page.locator('.u-fm-more').getAttribute('aria-label'), /Instagram DMs needs reconnecting/);
+    await page.keyboard.press('Escape');
     await shot('inbox');
 
     // Settings: the account status lives here, without an "x of y" metric; dormant networks are an Add grid.
