@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.227
+
+- Email and phone links show clean (Refs humanitylabs-org/wizard-messenger#720; a fix, on for everyone; wizard-messenger
+  PR 724): an email a bridge hands over as Markdown (`[a@b.com](mailto:a@b.com)`) shows as just the address, one link
+  that opens mail, in the bubble, the chat list and Copy. Phone (`tel:`) links show their label, a bare email address
+  links too, and any other link scheme (javascript:, data:) stays plain text.
+
 ## 0.2.0-unified.16.226
 
 - Read ticks work (Refs humanitylabs-org/wizard-messenger#715; a fix, on for everyone; wizard-messenger PR 722): a
