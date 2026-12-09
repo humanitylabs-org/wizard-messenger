@@ -93,7 +93,7 @@ const look = r => r.frame().evaluate(() => {
     old: ['.u-fab', '#u-filters', '.u-seg', '.u-hc-row', '.u-netrow', '.u-settings-btn', '#u-fbar'].filter(q => [...pane.querySelectorAll(q)].some(seen)),
     split: document.documentElement.hasAttribute('data-split'), paneW: px(pane).w,
     thread: (() => { const t = document.querySelector('.u-pane-thread .u-thread-head'); return t && seen(t) ? (t.querySelector('h2, strong, .u-thread-name')?.textContent || t.textContent).trim() : null; })(),
-    detail: document.getElementById('unified-inbox').dataset.detail || '', selected: [...pane.querySelectorAll('.u-person.selected')].map(n => n.querySelector('strong')?.textContent),
+    detail: document.getElementById('unified-inbox').dataset.detail || '', selected: [...pane.querySelectorAll('.u-person.selected')].map(n => n.querySelector('strong')?.textContent), selBg: [...pane.querySelectorAll('.u-person.selected')].map(n => getComputedStyle(n).backgroundColor),
     search: seen(pane.querySelector('input.u-search')), menu: (() => { const m = document.querySelector('.u-fmenu.open'); return m && seen(m) ? {...px(m), vw: innerWidth, vh: innerHeight} : null; })(),
     tools: window.__bar.tools,
   };
@@ -135,7 +135,7 @@ const names = async r => (await look(r)).rows.length ? await r.frame().evaluate(
       assert.deepEqual(S.tools, o.w > 640 ? null : {own: true}, name + ': the own top bar stands in for Wizard\'s header on the list; an open chat gives it back');
       if (o.w > 640) {
         // Wide: list pane + chat side by side, and everything works from the list pane.
-        assert.ok(S.split && S.thread && S.paneW < o.w / 2 && S.selected.join() === 'Maya Lin', name + ': the chat beside the list ' + JSON.stringify(S));
+        assert.ok(S.split && S.thread && S.paneW < o.w / 2 && S.selected.join() === 'Maya Lin' && S.selBg.length === 1 && S.selBg[0] !== 'rgba(0, 0, 0, 0)', name + ': the chat beside the list, its row marked ' + JSON.stringify(S));
         await r.app.locator('.u-ml-row', {hasText: 'David Cooper'}).click(); await r.page.waitForTimeout(900);
         let X = await look(r);
         assert.ok(X.thread && X.selected.join() === 'David Cooper' && X.head && X.bar, name + ': switching chats keeps the list ' + JSON.stringify(X));

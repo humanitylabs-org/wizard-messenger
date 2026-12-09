@@ -1740,6 +1740,8 @@ html[data-messages-list] .u-ml-card > .u-person.u-ml-row:not(#_) { position: rel
 html[data-messages-list] .u-ml-card > .u-person.u-ml-row + .u-person.u-ml-row::before { content: ""; position: absolute; z-index: 1; top: 0; left: 4.5rem; right: 0; height: 1px;
   background: color-mix(in srgb, var(--wz-border, var(--line-2)) 70%, transparent); pointer-events: none; }
 html[data-messages-list] .u-ml-card > .u-person.u-ml-row:not(#_):active { background: color-mix(in srgb, var(--wz-text, var(--ink)) 9%, transparent); }
+/* Issue 711: in a wide window the open chat's row stays marked in the list pane beside it (as the old list's). */
+html[data-messages-list] #unified-inbox[data-split] .u-ml-card > .u-person.u-ml-row.selected:not(#_) { background: color-mix(in srgb, var(--wz-accent, var(--accent)) 16%, transparent); }
 html[data-messages-list] .u-ml-row > .u-av-wrap:not(#_) { flex: 0 0 3rem; width: 3rem; height: 3rem; }
 html[data-messages-list] .u-ml-row > .u-av-wrap > .u-avatar:not(#_) { flex: 0 0 3rem; width: 3rem; height: 3rem; font-size: 1.0625rem; }
 html[data-messages-list] .u-ml-row > .u-av-wrap > .u-net:not(#_) { right: -.125rem; bottom: -.125rem; width: 1.125rem; height: 1.125rem; box-shadow: 0 0 0 2px var(--wz-base, var(--bg)); }
