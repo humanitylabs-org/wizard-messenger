@@ -1620,13 +1620,17 @@
   // phone, Messenger then gives Wizard its Search and New message (WizardApp.titlebar) and All · Unread · Filter
   // (WizardApp.tabs) and hides its own top bar and tab bar once Wizard shows them (html[data-frame-head],
   // html[data-frame-tabs], unified.css). Off, or an older Wizard: nothing changes.
+  // The tabs are offered on the Messages list on a phone whether or not Wizard draws the header (wizard-ux issue 2648,
+  // Wizard's switch wizard/standalone-app-bottom-navigation, off by default): opened from its own home-screen icon,
+  // Wizard puts them in its bottom bar around the orb. Wizard answers true only while it draws them; otherwise (switch
+  // off, an older Wizard, a window in the main shell) the answer is false and Messenger's own tab bar stays.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset && !onDesktop; }
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
   const frameTabs = {key: null, gen: 0};
   function syncFrameTabs() {
     const tb = window.WizardApp?.tabs, root = document.documentElement, tabs = $('u-ml-tabs');
-    const list = tb?.set && wantFrameHead() && tabs ? [...tabs.querySelectorAll('.u-ml-tab')].map(b => {
+    const list = tb?.set && wantOwnHead(true) && tabs ? [...tabs.querySelectorAll('.u-ml-tab')].map(b => {
       const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
       return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
         ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {})};
