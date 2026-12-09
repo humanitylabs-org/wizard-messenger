@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.225
+
+- Chats and Messenger as a matched pair, on for everyone (Refs humanitylabs-org/wizard-ux#2088; James said yes, 9 Dec
+  2026; wizard-messenger PR 718): the open chat matches Chats' thread with no switch. Your own bubbles follow the
+  Wizard skin (its accent mixed into the background, with an accent edge) instead of a fixed blue, the other side's
+  are the skin's raised surface, text is 15.5 px with 15 px corners and a 4 px tail corner, and the header is 53 px
+  with its actions as 36 px buttons at the top right.
+
 ## 0.2.0-unified.16.224
 
 - Files open in Wizard's viewer (Refs humanitylabs-org/wizard-messenger#713; a fix, on for everyone): tapping a file
