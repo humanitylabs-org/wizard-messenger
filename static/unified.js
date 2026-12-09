@@ -591,6 +591,25 @@
     const at = Number(requested?.[id]) || 0;
     return at && (!ttl || now - at < ttl) ? at : 0;
   }
+  // Issue 715: has the other side read my message? Each account the chat runs on keeps its own read mark (the
+  // contact's read receipt, relayed by its bridge), so a merged chat never marks a WhatsApp line read because a
+  // Telegram one was. A thread opened from the box carries the marks on its identities.
+  function peerRead(person, m) {
+    if (!m?.outgoing) return false;
+    const own = (person?.identities || []).find(i => i.id === m.identity_id);
+    const at = Number(own ? own.peer_read_ts : person?.peer_read_ts) || 0;
+    return at > 0 && at >= m.timestamp;
+  }
+  // A live list row tells an open (or cached) thread about new read marks: the chat's own and each account's.
+  function mergePeerRead(person, row) {
+    if (!person || !row) return person;
+    person.peer_read_ts = Math.max(Number(person.peer_read_ts) || 0, Number(row.peer_read_ts) || 0);
+    for (const i of row.identities || []) {
+      const own = (person.identities || []).find(x => x.id === i.id);
+      if (own) own.peer_read_ts = Math.max(Number(own.peer_read_ts) || 0, Number(i.peer_read_ts) || 0);
+    }
+    return person;
+  }
   // Merge server rows into a thread's message list (issue 228). A row replaces the entry with its id or its client id
   // (the send's pending bubble). Live sync can deliver an outgoing row before the send answers (a file plus its
   // caption takes two sends), so the list may already hold the synced row AND the pending bubble: the row replaces
@@ -1063,7 +1082,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2021,10 +2040,11 @@
   }
   function mergeList(people) {
     for (const p of people) {
+      // Issue 715: the open (or cached) thread hears about read marks even before the list itself has loaded.
+      const t = store.threads[p.id]; if (t) { mergePeerRead(t.person, p); Object.assign(t.person, {last_read_ts: p.last_read_ts, display_name: p.display_name}); }
       const list = store.lists[listKey(p)]; if (!list) continue;
       const i = list.findIndex(x => x.id === p.id); if (i >= 0) list[i] = p; else list.push(p);
       list.sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
-      const t = store.threads[p.id]; if (t) Object.assign(t.person, {peer_read_ts: p.peer_read_ts, last_read_ts: p.last_read_ts, display_name: p.display_name});
     }
   }
   function mergeMessages(pid, rows) {
@@ -3598,7 +3618,7 @@
       const jp = prev && dayLabel(prev.timestamp) === day && side(prev) === side(m) && m.timestamp - prev.timestamp < 3e5;
       const jn = next && dayLabel(next.timestamp) === day && side(next) === side(m) && next.timestamp - m.timestamp < 3e5;
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
-      const read = m.outgoing && p.peer_read_ts >= m.timestamp;
+      const read = peerRead(p, m);
       const key = m.client_id || m.id;
       const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy]);
       let el = els.get(key);
