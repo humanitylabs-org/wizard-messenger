@@ -175,7 +175,7 @@
     "license": "MIT",
     "mautrix_go": "v0.33.1-0.20261201134405-8ab817763b0e",
     "template_sha256": "0f3cab81353b9043ff35b2854feca957a44eb18cd3f7384e2076daf08dc926ca",
-    "local_image_id": "sha256:1a4adecbf5a23147505a75f404941784174b2ae69aa560731f5ef5afcdc9666a",
+    "local_image_id": "sha256:3b7945b08b8ffb0f2560256ab47eb689e7636f7959315585a5eb6ba13005de06",
     "image_executable": "/usr/bin/matrix-line",
     "build_adjustments": [
       "immutable base images",
