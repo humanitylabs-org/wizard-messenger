@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.229
+
+- Photos in shared LINE posts (Refs humanitylabs-org/wizard-messenger#728; bug fix, no switch; wizard-messenger PR 729):
+  a LINE post a contact shares into a chat (a home/VOOM post, a note; not an album update) used to arrive as the text
+  "You received a LINE post notification." only. The LINE bridge (wizard-line-bridge sha-b336087) now fetches the
+  post's photos and sends them as one album with the post text as caption ("Open LINE to see the rest of this post."
+  when a photo or video could not be fetched); with no photo the text notice stays as before.
+
 ## 0.2.0-unified.16.228
 
 - Delivered ticks (Refs humanitylabs-org/wizard-messenger#721; feature, app switch `delivered-ticks`, off; wizard-messenger
