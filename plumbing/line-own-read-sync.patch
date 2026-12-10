@@ -503,6 +503,573 @@ index 1d619ef..7e8679f 100644
  	case ContentVideo:
  		return h.ConvertVideo(ctx, portal, intent, data, decryptedBody, replyRelatesTo)
  	case ContentAudio:
+diff --git a/pkg/connector/handlers/post_notification.go b/pkg/connector/handlers/post_notification.go
+index 13c0a32..e8923f6 100644
+--- a/pkg/connector/handlers/post_notification.go
++++ b/pkg/connector/handlers/post_notification.go
+@@ -89,7 +89,7 @@ func (h *Handler) ConvertPostNotification(
+ 		},
+ 	}
+ 	if serviceType != "AB" {
+-		return converted, nil
++		return h.convertPostWithPhotos(ctx, portal, intent, data, serviceType, preview, converted, relatesTo), nil
+ 	}
+ 
+ 	previewMedias, fromPreviewMedias, parseErr := parseAlbumPreviewMedias(data.ContentMetadata)
+diff --git a/pkg/connector/handlers/post_previews.go b/pkg/connector/handlers/post_previews.go
+new file mode 100644
+index 0000000..b3beced
+--- /dev/null
++++ b/pkg/connector/handlers/post_previews.go
+@@ -0,0 +1,256 @@
++package handlers
++
++// Wizard (humanitylabs-org/wizard-messenger#728): photos in LINE posts that are not album updates.
++// A contact sharing a LINE post (a home/VOOM post, a note) into a chat sends a POSTNOTIFICATION whose previewMedias
++// names the post's photos. Upstream only fetches them for album updates (serviceType AB), so every other post arrived
++// as a text-only notice. Here the photos of such a post are downloaded from OBS under their own svc/sid and sent as
++// image parts: the first carries the post's text as its caption and, when there are several, each carries
++// org.wizard.line.album so Wizard Messenger shows them as one album. A photo that can't be fetched is skipped (the
++// caption then says to open LINE for the rest); when none can be fetched the message stays today's text notice.
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"maps"
++	"regexp"
++	"slices"
++	"strings"
++	"sync"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"github.com/beeper/line/pkg/line"
++)
++
++// lineAlbumMarker is the content field Wizard Messenger groups LINE photos by (same key as connector.lineAlbumKey).
++const lineAlbumMarker = "org.wizard.line.album"
++
++// postOpenInLineHint ends the caption when part of the post (a video, a photo that could not be fetched) is missing.
++const postOpenInLineHint = "Open LINE to see the rest of this post."
++
++// postPreviewLimit caps how many photos of one post are fetched.
++const postPreviewLimit = 20
++
++// Top-level mediaOid of a post has no svc/sid of its own; LINE home and note photos live under myhome/h.
++const (
++	postDefaultService = "myhome"
++	postDefaultSID     = "h"
++)
++
++var postMediaPathPart = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
++
++func (h *Handler) convertPostWithPhotos(
++	ctx context.Context,
++	portal *bridgev2.Portal,
++	intent bridgev2.MatrixAPI,
++	data line.Message,
++	serviceType, preview string,
++	notice *bridgev2.ConvertedMessage,
++	relatesTo *event.RelatesTo,
++) *bridgev2.ConvertedMessage {
++	medias, other, parseErr := parsePostPreviewMedias(data.ContentMetadata)
++	h.logPostShape(data, serviceType, len(medias), other, parseErr)
++	if len(medias) == 0 || h.NewClient == nil || intent == nil || portal == nil {
++		return notice
++	}
++
++	client := h.NewClient()
++	chatID := strings.TrimSpace(data.ContentMetadata["chatId"])
++	images := make([][]byte, len(medias))
++	jobs := make(chan int, len(medias))
++	for index := range medias {
++		jobs <- index
++	}
++	close(jobs)
++	var workers sync.WaitGroup
++	workers.Add(min(albumPreviewWorkerLimit, len(medias)))
++	for range min(albumPreviewWorkerLimit, len(medias)) {
++		go func() {
++			defer workers.Done()
++			for index := range jobs {
++				if ctx.Err() == nil {
++					images[index] = h.fetchPostPhoto(ctx, client, data.ID, chatID, medias[index], index)
++				}
++			}
++		}()
++	}
++	workers.Wait()
++
++	type photo struct {
++		data      []byte
++		mimeType  string
++		extension string
++	}
++	photos := make([]photo, 0, len(images))
++	for _, imageData := range images {
++		if imageData == nil {
++			continue
++		}
++		mimeType, extension := albumPreviewImageType(imageData)
++		if mimeType == "" {
++			continue
++		}
++		photos = append(photos, photo{imageData, mimeType, extension})
++	}
++	missing := other + len(medias) - len(photos)
++	if len(photos) == 0 {
++		return notice
++	}
++
++	caption := "LINE post"
++	if serviceType == "GB" {
++		caption = "LINE note"
++	}
++	if preview != "" {
++		caption += "\n\n" + preview
++	}
++	if missing > 0 {
++		caption += "\n\n" + postOpenInLineHint
++	}
++
++	converted := &bridgev2.ConvertedMessage{Parts: make([]*bridgev2.ConvertedMessagePart, 0, len(photos))}
++	for index, item := range photos {
++		fileName := fmt.Sprintf("post-image-%d.%s", index+1, item.extension)
++		mxc, file, err := intent.UploadMedia(ctx, portal.MXID, item.data, fileName, item.mimeType)
++		if err != nil {
++			h.Log.Warn().Err(err).Str("msg_id", data.ID).Int("preview_index", index).
++				Msg("Failed to upload LINE post photo to Matrix, keeping the text notice")
++			return notice
++		}
++		body := fileName
++		if index == 0 {
++			body = caption
++		}
++		part := &bridgev2.ConvertedMessagePart{
++			Type: event.EventMessage,
++			Content: &event.MessageEventContent{
++				MsgType:   event.MsgImage,
++				Body:      body,
++				FileName:  fileName,
++				URL:       mxc,
++				File:      file,
++				Info:      &event.FileInfo{MimeType: item.mimeType, Size: len(item.data)},
++				RelatesTo: relatesTo,
++			},
++		}
++		if index > 0 {
++			part.ID = networkid.PartID(fmt.Sprintf("post-image-%d", index+1))
++		}
++		if len(photos) > 1 {
++			part.Extra = map[string]any{lineAlbumMarker: map[string]any{
++				"id": "post-" + data.ID, "index": index, "count": len(photos),
++			}}
++		}
++		converted.Parts = append(converted.Parts, part)
++	}
++	return converted
++}
++
++// fetchPostPhoto downloads one photo of a post; any failure skips that photo (nil) and keeps the rest of the post.
++func (h *Handler) fetchPostPhoto(ctx context.Context, client *line.Client, messageID, chatID string, media postPreviewMedia, index int) []byte {
++	download := func(client *line.Client) ([]byte, error) {
++		if media.Service == "album" {
++			if chatID == "" {
++				return nil, errors.New("album photo without chatId")
++			}
++			return h.downloadAlbumPreview(ctx, client, media.SID, media.OID, chatID, "")
++		}
++		return h.downloadPostPhoto(ctx, client, media.Service, media.SID, media.OID)
++	}
++	imageData, err := download(client)
++	if newClient, ok := h.tryRecoverClient(ctx, client, err); ok {
++		client = newClient
++		imageData, err = download(client)
++	}
++	h.handleFinalAuthError(ctx, client, err)
++	if err != nil {
++		h.Log.Warn().Err(err).
++			Str("msg_id", messageID).
++			Str("media_kind", media.Service+"/"+media.SID).
++			Int("status", line.HTTPStatusCode(err)).
++			Bool("expired", errors.Is(err, line.ErrOBSObjectNotFound)).
++			Int("preview_index", index).
++			Msg("Skipping a LINE post photo that could not be downloaded")
++		return nil
++	}
++	return imageData
++}
++
++func (h *Handler) downloadPostPhoto(ctx context.Context, client *line.Client, service, sid, oid string) ([]byte, error) {
++	if h.DownloadOBSResource != nil {
++		return h.DownloadOBSResource(ctx, client, service, sid, oid)
++	}
++	data, err := client.DownloadOBSResource(ctx, service, sid, oid, "")
++	if err == nil || errors.Is(err, line.ErrOBSObjectNotFound) || ctx.Err() != nil {
++		return data, err
++	}
++	// Home/VOOM post photos are also served as public OBS objects, the way LINE's web viewer loads them.
++	data, publicErr := client.DownloadOBSPublicResource(ctx, "/r/"+service+"/"+sid+"/"+oid)
++	if publicErr == nil {
++		return data, nil
++	}
++	return nil, errors.Join(err, publicErr)
++}
++
++// logPostShape records the redacted shape of a non-album post (key names and media kinds only, never text or ids),
++// so the post types LINE sends are on record.
++func (h *Handler) logPostShape(data line.Message, serviceType string, photos, other int, parseErr error) {
++	keys := slices.Sorted(maps.Keys(data.ContentMetadata))
++	rawCount, rawKinds := describeAlbumPreviewMedias(data.ContentMetadata)
++	h.Log.Info().
++		AnErr("preview_medias_error", parseErr).
++		Str("service_type", serviceType).
++		Strs("metadata_keys", keys).
++		Int("raw_preview_count", rawCount).
++		Str("raw_preview_kinds", rawKinds).
++		Bool("has_media_oid", strings.TrimSpace(data.ContentMetadata["mediaOid"]) != "").
++		Str("media_type", strings.ToUpper(strings.TrimSpace(data.ContentMetadata["mediaType"]))).
++		Int("photos", photos).
++		Int("other_media", other).
++		Msg("LINE post notification shape")
++}
++
++// parsePostPreviewMedias returns the photos of a non-album post (any svc/sid, mediaType I, deduplicated, at most
++// postPreviewLimit) and how many other media entries (videos, unusable entries) were left out. Without usable
++// previewMedias (absent, malformed or no photo) it falls back to the top-level mediaOid.
++func parsePostPreviewMedias(metadata map[string]string) ([]postPreviewMedia, int, error) {
++	var parsed []postPreviewMedia
++	var parseErr error
++	if raw := strings.TrimSpace(metadata["previewMedias"]); raw != "" {
++		if parseErr = json.Unmarshal([]byte(raw), &parsed); parseErr != nil {
++			parsed = nil
++		}
++	}
++	medias := make([]postPreviewMedia, 0, len(parsed))
++	seen := make(map[string]struct{}, len(parsed))
++	other := 0
++	for _, media := range parsed {
++		media.Service = strings.ToLower(strings.TrimSpace(media.Service))
++		media.SID = strings.ToLower(strings.TrimSpace(media.SID))
++		media.OID = strings.TrimSpace(media.OID)
++		media.MediaType = strings.ToUpper(strings.TrimSpace(media.MediaType))
++		if _, duplicate := seen[media.OID]; duplicate && media.OID != "" {
++			continue
++		}
++		seen[media.OID] = struct{}{}
++		if media.MediaType != "I" || !postMediaPathPart.MatchString(media.Service) ||
++			!postMediaPathPart.MatchString(media.SID) || !postMediaPathPart.MatchString(media.OID) ||
++			media.Service == ".." || media.SID == ".." || len(medias) >= postPreviewLimit {
++			other++
++			continue
++		}
++		medias = append(medias, media)
++	}
++	if len(medias) == 0 {
++		oid := strings.TrimSpace(metadata["mediaOid"])
++		if postMediaPathPart.MatchString(oid) && strings.ToUpper(strings.TrimSpace(metadata["mediaType"])) == "I" {
++			medias = append(medias, postPreviewMedia{Service: postDefaultService, SID: postDefaultSID, OID: oid, MediaType: "I"})
++			other = 0
++		}
++	}
++	return medias, other, parseErr
++}
+diff --git a/pkg/connector/handlers/post_previews_test.go b/pkg/connector/handlers/post_previews_test.go
+new file mode 100644
+index 0000000..09e3845
+--- /dev/null
++++ b/pkg/connector/handlers/post_previews_test.go
+@@ -0,0 +1,286 @@
++package handlers
++
++// Wizard (humanitylabs-org/wizard-messenger#728): photos in LINE posts that are not album updates.
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"slices"
++	"strings"
++	"sync"
++	"testing"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/beeper/line/pkg/line"
++)
++
++type postPreviewDownloads struct {
++	mu    sync.Mutex
++	paths []string
++	fail  map[string]error
++}
++
++func (d *postPreviewDownloads) handler() *Handler {
++	return &Handler{
++		NewClient: func() *line.Client { return line.NewClient("token") },
++		DownloadOBSResource: func(_ context.Context, _ *line.Client, service, sid, oid string) ([]byte, error) {
++			d.mu.Lock()
++			d.paths = append(d.paths, service+"/"+sid+"/"+oid)
++			d.mu.Unlock()
++			if err := d.fail[oid]; err != nil {
++				return nil, err
++			}
++			return []byte{0xff, 0xd8, 0xff, byte(len(oid))}, nil
++		},
++		DownloadAlbumPreview: func(_ context.Context, _ *line.Client, sid, oid, chatID, _ string) ([]byte, error) {
++			d.mu.Lock()
++			d.paths = append(d.paths, "album/"+sid+"/"+oid+"@"+chatID)
++			d.mu.Unlock()
++			if err := d.fail[oid]; err != nil {
++				return nil, err
++			}
++			return []byte{0xff, 0xd8, 0xff, 0x01}, nil
++		},
++	}
++}
++
++func (d *postPreviewDownloads) sorted() string {
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	paths := slices.Clone(d.paths)
++	slices.Sort(paths)
++	return strings.Join(paths, ",")
++}
++
++func convertTestPost(t *testing.T, handler *Handler, matrix *postNotificationTestMatrix, metadata map[string]string, relatesTo *event.RelatesTo) *bridgev2.ConvertedMessage {
++	t.Helper()
++	converted, err := handler.ConvertPostNotification(
++		t.Context(),
++		&bridgev2.Portal{Portal: &database.Portal{MXID: id.RoomID("!room:example.com")}},
++		matrix,
++		line.Message{ID: "644239773993271552", ContentMetadata: metadata},
++		relatesTo,
++	)
++	if err != nil {
++		t.Fatalf("ConvertPostNotification returned error: %v", err)
++	}
++	if converted == nil || len(converted.Parts) == 0 {
++		t.Fatalf("converted = %#v, want parts", converted)
++	}
++	return converted
++}
++
++func assertPostImages(t *testing.T, converted *bridgev2.ConvertedMessage, caption string, relatesTo *event.RelatesTo) {
++	t.Helper()
++	count := len(converted.Parts)
++	for index, part := range converted.Parts {
++		if part.Type != event.EventMessage || part.Content == nil || part.Content.MsgType != event.MsgImage {
++			t.Fatalf("part %d = %#v, want an image", index, part.Content)
++		}
++		fileName := fmt.Sprintf("post-image-%d.jpg", index+1)
++		if part.Content.FileName != fileName || part.Content.URL != id.ContentURIString("mxc://example/"+fileName) {
++			t.Fatalf("part %d file = %q url = %q", index, part.Content.FileName, part.Content.URL)
++		}
++		wantBody := fileName
++		if index == 0 {
++			wantBody = caption
++		}
++		if part.Content.Body != wantBody {
++			t.Fatalf("part %d body = %q, want %q", index, part.Content.Body, wantBody)
++		}
++		if part.Content.RelatesTo != relatesTo {
++			t.Fatalf("part %d relates_to = %#v", index, part.Content.RelatesTo)
++		}
++		wantID := ""
++		if index > 0 {
++			wantID = fmt.Sprintf("post-image-%d", index+1)
++		}
++		if string(part.ID) != wantID {
++			t.Fatalf("part %d ID = %q, want %q", index, part.ID, wantID)
++		}
++		album, marked := part.Extra[lineAlbumMarker].(map[string]any)
++		if count < 2 {
++			if marked {
++				t.Fatalf("a single image got an album marker %#v", album)
++			}
++			continue
++		}
++		if !marked || album["id"] != "post-644239773993271552" || album["index"] != index || album["count"] != count {
++			t.Fatalf("part %d album marker = %#v", index, part.Extra)
++		}
++	}
++}
++
++func TestNonAlbumPostShowsItsPhotosUnderItsText(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{}
++	matrix := &postNotificationTestMatrix{}
++	converted := convertTestPost(t, downloads.handler(), matrix, map[string]string{
++		"serviceType": "MH",
++		"text":        "3BR condo, 45 sqm\nNear BTS",
++		"chatId":      "chat-id",
++		"postEndUrl":  "line://home/post?postId=1",
++		"previewMedias": `[
++			{"svc":"myhome","sid":"h","mediaOid":"oid-one","mediaType":"I"},
++			{"svc":"myhome","sid":"h","mediaOid":"oid-two","mediaType":"I"},
++			{"svc":"myhome","sid":"h","mediaOid":"oid-three","mediaType":"I"}
++		]`,
++		"mediaOid":  "oid-one",
++		"mediaType": "I",
++	}, relatesTo)
++	if got := downloads.sorted(); got != "myhome/h/oid-one,myhome/h/oid-three,myhome/h/oid-two" {
++		t.Fatalf("downloads = %q", got)
++	}
++	if len(converted.Parts) != 3 {
++		t.Fatalf("parts = %d, want 3 images", len(converted.Parts))
++	}
++	assertPostImages(t, converted, "LINE post\n\n3BR condo, 45 sqm\nNear BTS", relatesTo)
++	if matrix.uploadCount() != 3 {
++		t.Fatalf("uploads = %d", matrix.uploadCount())
++	}
++}
++
++func TestNonAlbumPostKeepsTextAndLoadedPhotosWhenSomeFail(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{fail: map[string]error{
++		"gone":      line.ErrOBSObjectNotFound,
++		"forbidden": fmt.Errorf("wrapped: %w", &line.HTTPError{StatusCode: http.StatusForbidden}),
++	}}
++	converted := convertTestPost(t, downloads.handler(), &postNotificationTestMatrix{}, map[string]string{
++		"serviceType": "MH",
++		"text":        "Unit A",
++		"previewMedias": `[
++			{"svc":"myhome","sid":"h","mediaOid":"gone","mediaType":"I"},
++			{"svc":"myhome","sid":"h","mediaOid":"ok-one","mediaType":"I"},
++			{"svc":"myhome","sid":"h","mediaOid":"forbidden","mediaType":"I"},
++			{"svc":"myhome","sid":"h","mediaOid":"ok-two","mediaType":"I"}
++		]`,
++	}, relatesTo)
++	if len(converted.Parts) != 2 {
++		t.Fatalf("parts = %d, want the 2 images that loaded", len(converted.Parts))
++	}
++	assertPostImages(t, converted, "LINE post\n\nUnit A\n\n"+postOpenInLineHint, relatesTo)
++}
++
++func TestNonAlbumPostWithNoPhotoThatLoadsStaysTodaysNotice(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{fail: map[string]error{"gone": line.ErrOBSObjectNotFound}}
++	converted := convertTestPost(t, downloads.handler(), &postNotificationTestMatrix{}, map[string]string{
++		"serviceType":   "MH",
++		"text":          "Unit B",
++		"previewMedias": `[{"svc":"myhome","sid":"h","mediaOid":"gone","mediaType":"I"}]`,
++	}, relatesTo)
++	assertPostNotificationContent(t, converted, "You received a LINE post notification.\n\nPreview:\nUnit B", relatesTo)
++}
++
++func TestNonAlbumPostWithoutMediaStaysAPlainNotice(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{}
++	converted := convertTestPost(t, downloads.handler(), &postNotificationTestMatrix{}, map[string]string{
++		"serviceType": "GB",
++		"text":        "Meeting at 6",
++	}, relatesTo)
++	assertPostNotificationContent(t, converted, "You received a LINE note.\n\nPreview:\nMeeting at 6", relatesTo)
++	if got := downloads.sorted(); got != "" {
++		t.Fatalf("downloads = %q, want none", got)
++	}
++}
++
++func TestNonAlbumPostMalformedPreviewMediasFallsBackToTopLevelMedia(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{}
++	converted := convertTestPost(t, downloads.handler(), &postNotificationTestMatrix{}, map[string]string{
++		"serviceType":   "GB",
++		"text":          "Note with a photo",
++		"previewMedias": `[{"svc":`,
++		"mediaOid":      "top-oid",
++		"mediaType":     "I",
++	}, relatesTo)
++	if got := downloads.sorted(); got != "myhome/h/top-oid" {
++		t.Fatalf("downloads = %q", got)
++	}
++	if len(converted.Parts) != 1 {
++		t.Fatalf("parts = %d, want 1 image", len(converted.Parts))
++	}
++	assertPostImages(t, converted, "LINE note\n\nNote with a photo", relatesTo)
++}
++
++func TestNonAlbumPostIgnoresVideosAndOddEntries(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{}
++	matrix := &postNotificationTestMatrix{}
++	converted := convertTestPost(t, downloads.handler(), matrix, map[string]string{
++		"serviceType": "MH",
++		"text":        "Walkthrough",
++		"chatId":      "chat-id",
++		"previewMedias": `[
++			{"svc":"myhome","sid":"h","mediaOid":"video-oid","mediaType":"V"},
++			{"svc":"myhome","sid":"h","mediaOid":"photo-oid","mediaType":"I"},
++			{"svc":"myhome","sid":"h","mediaOid":"photo-oid","mediaType":"I"},
++			{"svc":"../x","sid":"h","mediaOid":"bad-svc","mediaType":"I"},
++			{"svc":"myhome","sid":"","mediaOid":"no-sid","mediaType":"I"},
++			{"svc":"album","sid":"a","mediaOid":"album-oid","mediaType":"I"}
++		]`,
++	}, relatesTo)
++	if got := downloads.sorted(); got != "album/a/album-oid@chat-id,myhome/h/photo-oid" {
++		t.Fatalf("downloads = %q", got)
++	}
++	if matrix.uploadCount() != 2 || len(converted.Parts) != 2 {
++		t.Fatalf("uploads = %d parts = %d, want 2 images", matrix.uploadCount(), len(converted.Parts))
++	}
++	assertPostImages(t, converted, "LINE post\n\nWalkthrough\n\n"+postOpenInLineHint, relatesTo)
++}
++
++func TestNonAlbumPostRetriesOnceWithARecoveredClient(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	authErr := fmt.Errorf("auth: %w", &line.HTTPError{StatusCode: http.StatusUnauthorized})
++	calls := 0
++	var mu sync.Mutex
++	handler := &Handler{
++		NewClient:     func() *line.Client { return line.NewClient("old") },
++		RecoverClient: func(context.Context, *line.Client, error) (*line.Client, error) { return line.NewClient("new"), nil },
++		DownloadOBSResource: func(_ context.Context, client *line.Client, _, _, _ string) ([]byte, error) {
++			mu.Lock()
++			defer mu.Unlock()
++			calls++
++			if client.AccessToken == "old" {
++				return nil, authErr
++			}
++			return []byte{0xff, 0xd8, 0xff, 0x00}, nil
++		},
++	}
++	converted := convertTestPost(t, handler, &postNotificationTestMatrix{}, map[string]string{
++		"serviceType":   "MH",
++		"previewMedias": `[{"svc":"myhome","sid":"h","mediaOid":"oid","mediaType":"I"}]`,
++	}, relatesTo)
++	if calls != 2 {
++		t.Fatalf("download calls = %d, want 2", calls)
++	}
++	assertPostImages(t, converted, "LINE post", relatesTo)
++}
++
++func TestAlbumPostStillRendersAsBefore(t *testing.T) {
++	relatesTo := &event.RelatesTo{}
++	downloads := &postPreviewDownloads{}
++	converted := convertTestPost(t, downloads.handler(), &postNotificationTestMatrix{}, map[string]string{
++		"serviceType":   "AB",
++		"albumName":     "Trip",
++		"chatId":        "chat-id",
++		"previewMedias": `[{"svc":"album","sid":"a","mediaOid":"a1","mediaType":"I"},{"svc":"myhome","sid":"h","mediaOid":"h1","mediaType":"I"}]`,
++	}, relatesTo)
++	if got := downloads.sorted(); got != "album/a/a1@chat-id" {
++		t.Fatalf("downloads = %q", got)
++	}
++	if len(converted.Parts) != 2 || converted.Parts[0].Content.MsgType != event.MsgNotice ||
++		converted.Parts[0].Content.Body != "LINE album update: Trip" || converted.Parts[1].ID != "album-image-1" {
++		t.Fatalf("album post changed: %#v", converted.Parts)
++	}
++	if converted.Parts[1].Extra != nil {
++		t.Fatalf("album post image got Extra %#v", converted.Parts[1].Extra)
++	}
++}
 diff --git a/pkg/connector/photo_album.go b/pkg/connector/photo_album.go
 new file mode 100644
 index 0000000..ae03077
