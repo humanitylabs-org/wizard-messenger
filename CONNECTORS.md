@@ -239,3 +239,10 @@ LINE photo groups (issue 187): the same `plumbing/line-own-read-sync.patch` maps
 `{id, index, count}`; unified.py reads it like the Signal marker and the existing album view shows one
 message in LINE's order. No time-window guessing. Sending one bundled LINE album from Messenger is
 not done: LINE assigns `GID` server-side for its official clients only.
+
+LINE post photos (issue 728): a post a contact shares into a chat (anything but an album update `AB`: a
+home/VOOM post, a note) used to arrive as the text notice only. The same patch (`post_previews.go`) fetches
+the photos its `previewMedias` names under their own `svc/sid` (top-level `mediaOid` as fallback; images only)
+and sends them as images: the first is captioned with the post text, and from two photos each carries
+`org.wizard.line.album` `{id: post-<message id>, index, count}`, so the album view shows one message. A photo
+that can't be fetched is skipped and the caption says to open LINE for the rest; with no photo the notice stays.
