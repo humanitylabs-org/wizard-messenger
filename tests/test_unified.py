@@ -1341,4 +1341,24 @@ class SignalMvpTests(unittest.TestCase):
         self.assertIn('/event/%24edit', self.inbox.mx.call_args.args[0])
 
 
+    def test_delivered_answer_moves_the_contacts_delivered_mark(self):
+        # Issue 721: bridgev2 handleRemoteDeliveryReceipt answers a send again with SUCCESS + delivered_to_users once
+        # the contact's phone has it; that moves the account's delivered mark up to that message, never the read one.
+        self.inbox.store.add_message('$mine', self.a, '@owner:messenger.internal', True, 'yo', 50)
+        self.inbox.store.add_message('$mine2', self.a, '@owner:messenger.internal', True, 'still there?', 70)
+        bot = '@telegrambot:messenger.internal'
+        status = lambda eid, ts, **extra: self.ingest(self.event(eid, {'status': 'SUCCESS', 'm.relates_to': {'rel_type': 'm.reference', 'event_id': '$mine'}, **extra},
+                                                                  etype='com.beeper.message_send_status', sender=bot, ts=ts))
+        status('$s1', 51)  # the network took it: not delivered yet
+        mark = lambda: [i['peer_delivered_ts'] for i in self.inbox.timeline(self.pid)['person']['identities'] if i['id'] == self.a['id']]
+        self.assertEqual(mark(), [0])
+        status('$s2', 52, delivered_to_users=['@owner:messenger.internal'])  # only me: nothing
+        self.assertEqual(mark(), [0])
+        status('$s3', 60, delivered_to_users=['@telegram_1:messenger.internal'])
+        self.assertEqual(mark(), [50])
+        self.assertEqual(self.inbox.store.people()[0]['identities'][0]['peer_delivered_ts'], 50)
+        self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 0)
+        rows = self.inbox.timeline(self.pid)['messages']
+        self.assertEqual([r['id'] for r in rows], ['$mine', '$mine2'])  # never a chat line
+
 if __name__ == '__main__': unittest.main()

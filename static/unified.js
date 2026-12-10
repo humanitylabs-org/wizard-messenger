@@ -600,13 +600,23 @@
     const at = Number(own ? own.peer_read_ts : person?.peer_read_ts) || 0;
     return at > 0 && at >= m.timestamp;
   }
-  // A live list row tells an open (or cached) thread about new read marks: the chat's own and each account's.
+  // Issue 721 (switch delivered-ticks): has my message reached the other side's phone? The bridge's delivery answer
+  // moves the account's own peer_delivered_ts, as a read receipt moves peer_read_ts.
+  function peerDelivered(person, m) {
+    if (!m?.outgoing) return false;
+    const own = (person?.identities || []).find(i => i.id === m.identity_id);
+    const at = Number(own?.peer_delivered_ts) || 0;
+    return at > 0 && at >= m.timestamp;
+  }
+  // A live list row tells an open (or cached) thread about new read and delivered marks: the chat's own and each account's.
   function mergePeerRead(person, row) {
     if (!person || !row) return person;
     person.peer_read_ts = Math.max(Number(person.peer_read_ts) || 0, Number(row.peer_read_ts) || 0);
     for (const i of row.identities || []) {
       const own = (person.identities || []).find(x => x.id === i.id);
-      if (own) own.peer_read_ts = Math.max(Number(own.peer_read_ts) || 0, Number(i.peer_read_ts) || 0);
+      if (!own) continue;
+      own.peer_read_ts = Math.max(Number(own.peer_read_ts) || 0, Number(i.peer_read_ts) || 0);
+      own.peer_delivered_ts = Math.max(Number(own.peer_delivered_ts) || 0, Number(i.peer_delivered_ts) || 0);
     }
     return person;
   }
@@ -1084,7 +1094,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3620,11 +3630,11 @@
       const jp = prev && dayLabel(prev.timestamp) === day && side(prev) === side(m) && m.timestamp - prev.timestamp < 3e5;
       const jn = next && dayLabel(next.timestamp) === day && side(next) === side(m) && next.timestamp - m.timestamp < 3e5;
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
-      const read = peerRead(p, m);
+      const read = peerRead(p, m), delivered = !read && switchState.on['delivered-ticks'] === true && peerDelivered(p, m);
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy]);
       let el = els.get(key);
-      if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
+      if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
     });
     const drawn = new Set(keys.slice(wa, wb + 1));
@@ -3880,7 +3890,7 @@
     meta.append(node('time', '', new Date(m.timestamp).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
     if (m.outgoing && m.pending && (m.msgtype === 'm.file' || m.msgtype === 'm.video')) { const pr = node('span', 'u-send-progress', m.progress == null ? '' : sendProgress(m.progress)); pr.dataset.progress = m.client_id || m.id; pr.setAttribute('aria-live', 'polite'); meta.append(pr); }
     // Issue 541: `sending` = the box has it, the network has not confirmed it yet: a clock, never a tick.
-    if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending || m.sending || m.resending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ''), ctx.read ? '✓✓' : '✓'));
+    if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending || m.sending || m.resending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ctx.delivered ? ' delivered' : ''), ctx.read || ctx.delivered ? '✓✓' : '✓'));
     b.append(meta);
     if (m.mentioned && !m.outgoing) { row.classList.add('u-mentioned'); b.prepend(node('span','u-mention-notice','@ You were mentioned')); }
     row.append(b);

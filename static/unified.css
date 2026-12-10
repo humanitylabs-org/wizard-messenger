@@ -223,6 +223,8 @@ button { touch-action: manipulation; }
 .u-send-progress:empty { display: none; } /* issue 524: "Sending 42%" on a big file or video, hidden until it starts */
 .u-status-ic { font-size: 11px; letter-spacing: -2px; min-width: 14px; text-align: right; }
 .u-status-ic.read { color: #cfe0ff; font-weight: 700; }
+/* Issue 721 (switch delivered-ticks): reached their phone, not read yet: the same ✓✓, faded like WhatsApp's grey. */
+.u-status-ic.delivered { opacity: .5; }
 .u-status-ic.fail { color: #fff; background: var(--err); border-radius: 50%; width: 14px; height: 14px; display: grid; place-items: center; letter-spacing: 0; font-weight: 700; }
 .u-retry { background: none; color: var(--err); font-size: 12px; min-height: 0; padding: 4px 2px; }
 .u-sender { margin-bottom: 2px; }

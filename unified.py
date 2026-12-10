@@ -701,6 +701,8 @@ MIGRATIONS = [
     ('message', 'confirm_by', 'INTEGER'),
     ('identity', 'last_read_ts', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'peer_read_ts', 'INTEGER NOT NULL DEFAULT 0'),
+    # Issue 721: how far the contact's phone has received my messages (the bridge's delivered_to_users answer).
+    ('identity', 'peer_delivered_ts', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'seq', 'INTEGER NOT NULL DEFAULT 0'),
     # Issue 674: the newest live event the network still counts as unseen although no incoming message is newer
     # than the read mark (a reaction to one of the owner's messages, a message that @mentions the owner). Opening the
@@ -3666,6 +3668,14 @@ class UnifiedInbox:
             return
         if status == 'SUCCESS':
             self.store.send_answer(identity['id'], target, True)
+            # Issue 721: the same SUCCESS naming the contact in delivered_to_users means it reached their phone
+            # (bridgev2 handleRemoteDeliveryReceipt, one-to-one chats on WhatsApp, Signal, Google Messages, Meta).
+            # Like a read receipt it counts up to that message: a mark for the chat account, never per line.
+            delivered = content.get('delivered_to_users')
+            if isinstance(delivered, list) and any(isinstance(u, str) and not self.is_me(u) for u in delivered):
+                stamp = self.receipt_stamp(identity, target)
+                if stamp is not None:
+                    self.store.touch_identity(identity['id'], peer_delivered_ts=stamp)
         elif status in ('FAIL', 'RETRIABLE'):
             self.store.send_answer(identity['id'], target, False, net_label(identity['network']) + ' did not accept it')
 

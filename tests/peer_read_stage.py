@@ -65,7 +65,16 @@ class Control(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if url.path == '/read':
+        if url.path == '/delivered':
+            # Issue 721: what mautrix bridgev2 handleRemoteDeliveryReceipt sends when the contact's phone got it (DMs
+            # only): the bridge bot's com.beeper.message_send_status, SUCCESS with delivered_to_users, through ingest.
+            network = idents[q['room']]['network']
+            inbox.ingest(idents[q['room']], inbox.rooms[q['room']], {
+                'event_id': '$mss-%d' % next(_sent), 'type': 'com.beeper.message_send_status', 'origin_server_ts': int(time.time() * 1000),
+                'sender': '@%sbot:messenger.internal' % network,
+                'content': {'network': network, 'status': 'SUCCESS', 'delivered_to_users': [ghosts[q['room']]],
+                            'm.relates_to': {'rel_type': 'm.reference', 'event_id': q['event']}}}, live=True)
+        elif url.path == '/read':
             # What mautrix bridgev2 relays when the contact reads it: their ghost's m.read on our event.
             inbox.ephemeral(idents[q['room']], [{'type': 'm.receipt', 'content': {q['event']: {'m.read': {ghosts[q['room']]: {'ts': int(time.time() * 1000)}}}}}])
         body = json.dumps({'peer_read_ts': {r['label']: p['peer_read_ts'] for r in state['chats'].values()
