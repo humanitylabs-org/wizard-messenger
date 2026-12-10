@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.228
+
+- Delivered ticks (Refs humanitylabs-org/wizard-messenger#721; feature, app switch `delivered-ticks`, off; wizard-messenger
+  PR 726): a sent message shows a faded ✓✓ once it reached the other person's phone and the bright ✓✓ once they read
+  it. The box keeps a per-account `peer_delivered_ts` from the bridges' `com.beeper.message_send_status`
+  `delivered_to_users` (WhatsApp, Signal, Google Messages one-to-one chats); other networks stay ✓ until read.
+
 ## 0.2.0-unified.16.227
 
 - Email and phone links show clean (Refs humanitylabs-org/wizard-messenger#720; a fix, on for everyone; wizard-messenger
