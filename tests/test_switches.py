@@ -60,12 +60,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'shorter time and backups get smaller. After restoring a backup, older photos load once '
                                'more from where they came from.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#563']}, {
-                'id': 'passphrase-lock', 'name': 'Passphrase lock',
-                'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after '
-                               'Wizard restarts, when you press Lock Messenger and on any device that is not signed in '
-                               'yet, the way it did before new Wizards kept Messenger\'s key for you. Type it once '
-                               'more to take it off again.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#669']}, {
                 'id': 'delivered-ticks', 'name': 'Delivered ticks',
                 'description': 'Your sent messages show a grey ✓✓ once they reached the other person\'s phone, '
                                'before the bright ✓✓ once they read it, the way WhatsApp does. Works in one-to-one '
@@ -535,7 +529,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'passphrase-lock', 'delivered-ticks'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
@@ -563,7 +557,8 @@ class SwitchStorage(unittest.TestCase):
                 'messages-phone-list',  # issue 655: the finished Messages list on the phone
                 'messages-row-counts',  # issue 662: per-chat unread counts on Messages rows
                 'network-warnings',  # issue 544: warn in the chat and in Notifications when a network stops working
-                'draft-a-reply')  # issue 566: Draft a reply
+                'draft-a-reply',  # issue 566: Draft a reply
+                'passphrase-lock')  # issue 669: Passphrase lock is on for everyone
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},

@@ -2854,10 +2854,10 @@
     switchState.paints['blocked-settings'] = () => { if (wrap.isConnected) paint(); };
     paint(); return wrap;
   }
-  // Issue 669 (switch passphrase-lock): Settings › Passphrase lock, only on a Wizard that keeps Messenger's key. The
-  // owner chooses a passphrase (16+ characters, typed twice); the box wraps its key with it, so a restart, Lock
-  // Messenger and a new device ask for it again. Taking it off needs the passphrase once. The box decides whether it
-  // is offered (api/view/passphrase-lock): with the switch off and no passphrase set there is nothing here.
+  // Issue 669: Settings › Passphrase lock, only on a Wizard that keeps Messenger's key. The owner chooses a
+  // passphrase (16+ characters, typed twice); the box wraps its key with it, so a restart, Lock Messenger and a new
+  // device ask for it again. Taking it off needs the passphrase once. The box decides whether it is offered
+  // (api/view/passphrase-lock): with no passphrase set and no box-kept key there is nothing here.
   function passphraseLockSettings() {
     const wrap = node('div', 'u-blocked u-pass-lock'), head = node('h3', 'u-more-head', 'Passphrase lock');
     const group = node('div', 'u-settings-group u-more u-more-pass-lock'), note = node('p', 'helper u-pass-lock-note');
@@ -2894,7 +2894,6 @@
         .finally(() => { submit.disabled = false; });
     };
     const load = () => api('api/view/passphrase-lock').then(paint).catch(() => { wrap.hidden = true; });
-    switchState.paints['passphrase-lock'] = () => { if (wrap.isConnected) load(); };
     load(); return wrap;
   }
   // Unread again stays on this Messenger only; opening the chat reads it as usual.

@@ -39,12 +39,6 @@ SWITCHES = (
                     'After restoring a backup, older photos load once more from where they came from.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#563']},
-    {'id': 'passphrase-lock', 'name': 'Passphrase lock',
-     'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after Wizard restarts, '
-                    'when you press Lock Messenger and on any device that is not signed in yet, the way it did before '
-                    'new Wizards kept Messenger\'s key for you. Type it once more to take it off again.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#669']},
     {'id': 'delivered-ticks', 'name': 'Delivered ticks',
      'description': 'Your sent messages show a grey ✓✓ once they reached the other person\'s phone, before the bright '
                     '✓✓ once they read it, the way WhatsApp does. Works in one-to-one chats on networks that report '
