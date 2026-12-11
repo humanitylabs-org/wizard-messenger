@@ -71,7 +71,7 @@ services:
       internal_port: 8765
   matrix:
     # Official Synapse v1.166.0 multi-architecture manifest (tag for Dependabot, digest is what runs).
-    image: ghcr.io/element-hq/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
+    image: ghcr.io/element-hq/synapse:v1.167.0@sha256:f71842bcef5d2b5e233944500f60ac1e11220425dccb125f8e1212ec25e3138a
     user: "1000:1000"
     # Issue 451: unified-init puts synapse_start.py next to the data; it moves SQLite to Postgres once (checked,
     # with a backup), then starts Synapse. Without it (an older unified-init), Synapse starts as before.
