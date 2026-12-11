@@ -1,7 +1,7 @@
-"""Issue 669 (app switch passphrase-lock): on a Wizard where the box keeps Messenger's key (issue 667), an owner who
-wants one can put a passphrase on it. The kept key is then stored only wrapped with that passphrase, so a restart, a
-Lock and a new device all ask for it, as before issue 667; taking it off again (with the passphrase) brings back the
-no-passphrase Messenger. With the switch off nothing changes."""
+"""Issue 669: on a Wizard where the box keeps Messenger's key (issue 667), an owner who wants one can put a
+passphrase on it. The kept key is then stored only wrapped with that passphrase, so a restart, a Lock and a new
+device all ask for it, as before issue 667; taking it off again (with the passphrase) brings back the
+no-passphrase Messenger."""
 import json
 import stat
 from unittest.mock import patch
@@ -22,21 +22,9 @@ class PassphraseLock(BoxKeyHTTP):
 
     def turn_on(self):
         cookie, csrf = self.owner()
-        self.server.switches.set('passphrase-lock', True)
         s, d, _ = self.lock(cookie, csrf)
         self.assertEqual((s, d['result']), (200, {'on': True, 'available': True}), d)
         return cookie, csrf
-
-    def test_switch_off_offers_nothing_and_changes_nothing(self):
-        cookie, csrf = self.owner()
-        s, d, _ = self.request('GET', '/api/view/passphrase-lock', cookie=cookie)
-        self.assertEqual((s, d['result']), (200, {'on': False, 'available': False}))
-        s, d, _ = self.lock(cookie, csrf)
-        self.assertEqual((s, d['error']['code']), (403, 'switch_off'))
-        self.assertEqual(json.loads((self.data / 'box-unlock.json').read_text())['version'], 1)
-        self.start()   # a restart still opens with no passphrase on any front-door device
-        s, d, _ = self.request('GET', '/api/view/session', headers=TAILNET)
-        self.assertEqual(s, 200, d)
 
     def test_the_passphrase_wraps_the_key_and_is_never_stored(self):
         self.turn_on()
@@ -87,7 +75,6 @@ class PassphraseLock(BoxKeyHTTP):
 
     def test_taking_it_off_needs_the_passphrase_and_brings_back_no_passphrase(self):
         cookie, csrf = self.turn_on()
-        self.server.switches.set('passphrase-lock', False)   # never left with a lock it can't remove
         s, d, _ = self.request('GET', '/api/view/passphrase-lock', cookie=cookie)
         self.assertEqual(d['result'], {'on': True, 'available': True})
         s, d, _ = self.lock(cookie, csrf, 'off', 'not the passphrase at all')
@@ -100,7 +87,7 @@ class PassphraseLock(BoxKeyHTTP):
         self.assertEqual(s, 200, d); self.assertOwnerHome(c)
 
     def test_only_the_owner_sets_it(self):
-        cookie, csrf = self.owner(); self.server.switches.set('passphrase-lock', True)
+        cookie, csrf = self.owner()
         s, d, _ = self.lock(cookie, csrf, passphrase='too short')
         self.assertEqual((s, d['error']['code']), (400, 'invalid_vault_password'))
         s, d, _ = self.lock(None, None)

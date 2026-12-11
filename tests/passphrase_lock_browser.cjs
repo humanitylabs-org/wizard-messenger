@@ -1,8 +1,7 @@
-// Issue 669 (app switch passphrase-lock, off by default): the optional passphrase on a Wizard where the box keeps
-// Messenger's key (issue 667). Real view server (web.py ViewServer + static view) over an engine whose vault really
-// locks on restart and opens only with the key it was made with, at phone size (412 px):
-//  0. switch off: Settings has no Passphrase lock and a restart opens with no passphrase (nothing changes);
-//  1. switch on: Settings › Passphrase lock, type a passphrase twice, Turn on;
+// Issue 669: the optional passphrase on a Wizard where the box keeps Messenger's key (issue 667). Real view
+// server (web.py ViewServer + static view) over an engine whose vault really locks on restart and opens only with
+// the key it was made with, at phone size (412 px):
+//  1. Settings › Passphrase lock, type a passphrase twice, Turn on;
 //  2. restart: the owner's browser shows the passphrase screen; a wrong one is refused, the right one opens home;
 //  3. another tailnet device gets the passphrase screen too, and opens with the passphrase;
 //  4. Lock Messages now: back to the passphrase screen; the passphrase opens it;
@@ -109,20 +108,9 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
   const closeSettings = page => page.keyboard.press('Escape');
   try {
     const page = await newPage();
-    // 0. Switch off: nothing new.
     await page.goto(`http://127.0.0.1:${port}/`); await home(page);
+    // 1. Set the passphrase from Settings.
     let section = await settings(page);
-    assert.equal(await section.isVisible(), false, 'switch off: no Passphrase lock in Settings');
-    await page.screenshot({path: path.join(out, 'passphrase-lock-off.png')});
-    await closeSettings(page);
-    await restart(); await page.reload(); await home(page);
-    console.log('ok 0 switch off: no setting, a restart opens with no passphrase');
-    // 1. Switch on (as the Tracker's Try it does), then set the passphrase from Settings.
-    const csrf = await page.evaluate(async () => (await (await fetch('api/view/session', {credentials: 'same-origin'})).json()).result.csrf_token);
-    const flip = await page.evaluate(async csrf => (await fetch('api/view/switches', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Messenger-CSRF': csrf, 'X-Wizard-Switch': '1'}, body: JSON.stringify({id: 'passphrase-lock', on: true})})).status, csrf);
-    assert.equal(flip, 200);
-    await page.reload(); await home(page);
-    section = await settings(page);
     await section.waitFor({state: 'visible', timeout: 5000});
     assert.match(await section.innerText(), /Off\. Messages opens without a passphrase/);
     await section.locator('input').nth(0).fill(PASS); await section.locator('input').nth(1).fill('something else entirely');

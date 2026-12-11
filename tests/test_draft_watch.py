@@ -208,10 +208,7 @@ class DraftWatch(unittest.TestCase):
 
 
 class DraftAReply(DraftWatch):
-    """Issue 566 (switch draft-a-reply): one-off Draft a reply in a chat."""
-
-    def on(self, value=True):
-        self.inbox.switches.set('draft-a-reply', value)
+    """Issue 566 (on for everyone): one-off Draft a reply in a chat."""
 
     def ask(self, ident, once=True, headers=None):
         return self.watch({'person_id': ident['person_id'], 'once': once}, headers)
@@ -219,18 +216,7 @@ class DraftAReply(DraftWatch):
     def state(self):
         return self.request('GET', '/api/unified/draft-watch', None, self.owner)[2]['result']
 
-    def test_switched_off_changes_nothing(self):
-        a = self.chat('Anna')
-        self.say(a, 'Hi', outgoing=True)
-        status, _, data = self.ask(a)
-        self.assertEqual(status, 404, data)
-        self.assertNotIn('requested', self.state())
-        # A request stored while it was on is ignored once it is off again.
-        self.inbox.store.put(draft_watch.REQUESTS_KEY, json.dumps({a['person_id']: NOW()}))
-        self.assertEqual(self.needing()['chats'], [])
-
     def test_one_draft_now_whoever_wrote_last_then_it_clears(self):
-        self.on()
         a, b = self.chat('Anna'), self.chat('Ben')
         self.say(a, 'Can you do Tuesday?')
         self.say(b, 'See you then', outgoing=True)  # the owner wrote last: the watch would never list this chat
@@ -267,7 +253,6 @@ class DraftAReply(DraftWatch):
         self.inbox.mx.assert_not_called()
 
     def test_cancel_send_and_expiry_end_a_request(self):
-        self.on()
         a = self.chat('Anna')
         self.say(a, 'Hello?')
         self.assertEqual(self.ask(a)[0], 200)

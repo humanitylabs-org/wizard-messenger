@@ -236,8 +236,8 @@ def box_mode(service):
 
 
 def box_locked(service):
-    """Issue 669: the owner put a passphrase on the box-kept key (app switch passphrase-lock). Such a Messenger opens
-    the way it did before issue 667: nothing on the box unlocks it, every new device and every restart asks."""
+    """Issue 669: the owner put a passphrase on the box-kept key. Such a Messenger opens the way it did before
+    issue 667: nothing on the box unlocks it, every new device and every restart asks."""
     return box_mode(service) and service.box_key.locked()
 
 
@@ -504,25 +504,22 @@ class ViewHandler(Handler):
         self.service.auth.verify_rate()
         return self.service.box_key.open_with(typed)
     def _passphrase_lock(self,method):
-        """Issue 669 (app switch passphrase-lock): the owner's optional passphrase on a box-kept Messenger.
+        """Issue 669: the owner's optional passphrase on a box-kept Messenger.
         GET says whether it can be offered and is on; POST {action: on|off, passphrase} sets or removes it. Owner
-        browser sessions only (never an agent key). Turning it on needs the switch; taking it off never does, so an
-        owner is never left with a lock they can't remove."""
+        browser sessions only (never an agent key)."""
         if self.headers.get('Authorization'):
             raise EngineError('owner_only','Owner browser access is required',403)
         self._authorize()
         box=self.service.box_key
         if method=='GET':
             on=box_locked(self.service)
-            return 200,{'ok':True,'result':{'on':on,'available':on or (box_mode(self.service) and box.exists() and self.service.switches.is_on('passphrase-lock'))}}
+            return 200,{'ok':True,'result':{'on':on,'available':on or (box_mode(self.service) and box.exists())}}
         if method!='POST': raise EngineError('not_found','No such view route',404)
         body=self._body(); action=body.get('action'); passphrase=body.get('passphrase')
         if not box_mode(self.service) or not box.exists():
             raise EngineError('passphrase_lock_unavailable','Messages already uses its own passphrase on this Wizard',409)
         with self.service.setup_lock:
             if action=='on':
-                if not self.service.switches.is_on('passphrase-lock'):
-                    raise EngineError('switch_off','Turn on Passphrase lock in Try new features first',403)
                 if box.locked(): raise EngineError('passphrase_lock_on','Messages already has a passphrase',409)
                 kept=box.password()
                 self.service.auth.verify_password(kept)

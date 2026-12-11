@@ -255,7 +255,7 @@ class BoxKey:
             # Never replace, clear or log a damaged key file, nor touch account data.
             raise EngineError('remembered_unlock_unavailable', 'Messages could not read its key on this Wizard.', 401) from None
 
-    # Issue 669 (app switch passphrase-lock): an owner who wants one puts a passphrase on the kept key. The key is then
+    # Issue 669: an owner who wants one puts a passphrase on the kept key. The key is then
     # stored only wrapped with it (scrypt + AES-GCM, version 2), so nothing on the box can open the vault by itself:
     # after a restart, a Lock or on a new device Messenger asks for the passphrase, as before issue 667. The
     # passphrase itself is never stored.
