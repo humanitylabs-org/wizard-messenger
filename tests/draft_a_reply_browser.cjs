@@ -1,9 +1,9 @@
-// Draft a reply (issue 566, switch draft-a-reply): a chat's ⋯ menu (header) and the list row's hold / right-click menu
+// Draft a reply (issue 566, on for everyone): a chat's ⋯ menu (header) and the list row's hold / right-click menu
 // offer "Draft a reply", which asks the agent for ONE draft now without watching the chat. While the request is open
 // the composer shows "Agent is drafting…" with Cancel; once the agent saves a draft (the box clears the request) the
 // line goes and the draft lands in the composer. With no agent at Draft-only the item is greyed with the reason.
-// With the switch off nothing changes. Synthetic API only; phone (412) + desktop (1280).
-// PLAYWRIGHT_MODULE=... node tests/draft_a_reply_browser.cjs [outdir]   (OFF=1: only the switch-off run)
+// Synthetic API only; phone (412) + desktop (1280).
+// PLAYWRIGHT_MODULE=... node tests/draft_a_reply_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'draft-a-reply-shots');
@@ -13,13 +13,11 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
 const now = Date.now(), min = 60e3;
 const ident = (id, net, label) => [{id: id + '-i', network: net, kind: 'person', label}];
 const person = (id, name, net, text, ago, extra = {}) => ({id, display_name: name, identities: ident(id, net, name), labels: [], unread: 0, muted: false, low_priority: false, last: {text, timestamp: now - ago * min, outgoing: true}, language: '', peer_read_ts: 0, last_read_ts: 0, ...extra});
-const SWITCH = on => [{id: 'draft-a-reply', name: 'Draft a reply', on, default: false, issues: ['humanitylabs-org/wizard-messenger#566']}];
-const runs = process.env.OFF === '1' ? [['412-off', {width: 412, height: 860}, false, 'draft_only']]
-  : [['412', {width: 412, height: 860}, true, 'draft_only'], ['1280', {width: 1280, height: 860}, true, 'draft_only'],
-    ['412-readonly', {width: 412, height: 860}, true, 'read_only'], ['412-off', {width: 412, height: 860}, false, 'draft_only']];
+const runs = [['412', {width: 412, height: 860}, 'draft_only'], ['1280', {width: 1280, height: 860}, 'draft_only'],
+  ['412-readonly', {width: 412, height: 860}, 'read_only']];
 (async () => {
   const browser = await chromium.launch(), summary = [];
-  for (const [tag, viewport, on, level] of runs) {
+  for (const [tag, viewport, level] of runs) {
     const PEOPLE = [person('james', 'James Carter', 'whatsapp', 'See you Tuesday then', 2)];
     let DRAFTS = [];
     const watch = {watched: [], all_unread: false, stats: {sent_as_drafted: 0, edited: 0, discarded: 0, total: 0}, requested: {}};
@@ -33,12 +31,12 @@ const runs = process.env.OFF === '1' ? [['412-off', {width: 412, height: 860}, f
     page.on('pageerror', e => errors.push(e.message));
     const ownKey = '11'.repeat(32), own = {account_id: ownKey, npub: L.encodePublic(ownKey), display_name: 'Owner'};
     const LV = [['no_access', 'No access'], ['read_only', 'Read-only'], ['draft_only', 'Draft-only']];
-    const state = () => ({on: true, ...watch, ...(on ? {request_ttl: 1800000} : {}), ...(on ? {} : {requested: undefined})});
+    const state = () => ({on: true, ...watch, request_ttl: 1800000});
     await page.route('https://messenger.test/**', async route => {
       const req = route.request(), url = new URL(req.url()), p = url.pathname.slice(1);
       const body = () => JSON.parse(req.postData() || '{}');
       const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
-      if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: SWITCH(on)})});
+      if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
       if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
       if (p === 'api/status') return ok({state: 'ready', account_configured: true});
       if (p === 'api/identity') return ok({identity: own});
@@ -58,12 +56,10 @@ const runs = process.env.OFF === '1' ? [['412-off', {width: 412, height: 860}, f
         if (req.method() === 'POST') {
           const b = body(); box.posts.push(b);
           if ('once' in b) {
-            if (!on) return route.fulfill({status: 404, contentType: 'application/json', body: JSON.stringify({ok: false, error: {code: 'not_found', message: 'Draft a reply is switched off'}})});
             if (b.once) watch.requested = {...watch.requested, [b.person_id]: Date.now()}; else { const r = {...watch.requested}; delete r[b.person_id]; watch.requested = r; }
           } else if (b.person_id) watch.watched = b.on ? [...new Set([...watch.watched, b.person_id])] : watch.watched.filter(x => x !== b.person_id);
         }
-        const st = state(); if (!on) delete st.requested;
-        return ok(st);
+        return ok(state());
       }
       if (p === 'api/unified/people') return ok({people: PEOPLE, seq: 5});
       if (p === 'api/unified/groups') return ok({groups: [], seq: 5});
@@ -97,23 +93,12 @@ const runs = process.env.OFF === '1' ? [['412-off', {width: 412, height: 860}, f
     const closeMenu = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.u-menu'), null, {timeout: 5000}); };
     const headMenu = async () => { await page.locator('[aria-label="Chat options"]').last().click(); await page.locator('.u-menu').waitFor({timeout: 5000}); return items(); };
     const line = page.locator('.u-composer .u-drafting').last();
-    const lineShown = () => line.evaluate(el => !el.hidden && el.offsetHeight > 0).catch(() => false);
     const openChat = async () => {
       for (let i = 0; i < 3 && !(await page.locator('.u-composer textarea').count()); i++) { await row.click(); await page.waitForTimeout(1500); }
       await page.locator('.u-composer textarea').waitFor({timeout: 10000});
     };
     let list = await rowMenu();
-    if (!on) {
-      assert.ok(!list.some(t => /Draft a reply/.test(t)), JSON.stringify(list));
-      await shot('row-menu'); await closeMenu(); await page.waitForTimeout(600);
-      await openChat();
-      assert.equal(await lineShown(), false, 'no drafting line with the switch off');
-      await shot('chat');
-      list = await headMenu();
-      assert.ok(!list.some(t => /Draft a reply/.test(t)), JSON.stringify(list));
-      await closeMenu();
-      assert.ok(!box.posts.some(b => 'once' in b), 'nothing asked');
-    } else if (level === 'read_only') {
+    if (level === 'read_only') {
       const item = page.locator('.u-menu .u-act', {hasText: 'Draft a reply'});
       assert.equal(await item.count(), 1, JSON.stringify(list));
       assert.equal(await item.isDisabled(), true, 'greyed without Draft-only');
