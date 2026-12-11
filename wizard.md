@@ -1,8 +1,8 @@
 ---
 wizard: 0.2
 id: messenger
-name: Messages
-version: 0.2.0-unified.16.236
+name: Messenger
+version: 0.2.0-unified.16.237
 type: service
 category: app
 summary: Encrypted text conversations with your peers, inside Wizard.
