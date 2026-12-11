@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {networkDownText} = require('../static/unified.js');
-// Issue 544 (switch network-warnings): the bar in an open chat whose network stopped working for the account.
+// Issue 544: when a network stops working for the owner's account, that network's open chats show a bar.
 
 const providers = [
   {network: 'instagram', label: 'Instagram DMs', state: 'degraded'},
