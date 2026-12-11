@@ -81,7 +81,7 @@ class ContactsLink:
             raise EngineError('not_found', 'No such Contacts route', 404)
         target = self.target()
         if target is None:
-            raise EngineError('contacts_unavailable', 'Contacts is not connected to Messenger', 404)
+            raise EngineError('contacts_unavailable', 'Contacts is not connected to Messages', 404)
         base, key = target
         headers = {'Accept': 'application/json'}
         data = None
@@ -111,7 +111,7 @@ class ContactsLink:
         try:
             answer = json.loads(raw)
         except ValueError:
-            raise EngineError('contacts_unavailable', 'Contacts answered something Messenger could not read', 502) from None
+            raise EngineError('contacts_unavailable', 'Contacts answered something Messages could not read', 502) from None
         if not isinstance(answer, dict):
-            raise EngineError('contacts_unavailable', 'Contacts answered something Messenger could not read', 502)
+            raise EngineError('contacts_unavailable', 'Contacts answered something Messages could not read', 502)
         return answer

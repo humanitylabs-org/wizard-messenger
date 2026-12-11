@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                                          caller[1]['name'] if caller[0] == 'agent' else None)
         if not allowed:
             code = 'agent_access_off' if self._caller_mode(caller) == 'no_access' else 'agent_permission_denied'
-            raise EngineError(code, 'This action is not allowed by the owner’s Messenger agent policy.', 403)
+            raise EngineError(code, 'This action is not allowed by the owner’s Messages agent policy.', 403)
     def _body(self):
         if self.headers.get('Transfer-Encoding'):
             raise EngineError('invalid_request','Chunked bodies are not supported',400)
@@ -250,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(getattr(e,'offset',None),int): data['error']['offset']=e.offset  # issue 524: where an upload resumes
         except Exception:
             self.close_connection=True
-            status,data=500,{'ok':False,'error':{'code':'internal_error','message':'Messenger could not complete the request'}}
+            status,data=500,{'ok':False,'error':{'code':'internal_error','message':'Messages could not complete the request'}}
         if status is None: return  # response already streamed (media)
         try: self._reply(status,data)
         except (BrokenPipeError,ConnectionResetError): pass

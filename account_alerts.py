@@ -29,14 +29,14 @@ def refused_note(network, since):
     name = network_name(network)
     return {'key': 'account:%s:refused:%s' % (network, since), 'chat': None, 'home': True,
             'title': '%s isn\'t working' % name, 'priority': 'high',
-            'message': '%s is refusing your account. Open %s to unlock it, then reconnect in Messenger.' % (name, name)}
+            'message': '%s is refusing your account. Open %s to unlock it, then reconnect in Messages.' % (name, name)}
 
 
 def back_note(network, at):
     name = network_name(network)
     return {'key': 'account:%s:back:%s' % (network, at), 'chat': None, 'home': True,
             'title': '%s works again' % name, 'priority': 'default',
-            'message': 'Messenger can send and receive your %s messages again.' % name}
+            'message': 'Messages can send and receive your %s messages again.' % name}
 
 
 def told(store):

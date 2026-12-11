@@ -24,11 +24,11 @@ for (const code of ['origin_forbidden', 'csrf_forbidden', 'engine_start_failed',
   assert.doesNotMatch(text, /reachable/, code);
 }
 // An answer with no words of its own names its code, so a screenshot tells what happened.
-assert.equal(friendly(new APIError('something_new', 500)), "Messenger couldn't finish this. Try again. (something_new)");
-assert.equal(friendly(new APIError('<b>x</b> y', 500)), "Messenger couldn't finish this. Try again. (bxby)");
+assert.equal(friendly(new APIError('something_new', 500)), "Messages couldn't finish this. Try again. (something_new)");
+assert.equal(friendly(new APIError('<b>x</b> y', 500)), "Messages couldn't finish this. Try again. (bxby)");
 // Only a request that never reached Messenger (fetch's TypeError) is about reaching the Wizard.
 assert.equal(friendly(vm.runInContext("new TypeError('Failed to fetch')", context)), reachable);
 // Codes that already had words keep them.
-assert.equal(friendly(new APIError('marmot_operation_failed', 502)), "Messenger couldn't reach its chat servers. Check this Wizard's internet connection and try again.");
+assert.equal(friendly(new APIError('marmot_operation_failed', 502)), "Messages couldn't reach its chat servers. Check this Wizard's internet connection and try again.");
 assert.equal(friendly(new APIError('vault_unlock_failed', 401)), "That passphrase isn't right.");
 console.log('ok test_setup_error_words');

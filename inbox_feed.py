@@ -29,7 +29,7 @@ REPLY_MAX = 16384
 ACTIONS = [
     {'id': 'reply', 'label': 'Reply', 'input': True},
     {'id': 'draft', 'label': 'Draft me a reply',
-     'ask': 'Draft a reply to this Messenger chat for me to review in Messenger. Do not send it.'},
+     'ask': 'Draft a reply to this Messages chat for me to review in Messages. Do not send it.'},
     {'id': 'read', 'label': 'Mark as read'},
 ]
 # Same labels the Inbox rows show (snippet() in static/unified.js).

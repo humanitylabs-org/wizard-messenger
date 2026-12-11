@@ -1,5 +1,5 @@
 {
-  "name": "Messenger",
+  "name": "Messages",
   "id": "messenger",
   "wizard_type": "service",
   "available": true,
@@ -30,7 +30,7 @@
       "label": "Integration capability",
       "env_variable": "MESSENGER_API_TOKEN",
       "required": true,
-      "hint": "Your Wizard generates this application-only capability. Use at least 32 characters; it is never pasted into the Messenger screen."
+      "hint": "Your Wizard generates this application-only capability. Use at least 32 characters; it is never pasted into the Messages screen."
     },
     {
       "type": "text",
@@ -38,7 +38,7 @@
       "env_variable": "MESSENGER_ALLOWED_ORIGINS",
       "required": false,
       "default": "",
-      "hint": "Leave empty: Messenger accepts browser writes only from the address it is opened on. Add exact origins, comma-separated, only if your proxy rewrites the Host header."
+      "hint": "Leave empty: Messages accepts browser writes only from the address it is opened on. Add exact origins, comma-separated, only if your proxy rewrites the Host header."
     },
     {
       "type": "text",

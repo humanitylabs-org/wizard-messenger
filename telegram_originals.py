@@ -95,7 +95,7 @@ def _bridge(inbox):
         except EngineError:
             pass
     if not inbox.telegram_configured():
-        _fail('telegram_not_configured', 'Telegram is not connected on this Messenger', 409)
+        _fail('telegram_not_configured', 'Telegram is not connected on this Messages app', 409)
     return inbox.bridge, inbox.keys()['provisioning']
 
 
@@ -119,7 +119,7 @@ def _answer(error) -> NoReturn:
         _fail('telegram_not_connected', 'Telegram is not connected. Connect it again to open this file.', 409)
     if error.code == 404:
         # A bridge without the route (an older image).
-        _fail('original_unsupported', 'This Messenger cannot open old Telegram files yet. Update it and try again.', 409)
+        _fail('original_unsupported', 'This Messages app cannot open old Telegram files yet. Update it and try again.', 409)
     _fail('upstream_unavailable', 'Telegram did not answer. Try again.', 503)
 
 

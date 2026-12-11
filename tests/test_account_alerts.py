@@ -52,7 +52,7 @@ class AccountAlerts(unittest.TestCase):
         self.check()
         self.assertEqual([(n['title'], n['message'], n['priority']) for n in self.posted], [(
             "Instagram isn't working",
-            'Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messenger.', 'high')])
+            'Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messages.', 'high')])
         self.check(); self.check()
         self.assertEqual(len(self.posted), 1)  # still refused: no repeat
         # A restart (a new inbox on the same data) remembers it was told.
@@ -75,7 +75,7 @@ class AccountAlerts(unittest.TestCase):
         notifier.close()
         self.assertEqual(sent, [{'title': "Instagram isn't working", 'priority': 'high', 'app': 'messenger',
                                  'message': 'Instagram is refusing your account. Open Instagram to unlock it, then '
-                                            'reconnect in Messenger.',
+                                            'reconnect in Messages.',
                                  'link': 'https://box.example.ts.net/messenger/'}])
 
     def test_the_background_loop_runs_it(self):

@@ -18,7 +18,7 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
     await page.route('https://messenger.test/**', async route => {
       const url = new URL(route.request().url()), p = url.pathname.slice(1);
       const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
-      const err = (status, code) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify({ok: false, error: {code, message: 'Enter your passphrase to open Messenger'}})});
+      const err = (status, code) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify({ok: false, error: {code, message: 'Enter your passphrase to open Messages'}})});
       if (p === 'api/view/trusted-owner') return ok({enabled: true, remembered: true}); // key held: a refusal can only be a restart
       if (p === 'api/view/session') {
         sessions++;
@@ -48,7 +48,7 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
     // Force a fresh snapshot as the shell would on focus.
     await page.evaluate(() => document.getElementById('reconnect').click());
     if (scenario === 'never-recovers') {
-      await page.getByText("Messenger couldn't open your messages. Tap Try again.").waitFor({timeout: 120000});
+      await page.getByText("Messages couldn't open your messages. Tap Try again.").waitFor({timeout: 120000});
       assert.equal(await page.locator('#reconnect').isVisible(), true);
       // The card is never a dead end: Messenger keeps asking by itself, so once the server answers again the inbox
       // returns with no tap (Miguel, 30 Oct 2026).

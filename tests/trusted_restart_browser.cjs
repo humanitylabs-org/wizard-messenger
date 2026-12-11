@@ -4,7 +4,7 @@
 //  2. Reload during a burst of transient 502/503s on trusted-owner, session, status and list calls: inbox appears.
 //  3. Every server session forgotten (expiry/eviction): the next read re-opens a session silently.
 //  4. A longer outage while the shell keeps refocusing the window: recovers by itself once Messenger is back.
-// At no point may a passphrase box or "Unlock Messenger" appear; the "Couldn't reach" card must not stick.
+// At no point may a passphrase box or "Unlock Messages" appear; the "Couldn't reach" card must not stick.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
 const url = process.env.FIXTURE_URL;
@@ -58,7 +58,7 @@ const fixture = (p) => fetch(url + p, {method: 'POST'}).then(r => r.text());
 
   clearInterval(watch);
   assert.equal(seen.passphrase, false, 'no passphrase box on a trusted Wizard');
-  assert.equal(seen.unlock, false, 'never "Unlock Messenger"');
+  assert.equal(seen.unlock, false, 'never "Unlock Messages"');
   assert.deepEqual(errors, []);
   await page.screenshot({path: (process.env.EVIDENCE_DIR || '/home/oscar/.hermes/cache/scratch') + '/trusted-restart-recovered.png'});
   await browser.close();

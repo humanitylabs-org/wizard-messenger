@@ -16,7 +16,7 @@ CONTRACT = 'wizard.app-switches/1'
 
 SWITCHES = (
     {'id': 'photo-timings', 'name': 'Photo timings',
-     'description': 'Messenger measures how fast photos appear (box ready on arrival, thumbnail, tap to picture, black '
+     'description': 'Messages measures how fast photos appear (box ready on arrival, thumbnail, tap to picture, black '
                     'frames) per network and shows the numbers in Settings. Only times and sizes, never content.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#168']},
@@ -33,9 +33,9 @@ SWITCHES = (
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#521']},
     {'id': 'lean-backups', 'name': 'Faster updates',
-     'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again (its photo and video '
+     'description': 'Messages tells your Wizard which of its folders only hold copies it can make again (its photo and video '
                     'cache and the chat server\'s thumbnails), so backups leave them out, including the one taken '
-                    'before every update. Updates keep Messenger offline for a shorter time and backups get smaller. '
+                    'before every update. Updates keep Messages offline for a shorter time and backups get smaller. '
                     'After restoring a backup, older photos load once more from where they came from.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#563']},

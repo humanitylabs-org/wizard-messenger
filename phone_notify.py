@@ -100,7 +100,7 @@ def message_note(store, message_id, now_ms=None):
         # Issue 637: a message LINE's bridge couldn't decrypt is no news by itself; signin_alerts tells the owner once.
         return {'key': row['id'], 'locked': row['network']}
     text = preview(dict(row, status_chat=False))
-    return {'key': row['id'], 'chat': row['person_id'], 'title': clip(row['display_name'] or 'Messenger', TITLE_MAX),
+    return {'key': row['id'], 'chat': row['person_id'], 'title': clip(row['display_name'] or 'Messages', TITLE_MAX),
             'message': clip(text, TEXT_MAX) or 'New message', 'priority': 'default'}
 
 

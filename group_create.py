@@ -49,7 +49,7 @@ def _state(inbox):
 
 def _require_connectors(inbox):
     if getattr(inbox, 'connectors', None) is None:
-        _fail('unsupported_network', 'New groups need the connected networks of this Messenger', 409)
+        _fail('unsupported_network', 'New groups need the connected networks of this Messages app', 409)
 
 
 def default_name(names, limit=100):

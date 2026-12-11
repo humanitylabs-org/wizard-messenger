@@ -1,6 +1,6 @@
 // Issue 439: Messenger opened while an automatic App Store update has its containers down. The App Manager's
 // GET /wizard-os-home/store-install/_app-updates lists it in `running`. The page shows one steady
-// "Messenger is updating · back in a moment" screen with the spinner (no flip back to "Opening your messages…", no
+// "Messages is updating · back in a moment" screen with the spinner (no flip back to "Opening your messages…", no
 // Try again card, also for a gateway 404), and opens by itself once Messenger answers again.
 // Static view only, every API answered by route fixtures:
 //   PLAYWRIGHT_MODULE=... node tests/update_screen_browser.cjs [outdir]   (STATIC_DIR=<main>/static BEFORE=1 for the before shot)
@@ -59,7 +59,7 @@ async function scenario(browser, {down, updating, openFirst = false, seconds = 1
     const late = r.seen.slice(Math.floor(r.seen.length / 4));   // after the first boot attempt
     console.log(down, JSON.stringify({texts: [...new Set(r.seen.map(s => s.text))], opened: r.opened, asked: r.asked}));
     if (process.env.BEFORE) continue;
-    assert.ok(late.every(s => s.gate && s.text === 'Messenger is updating · back in a moment'), `${down}: one steady updating line`);
+    assert.ok(late.every(s => s.gate && s.text === 'Messages is updating · back in a moment'), `${down}: one steady updating line`);
     assert.ok(late.every(s => s.spinner), `${down}: the spinner stays on while it waits`);
     assert.ok(!r.seen.some(s => s.retry), `${down}: never the Try again card`);
     assert.ok(r.opened !== null && r.opened < 7, `${down}: opens by itself within seconds of Messenger answering`);
@@ -68,7 +68,7 @@ async function scenario(browser, {down, updating, openFirst = false, seconds = 1
   const open = await scenario(browser, {down: '502', updating: true, openFirst: true, shot: shot('updating-while-open.png')});
   console.log('open-first', JSON.stringify({texts: [...new Set(open.seen.map(s => s.text))], opened: open.opened}));
   if (!process.env.BEFORE) {
-    assert.ok(open.seen.slice(-50).every(s => s.text === 'Messenger is updating · back in a moment'), 'an open Messenger says it is updating too');
+    assert.ok(open.seen.slice(-50).every(s => s.text === 'Messages is updating · back in a moment'), 'an open Messenger says it is updating too');
     assert.ok(open.opened !== null, 'and comes back by itself');
   }
   // A plain restart (no update running) keeps one steady restarting line, never the updating words.
@@ -76,7 +76,7 @@ async function scenario(browser, {down, updating, openFirst = false, seconds = 1
   const late = restart.seen.slice(Math.floor(restart.seen.length / 4));
   console.log('restart', JSON.stringify({texts: [...new Set(restart.seen.map(s => s.text))], opened: restart.opened}));
   if (!process.env.BEFORE) {
-    assert.ok(late.every(s => s.text === 'Messenger is restarting. Reconnecting…' && s.spinner), 'a restart keeps one steady line with the spinner');
+    assert.ok(late.every(s => s.text === 'Messages is restarting. Reconnecting…' && s.spinner), 'a restart keeps one steady line with the spinner');
     assert.ok(!restart.seen.some(s => /updating/.test(s.text)), 'a restart never says updating');
   }
   await browser.close();

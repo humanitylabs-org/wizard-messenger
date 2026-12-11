@@ -52,7 +52,7 @@ class BrowserAuth:
     def ticket(self,bootstrap=False):
         with self.lock:
             self._clean()
-            if len(self.tickets)>=256: raise EngineError('session_limit','Please try opening Messenger again shortly',429)
+            if len(self.tickets)>=256: raise EngineError('session_limit','Please try opening Messages again shortly',429)
             token=secrets.token_urlsafe(32)
             self.tickets[hashlib.sha256(token.encode()).hexdigest()]={'expires':time.time()+(7*24*3600 if bootstrap else 300),'bootstrap':bootstrap}
             self._save()
@@ -62,12 +62,12 @@ class BrowserAuth:
             self._clean()
             if ticket is not None:
                 if not isinstance(ticket,str) or len(ticket)>128:
-                    raise EngineError('invalid_view_ticket','Open Messenger from Wizard again',401)
+                    raise EngineError('invalid_view_ticket','Open Messages from Wizard again',401)
                 key=hashlib.sha256(ticket.encode()).hexdigest()
                 issued=self.tickets.pop(key,None)
                 if issued is None or (isinstance(issued,dict) and issued.get('bootstrap') and not allow_bootstrap):
                     self._save()
-                    raise EngineError('invalid_view_ticket','Open Messenger from Wizard again',401)
+                    raise EngineError('invalid_view_ticket','Open Messages from Wizard again',401)
             # A full table drops its oldest sessions instead of refusing a new one: a refusal here locked the
             # owner out (every new browser, private window or lost cookie adds one and they live 30 days).
             while len(self.sessions)>=256:
@@ -124,7 +124,7 @@ class BrowserAuth:
                     raise EngineError('login_rate_limited','Please wait a minute before trying again',429)
                 self.login_attempts.append(now)
             if not self.credential:
-                raise EngineError('initial_setup_required','Open Messenger from Wizard to create your address',401)
+                raise EngineError('initial_setup_required','Open Messages from Wizard to create your address',401)
             digest=self._digest(password,self.credential['salt'])
             if not hmac.compare_digest(digest,self.credential['digest']):
                 raise EngineError('vault_unlock_failed','That passphrase is not right',401)
@@ -483,7 +483,7 @@ class ViewHandler(Handler):
         wait for the view (it keeps \"Opening\" and retries), never a passphrase box."""
         try: return box_setup(self.service)
         except EngineError as e:
-            raise EngineError('box_setting_up','Messenger is getting ready on this Wizard',503) from None
+            raise EngineError('box_setting_up','Messages is getting ready on this Wizard',503) from None
     def _front_door(self):
         """Issue 667: True when this request is the owner coming in through Wizard's front door (front_door.py)."""
         import front_door
@@ -517,10 +517,10 @@ class ViewHandler(Handler):
         if method!='POST': raise EngineError('not_found','No such view route',404)
         body=self._body(); action=body.get('action'); passphrase=body.get('passphrase')
         if not box_mode(self.service) or not box.exists():
-            raise EngineError('passphrase_lock_unavailable','Messenger already uses its own passphrase on this Wizard',409)
+            raise EngineError('passphrase_lock_unavailable','Messages already uses its own passphrase on this Wizard',409)
         with self.service.setup_lock:
             if action=='on':
-                if box.locked(): raise EngineError('passphrase_lock_on','Messenger already has a passphrase',409)
+                if box.locked(): raise EngineError('passphrase_lock_on','Messages already has a passphrase',409)
                 kept=box.password()
                 self.service.auth.verify_password(kept)
                 box.lock_with(passphrase)
@@ -533,7 +533,7 @@ class ViewHandler(Handler):
         """Open the vault from the box-kept key (after a restart). Call under setup_lock."""
         password=self.service.box_key.password()
         if password is None:
-            raise EngineError('remembered_unlock_unavailable','Messenger could not read its key on this Wizard.',401)
+            raise EngineError('remembered_unlock_unavailable','Messages could not read its key on this Wizard.',401)
         self.service.auth.verify_password(password)
         if self.service.engine.status().get('state')!='ready':
             self.service.engine.setup({'action':'unlock','vault_password':password})
@@ -554,7 +554,7 @@ class ViewHandler(Handler):
             self._trusted_owner()
         self._origin(required=self.command in ['POST','DELETE','PUT','PATCH'])
         session=self._session()
-        if session is None: raise EngineError('unauthorized','Open Messenger from Wizard to reconnect',401)
+        if session is None: raise EngineError('unauthorized','Open Messages from Wizard to reconnect',401)
         if session.get('setup_only') and urlsplit(self.path).path == '/api/setup':
             if not session.get('owner_enrollment') or self.service.auth.credential:
                 raise EngineError('owner_unlock_required', 'Use an independently issued owner enrollment link or unlock with your passphrase', 403)
@@ -563,7 +563,7 @@ class ViewHandler(Handler):
         if self.command in ['POST','DELETE','PUT','PATCH']:
             supplied=self.headers.get('X-Messenger-CSRF','')
             if not hmac.compare_digest(supplied.encode(),session['csrf'].encode()):
-                raise EngineError('csrf_forbidden','Reopen Messenger before trying again',403)
+                raise EngineError('csrf_forbidden','Reopen Messages before trying again',403)
     def _cookie(self,token):
         self._cookie_token=token
         secure='; Secure' if self.service.cookie_secure else ''
@@ -658,7 +658,7 @@ class ViewHandler(Handler):
         return None
     def _passkey(self,method,path):
         # Fingerprint/face unlock: opens a browser session only; never the encrypted vault.
-        if self.headers.get('Authorization'): raise EngineError('owner_only','Fingerprint unlock is set up from the Messenger screen',403)
+        if self.headers.get('Authorization'): raise EngineError('owner_only','Fingerprint unlock is set up from the Messages screen',403)
         self._origin(required=method!='GET')
         origin=self.headers.get('Origin') or ''; rp=urlsplit(origin).hostname or ''
         keys=self.service.passkeys
@@ -671,11 +671,11 @@ class ViewHandler(Handler):
                     keys.unlock(self._body(),rp,origin)
                     if self.service.engine.status().get('state')!='ready':
                         # Locked vault (restart or Lock): only the passphrase reopens it.
-                        raise EngineError('passkey_vault_locked','Type your passphrase once: Messenger restarted or was locked.',401)
+                        raise EngineError('passkey_vault_locked','Type your passphrase once: Messages restarted or was locked.',401)
                 token,session=self.service.auth.create(); self.pending_cookie=self._cookie(token)
                 return self._session_result(session,status=self.service.engine.status())
             self._authorize()
-            if self._session() is None: raise EngineError('owner_only','Fingerprint unlock is set up from the Messenger screen',403)
+            if self._session() is None: raise EngineError('owner_only','Fingerprint unlock is set up from the Messages screen',403)
             if path=='/api/view/passkey/register-options' and method=='POST': return 200,{'ok':True,'result':keys.register_options(rp)}
             if path=='/api/view/passkey/register' and method=='POST':
                 body=self._body(); return 200,{'ok':True,'result':keys.register(body,rp,origin,body.get('label',''))}
@@ -728,7 +728,7 @@ class ViewHandler(Handler):
         # Wizard OS inbox feed (inbox_feed.py): owner only, never a bearer; errors in the feed contract's shape.
         try:
             if self.headers.get('Authorization'):
-                raise EngineError('owner_only','Only the owner can use the Messenger inbox feed',403)
+                raise EngineError('owner_only','Only the owner can use the Messages inbox feed',403)
             if self.service.trusted_owner.enabled:
                 # The authenticated Wizard ingress proves the owner on every request: the same proof that opens a
                 # view session. Writes still need an allowed Origin (never cross-site) and a JSON body.
@@ -791,7 +791,7 @@ class ViewHandler(Handler):
         answer; it replaces the Messenger CSRF token, which the Tracker page does not hold. Errors are {"error": ...}."""
         try:
             if self.headers.get('Authorization') or self.headers.get('X-Wizard-Grant'):
-                raise EngineError('owner_only','Only the owner can change Messenger switches',403)
+                raise EngineError('owner_only','Only the owner can change Messages switches',403)
             # With Wizard owner access on, the platform's signed owner proof IS the owner: no Messenger session or
             # unlock is needed to read or flip a switch (they hold no secrets). That is how the App Manager flips
             # them server-side for the Tracker's Try it, the same from every browser (wizard.app-switches/1).
@@ -801,7 +801,7 @@ class ViewHandler(Handler):
             self._origin(required=method!='GET')
             if not proven:
                 session=self._session()
-                if session is None: raise EngineError('unauthorized','Open Messenger from Wizard to reconnect',401)
+                if session is None: raise EngineError('unauthorized','Open Messages from Wizard to reconnect',401)
                 if session.get('setup_only'): raise EngineError('owner_unlock_required','Finish setup or unlock with your passphrase first',403)
             if method=='GET' and not feedback: return 200,self.service.switches.listing()
             if method!='POST': raise EngineError('method_not_allowed','Use GET or POST',405)
@@ -845,7 +845,7 @@ class ViewHandler(Handler):
             self._origin(required=method!='GET')
             if not proven:
                 session=self._session()
-                if session is None: raise EngineError('unauthorized','Open Messenger from Wizard to reconnect',401)
+                if session is None: raise EngineError('unauthorized','Open Messages from Wizard to reconnect',401)
                 if session.get('setup_only'): raise EngineError('owner_unlock_required','Finish setup or unlock with your passphrase first',403)
             if method=='POST':
                 if self.headers.get('X-Wizard-Agent-Level')!='1':
@@ -891,7 +891,7 @@ class ViewHandler(Handler):
                 self.path=step; self.pending_cookie=None
                 try: status,data=self._dispatch('GET')
                 except EngineError as e: status,data=e.status,{'ok':False,'error':{'code':e.code,'message':e.message}}
-                except Exception: status,data=500,{'ok':False,'error':{'code':'internal_error','message':'Messenger could not complete the request'}}
+                except Exception: status,data=500,{'ok':False,'error':{'code':'internal_error','message':'Messages could not complete the request'}}
                 if status is None: break  # never a streamed answer on these routes; stop rather than guess
                 if self.pending_cookie:
                     cookie=self.pending_cookie; self._boot_token=self._cookie_token
@@ -1040,7 +1040,7 @@ class ViewHandler(Handler):
         if path == '/api/view/telegram/application':
             # Initial app keys are private owner settings, not agent capabilities.
             if self.headers.get('Authorization'):
-                raise EngineError('owner_only', 'Only the owner can set up Telegram from Messenger.', 403)
+                raise EngineError('owner_only', 'Only the owner can set up Telegram from Messages.', 403)
             self._authorize()
             if self.service.remote_required or self.service.remote_authority.endpoint:
                 raise EngineError('owner_only', 'Configure Telegram on the trusted owner service.', 403)
@@ -1048,7 +1048,7 @@ class ViewHandler(Handler):
                 raise EngineError('not_found', 'No such Telegram setup route', 404)
             data = getattr(self.service.engine, 'data', None)
             if not data or self.service.unified is None:
-                raise EngineError('telegram_plumbing_unavailable', 'Telegram is not installed on this Messenger.', 503)
+                raise EngineError('telegram_plumbing_unavailable', 'Telegram is not installed on this Messages app.', 503)
             from telegram_application import configure_application
             body = self._body()
             with self.service.setup_lock:
@@ -1057,7 +1057,7 @@ class ViewHandler(Handler):
         if path.startswith('/api/view/contacts/'):
             # The view's link to the Contacts app in a sandboxed window (contacts_link.py, wizard-os issue 133).
             # Owner-only: the signed-in browser session with Origin + CSRF on writes. Bearers never.
-            if self.headers.get('Authorization'): raise EngineError('owner_only','Only the owner can use Contacts from Messenger',403)
+            if self.headers.get('Authorization'): raise EngineError('owner_only','Only the owner can use Contacts from Messages',403)
             self._authorize()
             link=getattr(self.service,'contacts_link',None)
             if link is None:
@@ -1066,14 +1066,14 @@ class ViewHandler(Handler):
             return 200,{'ok':True,'result':link.call(method,path[len('/api/view/contacts/'):],self._body() if method=='POST' else None)}
         if path=='/api/view/agent-access':
             # Owner-only: a browser session with CSRF, never the machine key.
-            if self.headers.get('Authorization'): raise EngineError('owner_only','Only the owner can change agent access, from the Messenger view',403)
+            if self.headers.get('Authorization'): raise EngineError('owner_only','Only the owner can change agent access, from the Messages view',403)
             self._authorize()
             if method=='GET': return 200,{'ok':True,'result':self.service.agent_access.state()}
             if method=='POST': return 200,{'ok':True,'result':self.service.agent_access.configure(self._body())}
             raise EngineError('not_found','No such view route',404)
         if path == '/api/view/agents' or path.startswith('/api/view/agents/'):
             # Owner-only: the signed-in browser session with Origin + CSRF. Bearers never.
-            if self.headers.get('Authorization'): raise EngineError('owner_only','Only the owner can manage agents, from the Messenger view',403)
+            if self.headers.get('Authorization'): raise EngineError('owner_only','Only the owner can manage agents, from the Messages view',403)
             self._authorize()
             return 200,{'ok':True,'result':self._agents(method,path)}
         if path == '/api/drafts' or path.startswith('/api/drafts/'):
@@ -1128,7 +1128,7 @@ class ViewHandler(Handler):
                 if (self.headers.get('Authorization') or first_setup_needs_link(self.service) or self.service.box_key.exists()
                         or not (current and current.get('setup_only') and current.get('owner_enrollment'))
                         or not self._box_setup_door()):
-                    raise EngineError('owner_only','Only a new Messenger keeps its key on this Wizard',403)
+                    raise EngineError('owner_only','Only a new Messages app keeps its key on this Wizard',403)
                 box_remember=True
             elif body.get('remember_wizard') is True:
                 self._trusted_owner()
@@ -1147,9 +1147,9 @@ class ViewHandler(Handler):
                 self._origin(required=True)
                 ticket=self._body().get('ticket')
                 if not isinstance(ticket,str) or not ticket:
-                    raise EngineError('invalid_view_ticket','Open Messenger from Wizard again',401)
+                    raise EngineError('invalid_view_ticket','Open Messages from Wizard again',401)
                 if self.service.engine.status().get('account_configured',False) or self.service.auth.credential:
-                    raise EngineError('session_unlock_required', 'Enter your passphrase to open Messenger', 401)
+                    raise EngineError('session_unlock_required', 'Enter your passphrase to open Messages', 401)
                 token,session=self.service.auth.create(ticket,allow_bootstrap=True)
                 self.pending_cookie=self._cookie(token)
             elif method=='GET':
@@ -1159,7 +1159,7 @@ class ViewHandler(Handler):
                     with self.service.setup_lock:
                         if not self.service.auth.credential:
                             if self.service.engine.status().get('account_configured',False):
-                                raise EngineError('setup_link_required','Finish the existing Messenger enrollment first',401)
+                                raise EngineError('setup_link_required','Finish the existing Messages enrollment first',401)
                             # A fresh install (issue 148): the owner edge's proof is the owner's Wizard sign-in, the
                             # same trust a setup link carries. Give a setup-only session that can only create the
                             # first address. No ticket is minted and nothing is created until the owner submits.
@@ -1187,7 +1187,7 @@ class ViewHandler(Handler):
                     current=self._session()
                     if current is None or current.get('setup_only'):
                         if not self._front_door() and not (not (self.service.box_key.claimed() or self.service.auth.opened()) and self._box_setup_door()):
-                            raise EngineError('device_not_signed_in','Open Messenger from your Wizard',401)
+                            raise EngineError('device_not_signed_in','Open Messages from your Wizard',401)
                         self._origin()
                         with self.service.setup_lock:
                             self._box_unlock()
@@ -1208,7 +1208,7 @@ class ViewHandler(Handler):
                         self.service.engine.setup({'action':'unlock','vault_password':password})
                 if not self.headers.get('Authorization') and self._session() is None:
                     if self.service.auth.credential:
-                        raise EngineError('session_unlock_required','Enter your passphrase to open Messenger',401)
+                        raise EngineError('session_unlock_required','Enter your passphrase to open Messages',401)
                     if not self.service.engine.status().get('account_configured',False):
                         if not first_setup_needs_link(self.service):
                             # A fresh install on a Wizard without the platform owner proof (issue 214): nothing
@@ -1218,16 +1218,16 @@ class ViewHandler(Handler):
                             self._origin()
                             with self.service.setup_lock:
                                 if self.service.auth.credential or self.service.engine.status().get('account_configured',False):
-                                    raise EngineError('session_unlock_required','Enter your passphrase to open Messenger',401)
+                                    raise EngineError('session_unlock_required','Enter your passphrase to open Messages',401)
                                 token,session=self.service.auth.create(owner_setup=True)
                                 self.pending_cookie=self._cookie(token)
                             return self._session_result(session)
                         # An operator chose setup links (MESSENGER_PROVISION_OWNER_ENROLLMENT): only that link starts setup.
-                        raise EngineError('setup_link_required','Ask your Wizard for your Messenger setup link',401)
+                        raise EngineError('setup_link_required','Ask your Wizard for your Messages setup link',401)
                 self._authorize()
                 session=self._session()
                 if session is None:
-                    raise EngineError('session_unlock_required', 'Enter your passphrase to open Messenger', 401)
+                    raise EngineError('session_unlock_required', 'Enter your passphrase to open Messages', 401)
                 token=self._session_token()
                 if token and not self.headers.get('Authorization') and self.service.auth.renew(token):
                     self.pending_cookie=self._cookie(token)
@@ -1242,7 +1242,7 @@ class ViewHandler(Handler):
             if not self.headers.get('Authorization') and box_mode(self.service): self._box_setup_now()
             self._authorize(); payload=self._body()
             if payload.get('action')=='import':
-                raise EngineError('unsupported_action','Use a new dedicated Messenger address in this release',400)
+                raise EngineError('unsupported_action','Use a new dedicated Messages address in this release',400)
             action=payload.get('action'); password=payload.get('vault_password')
             if action=='unlock' and not self.headers.get('Authorization') and box_locked(self.service):
                 with self.service.setup_lock: password=self._typed_unlock(password)
@@ -1272,7 +1272,7 @@ class ViewHandler(Handler):
                 if proved:
                     self.service.auth.remember_password(password)
                 elif not self.service.auth.credential:
-                    raise EngineError('relock_required','Lock and unlock Messenger once to confirm its passphrase',409)
+                    raise EngineError('relock_required','Lock and unlock Messages once to confirm its passphrase',409)
             # Setup-link cookies never become unlocked owner sessions. The owner
             # must prove the newly established passphrase through /view/unlock.
             return 200,{'ok':True,'result':result}
@@ -1302,7 +1302,7 @@ class ViewHandler(Handler):
                 if not hmac.compare_digest(self.headers['Authorization'].encode(), ('Bearer '+self.service.token).encode()):
                     raise EngineError('unauthorized', 'Invalid capability', 401)
             source=self.service.static_root/allowed[path]
-            if not source.is_file(): raise EngineError('not_found','Messenger view is not available',404)
+            if not source.is_file(): raise EngineError('not_found','Messages view is not available',404)
             body,packed,version=static_asset(source)
             mime=mimetypes.guess_type(source.name)[0] or 'application/octet-stream'
             if mime.startswith('text/') or mime in ['application/javascript','application/json']: mime+='; charset=utf-8'
@@ -1334,7 +1334,7 @@ class ViewHandler(Handler):
             self._headers(200,body,mime,csp,cache,extra)
         except EngineError as e: self._reply(e.status,{'ok':False,'error':{'code':e.code,'message':e.message}})
         except (BrokenPipeError,ConnectionResetError): pass
-        except OSError: self._reply(500,{'ok':False,'error':{'code':'view_unavailable','message':'Could not load Messenger'}})
+        except OSError: self._reply(500,{'ok':False,'error':{'code':'view_unavailable','message':'Could not load Messages'}})
 
 def keep_unlocked(service, interval=60):
     """Trusted-owner installs have no Messenger password: Wizard sign-in is the lock.

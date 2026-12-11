@@ -572,7 +572,7 @@ class BrowserSignIn:
                     else:
                         sess = Session(network, width, height, False)
                 except (OSError, ValueError, KeyError):
-                    fail('browser_unavailable', 'The sign-in browser is not reachable. Restart Messenger and try again.', 503)
+                    fail('browser_unavailable', 'The sign-in browser is not reachable. Restart Messages and try again.', 503)
                 self.sessions[sess.id] = sess
             return {'id': sess.id, 'title': (NETWORKS.get(network) or {'title': GENERIC.get(network, ('', network))[1]})['title']}
         if len(suffix) == 2:

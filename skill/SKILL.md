@@ -1,11 +1,11 @@
 ---
 name: messenger
-description: Use when opening Messenger or checking its account and connection status.
+description: Use when opening Messages (app id messenger) or checking its account and connection status.
 ---
 
-# Messenger
+# Messages
 
-Messenger is an installed Wizard container app. Its view opens through its `view.url` from the app registry; its APIs and MCP stay behind the box's authenticated app route. Do not install it as a host daemon or create a separate ad-hoc web service.
+Messages (app id `messenger`, formerly called Messenger) is an installed Wizard container app. Its view opens through its `view.url` from the app registry; its APIs and MCP stay behind the box's authenticated app route. Do not install it as a host daemon or create a separate ad-hoc web service.
 
 The integrated inbox supports personal Slack, Telegram, WhatsApp, LINE and Instagram using maintained open-source bridges, plus optional Signal and original Marmot DMs. Owner Settings offers No access (default), Read-only, Draft-only and Draft-and-send. Draft-only allows reads and local draft create/update, never provider writes or owner/admin changes; owner review/edit/click-send is separate. Login, passwords, codes and QR/PIN/MFA stay in the private UI, never chat. Stop on provider challenges. Configured/required independent authority never falls back locally. Account pairing and real delivery are not proven by bridge health. Unified history is plaintext on the box; provider privacy differs from native apps. Current host-admin Oscar is not confined just by installing the app: whole-agent restriction must remove alternate admin/tool/provider paths. The tested same-server scoped MCP runtime is in permission_runtime/; no separate physical server is inherently required. Never work around owner restrictions.
 

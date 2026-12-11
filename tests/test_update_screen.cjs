@@ -23,7 +23,7 @@ assert.equal(updatingNow({running: [null, {app: 5}]}, ids), false);
 
 // The boot loop uses it: an update keeps one steady screen with the spinner and never drops to the Try again card.
 const app = fs.readFileSync(path.join(__dirname, '..', 'static', 'app.js'), 'utf8');
-assert.match(app, /UPDATING_TEXT = 'Messenger is updating · back in a moment'/);
+assert.match(app, /UPDATING_TEXT = 'Messages is updating · back in a moment'/);
 assert.match(app, /fetch\('\/wizard-os-home\/store-install\/_app-updates'/);
 assert.match(app, /if \(updating \|\| bootTries <= 40\)/, 'an update never shows the Try again card');
 assert.match(app, /\(state\.retrying && state\.mode === 'opening'\)/, 'the spinner stays on between retries');

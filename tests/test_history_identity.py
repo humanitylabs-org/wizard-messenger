@@ -292,7 +292,7 @@ class DmLabelTests(Base):
         stored = inbox.store.identity('messenger', 'g1', 'Me Myself')  # what older releases stored
         inbox.marmot()
         person = inbox.store.person(stored['person_id'])
-        self.assertEqual(person['display_name'], 'Messenger contact')
+        self.assertEqual(person['display_name'], 'Messages contact')
         dm['members'][1]['display_name'] = 'James'
         inbox.marmot()
         self.assertEqual(inbox.store.person(person['id'])['display_name'], 'James')

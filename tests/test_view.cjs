@@ -310,7 +310,7 @@ test('DOM fixture: one-use ticket is removed and exchanged without token persist
 });
 test('DOM fixture: HTTP 401 presents Wizard reconnect, never a capability field',async()=>{
   const f=await fixture({respond:(url,opts,base)=>url==='api/view/session'?{httpError:401,code:'unauthorized'}:base(url,opts)});
-  assert.equal(f.e('gate-description').textContent,"Couldn't reach Messenger. Tap Try again.");assert.equal(f.e('workspace').hidden,true);assert.equal(f.e('setup-form').hidden,true);
+  assert.equal(f.e('gate-description').textContent,"Couldn't reach Messages. Tap Try again.");assert.equal(f.e('workspace').hidden,true);assert.equal(f.e('setup-form').hidden,true);
 });
 test('DOM fixture: setup match/minimum, CSRF body-only secret and first address sheet',async()=>{
   let created=false;
@@ -422,7 +422,7 @@ test('DOM fixture: lock clears visible messages and identity, without ending coo
     if(url.includes('/messages'))return {messages:[msg('a')],next_cursor:null};return base(url,opts);
   }});
   f.e('conversation-list').children[0].fire('click');await f.flush();f.e('my-address').fire('click');f.e('lock').fire('click');await f.flush();
-  assert.equal(f.e('workspace').hidden,true);assert.equal(f.e('gate-title').textContent,'Unlock Messenger');assert.equal(f.e('messages').textContent,'');assert.equal(f.e('public-address').textContent,'');
+  assert.equal(f.e('workspace').hidden,true);assert.equal(f.e('gate-title').textContent,'Unlock Messages');assert.equal(f.e('messages').textContent,'');assert.equal(f.e('public-address').textContent,'');
   await f.poll();assert.equal(f.calls.filter(c=>c.url==='api/view/session').length,1);
 });
 
@@ -432,7 +432,7 @@ test('DOM fixture: normal later opening uses passphrase session bootstrap, not a
     if(url==='api/view/unlock')return {csrf_token:'fixture-bootstrap-csrf',status:{state:'ready'}};
     return base(url,opts);
   }});
-  assert.equal(f.e('gate-title').textContent,'Unlock Messenger');assert.equal(f.e('name-label').hidden,true);assert.equal(f.e('confirm-label').hidden,true);
+  assert.equal(f.e('gate-title').textContent,'Unlock Messages');assert.equal(f.e('name-label').hidden,true);assert.equal(f.e('confirm-label').hidden,true);
   f.e('passphrase').value='fixture-bootstrap-passphrase';f.e('passphrase').fire('input');f.e('setup-form').fire('submit');await f.flush();
   const unlock=f.calls.find(c=>c.url==='api/view/unlock');assert.deepEqual(unlock.body,{vault_password:'fixture-bootstrap-passphrase'});assert.equal(unlock.opts.headers['X-Messenger-CSRF'],undefined);
   assert.equal(f.e('workspace').hidden,false);assert.equal(f.e('passphrase').value,'');assert.ok(![...f.saved.values()].join('').includes('fixture-bootstrap-passphrase'));
@@ -443,13 +443,13 @@ test('DOM fixture: a new account with no chats shows the empty state and Add con
 });
 test('DOM fixture: first open from the launcher without a setup link explains the next step',async()=>{
   const f=await fixture({respond:(url,opts,base)=>url==='api/view/session'?{httpError:401,code:'setup_link_required'}:base(url,opts)});
-  assert.equal(f.e('gate-title').textContent,'Messenger');assert.match(f.e('gate-description').textContent,/setup link/);
+  assert.equal(f.e('gate-title').textContent,'Messages');assert.match(f.e('gate-description').textContent,/setup link/);
   assert.equal(f.e('setup-form').hidden,true);assert.equal(f.e('reconnect').hidden,false);assert.equal(f.e('workspace').hidden,true);
 });
 test('DOM fixture: failed passphrase bootstrap remains Unlock, including HTTP401 failure',async()=>{
   const f=await fixture({respond:(url,opts,base)=>url==='api/view/session'?{httpError:401,code:'session_unlock_required'}:url==='api/view/unlock'?{httpError:401,code:'vault_unlock_failed'}:base(url,opts)});
   f.e('passphrase').value='fixture-bootstrap-wrong';f.e('passphrase').fire('input');f.e('setup-form').fire('submit');await f.flush();
-  assert.equal(f.e('gate-title').textContent,'Unlock Messenger');assert.equal(f.e('setup-error').textContent,"That passphrase isn't right.");assert.equal(f.e('passphrase').value,'');
+  assert.equal(f.e('gate-title').textContent,'Unlock Messages');assert.equal(f.e('setup-error').textContent,"That passphrase isn't right.");assert.equal(f.e('passphrase').value,'');
 });
 test('DOM fixture: NIP-05 resolver runs before contact save/invite, using exact returned public key',async()=>{
   const f=await fixture({respond:(url,opts,base)=>{

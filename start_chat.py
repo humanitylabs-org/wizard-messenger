@@ -93,7 +93,7 @@ def start(inbox, network, to):
     connectors = inbox.connectors
     status = connectors.status(network)
     if status.get('state') != 'connected':
-        _fail('network_not_connected', LABELS[network] + ' is not connected in Messenger', 409)
+        _fail('network_not_connected', LABELS[network] + ' is not connected in Messages', 409)
     target, name = resolve(connectors, network, ident)
     created = connectors.request(network, '/create_dm/' + quote(str(target), safe=''), 'POST', {})
     room = (created or {}).get('dm_room_mxid') if isinstance(created, dict) else None

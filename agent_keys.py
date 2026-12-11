@@ -152,7 +152,7 @@ if __name__ == '__main__':
     # Trusted local operator hook (inside the container). Prints the key once; the new agent
     # starts at No access, so this is never a grant. The owner picks the level in Messenger.
     import argparse
-    parser = argparse.ArgumentParser(description='Add or list Messenger agents')
+    parser = argparse.ArgumentParser(description='Add or list Messages agents')
     parser.add_argument('command', choices=['add', 'list'])
     parser.add_argument('--name', default='Agent')
     parser.add_argument('--data', default=os.environ.get('MESSENGER_DATA', '/data'))

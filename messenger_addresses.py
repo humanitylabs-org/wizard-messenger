@@ -43,7 +43,7 @@ def nprofile_encode(key, relays):
 
 def decode_address(value):
     if not isinstance(value,str) or not value or len(value)>4096 or value!=value.strip():
-        raise EngineError('invalid_address','Paste a public Messenger address',400)
+        raise EngineError('invalid_address','Paste a public Messages address',400)
     if value.startswith('nostr:'):
         value=value[6:]
     if HEX.fullmatch(value):
@@ -96,7 +96,7 @@ class PinnedHTTPS(http.client.HTTPSConnection):
         raise OSError('Address provider connection failed') from last
 
 def resolve(value):
-    if not isinstance(value,str): raise EngineError('invalid_address','Paste a public Messenger address',400)
+    if not isinstance(value,str): raise EngineError('invalid_address','Paste a public Messages address',400)
     if '@' not in value: return decode_address(value)
     if value!=value.strip() or value.count('@')!=1:
         raise EngineError('invalid_address','Invalid name@domain address',400)

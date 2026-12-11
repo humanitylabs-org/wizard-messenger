@@ -627,7 +627,7 @@ def webm_to_ogg(data):
             with open(out, 'rb') as f:
                 ogg = f.read()
         except FileNotFoundError:
-            fail('media_unsupported', 'This Messenger cannot prepare voice notes yet', 409)
+            fail('media_unsupported', 'This Messages app cannot prepare voice notes yet', 409)
         except (subprocess.SubprocessError, OSError):
             ogg = b''
     if ogg[:4] != b'OggS' or b'OpusHead' not in ogg[:200]:
@@ -655,7 +655,7 @@ def wav_to_opus(data):
         out = subprocess.run(['opusenc', '--quiet', '--speech', '--bitrate', '32', '-', '-'], input=data,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=True).stdout
     except FileNotFoundError:
-        fail('media_unsupported', 'This Messenger cannot prepare voice notes yet', 409)
+        fail('media_unsupported', 'This Messages app cannot prepare voice notes yet', 409)
     except (subprocess.SubprocessError, OSError):
         fail('invalid_upload', 'That voice note could not be read. Record it again.', 415)
     if out[:4] != b'OggS':
@@ -3212,7 +3212,7 @@ class UnifiedInbox:
             # The group name is chosen by whoever created the DM (often the recipient's
             # name, i.e. the owner's): it is only a fallback, and never the owner's own name.
             own_names = self.store.own_names() | {own.get('display_name')} - {None, ''}
-            label = next((n for n in (peer.get('display_name'), dm.get('name')) if not weak_label(n, own_names)), 'Messenger contact')
+            label = next((n for n in (peer.get('display_name'), dm.get('name')) if not weak_label(n, own_names)), 'Messages contact')
             identity = self.store.identity('messenger', dm['group_id'], label)
             self.import_marmot(identity, 50, live=True)
 
@@ -3937,7 +3937,7 @@ class UnifiedInbox:
         bridged = any(i['network'] in MATRIX_NETWORKS for i in person['identities'])
         marmot = any(i['network'] == 'messenger' for i in person['identities'])
         if not bridged and not marmot:
-            fail('media_unsupported', 'Photos, voice notes and files are not available on Messenger yet', 409)
+            fail('media_unsupported', 'Photos, voice notes and files are not available on Messages yet', 409)
         if kind == 'voice' and not bridged:
             fail('media_unsupported', 'Voice notes are not available in Wizard chats yet', 409)
         spool = data if isinstance(data, FileBody) else None
@@ -4668,7 +4668,7 @@ class UnifiedInbox:
         if not isinstance(key, str) or not key or len(key) > 32:
             fail('invalid_input', 'Choose a reaction')
         if message['network'] not in MATRIX_NETWORKS:
-            fail('unsupported', 'Reactions are not available on Messenger yet', 409)
+            fail('unsupported', 'Reactions are not available on Messages yet', 409)
         room = self.room(message['address'])
         with self.store.db() as db:
             mine = db.execute('SELECT event_id,key FROM reaction WHERE message_id=? AND outgoing=1', (message_id,)).fetchall()
@@ -4792,7 +4792,7 @@ class UnifiedInbox:
     def start_chat(self, network, to):
         """Issue 176: open an empty chat with a new contact. Nothing is sent."""
         if getattr(self, 'connectors', None) is None:
-            fail('unsupported_network', 'New chats need the connected networks of this Messenger', 409)
+            fail('unsupported_network', 'New chats need the connected networks of this Messages app', 409)
         import start_chat
         return start_chat.start(self, network, to)
 

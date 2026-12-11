@@ -44,7 +44,7 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
   // Reads now retry quietly with backoff inside api(), so a short burst of 502s may never need the "restarting" text;
   // when it does show, it is the Opening card's wording, never the Try again card (asserted above).
   assert.ok(!modes.some(m => /couldn't|Tap Try again/i.test(m.text)), 'never the Try again wording while waiting');
-  assert.doesNotMatch(fs.readFileSync(path.join(root, 'app.js'), 'utf8'), /Open Messenger from Wizard to reconnect/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'app.js'), 'utf8'), /Open Messages from Wizard to reconnect/);
   await browser.close();
   console.log('PASS boot_restart_browser');
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });
