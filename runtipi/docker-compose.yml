@@ -1,6 +1,6 @@
 services:
   unified-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-99f7222b4898240b316b4e1d3827fff540f522da@sha256:a7084f5bb204fc8ffdcaea220705987ad531d89a1171f8dcc5753b5930a329d0}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:9b1186bc7f27508861c978cfb0795fe2bfa85156294e62dc636125d082e6b1ea}
     user: "0:0"
     entrypoint: [python3, /app/unified_setup.py]
     read_only: true
@@ -19,7 +19,7 @@ services:
     labels:
       runtipi.managed: 'false'
   messenger:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-99f7222b4898240b316b4e1d3827fff540f522da@sha256:a7084f5bb204fc8ffdcaea220705987ad531d89a1171f8dcc5753b5930a329d0}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:9b1186bc7f27508861c978cfb0795fe2bfa85156294e62dc636125d082e6b1ea}
     read_only: true
     cap_drop: [ALL]
     user: "1000:1000"
@@ -45,7 +45,7 @@ services:
       MESSENGER_AGENT_INBOX_TOKEN: ${MESSENGER_AGENT_INBOX_TOKEN:-}
       MESSENGER_AGENT_SERVICE: ${MESSENGER_AGENT_SERVICE:-http://wizard-agent-service:8787}
       # Issue 234: what /healthz and MCP report. The release bumps it with config.json and wizard.md.
-      MESSENGER_VERSION: "0.2.0-unified.16.237"
+      MESSENGER_VERSION: "0.2.0-unified.16.238"
       UNIFIED_ENABLED: "1"
       CONNECTORS_ENABLED: "1"
       MESSENGER_CONNECTOR_SENDER_MODE: local-owner
@@ -157,7 +157,7 @@ services:
   call-auth:
     # Issue 445 (switch calls): LiveKit's token service for Matrix (element-hq lk-jwt-service 0.10.0, built into
     # Messenger's image from the pinned official one), as Synapse's application service. Idle like livekit above.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-99f7222b4898240b316b4e1d3827fff540f522da@sha256:a7084f5bb204fc8ffdcaea220705987ad531d89a1171f8dcc5753b5930a329d0}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:9b1186bc7f27508861c978cfb0795fe2bfa85156294e62dc636125d082e6b1ea}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -197,7 +197,7 @@ services:
     # (call_cloudflare.py). cloudflared (built into Messenger's image from the pinned official one) only dials out to
     # Cloudflare: no port opens on the box. It runs only while the switch is on AND Messenger has made the tunnel
     # (calls/tunnel-token), and its one route is Messenger's call-only guest listener over tunnel-lane.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-99f7222b4898240b316b4e1d3827fff540f522da@sha256:a7084f5bb204fc8ffdcaea220705987ad531d89a1171f8dcc5753b5930a329d0}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:9b1186bc7f27508861c978cfb0795fe2bfa85156294e62dc636125d082e6b1ea}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -225,7 +225,7 @@ services:
     restart: unless-stopped
   telegram:
     # Upstream bridgev2 + reproducible album patch; see plumbing/telegram-bridge.
-    image: ${TELEGRAM_IMAGE:-ghcr.io/humanitylabs-org/wizard-telegram-bridge:sha-029841d2aa3bc7995e8bb2260b14246101f0b95e@sha256:4eac98c972a3dd306380a9b6ba9e94e7f317a2814948c788afb3128bbcba6bca}
+    image: ${TELEGRAM_IMAGE:-ghcr.io/humanitylabs-org/wizard-telegram-bridge:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:97fc21dc8e4cc17c223c987baa71d0ec76c12b9f929875aab98722bb08305e25}
     user: "1000:1000"
     init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
@@ -253,7 +253,7 @@ services:
       retries: 10
     restart: unless-stopped
   translation:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-99f7222b4898240b316b4e1d3827fff540f522da@sha256:a7084f5bb204fc8ffdcaea220705987ad531d89a1171f8dcc5753b5930a329d0}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:9b1186bc7f27508861c978cfb0795fe2bfa85156294e62dc636125d082e6b1ea}
     entrypoint: [python3, /app/translation.py]
     user: "1000:1000"
     init: true
@@ -280,7 +280,7 @@ services:
       retries: 3
     restart: unless-stopped
   connector-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-99f7222b4898240b316b4e1d3827fff540f522da@sha256:a7084f5bb204fc8ffdcaea220705987ad531d89a1171f8dcc5753b5930a329d0}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-1d8ba6b85947ce98b05773d920b4b9fc7187b177@sha256:9b1186bc7f27508861c978cfb0795fe2bfa85156294e62dc636125d082e6b1ea}
     user: 0:0
     entrypoint:
     - python3
