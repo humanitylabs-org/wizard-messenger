@@ -8,7 +8,7 @@ The bridge's own error log lands where the real bridge writes it (<data>/instagr
 test appends mautrix-meta's real "Failed to handle frame ... 1357031" lines there to make Instagram refuse the account.
 One Instagram chat and one Telegram chat with an older incoming message each. Matrix is never contacted.
 Issue 544: a stand-in Notifications app records every `notify` call Messenger makes in <dir>/notifications.json, and
-the account-alerts loop runs every 2 s (60 s on a box). Turn the network-warnings switch on with POST /api/switches.
+the account-alerts loop runs every 2 s (60 s on a box), always on (no switch).
 Writes <dir>/state.json.
 """
 import json, os, sys, tempfile, threading, time

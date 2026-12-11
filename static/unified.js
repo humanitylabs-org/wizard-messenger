@@ -1027,8 +1027,8 @@
     if (p && p.state === 'degraded' && p.connection === 'signin') return {text: '🔒 ' + label + ' needs you to sign in again', action: 'Sign in to ' + label, signin: true};
     return {text: '🔒 ' + label + ' couldn’t unlock this message', hint: '(on ' + label + ')', signin: false};
   }
-  // Issue 544 (switch network-warnings): the bar in an open chat when one of its networks stopped working for the
-  // owner's account (Settings shows it as Needs reconnecting). providers: /api/unified/connectors' list.
+  // Issue 544: the bar in an open chat when one of its networks stopped working for the owner's account (always
+  // on, approved). providers: /api/unified/connectors' list.
   // name: the chat's own word for a network (Instagram, not the bridge's "Instagram DMs").
   function networkDownText(networks, providers, name = n => n) {
     const down = (providers || []).filter(p => p && p.state === 'degraded' && (networks || []).includes(p.network)).map(p => name(p.network));
@@ -7034,15 +7034,14 @@
     const close = iconButton('close', 'Hide Add contact', () => { hideAddContact(p.id); paintAddContact(); }, 'u-addcontact-close');
     bar.replaceChildren(text, add, close);
   }
-  // Issue 544 (switch network-warnings): a bar on top of a chat whose network stopped working for this account. While
+  // Issue 544: a bar on top of a chat whose network stopped working for this account (always on, approved). While
   // the chat is open the account list is read again every minute, so the bar comes and goes by itself.
-  const netWarnOn = () => switchState.on['network-warnings'] === true;
   function netDownBar(root, p) {
     const bar = node('div', 'u-net-down'); bar.hidden = true; bar.person = p; bar.setAttribute('role', 'status');
     const body = root.querySelector('.u-thread-body'); if (body) root.insertBefore(bar, body); else root.append(bar);
     paintNetDown();
-    if (netWarnOn()) refreshAccounts();
-    const tick = setInterval(() => { if (!bar.isConnected) { clearInterval(tick); return; } if (netWarnOn() && document.visibilityState !== 'hidden') refreshAccounts(); }, 60e3);
+    refreshAccounts();
+    const tick = setInterval(() => { if (!bar.isConnected) { clearInterval(tick); return; } if (document.visibilityState !== 'hidden') refreshAccounts(); }, 60e3);
     return bar;
   }
   // Issue 637: every locked LINE message on screen follows the account's state (paintLocked after each account read).
@@ -7061,7 +7060,7 @@
   function openSignIn(network) { accounts('accounts', network); }
   function paintNetDown() {
     for (const bar of document.querySelectorAll('.u-net-down')) {
-      const text = netWarnOn() ? networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel) : '';
+      const text = networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel);
       bar.hidden = !text; bar.textContent = text;
     }
   }
@@ -8261,7 +8260,6 @@
     try { window.WizardApp?.share?.receive?.({accepts, receive: receiveShare}); } catch { /* standalone or an older Wizard: no share sheet */ }
   }
   // Issue 445: the call buttons follow the calls switch.
-  switchState.paints['network-warnings'] = () => { paintNetDown(); if (netWarnOn() && document.querySelector('.u-net-down')) refreshAccounts(); };
   switchState.paints.calls = () => document.querySelectorAll('.u-call-btn').forEach(b => { b.hidden = !callsOn(); });
   window.MessengerUnified = {
     settings: accounts, showNative, returnNative, reactionChip, reactorList,

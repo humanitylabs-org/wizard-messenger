@@ -1,15 +1,14 @@
 """Tell the owner when a network stops working for their account, and when it works again (issue 544).
 
-Switch `network-warnings` (off by default). Issue 540's BridgeHealth already knows when a network refuses a connected
-account (a locked Instagram keeps the bridge CONNECTED while every request fails). With the switch on, Messenger's
-background loop calls `check()` about once a minute: for every network BridgeHealth watches, it compares "refused or
-not" with what it last told the owner, and on a change posts ONE Notifications item through phone_notify (tagged
-app:messenger; a tap opens Messenger):
+Issue 540's BridgeHealth already knows when a network refuses a connected account (a locked Instagram keeps the
+bridge CONNECTED while every request fails). Messenger's background loop calls `check()` about once a minute: for
+every network BridgeHealth watches, it compares "refused or not" with what it last told the owner, and on a change
+posts ONE Notifications item through phone_notify (tagged app:messenger; a tap opens Messenger):
 - it starts: "Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messenger";
 - it works again: "Instagram works again".
 What was told is kept in the store (kv `account_alerts`: {network: refused-since}), so a restart never repeats an alert.
-With the switch off nothing is posted and that memory is cleared, so turning it on tells the owner about a problem
-that is going on right now. The banner in that network's open chats is the view's half (static/unified.js).
+The banner in that network's open chats is the view's half (static/unified.js). Approved in issue 544, so this is
+always on: no switch, and a stored value for the old `network-warnings` switch is ignored.
 """
 from __future__ import annotations
 
@@ -17,7 +16,6 @@ import json
 import threading
 import time
 
-SWITCH = 'network-warnings'
 KV = 'account_alerts'
 EVERY = 60
 
@@ -64,10 +62,6 @@ def check(unified, post=None, now=None):
     if health is None:
         return []
     store = unified.store
-    if not unified.switch_on(SWITCH):
-        if store.get(KV):
-            store.put(KV, '')
-        return []
     import bridge_health
     if post is None:
         import phone_notify
@@ -101,7 +95,7 @@ def watch(unified, every=EVERY):
         while not stop.wait(every):
             try:
                 import signin_alerts
-                signin_alerts.check(unified)  # issue 637: on for everyone, not behind network-warnings
+                signin_alerts.check(unified)  # issue 637: its own always-on alert
             except Exception:
                 pass
             try:
