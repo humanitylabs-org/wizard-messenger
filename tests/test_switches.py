@@ -82,12 +82,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'clears every unread chat and group at once, on every network, the same as opening '
                                'each one. The Unread counts and the app badge go to zero, also on your other devices.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
-                'id': 'passphrase-lock', 'name': 'Passphrase lock',
-                'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after '
-                               'Wizard restarts, when you press Lock Messenger and on any device that is not signed in '
-                               'yet, the way it did before new Wizards kept Messenger\'s key for you. Type it once '
-                               'more to take it off again.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#669']}, {
                 'id': 'delivered-ticks', 'name': 'Delivered ticks',
                 'description': 'Your sent messages show a grey ✓✓ once they reached the other person\'s phone, '
                                'before the bright ✓✓ once they read it, the way WhatsApp does. Works in one-to-one '
@@ -539,7 +533,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'delivered-ticks'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -551,7 +545,8 @@ class SwitchStorage(unittest.TestCase):
                 'filter-bar',  # issue 547: one phone filter bar
                 'messages-list',  # issue 640: the Messages list in AI chats' look
                 'messages-phone-list',  # issue 655: the finished Messages list on the phone
-                'messages-row-counts')  # issue 662: per-chat unread counts on Messages rows
+                'messages-row-counts',  # issue 662: per-chat unread counts on Messages rows
+                'passphrase-lock')  # issue 669: Passphrase lock is on for everyone
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},
