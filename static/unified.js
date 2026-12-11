@@ -571,11 +571,11 @@
     return [watched ? {label: 'Stop keeping a draft ready', icon: 'sparkle', run: () => watch(p, false)}
       : {label: 'Agent keeps a draft ready', icon: 'sparkle', run: () => watch(p, true)}];
   }
-  // Issue 566 (switch draft-a-reply): ask the agent for ONE reply draft in this chat now, without watching it.
-  // st: {on: the switch, pending: a request is open, can: some agent may draft (false greys it, null = not known yet)}.
+  // Issue 566 (on for everyone): ask the agent for ONE reply draft in this chat now, without watching it.
+  // st: {pending: a request is open, can: some agent may draft (false greys it, null = not known yet)}.
   const DRAFT_ACCESS_HINT = 'Give your agent Draft-only in Settings → Agent access';
   function draftReplyItems(p, st, ask) {
-    if (!p || p.native || !st?.on) return [];
+    if (!p || p.native) return [];
     if (st.pending) return [{label: 'Cancel Draft a reply', icon: 'close', run: () => ask(p, false)}];
     if (st.can === false) return [{label: 'Draft a reply', icon: 'sparkle', disabled: true, hint: DRAFT_ACCESS_HINT, run: () => {}}];
     return [{label: 'Draft a reply', icon: 'sparkle', run: () => ask(p, true)}];
@@ -7517,17 +7517,15 @@
     if (s.person && before[s.person] && !draftWatch.requested[s.person]) view.sd?.check?.(false);
     paintDraftWatch(); draftRequestPoll();
   }
-  // Issue 566 (switch draft-a-reply): one-off Draft a reply. While a request is open, re-read the box every 3 s so the
+  // Issue 566 (on for everyone): one-off Draft a reply. While a request is open, re-read the box every 3 s so the
   // "Agent is drafting…" line goes and the draft lands in the composer within seconds of the agent saving it.
-  const draftReplyOn = () => switchState.on['draft-a-reply'] === true;
-  const draftReplyState = id => ({on: draftReplyOn(), pending: !!draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl), can: draftWatch.canDraft});
+  const draftReplyState = id => ({pending: !!draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl), can: draftWatch.canDraft});
   function draftRequestPoll() {
     clearTimeout(draftWatch.poll); draftWatch.poll = null;
     const open = Object.keys(draftWatch.requested).some(id => draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl));
-    if (open && draftReplyOn()) draftWatch.poll = setTimeout(() => { if (!document.hidden) loadDraftWatch(); else draftRequestPoll(); }, 3000);
+    if (open) draftWatch.poll = setTimeout(() => { if (!document.hidden) loadDraftWatch(); else draftRequestPoll(); }, 3000);
   }
   async function loadDraftAccess() {
-    if (!draftReplyOn()) return;
     try { draftWatch.canDraft = agentsCanDraft(await api('api/view/agents')); } catch { /* unknown: leave it enabled */ }
   }
   async function askDraft(p, on) {
@@ -7544,13 +7542,13 @@
     const cancel = button('Cancel', () => askDraft({id}, false), 'u-drafting-cancel'); cancel.type = 'button';
     line.append(node('span', 'u-draft-dot'), words, cancel);
     const paint = () => {
-      line.hidden = !(draftReplyOn() && draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl));
+      line.hidden = !draftPending(draftWatch.requested, id, Date.now(), draftWatch.ttl);
       return line.isConnected || !line.parentNode;
     };
     draftWatch.paints.push(paint);
     paint(); return line;
   }
-  switchState.paints['draft-a-reply'] = () => { paintDraftWatch(); if (draftReplyOn()) { loadDraftAccess(); loadDraftWatch(); } else draftRequestPoll(); };
+  switchState.paints['draft-a-reply'] = () => { paintDraftWatch(); loadDraftAccess(); loadDraftWatch(); };
   // Issue 201: a one-tap Drafts toggle in the open chat's header, next to Catch me up. It shows at a glance whether
   // the agent keeps a draft ready in this chat (it replaces the old item in the chat's ⋯ menu).
   function draftToggle(id, p) {
@@ -8274,7 +8272,7 @@
     forwardOn: () => forwardOn(), forwardOpen: () => s.overlay === 'Forward to…', closeForward() { if (s.overlay !== 'Forward to…') return false; closeOverlay(); return true; },
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
-    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
+    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(loadDraftAccess, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
     // Cached chats are restored only after ready account status, never over enrollment/unlock.
     paintSaved() {
       if (!s.ready || !restore()) return false;

@@ -1,4 +1,4 @@
-// Issue 566 (switch draft-a-reply): the pure parts of the one-off Draft a reply.
+// Issue 566 (on for everyone): the pure parts of the one-off Draft a reply.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {draftReplyItems, agentsCanDraft, draftPending} = require('../static/unified.js');
@@ -7,24 +7,23 @@ const p = {id: 'james', display_name: 'James'};
 const asks = [];
 const ask = (who, on) => asks.push([who.id, on]);
 
-test('nothing with the switch off, for native chats or without a chat', () => {
-  assert.deepEqual(draftReplyItems(p, {on: false, pending: false, can: true}, ask), []);
-  assert.deepEqual(draftReplyItems({...p, native: true}, {on: true, pending: false, can: true}, ask), []);
-  assert.deepEqual(draftReplyItems(null, {on: true}, ask), []);
+test('nothing for native chats or without a chat', () => {
+  assert.deepEqual(draftReplyItems({...p, native: true}, {pending: false, can: true}, ask), []);
+  assert.deepEqual(draftReplyItems(null, {}, ask), []);
 });
 
 test('one item that asks, cancels while pending, and is greyed with the reason without Draft-only', () => {
-  const [item] = draftReplyItems(p, {on: true, pending: false, can: true}, ask);
+  const [item] = draftReplyItems(p, {pending: false, can: true}, ask);
   assert.equal(item.label, 'Draft a reply');
   assert.ok(!item.disabled);
   item.run();
-  const [unknown] = draftReplyItems(p, {on: true, pending: false, can: null}, ask);
+  const [unknown] = draftReplyItems(p, {pending: false, can: null}, ask);
   assert.ok(!unknown.disabled, 'not known yet: still offered');
-  const [cancel] = draftReplyItems(p, {on: true, pending: true, can: true}, ask);
+  const [cancel] = draftReplyItems(p, {pending: true, can: true}, ask);
   assert.equal(cancel.label, 'Cancel Draft a reply');
   cancel.run();
   assert.deepEqual(asks, [['james', true], ['james', false]]);
-  const [grey] = draftReplyItems(p, {on: true, pending: false, can: false}, ask);
+  const [grey] = draftReplyItems(p, {pending: false, can: false}, ask);
   assert.equal(grey.disabled, true);
   assert.equal(grey.hint, 'Give your agent Draft-only in Settings → Agent access');
 });
