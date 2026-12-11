@@ -77,11 +77,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'While it works the chat says "Agent is drafting…" with Cancel, and the draft lands in '
                                'the message box like any agent draft. Needs an agent with Draft-only access.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#566']}, {
-                'id': 'mark-all-read', 'name': 'Mark all read',
-                'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
-                               'clears every unread chat and group at once, on every network, the same as opening '
-                               'each one. The Unread counts and the app badge go to zero, also on your other devices.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
                 'id': 'passphrase-lock', 'name': 'Passphrase lock',
                 'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after '
                                'Wizard restarts, when you press Lock Messenger and on any device that is not signed in '
@@ -520,6 +515,24 @@ class SwitchStorage(unittest.TestCase):
             self.assertNotIn('new-group', saved['switches'])
             self.assertNotIn('new-group', saved.get('feedback', {}))
 
+    def test_mark_all_read_is_gone_and_its_stored_value_cleared(self):
+        # Issue 585: Mark all read was approved (switch-default), so it is always on; a stored value and its
+        # feedback from before are ignored and dropped on the next write.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'switches.json'
+            path.write_text('{"switches": {"mark-all-read": true, "calls": false}, '
+                            '"feedback": {"mark-all-read": {"tried": true, "vote": "up"}}}')
+            store = SwitchStore(path)
+            self.assertNotIn('mark-all-read', [s['id'] for s in store.listing()['switches']])
+            self.assertNotIn('mark-all-read', store.listing()['feedback'])
+            self.assertFalse(store.is_on('mark-all-read'))
+            with self.assertRaises(UnknownSwitch):
+                store.set('mark-all-read', True)
+            store.set('photo-timings', True)
+            saved = json.loads(path.read_text())
+            self.assertNotIn('mark-all-read', saved['switches'])
+            self.assertNotIn('mark-all-read', saved.get('feedback', {}))
+
     def test_feedback_survives_switch_writes(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
@@ -539,7 +552,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'passphrase-lock', 'delivered-ticks'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
