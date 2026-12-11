@@ -71,12 +71,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'shorter time and backups get smaller. After restoring a backup, older photos load once '
                                'more from where they came from.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#563']}, {
-                'id': 'draft-a-reply', 'name': 'Draft a reply',
-                'description': 'A chat\'s ⋯ menu (and holding it in the list) gets Draft a reply: your agent writes one '
-                               'reply draft for that chat right away, without keeping drafts ready there from then on. '
-                               'While it works the chat says "Agent is drafting…" with Cancel, and the draft lands in '
-                               'the message box like any agent draft. Needs an agent with Draft-only access.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#566']}, {
                 'id': 'mark-all-read', 'name': 'Mark all read',
                 'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
                                'clears every unread chat and group at once, on every network, the same as opening '
@@ -539,7 +533,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -551,7 +545,8 @@ class SwitchStorage(unittest.TestCase):
                 'filter-bar',  # issue 547: one phone filter bar
                 'messages-list',  # issue 640: the Messages list in AI chats' look
                 'messages-phone-list',  # issue 655: the finished Messages list on the phone
-                'messages-row-counts')  # issue 662: per-chat unread counts on Messages rows
+                'messages-row-counts',  # issue 662: per-chat unread counts on Messages rows
+                'draft-a-reply')  # issue 566: Draft a reply
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},

@@ -8,7 +8,7 @@ Learning loop: when the owner sends or discards a draft an agent wrote, the pair
 actually sent) is kept here, newest first, and handed back through messenger_draft_feedback, so the agent's drafts
 come closer to how the owner writes. Everything lives in the people store's kv table on the box, never on a device.
 
-Draft a reply (issue 566, switch draft-a-reply): the owner asks for ONE draft in a chat right now (chat ⋯ > Draft a
+Draft a reply (issue 566, on for everyone): the owner asks for ONE draft in a chat right now (chat ⋯ > Draft a
 reply), without watching it. The request is kept here (kv `draft_requests`, chat -> time), puts the chat at the top of
 messenger_chats_needing_draft marked `one_off`, wakes Draft-only agents through the box's wake (app_wake.py, event messenger.draft_request), and clears itself when an
 agent saves a draft in that chat, when the owner sends there, when he cancels, or after REQUEST_TTL.
@@ -24,7 +24,6 @@ WATCH_MAX = 500
 FEEDBACK_MAX = 300
 TEXT_MAX = 4000
 REQUESTS_KEY = 'draft_requests'
-REQUEST_SWITCH = 'draft-a-reply'
 REQUEST_TTL = 30 * 60 * 1000   # ms: a request nobody answered stops showing "Agent is drafting…" after this
 REQUESTS_MAX = 100
 WAKE_EVENT = 'draft_request'   # the box wakes Draft-only agents with messenger.draft_request (app_wake.py)
@@ -62,11 +61,6 @@ def stats(store):
             'total': len(rows)}
 
 
-def requests_on(unified):
-    switch_on = getattr(unified, 'switch_on', None)
-    return bool(callable(switch_on) and switch_on(REQUEST_SWITCH))
-
-
 def requests(store, now=None):
     """Open one-off requests: chat id -> request time (ms). Expired ones are left out."""
     raw = _load(store, REQUESTS_KEY, {})
@@ -79,16 +73,13 @@ def state(unified):
     data = settings(unified.store)
     out = {'on': True, 'watched': sorted(data['watched']), 'all_unread': data['all_unread'],
            'stats': stats(unified.store)}
-    if requests_on(unified):
-        out['requested'] = requests(unified.store)
-        out['request_ttl'] = REQUEST_TTL
+    out['requested'] = requests(unified.store)
+    out['request_ttl'] = REQUEST_TTL
     return out
 
 
 def request(unified, person_id, on):
     """Owner only: ask for one draft in this chat now (on=True), or cancel that ask. Never watches the chat."""
-    if not requests_on(unified):
-        raise EngineError('not_found', 'Draft a reply is switched off', 404)
     store = unified.store
     with store.lock:
         current = requests(store)
@@ -199,7 +190,7 @@ def needing(unified, drafts, limit=20):
     'one_off', requested_at); every other entry is (person, draft, reason, None)."""
     store = unified.store
     data = settings(store)
-    asked = requests(store) if requests_on(unified) else {}
+    asked = requests(store)
     waiting = {}
     for d in drafts:
         if d.get('state') != 'draft':

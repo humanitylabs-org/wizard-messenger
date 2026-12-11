@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Draft a reply, issue 566) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -52,13 +52,6 @@ SWITCHES = (
                     'After restoring a backup, older photos load once more from where they came from.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#563']},
-    {'id': 'draft-a-reply', 'name': 'Draft a reply',
-     'description': 'A chat\'s ⋯ menu (and holding it in the list) gets Draft a reply: your agent writes one reply '
-                    'draft for that chat right away, without keeping drafts ready there from then on. While it works '
-                    'the chat says "Agent is drafting…" with Cancel, and the draft lands in the message box like any '
-                    'agent draft. Needs an agent with Draft-only access.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#566']},
     {'id': 'mark-all-read', 'name': 'Mark all read',
      'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap clears every '
                     'unread chat and group at once, on every network, the same as opening each one. The Unread '
