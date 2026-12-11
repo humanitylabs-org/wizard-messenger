@@ -108,7 +108,7 @@ body { --wz-panel: color-mix(in srgb, var(--wz-text, var(--ink)) 10%, var(--wz-b
 .u-compose-row { display: flex; align-items: flex-end; gap: 8px; }
 /* Issue 757: a chat the owner may not post in shows one line instead of the box. */
 .u-composer.u-cant-post .u-compose-row, .u-composer.u-cant-post .u-via-pick { display: none; }
-.u-readonly { margin: 4px 0; text-align: center; font-size: 13px; opacity: .7; }
+.u-readonly { margin: 4px 0; text-align: center; font-size: .8125rem; opacity: .7; }
 .u-compose-row textarea { flex: 1; resize: none; min-height: 44px; max-height: 140px; line-height: 20px; padding: 12px 18px; border-radius: 22px; overflow-y: auto; }
 .u-send { flex: 0 0 44px; background: var(--accent); color: var(--on-accent); }
 .u-send svg { width: 20px; height: 20px; margin-left: -1px; }
