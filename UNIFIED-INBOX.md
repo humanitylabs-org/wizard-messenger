@@ -100,6 +100,12 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.233
+
+- Passphrase lock is always on (Refs humanitylabs-org/wizard-messenger#669; feature approved, switch `passphrase-lock`
+  removed; wizard-messenger PR 739): on a Wizard that keeps Messenger's key, Settings always offers Passphrase lock,
+  with no Try new features step first. A stored value for the old switch is now ignored and cleared.
+
 ## 0.2.0-unified.16.232
 
 - Mark all read is always on (Refs humanitylabs-org/wizard-messenger#585; feature approved, switch `mark-all-read`
