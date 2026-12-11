@@ -1035,7 +1035,7 @@
     if (!down.length) return '';
     return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
   }
-  // Issue 585 (switch mark-all-read): what Mark all read clears. lists: the People and Groups rows; natives: private
+  // Issue 585: what Mark all read clears. lists: the People and Groups rows; natives: private
   // Messenger rows (an invite is a request, not a message, so it stays). Returns the unread rows, how many chats that
   // is, and the read position for the box: the newest message the list showed, or now when that is later.
   function markAllPlan(lists, natives, now) {
@@ -2904,7 +2904,7 @@
     try { await call('people/' + encodeURIComponent(p.id) + (on ? '/unread' : '/read'), on ? {} : {timestamp: p.last?.timestamp || Date.now()}); }
     catch (e) { flip(before); error(e); }
   }
-  // Issue 585 (switch mark-all-read): every unread chat clears on screen at once, then the box moves each read mark
+  // Issue 585: every unread chat clears on screen at once, then the box moves each read mark
   // (and tells the networks) in one call. Private Messenger chats are marked seen here, as opening them does.
   async function markAllRead() {
     const plan = markAllPlan([store.lists.people, store.lists.groups], nativeRows, Date.now());
@@ -7618,8 +7618,8 @@
     // (issue 640: the Messages list has no ⋯ of its own, so Settings and My QR codes are here)
     const top = [{label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
       {label: 'My QR codes', icon: 'qr', run: () => myCodes()}];
-    // Issue 585 (switch mark-all-read): only while something is unread.
-    const clear = switchState.on['mark-all-read'] === true && markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count
+    // Issue 585: only while something is unread.
+    const clear = markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count
       ? [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}] : [];
     actionMenu(anchor, 'Inbox options', [
       ...clear,

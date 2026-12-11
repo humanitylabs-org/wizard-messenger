@@ -1,4 +1,4 @@
-"""Issue 585 (switch mark-all-read): POST /api/unified/read-all clears every unread chat and group at once.
+"""Issue 585: POST /api/unified/read-all clears every unread chat and group at once.
 
 Synthetic chats only: no real contacts, nothing leaves the process."""
 import tempfile
@@ -46,9 +46,6 @@ class MarkAllRead(unittest.TestCase):
         self.inbox.mx.reset_mock()
         return t, (amy, bob, team, cora)
 
-    def switch(self, on):
-        self.inbox.switches.set('mark-all-read', on)
-
     def receipts(self, n):
         for _ in range(50):
             if self.inbox.mx.call_count >= n:
@@ -56,17 +53,8 @@ class MarkAllRead(unittest.TestCase):
             time.sleep(0.02)
         return sorted(c.args[0] for c in self.inbox.mx.call_args_list)
 
-    def test_off_changes_nothing(self):
-        t, _ = self.stage()
-        with self.assertRaises(EngineError) as e:
-            self.inbox.dispatch('POST', '/api/unified/read-all', {'timestamp': t})
-        self.assertEqual((e.exception.code, e.exception.status), ('feature_off', 404))
-        self.assertEqual(self.inbox.store.unread_total(), 3)
-        self.assertEqual(self.inbox.mx.call_count, 0)
-
     def test_every_unread_chat_and_group_is_read_with_receipts(self):
         t, (amy, bob, team, cora) = self.stage()
-        self.switch(True)
         self.assertEqual(self.inbox.store.unread_total(), 3)
         before = len(self.changes)
         result = self.inbox.dispatch('POST', '/api/unified/read-all', {'timestamp': t})
@@ -91,7 +79,6 @@ class MarkAllRead(unittest.TestCase):
 
     def test_a_message_after_the_tap_stays_unread(self):
         t, (amy, *_rest) = self.stage()
-        self.switch(True)
         self.inbox.store.add_message('$a3', amy, 'Amy', False, 'later', t + 60000)
         self.inbox.dispatch('POST', '/api/unified/read-all', {'timestamp': t})
         people = {p['id']: p for p in self.inbox.store.people('person')}
@@ -100,7 +87,6 @@ class MarkAllRead(unittest.TestCase):
 
     def test_bad_position_is_refused(self):
         self.stage()
-        self.switch(True)
         for body in ({}, {'timestamp': 'now'}, {'timestamp': -1}, {'timestamp': True}):
             with self.assertRaises(EngineError) as e:
                 self.inbox.dispatch('POST', '/api/unified/read-all', body)

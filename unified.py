@@ -4750,11 +4750,9 @@ class UnifiedInbox:
         return {'ok': True}
 
     def read_all(self, payload):
-        """Issue 585 (switch mark-all-read): Mark all read. Every chat and group with an unread incoming message gets
+        """Issue 585: Mark all read. Every chat and group with an unread incoming message gets
         the read mark per-chat Mark as read gives it (its newest incoming message up to `timestamp`), and the networks
         get their read receipts, one after another in one background thread."""
-        if not self.switch_on('mark-all-read'):
-            fail('feature_off', 'Mark all read is switched off', 404)
         stamp = payload.get('timestamp')
         if not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < 0:
             fail('invalid_input', 'Missing read position')
@@ -4910,7 +4908,7 @@ class UnifiedInbox:
             import group_create
             return group_create.dispatch(self, method, suffix[1:], payload, query, raw)
         if suffix == ['read-all'] and method == 'POST':
-            # Issue 585 (switch mark-all-read), owner session only: no agent capability maps here and there is no MCP tool.
+            # Issue 585, owner session only: no agent capability maps here and there is no MCP tool.
             return self.read_all(payload)
         if suffix == ['sync'] and method == 'POST':
             # The background long-poll keeps the store current; this answers at once.
