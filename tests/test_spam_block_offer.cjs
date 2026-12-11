@@ -1,4 +1,4 @@
-// Issue 511 (switch spam-block): what a one-to-one chat's menu offers to block it, per network (the box's
+// Issue 511: what a one-to-one chat's menu offers to block it, per network (the box's
 // spam_block.offer is the same rule).
 const test = require('node:test');
 const assert = require('node:assert');

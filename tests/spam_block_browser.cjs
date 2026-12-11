@@ -1,14 +1,13 @@
-// Report spam & block from the chat menu (issue 511, switch spam-block). A one-to-one chat's menu (the row's hold /
+// Report spam & block from the chat menu (issue 511, always on). A one-to-one chat's menu (the row's hold /
 // right-click and the open chat's ⋯) ends with "Report spam & block" on Telegram and Signal and "Block & delete" on
 // WhatsApp, Instagram and Facebook; LINE chats and groups get nothing. A confirm comes first; the chat leaves the
 // list at once; a refusal brings it back with the bridge's own words; Settings › Blocked unblocks it again.
-// OFF=1: the switch is off, so no menu offers it and Settings has no Blocked list. Synthetic box only; phone + desktop.
-// PLAYWRIGHT_MODULE=... [OFF=1] [STATIC_DIR=...] [ONLY=412] node tests/spam_block_browser.cjs [outdir]
+// Synthetic box only; phone + desktop.
+// PLAYWRIGHT_MODULE=... [STATIC_DIR=...] [ONLY=412] node tests/spam_block_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const {openSettings, ML} = require('./helpers/messages_list.cjs');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'spam-block-shots');
-const OFF = process.env.OFF === '1';
 fs.mkdirSync(out, {recursive: true});
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml'};
 const now = Date.now(), min = 60e3, D = ':messenger.internal';
@@ -35,8 +34,7 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       const req = route.request(), url = new URL(req.url()), p = url.pathname.slice(1);
       const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
       const bad = (status, code, message) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify({ok: false, error: {code, message}})});
-      if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: [
-        {id: 'spam-block', name: 'Report spam & block', on: !OFF, default: false, vote: null, tried: false, issues: ['humanitylabs-org/wizard-messenger#511']}]})});
+      if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
       if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
       if (p === 'api/status') return ok({state: 'ready', account_configured: true});
       if (p === 'api/identity') return ok({identity: {display_name: 'Owner'}});
@@ -49,13 +47,11 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       if (p === 'api/unified/groups') return ok({groups: GROUPS, seq: 5});
       if (p === 'api/unified/directory') return ok({people: PEOPLE, groups: GROUPS});
       if (p === 'api/unified/blocked') {
-        if (OFF) return bad(404, 'not_found', 'No such unified inbox route');
         return ok({blocked: [...box.blocked.values()]});
       }
       const act = /^api\/unified\/people\/([^/]+)\/(block|unblock)$/.exec(p);
       if (act) {
         const id = decodeURIComponent(act[1]), pr = PEOPLE.find(x => x.id === id), body = JSON.parse(req.postData() || '{}');
-        if (OFF) return bad(404, 'not_found', 'No such unified inbox route');
         await new Promise(r => setTimeout(r, 400)); // the bridge answers
         if (act[2] === 'unblock') { box.unblocks.push(id); box.blocked.delete(id); return ok({person_id: id, blocked: false}); }
         box.blocks.push({id, body});
@@ -107,19 +103,6 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       if (offers[name]) assert.equal(items.at(-1), offers[name], name + ': the block item is last: ' + JSON.stringify(items));
       if (name === 'Crypto Deals') await shot('row-menu');
       await closeMenu();
-    }
-    if (OFF) {
-      assert.deepEqual(offers, {'Crypto Deals': null, 'Fern Ito': null, Unknown: null, 'Ann Lee': null});
-      await open('Crypto Deals');
-      assert.equal(blockLabel(await threadMenu()), undefined, 'no item in the thread ⋯ either');
-      await shot('thread-menu'); await closeMenu(); await back();
-      await openSettings(page); await page.waitForTimeout(900);
-      assert.equal(await page.locator('.u-blocked:not([hidden])').count(), 0, 'no Blocked in Settings');
-      assert.deepEqual(box.blocks, []);
-      assert.deepEqual(errors, []);
-      summary.push(label + ' off ok');
-      await ctx.close();
-      continue;
     }
     assert.deepEqual(offers, {'Crypto Deals': 'Report spam & block', 'Fern Ito': 'Block & delete', Unknown: 'Report spam & block', 'Ann Lee': null});
     // Groups: never (Groups tab when it exists).
@@ -185,7 +168,7 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
     if (await page.locator('.u-sheet').count()) { await page.locator('.u-sheet').getByRole('button', {name: 'Close'}).first().click().catch(() => {}); await page.waitForTimeout(500); }
     await row('Crypto Deals').waitFor({timeout: 5000});
     assert.deepEqual(errors, []);
-    summary.push(label + ' on ok');
+    summary.push(label + ' ok');
     await ctx.close();
   }
   await browser.close();
