@@ -1,6 +1,6 @@
 services:
   unified-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:e8b534e63018b0af12b0d30304920bee628f2eaecaa9e286004c74325790898e}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:28216d38793479c97061e8870fff73bd7939e85460f3dc0319de83cfcda031c9}
     user: "0:0"
     entrypoint: [python3, /app/unified_setup.py]
     read_only: true
@@ -19,7 +19,7 @@ services:
     labels:
       runtipi.managed: 'false'
   messenger:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:e8b534e63018b0af12b0d30304920bee628f2eaecaa9e286004c74325790898e}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:28216d38793479c97061e8870fff73bd7939e85460f3dc0319de83cfcda031c9}
     read_only: true
     cap_drop: [ALL]
     user: "1000:1000"
@@ -157,7 +157,7 @@ services:
   call-auth:
     # Issue 445 (switch calls): LiveKit's token service for Matrix (element-hq lk-jwt-service 0.10.0, built into
     # Messenger's image from the pinned official one), as Synapse's application service. Idle like livekit above.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:e8b534e63018b0af12b0d30304920bee628f2eaecaa9e286004c74325790898e}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:28216d38793479c97061e8870fff73bd7939e85460f3dc0319de83cfcda031c9}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -197,7 +197,7 @@ services:
     # (call_cloudflare.py). cloudflared (built into Messenger's image from the pinned official one) only dials out to
     # Cloudflare: no port opens on the box. It runs only while the switch is on AND Messenger has made the tunnel
     # (calls/tunnel-token), and its one route is Messenger's call-only guest listener over tunnel-lane.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:e8b534e63018b0af12b0d30304920bee628f2eaecaa9e286004c74325790898e}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:28216d38793479c97061e8870fff73bd7939e85460f3dc0319de83cfcda031c9}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -253,7 +253,7 @@ services:
       retries: 10
     restart: unless-stopped
   translation:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:e8b534e63018b0af12b0d30304920bee628f2eaecaa9e286004c74325790898e}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:28216d38793479c97061e8870fff73bd7939e85460f3dc0319de83cfcda031c9}
     entrypoint: [python3, /app/translation.py]
     user: "1000:1000"
     init: true
@@ -280,7 +280,7 @@ services:
       retries: 3
     restart: unless-stopped
   connector-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:e8b534e63018b0af12b0d30304920bee628f2eaecaa9e286004c74325790898e}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-07cf9fba30b84e609e373b9f91ca721c2ddcf479@sha256:28216d38793479c97061e8870fff73bd7939e85460f3dc0319de83cfcda031c9}
     user: 0:0
     entrypoint:
     - python3
