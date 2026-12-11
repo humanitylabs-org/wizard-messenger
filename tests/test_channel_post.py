@@ -61,13 +61,18 @@ class ChannelPost(unittest.TestCase):
 
     def test_a_send_the_homeserver_refuses_is_a_403(self):
         self.inbox.matrix_token = lambda: 'staged'
+        self.inbox.rooms['!chan'] = {'network': 'telegram', 'can_post': False}
         with patch('unified.http', side_effect=EngineError('upstream_rejected', 'Upstream rejected the request (M_FORBIDDEN)', 502)):
             with self.assertRaises(EngineError) as refused:
                 self.inbox.mx('/rooms/%21chan/send/m.room.message/w1', 'PUT', {'body': 'hi'})
+            with self.assertRaises(EngineError) as other:  # refused for another reason (left, banned): plain words
+                self.inbox.mx('/rooms/%21group/send/m.room.message/w2', 'PUT', {'body': 'hi'})
             with self.assertRaises(EngineError) as read:
                 self.inbox.mx('/rooms/%21chan/messages', 'GET')
         self.assertEqual((refused.exception.code, refused.exception.status, refused.exception.message),
                          ('send_not_allowed', 403, unified.CANT_POST))
+        self.assertEqual((other.exception.code, other.exception.status, other.exception.message),
+                         ('send_not_allowed', 403, unified.NOT_ALLOWED))
         self.assertEqual((read.exception.code, read.exception.status), ('upstream_rejected', 502))
 
 

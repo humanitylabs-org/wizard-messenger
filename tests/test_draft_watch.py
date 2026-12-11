@@ -251,6 +251,11 @@ class DraftWatch(unittest.TestCase):
         self.inbox.send(a['person_id'], {'text': 'Tuesday at 3?', 'client_id': 'wstack000002', 'close_draft': {'id': d['id'], 'revision': row['revision']}})
         self.assertNotIn(d['id'], self.server.drafts.rows)
         self.assertEqual([r['outcome'] for r in draft_watch.feedback(self.inbox.store)], ['sent_as_drafted'])
+        # A Wizard chat whose relays publish later answers 'queued': stored, so the draft is closed too.
+        q = self.mcp('messenger_create_draft', {'chat_id': a['person_id'], 'text': 'Later'})[0]['draft']
+        with patch.object(self.inbox, '_send', return_value={'state': 'queued'}):
+            self.inbox.send(a['person_id'], {'text': 'Later', 'client_id': 'wqueued00001', 'close_draft': {'id': q['id'], 'revision': self.server.drafts.get(q['id'])['revision']}})
+        self.assertNotIn(q['id'], self.server.drafts.rows)
 
 
 class DraftAReply(DraftWatch):

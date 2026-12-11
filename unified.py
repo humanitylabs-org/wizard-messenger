@@ -48,6 +48,7 @@ def fail(code, message, status=400) -> NoReturn:
 
 
 CANT_POST = 'Only channel admins can post here'
+NOT_ALLOWED = 'This chat doesn’t let you post'
 
 
 def can_post(levels, user):
@@ -2447,7 +2448,8 @@ class UnifiedInbox:
             # Issue 757: the homeserver refuses a message in a room where the owner may not post (a Telegram channel
             # he doesn't run). That is a refusal, never "may still have landed": the view puts the message back.
             if method == 'PUT' and '/send/' in path and error.code == 'upstream_rejected' and '(M_FORBIDDEN)' in error.message:
-                fail('send_not_allowed', CANT_POST, 403)
+                room = unquote(path.split('/')[2]) if path.startswith('/rooms/') else ''
+                fail('send_not_allowed', NOT_ALLOWED if self.room_can_post(room) else CANT_POST, 403)
             raise
 
     def room(self, address):
@@ -2659,14 +2661,12 @@ class UnifiedInbox:
                 pass
         threading.Thread(target=run, daemon=True).start()
 
-    def room_can_post(self, identity):
+    def room_can_post(self, room):
         """Issue 757: False only when the room's power levels say the owner may not post there (else True)."""
-        if identity.get('network') not in MATRIX_NETWORKS:
-            return True
-        meta = self.rooms.get(identity['address'])
+        meta = self.rooms.get(room)
         if meta is None:
             with self.store.db() as db:
-                row = db.execute('SELECT json FROM room_meta WHERE room=?', (identity['address'],)).fetchone()
+                row = db.execute('SELECT json FROM room_meta WHERE room=?', (room,)).fetchone()
             meta = json.loads(row[0]) if row else {}
         return meta.get('can_post') is not False
 
@@ -3308,7 +3308,7 @@ class UnifiedInbox:
         # chat list does, so my sent lines show ✓✓ on open and not only after a live update.
         person['peer_read_ts'] = max((i['peer_read_ts'] for i in person['identities']), default=0)
         for identity in person['identities']:
-            identity['can_post'] = self.room_can_post(identity)
+            identity['can_post'] = identity['network'] not in MATRIX_NETWORKS or self.room_can_post(identity['address'])
             if not identity['can_post'] and identity['network'] == 'telegram':
                 self.resync_channel(identity['address'])
         if before is None:
@@ -3596,7 +3596,7 @@ class UnifiedInbox:
             if error.status < 500:  # refused: never sent, so a draft closed for it was not "sent"
                 self.draft_send_settled(payload.get('client_id'), False)
             raise
-        if result.get('state') == 'sent':
+        if result.get('state') in ('sent', 'queued'):  # queued: stored, the Wizard chat's relays publish it later
             self.draft_send_settled(payload.get('client_id'), True)
             closer = getattr(self, 'draft_close', None)
             if callable(closer) and isinstance(close, dict):

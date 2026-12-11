@@ -64,7 +64,7 @@ const feedback = async () => (await owner('/api/unified/draft-watch')).stats;
   await open('Old Portal');
   await page.getByText('Drafted by Oscar').first().waitFor();
   await boxSend().click();
-  out.boxToast = await toastSeen(/Only channel admins can post here/);
+  out.boxToast = await toastSeen(/doesn’t let you post/);
   assert.ok(out.boxToast, 'a toast says why');
   await sleep(1500);
   out.boxBack = await page.getByRole('textbox', {name: 'Message'}).inputValue();
