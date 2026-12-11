@@ -17,8 +17,8 @@ from pathlib import Path
 
 SWITCH = 'lean-backups'
 MARKER = '.wizard-no-backup'
-NOTE = ('This folder holds copies Messenger or Synapse can make again. With Messenger\'s "Faster updates" switch on, '
-        'your Wizard leaves it out of backups so updates stop Messenger for a shorter time.\n')
+NOTE = ('This folder holds copies Messages or Synapse can make again. With the Messages "Faster updates" switch on, '
+        'your Wizard leaves it out of backups so updates stop Messages for a shorter time.\n')
 # Relative to Messenger's data folder (MESSENGER_DATA, the app's data/).
 FOLDERS = ('unified/media-cache', 'matrix/media/local_thumbnails')
 

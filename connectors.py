@@ -128,7 +128,7 @@ STATE_WORDS = {
 def _own_words(said):
     """The bridge's message, with directions meant for Beeper (beeper/line says 'Click Reconnect in Beeper') pointed here."""
     said = re.sub(r'\s*Click Reconnect in Beeper to reconnect (\w+)\.', r' Sign in to \1 again.', said)
-    return re.sub(r'\bin Beeper\b', 'in Messenger', said)
+    return re.sub(r'\bin Beeper\b', 'in Messages', said)
 
 
 def login_condition(label, states):

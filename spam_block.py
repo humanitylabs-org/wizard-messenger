@@ -213,7 +213,7 @@ def block(inbox, person_id, payload, wait=ANSWER_WAIT):
     person, chats = _chats(inbox, person_id)
     choice = offer([c['network'] for c in chats])
     if not choice:
-        _fail('block_unsupported', 'This network cannot block from Messenger', 409)
+        _fail('block_unsupported', 'This network cannot block from Messages', 409)
     payload = payload if isinstance(payload, dict) else {}
     report = choice['report'] and payload.get('report') is not False
     with _state(inbox)['lock']:

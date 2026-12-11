@@ -27,7 +27,7 @@ async function exhaustedBudget() {
   assert.ok(delays.every(ms => ms === 5000));
   assert.equal(new Set(requests.map(r => r.client_id)).size, 1);
   assert.equal(thread.messages[0].pending, false);
-  assert.equal(thread.messages[0].failed, 'Messenger was restarting');
+  assert.equal(thread.messages[0].failed, 'Messages was restarting');
   assert.equal(typeof thread.messages[0].retry, 'function');
   assert.equal(store.pending, 0, 'failed send releases the update hold (11.6: failed sends survive reloads)');
   assert.ok(paintCount > 0);

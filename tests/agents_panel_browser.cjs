@@ -82,7 +82,7 @@ const tokens = p => ({canvas: 'transparent', base: p.bg, surface: `color-mix(in 
     assert.deepEqual(rows, ['Oscar', 'Agent drafts'], 'the agents, then the one Agent drafts choice (issue 202): ' + JSON.stringify(rows));
     assert.equal(await page.locator('.u-settings .u-more-drafts .u-more-agent-drafts-pick').isVisible(), true, 'the drafts choice sits in the second list');
     const sheetText = await page.locator('.u-sheet[aria-label="Settings"]').innerText();
-    assert.doesNotMatch(sheetText, /Saved drafts|Advanced|Wizard Messenger address|Not available yet/, 'no drafts, Advanced, address or separate "not available" list in Settings');
+    assert.doesNotMatch(sheetText, /Saved drafts|Advanced|Wizard Messages address|Not available yet/, 'no drafts, Advanced, address or separate "not available" list in Settings');
     // Your accounts ends in a "+"; Add an account is closed until it is tapped (no separate always-visible section).
     const plus = page.locator('.u-settings .c-plus');
     assert.equal(await plus.getAttribute('aria-expanded'), 'false');
@@ -120,7 +120,7 @@ const tokens = p => ({canvas: 'transparent', base: p.bg, surface: `color-mix(in 
     assert.equal(posted.filter(x => /connectors/.test(x[1])).length, 0, 'opening and leaving the options writes nothing');
     assert.equal(await more.getByText('Older agent keys').count(), 0, 'older keys are not on the main view');
     assert.equal(await more.getByText('Recent agent requests').count(), 0, 'the request log is not on the main view');
-    assert.equal(await more.getByText('Wizard Messenger address').count(), 0, 'the raw address moved to Advanced');
+    assert.equal(await more.getByText('Wizard Messages address').count(), 0, 'the raw address moved to Advanced');
     assert.equal(await more.locator('.u-settings-group, .c-card, details').count(), 0, 'no nested boxes inside the Agent access list');
     await page.mouse.move(1, 1); await page.waitForTimeout(400); // let any hover tint fade
     const nested = await more.evaluate(g => [...g.querySelectorAll('*')].filter(e => e.getClientRects().length && !['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(e).backgroundColor) && e.tagName !== 'OPTION').map(e => e.className));

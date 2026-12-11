@@ -25,7 +25,7 @@ const evidence = process.env.EVIDENCE_DIR;
       await page.route('https://messenger.test/**', async route => {
         const url = new URL(route.request().url()), p = url.pathname.slice(1);
         const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
-        const err = (status, code) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify({ok: false, error: {code, message: 'Enter your passphrase to open Messenger'}})});
+        const err = (status, code) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify({ok: false, error: {code, message: 'Enter your passphrase to open Messages'}})});
         if (p === 'api/view/trusted-owner') return ok({enabled: true, remembered: scenario !== 'never-remembered' || unlocked});
         if (p === 'api/view/session') {
           if (unlocked) return ok({authenticated: true, csrf_token: 'fixture'});
@@ -55,7 +55,7 @@ const evidence = process.env.EVIDENCE_DIR;
         console.log('ok', scenario); await ctx.close(); continue;
       }
       await page.locator('#passphrase').waitFor({state: 'visible', timeout: 15000});
-      assert.equal(await page.locator('#gate-title').textContent(), 'Unlock Messenger');
+      assert.equal(await page.locator('#gate-title').textContent(), 'Unlock Messages');
       assert.match(await page.locator('#gate-description').textContent(), /one last time/);
       if (evidence) await page.screenshot({path: path.join(evidence, `trusted-locked-${scenario}-${name}.png`)});
       // Stays put (no flicker back to Opening) for several retry periods.

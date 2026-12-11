@@ -65,7 +65,7 @@ const assert = require('node:assert/strict');
   for (let i = 0; i < 40; i++) { status = JSON.parse(execSync(`curl -s -H "Authorization: Bearer ${process.env.MESSENGER_API_TOKEN}" http://127.0.0.1:19252/api/status`)).result; if (status.state === 'ready') break; await page.waitForTimeout(500); }
   assert.equal(status.state, 'ready', 'fingerprint alone reopened Messenger after the restart');
   const log = await page.evaluate(() => JSON.parse(localStorage.getItem('__fakeVaultLog') || '[]'));
-  assert.deepEqual(log, ['open:Unlock Messenger'], 'asked once, automatically');
+  assert.deepEqual(log, ['open:Unlock Messages'], 'asked once, automatically');
   await page.waitForTimeout(800); await page.screenshot({path: ev + '/vault-reopened.png'});
   assert.equal(await page.locator('#passphrase').isVisible(), false, 'no password field');
   // Turn it off from the address panel.

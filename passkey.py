@@ -216,8 +216,8 @@ class Passkeys:
 
     def register_options(self, rp_id):
         with self.lock:
-            return {'challenge': self._challenge('register'), 'rp': {'id': rp_id, 'name': 'Messenger'},
-                    'user': {'id': b64u(b'messenger-owner'), 'name': 'Messenger', 'displayName': 'Messenger'},
+            return {'challenge': self._challenge('register'), 'rp': {'id': rp_id, 'name': 'Messages'},
+                    'user': {'id': b64u(b'messenger-owner'), 'name': 'Messages', 'displayName': 'Messages'},
                     'pubKeyCredParams': [{'type': 'public-key', 'alg': -7}, {'type': 'public-key', 'alg': -257}],
                     'authenticatorSelection': {'authenticatorAttachment': 'platform', 'userVerification': 'required', 'residentKey': 'preferred'},
                     'excludeCredentials': [{'type': 'public-key', 'id': k['id']} for k in self.keys],

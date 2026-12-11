@@ -67,7 +67,7 @@ class TrustedOwner:
         if not data or not proof_file or not wrap_file:
             raise ValueError('Trusted owner requires persistent data and independent proof/wrapping keys')
         if any(Path(path).resolve().is_relative_to(Path(data).resolve()) for path in (proof_file, wrap_file)):
-            raise ValueError('Trusted owner keys must be outside the Messenger data volume')
+            raise ValueError('Trusted owner keys must be outside the Messages data volume')
         self.proof_key = private_key(proof_file)
         self.wrap_key = private_key(wrap_file)
         if hmac.compare_digest(self.proof_key, self.wrap_key):
@@ -121,7 +121,7 @@ class TrustedOwner:
                     raise ValueError()
                 self.seen[nonce] = now + 61
         except (ValueError, TypeError, OverflowError):
-            raise EngineError('trusted_gateway_required', 'Open Messenger through your authenticated Wizard', 403) from None
+            raise EngineError('trusted_gateway_required', 'Open Messages through your authenticated Wizard', 403) from None
 
     def remember(self, password, credential):
         """Called only after successful owner password verification + vault unlock."""
@@ -253,7 +253,7 @@ class BoxKey:
             return value
         except Exception:
             # Never replace, clear or log a damaged key file, nor touch account data.
-            raise EngineError('remembered_unlock_unavailable', 'Messenger could not read its key on this Wizard.', 401) from None
+            raise EngineError('remembered_unlock_unavailable', 'Messages could not read its key on this Wizard.', 401) from None
 
     # Issue 669 (app switch passphrase-lock): an owner who wants one puts a passphrase on the kept key. The key is then
     # stored only wrapped with it (scrypt + AES-GCM, version 2), so nothing on the box can open the vault by itself:
@@ -276,7 +276,7 @@ class BoxKey:
         """Wrap the kept key with the owner's passphrase. Only a plain kept key can be wrapped."""
         value = self._read()
         if not value or value.get('version') != 1:
-            raise EngineError('passphrase_lock_unavailable', 'Messenger has no key on this Wizard to lock', 409)
+            raise EngineError('passphrase_lock_unavailable', 'Messages has no key on this Wizard to lock', 409)
         if not isinstance(passphrase, str) or len(passphrase) < 16:
             raise EngineError('invalid_vault_password', 'Needs at least 16 characters.', 400)
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
@@ -288,7 +288,7 @@ class BoxKey:
         """The vault key from a passphrase-locked kept key, or vault_unlock_failed for a wrong passphrase."""
         value = self._read()
         if not value or value.get('version') != 2:
-            raise EngineError('passphrase_lock_off', 'Messenger has no passphrase on this Wizard', 409)
+            raise EngineError('passphrase_lock_off', 'Messages has no passphrase on this Wizard', 409)
         try:
             cipher = self._lock_cipher(passphrase, base64.b64decode(value['salt'], validate=True))
             return vault_password(cipher.decrypt(base64.b64decode(value['nonce'], validate=True),
@@ -308,4 +308,4 @@ class BoxKey:
         try:
             return vault_password(value['vault_password'])
         except Exception:
-            raise EngineError('remembered_unlock_unavailable', 'Messenger could not read its key on this Wizard.', 401) from None
+            raise EngineError('remembered_unlock_unavailable', 'Messages could not read its key on this Wizard.', 401) from None

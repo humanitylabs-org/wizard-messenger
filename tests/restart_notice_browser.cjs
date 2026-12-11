@@ -73,7 +73,7 @@ async function run(browser, label, viewport, mobile) {
   }
   const result = {label, during, all, afterBack};
   if (!before) {
-    assert.equal(during, 'Messenger is restarting. Try again in a moment.', label + ': the restarting sentence');
+    assert.equal(during, 'Messages is restarting. Try again in a moment.', label + ': the restarting sentence');
     assert.doesNotMatch(all, RAW, label + ': no raw code anywhere');
     assert.equal(afterBack, '', label + ': the notice clears once Messenger answers');
   }

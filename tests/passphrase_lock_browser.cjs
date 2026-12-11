@@ -5,7 +5,7 @@
 //  1. switch on: Settings › Passphrase lock, type a passphrase twice, Turn on;
 //  2. restart: the owner's browser shows the passphrase screen; a wrong one is refused, the right one opens home;
 //  3. another tailnet device gets the passphrase screen too, and opens with the passphrase;
-//  4. Lock Messenger now: back to the passphrase screen; the passphrase opens it;
+//  4. Lock Messages now: back to the passphrase screen; the passphrase opens it;
 //  5. Take the passphrase off (needs it once): after a restart a new device opens with no passphrase again.
 // PLAYWRIGHT_MODULE=<playwright> PYTHON=<venv python> [WIZARD_WEB_DIR=<wizard-ux clone>/web] node tests/passphrase_lock_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -124,7 +124,7 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     await page.reload(); await home(page);
     section = await settings(page);
     await section.waitFor({state: 'visible', timeout: 5000});
-    assert.match(await section.innerText(), /Off\. Messenger opens without a passphrase/);
+    assert.match(await section.innerText(), /Off\. Messages opens without a passphrase/);
     await section.locator('input').nth(0).fill(PASS); await section.locator('input').nth(1).fill('something else entirely');
     await section.locator('button[type=submit]').click();
     assert.match(await section.locator('.u-pass-lock-error').innerText(), /don't match/);
@@ -162,14 +162,14 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     await phone.screenshot({path: path.join(out, 'passphrase-lock-new-device.png')});
     await unlock(phone, PASS); await home(phone);
     console.log('ok 3 a new device asks for it and opens with it');
-    // 4. Lock Messenger now.
+    // 4. Lock Messages now.
     section = await settings(page);
     await section.locator('.u-pass-lock-now').click();
     await unlockScreen(page);
     const plain = await fetch(`http://127.0.0.1:${port}/api/view/session`, {headers: TAILNET});
     assert.equal(plain.status, 401, 'locked: a new device gets no session without the passphrase');
     await unlock(page, PASS); await home(page);
-    console.log('ok 4 Lock Messenger now locks; the passphrase opens it');
+    console.log('ok 4 Lock Messages now locks; the passphrase opens it');
     // 5. Take it off.
     section = await settings(page);
     await section.locator('input').nth(0).fill('not the passphrase at all'); await section.locator('button[type=submit]').click();

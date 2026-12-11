@@ -87,7 +87,7 @@ class MediaTicket(unittest.TestCase):
             enabled = True
             def require(self, handler):
                 refused.append(handler.path)
-                raise fx.EngineError('trusted_gateway_required', 'Open Messenger through your authenticated Wizard', 403)
+                raise fx.EngineError('trusted_gateway_required', 'Open Messages through your authenticated Wizard', 403)
         self.server.trusted_owner = Edge()
         for path in ('/api/unified/media/%24photo?t=' + ticket + '&kind=thumb', '/api/unified/people/p1/avatar?t=' + ticket):
             self.assertEqual(self.request('GET', path, headers=CROSS)[0], 200, path)

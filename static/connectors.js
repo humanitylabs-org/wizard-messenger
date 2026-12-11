@@ -34,9 +34,9 @@
     kakaotalk: {color: '#E0B400', mark: 'K', label: 'KakaoTalk'}, facebook: {color: '#0866FF', mark: 'f', label: 'Facebook Messenger'},
     twitter: {color: '#000000', mark: 'X', label: 'X'}, linkedin: {color: '#0A66C2', mark: 'in', label: 'LinkedIn'},
     gmessages: {color: '#1A73E8', mark: 'GM', label: 'Google Messages'}, dots: {color: '#10A37F', mark: '●', label: 'ChatGPT Dots'},
-    private: {color: 'var(--accent)', mark: 'W', label: 'Wizard', title: 'Wizard Messenger · end-to-end encrypted, peer-to-peer'},
+    private: {color: 'var(--accent)', mark: 'W', label: 'Wizard', title: 'Wizard Messages · end-to-end encrypted, peer-to-peer'},
     // The inbox mirror files Wizard-to-Wizard chats under network "messenger": same mark and name as private.
-    messenger: {color: 'var(--accent)', mark: 'W', label: 'Wizard', title: 'Wizard Messenger · end-to-end encrypted, peer-to-peer'},
+    messenger: {color: 'var(--accent)', mark: 'W', label: 'Wizard', title: 'Wizard Messages · end-to-end encrypted, peer-to-peer'},
   };
   GLYPH.messenger = GLYPH.private;
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -492,12 +492,12 @@
     // When the page holds the login, Messenger reads it, hands it to the bridge and closes the window.
     // What to do on the page, said up front so nobody waits on a screen that needs one more tap.
     const BROWSER_HINT = {
-      slack: 'Sign in the way you normally do (Google, email or SSO). If Slack asks to open the Slack app, tap “use Slack in your browser” instead. Messenger connects as soon as your workspace opens.',
-      twitter: 'Sign in to X as usual. Messenger connects when your home timeline opens.',
-      linkedin: 'Sign in to LinkedIn as usual. Messenger connects when your feed opens.',
-      facebook: 'Log in to Facebook as usual. Messenger connects when your news feed or chats open.',
-      dots: 'Log in to ChatGPT as usual. Messenger connects when the chat page opens.',
-      instagram: 'Log in to Instagram as usual and finish any code or security check on the page. Messenger connects as soon as your inbox opens.',
+      slack: 'Sign in the way you normally do (Google, email or SSO). If Slack asks to open the Slack app, tap “use Slack in your browser” instead. Messages connects as soon as your workspace opens.',
+      twitter: 'Sign in to X as usual. Messages connects when your home timeline opens.',
+      linkedin: 'Sign in to LinkedIn as usual. Messages connects when your feed opens.',
+      facebook: 'Log in to Facebook as usual. Messages connects when your news feed or chats open.',
+      dots: 'Log in to ChatGPT as usual. Messages connects when the chat page opens.',
+      instagram: 'Log in to Instagram as usual and finish any code or security check on the page. Messages connects as soon as your inbox opens.',
       gmessages: 'Pick the Google account that uses Google Messages on your phone. You will then confirm on the phone.',
     };
     async function startBrowser(network, flow) {
@@ -506,7 +506,7 @@
       detailOpen = true;
       root.classList.add('c-viewer');
       root.replaceChildren(heading(network, 'Sign in to ' + label(network)));
-      const hint = element('p', 'c-live-hint', BROWSER_HINT[network] || 'Sign in on the page below. Messenger connects as soon as you are signed in.');
+      const hint = element('p', 'c-live-hint', BROWSER_HINT[network] || 'Sign in on the page below. Messages connects as soon as you are signed in.');
       const help = element('details', 'c-live-help'); help.append(element('summary', '', 'Sign-in help'), hint, element('p', 'helper c-live-note', 'Only you control this private sign-in window. It closes when you finish or cancel.'));
       root.append(help);
       const tools = element('div', 'c-live-tools'); root.append(tools);
@@ -738,7 +738,7 @@
     }
     function disconnectButton(where, provider) {
       return button(where, 'Disconnect ' + provider.label, async () => {
-        if (global.confirm && !global.confirm('Disconnect ' + provider.label + '? Its chats leave this Messenger. Nothing changes on ' + provider.label + ' itself.')) return;
+        if (global.confirm && !global.confirm('Disconnect ' + provider.label + '? Its chats leave this Messages app. Nothing changes on ' + provider.label + ' itself.')) return;
         await request(provider.network, 'disconnect', {}); await show(); options.onChange?.(provider.network);
       }, 'secondary wide danger c-disconnect');
     }

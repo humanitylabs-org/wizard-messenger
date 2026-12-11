@@ -69,7 +69,7 @@ TOOLS = [
     _tool('messenger_list_drafts', 'List saved drafts waiting for the owner, optionally for one chat. Needs Read-only or higher.',
           {'chat_id': _string('Only drafts for this chat')}),
     _tool('messenger_create_draft', 'Save a reply as a draft in a chat, optionally with attachments. Nothing is sent: the owner '
-          'reviews it in Messenger and sends or discards it. Each call adds another draft to the chat, up to 5 '
+          'reviews it in Messages and sends or discards it. Each call adds another draft to the chat, up to 5 '
           '(draft_stack_full: update or delete one first), kept in creation order; to change a waiting draft use '
           'messenger_update_draft. Needs Draft-only or higher.',
           {'chat_id': _string('Chat id from messenger_list_chats'), 'text': _string('The draft message'),
@@ -218,7 +218,7 @@ def _draft(row):
 def _unified(handler):
     unified = getattr(handler.service, 'unified', None)
     if unified is None:
-        raise EngineError('not_configured', 'The unified inbox is not enabled on this Messenger', 503)
+        raise EngineError('not_configured', 'The unified inbox is not enabled on this Messages app', 503)
     return unified
 
 
@@ -408,7 +408,7 @@ def get_attachment(handler, caller, args):
                 meta['returned'] = {'mime': blob.mime, 'bytes': len(data), 'scaled': kind == 'thumb'}
                 return {**meta, '__image__': (data, blob.mime)}
         meta['image'] = 'not_returned'
-        meta['reason'] = 'The picture is larger than 1.5 MB and could not be scaled down here; the owner can open it in Messenger.'
+        meta['reason'] = 'The picture is larger than 1.5 MB and could not be scaled down here; the owner can open it in Messages.'
         return meta
     name = (media.get('filename') or '').lower()
     if (declared.startswith('text/') or name.endswith(TEXT_SUFFIXES)) and (size is None or size <= TEXT_MAX_BYTES):
@@ -437,9 +437,9 @@ def get_attachment(handler, caller, args):
             return {**meta, '__resource__': (_resource_uri(message['id'], media.get('filename')), mime, data)}
     meta['content'] = 'not_returned'
     if meta['kind'] == 'file':
-        meta['reason'] = 'The file is larger than 10 MB; the owner can open it in Messenger.'
+        meta['reason'] = 'The file is larger than 10 MB; the owner can open it in Messages.'
     else:
-        meta['reason'] = 'Only pictures and small text files are returned; the owner can open this file in Messenger.'
+        meta['reason'] = 'Only pictures and small text files are returned; the owner can open this file in Messages.'
     return meta
 
 
@@ -535,7 +535,7 @@ def _shared_file(path):
     anything resolving outside it (.., absolute elsewhere, symlinks out) is refused."""
     root = os.environ.get('MESSENGER_AGENT_FILES_DIR', '/attachments')
     if not os.path.isdir(root):
-        _bad('No shared attachments folder is set up on this Messenger; send the file as base64 instead')
+        _bad('No shared attachments folder is set up on this Messages app; send the file as base64 instead')
     if '\x00' in path or len(path) > 4096:
         _bad('Invalid attachment path')
     for prefix in (os.environ.get('MESSENGER_AGENT_FILES_HOST_DIR', ''), root):
@@ -609,7 +609,7 @@ def create_draft(handler, caller, args):
     # Text and attachments are created together as revision 1 (never a text-only draft first).
     row = handler.service.drafts.dispatch('POST', [], {'person_id': person_id, 'identity_id': identity_id, 'text': args['text']},
                                           unified, owner=False, actor=_actor(caller), files=files)['draft']
-    return {'draft': _draft(row), 'note': 'Saved as a draft. Nothing was sent; the owner reviews and sends it from Messenger.'}
+    return {'draft': _draft(row), 'note': 'Saved as a draft. Nothing was sent; the owner reviews and sends it from Messages.'}
 
 
 def update_draft(handler, caller, args):
@@ -650,7 +650,7 @@ def start_draft(handler, caller, args):
                                           unified, owner=False, actor=_actor(caller), files=files)['draft']
     return {'chat': chat, 'draft': _draft(row),
             'note': 'Started the chat and saved the draft. Nothing was sent to the contact; the owner reviews and '
-                    'sends it from Messenger, or discards it.'}
+                    'sends it from Messages, or discards it.'}
 
 
 def chats_needing_draft(handler, caller, args):
@@ -736,8 +736,8 @@ def call(handler, name, args):
     try:
         caller = handler._caller()
         if caller is None:
-            raise EngineError('agent_key_required', 'This tool needs a Messenger agent key or the Wizard app key. The owner '
-                              'chooses each agent\'s level in Messenger → Settings → Agents.', 401)
+            raise EngineError('agent_key_required', 'This tool needs a Messages agent key or the Wizard app key. The owner '
+                              'chooses each agent\'s level in Messages → Settings → Agents.', 401)
         args = _args(args, name)
         method, path = ROUTES[name]
         level = caller[1]['level'] if caller[0] == 'agent' else None
@@ -749,12 +749,12 @@ def call(handler, name, args):
             current = handler._caller_mode(caller)
             from agent_keys import LABELS
             raise EngineError('agent_access_off' if current == 'no_access' else 'agent_permission_denied',
-                              'The owner set %s to %s in Messenger; this tool needs %s. Only the owner can change it, in '
-                              'Messenger → Settings → Agents.' % ((caller[1] or {}).get('name') or 'this agent', LABELS[current],
+                              'The owner set %s to %s in Messages; this tool needs %s. Only the owner can change it, in '
+                              'Messages → Settings → Agents.' % ((caller[1] or {}).get('name') or 'this agent', LABELS[current],
                                                                   LEVEL_HINT.get(capability_for(method, path) or '', 'a higher level')), 403)
         return _result(BODIES[name](handler, caller, args))
     except EngineError as e:
         return _result({'error': {'code': e.code, 'message': e.message}}, True)
     except Exception:
-        return _result({'error': {'code': 'internal_error', 'message': 'Messenger could not complete the request'}}, True)
+        return _result({'error': {'code': 'internal_error', 'message': 'Messages could not complete the request'}}, True)
 

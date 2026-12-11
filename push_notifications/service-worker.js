@@ -9,7 +9,7 @@ self.addEventListener('push', event => {
   let data;
   try { data = event.data.json(); } catch (_) { return; }
   if (!data || data.v !== 1 || typeof data.tag !== 'string' || !/^[a-f0-9]{64}$/.test(data.tag)) return;
-  event.waitUntil(self.registration.showNotification('Messenger', {
+  event.waitUntil(self.registration.showNotification('Messages', {
     body: 'You have a new message.', tag: 'messenger-' + data.tag,
     renotify: false, data: {url: APP_URL}
   }));

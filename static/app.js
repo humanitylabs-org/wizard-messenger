@@ -159,11 +159,11 @@
       if (Date.now() - last < 60000) return false;          // tried a minute ago and came back here: show the card
       sessionStorage.setItem(GATEWAY_FLAG, String(Date.now()));
     } catch { return false; }                               // no storage, no loop guard: never redirect
-    const note = document.getElementById('gate-description'); if (note) note.textContent = 'Opening Messenger in Wizard…';
+    const note = document.getElementById('gate-description'); if (note) note.textContent = 'Opening Messages in Wizard…';
     location.replace(target); return true;
   }
   if (toGateway()) return;
-  if (!window.WizardApp) throw new Error('Messenger requires the shared WizardApp client');
+  if (!window.WizardApp) throw new Error('Messages requires the shared WizardApp client');
   window.WizardApp.ready({name: 'messenger', version: '0.2.0-unified.16.35'});
 
   const $ = id => document.getElementById(id);
@@ -182,7 +182,7 @@
     // comes back as "checking" and is confirmed by request_id afterwards, so neither a draft, a "checking" bubble nor
     // a contact address left in the (closed) Add contact sheet may block reloading (Miguel, 30 Oct 2026).
     const pending = state.operation?.action || [...state.records.values()].some(record => record.attempts.some(a => a.state === 'sending')) || setupPending;
-    if (pending && !updateHold) updateHold = window.WizardApp.update.hold('Messenger unsent work');
+    if (pending && !updateHold) updateHold = window.WizardApp.update.hold('Messages unsent work');
     else if (!pending && updateHold) { updateHold.release(); updateHold = null; }
   }
   // Set by boot from api/view/trusted-owner. Remembered on this device so a reload that lands mid-restart (the gateway
@@ -305,26 +305,26 @@
   }
   function friendly(error) {
     const messages = {
-      unauthorized: "You were signed out of Messenger. Tap Try again.",
+      unauthorized: "You were signed out of Messages. Tap Try again.",
       owner_unlock_required: 'Use your independently issued owner enrollment link, or unlock with your existing passphrase.',
       vault_unlock_failed: "That passphrase isn't right.", invalid_public_key: "That address doesn't look right.",
       login_rate_limited: 'Too many tries. Wait a minute and try again.',
       invalid_vault_password: state.mode === 'locked' ? "That passphrase isn't right." : 'Needs at least 16 characters.',
-      invalid_address: "That address doesn't look right.", cannot_invite_self: 'Choose someone else’s Messenger address.',
-      invalid_nip05: "That address doesn't look right.", nip05_unverified: 'This address could not be verified. Ask for their Messenger address.', nip05_not_found: 'This address could not be found. Ask for their Messenger address.',
+      invalid_address: "That address doesn't look right.", cannot_invite_self: 'Choose someone else’s Messages address.',
+      invalid_nip05: "That address doesn't look right.", nip05_unverified: 'This address could not be verified. Ask for their Messages address.', nip05_not_found: 'This address could not be found. Ask for their Messages address.',
       key_package_not_found: 'This address is not ready for chats yet.', no_key_package: 'This address is not ready for chats yet.',
-      locked: 'Unlock Messenger to continue.', vault_locked: 'Unlock Messenger to continue.', request_id_conflict: 'This draft could not be retried safely.',
-      server_restarting: 'Messenger is restarting. Try again in a moment.',
-      marmot_operation_failed: "Messenger couldn't reach its chat servers. Check this Wizard's internet connection and try again.",
+      locked: 'Unlock Messages to continue.', vault_locked: 'Unlock Messages to continue.', request_id_conflict: 'This draft could not be retried safely.',
+      server_restarting: 'Messages is restarting. Try again in a moment.',
+      marmot_operation_failed: "Messages couldn't reach its chat servers. Check this Wizard's internet connection and try again.",
       send_outcome_unknown: 'Checking delivery. Your message will not be sent again automatically.',
-      invalid_input: 'Check the text and try again.', csrf_invalid: "You were signed out of Messenger. Tap Try again.",
+      invalid_input: 'Check the text and try again.', csrf_invalid: "You were signed out of Messages. Tap Try again.",
       // Issue 288: these used to fall through to "Couldn't connect", which blamed a Wizard that had answered fine.
-      csrf_forbidden: 'Messenger was opened again somewhere else. Reload Messenger and try again.',
-      origin_forbidden: "This Wizard window isn't allowed to change Messenger. Reload Messenger and try again.",
-      engine_start_failed: "Messenger's chat engine didn't start. Wait a moment and try again.",
-      engine_unavailable: "Messenger's chat engine isn't answering. Wait a moment and try again.",
-      vault_unavailable: "Messenger's lock didn't open. Wait a moment and try again.",
-      relock_required: 'Restart Messenger from Wizard, then type your passphrase again.'
+      csrf_forbidden: 'Messages was opened again somewhere else. Reload Messages and try again.',
+      origin_forbidden: "This Wizard window isn't allowed to change Messages. Reload Messages and try again.",
+      engine_start_failed: "The Messages chat engine didn't start. Wait a moment and try again.",
+      engine_unavailable: "The Messages chat engine isn't answering. Wait a moment and try again.",
+      vault_unavailable: "The Messages lock didn't open. Wait a moment and try again.",
+      relock_required: 'Restart Messages from Wizard, then type your passphrase again.'
     };
     const known = messages[error.code || error.message];
     if (known) return known;
@@ -332,7 +332,7 @@
     if (!error.code && error instanceof TypeError) return "Couldn't connect. Try again when your Wizard is reachable.";
     // Any other answer: say what it was, so a screenshot of this line tells what went wrong.
     const code = String(error.code || '').replace(/[^a-z0-9_.-]/gi, '').slice(0, 60);
-    return "Messenger couldn't finish this. Try again." + (code ? ' (' + code + ')' : '');
+    return "Messages couldn't finish this. Try again." + (code ? ' (' + code + ')' : '');
   }
   function eraseView() {
     bootAnswers.clear();
@@ -364,7 +364,7 @@
   function recoverTrusted() {
     clearTimeout(trustedTimer); clearTimeout(bootTimer);
     trustedTries++;
-    if (trustedTries > 30) { if (state.mode !== 'reconnect') gate('reconnect'); $('gate-description').textContent = "Messenger couldn't open your messages. Tap Try again."; $('reconnect').hidden = false; }
+    if (trustedTries > 30) { if (state.mode !== 'reconnect') gate('reconnect'); $('gate-description').textContent = "Messages couldn't open your messages. Tap Try again."; $('reconnect').hidden = false; }
     else { gate('opening'); $('gate-description').textContent = 'Opening your messages…'; }
     trustedTimer = setTimeout(() => { if (state.operation?.bootstrap) return; boot(); }, trustedTries > 30 ? 15000 : Math.min(1000 * trustedTries, 4000));
   }
@@ -375,13 +375,13 @@
     state.mode = mode; $('gate').hidden = false; $('workspace').hidden = true;
     if (['first_open', 'other_device', 'enrollment_ready', 'setup_required', 'locked'].includes(mode)) window.MessengerUnified?.signout();
     const create = mode === 'setup_required', locked = mode === 'locked', enrollment = mode === 'enrollment_ready';
-    $('gate-title').textContent = locked ? 'Unlock Messenger' : 'Messenger';
+    $('gate-title').textContent = locked ? 'Unlock Messages' : 'Messages';
     // On a Wizard that vouches for its owner there is no Messenger password: Wizard sign-in is the lock.
     const keyless = trustedWizard && create;
     // Issue 667: with nothing to type, Messenger creates the address by itself and opens its home; the card (name,
     // Create address) only shows when that first try failed, so Try again is one tap.
     const autoCreate = keyless && !state.setupFailed;
-    $('gate-description').textContent = autoCreate ? 'Opening your messages…' : locked ? (trustedWizard ? 'Enter your old Messenger passphrase one last time. Wizard remembers it, so you will not be asked again.' : 'Enter your passphrase to open your messages.') : keyless ? 'Create your Wizard Messenger address. Chats are end-to-end encrypted and go straight to the other person\'s Wizard.' : create ? 'Create a messaging address for this Wizard. It is separate from your Wizard ID and is used only for chats.' : enrollment ? 'Your private setup link is ready. Continue here to create your Messenger address.' : mode === 'reconnect' ? "Couldn't reach Messenger. Tap Try again." : mode === 'first_open' ? 'Finish setup using the private Messenger setup link in your Wizard chat.' : mode === 'other_device' ? "Open Messenger from your Wizard to sign in on this device." : 'Opening your messages…';
+    $('gate-description').textContent = autoCreate ? 'Opening your messages…' : locked ? (trustedWizard ? 'Enter your old Messages passphrase one last time. Wizard remembers it, so you will not be asked again.' : 'Enter your passphrase to open your messages.') : keyless ? 'Create your Wizard Messages address. Chats are end-to-end encrypted and go straight to the other person\'s Wizard.' : create ? 'Create a messaging address for this Wizard. It is separate from your Wizard ID and is used only for chats.' : enrollment ? 'Your private setup link is ready. Continue here to create your Messages address.' : mode === 'reconnect' ? "Couldn't reach Messages. Tap Try again." : mode === 'first_open' ? 'Finish setup using the private Messages setup link in your Wizard chat.' : mode === 'other_device' ? "Open Messages from your Wizard to sign in on this device." : 'Opening your messages…';
     $('setup-form').hidden = !(create || locked) || autoCreate; $('reconnect').hidden = !enrollment && mode !== 'reconnect' && mode !== 'first_open' && mode !== 'other_device';
     $('reconnect').textContent = enrollment ? 'Continue setup' : 'Try again';
     $('name-label').hidden = !create; $('confirm-label').hidden = !create || keyless; $('confirm-passphrase').required = create && !keyless;
@@ -407,7 +407,7 @@
     $('history-loading').hidden = !historyBusy; $('messages').setAttribute('aria-busy', String(!!historyBusy));
     $('history-loading-text').textContent = older ? 'Loading earlier messages…' : group && cacheFor(group).loaded ? 'Refreshing messages…' : 'Loading messages…';
     $('load-older').disabled = !!older;
-    let message = state.pendingInvite ? (state.pendingInvite.action === 'accept' ? 'Accepting invite…' : 'Ignoring invite…') : gateBusy ? (state.mode === 'opening' ? (state.retrying ? $('gate-description').textContent : 'Opening your messages…') : state.mode === 'locked' ? 'Unlocking Messenger…' : 'Creating your address…') : listBusy ? 'Loading conversations…' : historyBusy ? $('history-loading-text').textContent : state.lastActivity || '';
+    let message = state.pendingInvite ? (state.pendingInvite.action === 'accept' ? 'Accepting invite…' : 'Ignoring invite…') : gateBusy ? (state.mode === 'opening' ? (state.retrying ? $('gate-description').textContent : 'Opening your messages…') : state.mode === 'locked' ? 'Unlocking Messages…' : 'Creating your address…') : listBusy ? 'Loading conversations…' : historyBusy ? $('history-loading-text').textContent : state.lastActivity || '';
     if ($('activity-announcement').textContent !== message) $('activity-announcement').textContent = message;
   }
   function updateSetup() {
@@ -1070,7 +1070,7 @@
     document.addEventListener('visibilitychange', fire);
   }
   async function savePhoneFingerprint(password) {
-    try { await vault().seal(password, 'Unlock Messenger with your fingerprint'); phone.saved = true; localStorage.removeItem('messenger.fingerprint.declined'); return true; }
+    try { await vault().seal(password, 'Unlock Messages with your fingerprint'); phone.saved = true; localStorage.removeItem('messenger.fingerprint.declined'); return true; }
     catch (error) { if (error.code === 'cancelled') localStorage.setItem('messenger.fingerprint.declined', '1'); return false; }
     finally { renderPasskey(); }
   }
@@ -1078,7 +1078,7 @@
   async function offerPhoneFingerprint(password) {
     if (!phone.available || phone.saved || localStorage.getItem('messenger.fingerprint.declined')) return;
     const U = window.MessengerUnified, later = 'Not now. You can turn it on anytime from Settings.';
-    const yes = await U?.ask?.({title: 'Unlock with your fingerprint?', body: 'Next time Messenger asks for your password, a fingerprint touch opens it instead. Your password stays on this phone.', yes: 'Use fingerprint', no: 'Not now'});
+    const yes = await U?.ask?.({title: 'Unlock with your fingerprint?', body: 'Next time Messages asks for your password, a fingerprint touch opens it instead. Your password stays on this phone.', yes: 'Use fingerprint', no: 'Not now'});
     if (!yes) { localStorage.setItem('messenger.fingerprint.declined', '1'); U?.toast?.(later, 4000); return; }
     if (await savePhoneFingerprint(password)) U?.toast?.('Fingerprint unlock is on', 2500);
     else U?.toast?.(later, 4000);
@@ -1126,7 +1126,7 @@
     act(async signal => {
       if (phone.available && phone.saved) {
         try {
-          const password = await vault().open('Unlock Messenger');
+          const password = await vault().open('Unlock Messages');
           if (await unlockWith(password, signal)) { phone.typed = password; await snapshot(signal); }
         } catch (error) {
           if (error.name === 'AbortError') return;
@@ -1161,7 +1161,7 @@
         await snapshot(signal);
       } catch (error) {
         if (error.name === 'AbortError') return;
-        $('setup-error').textContent = error.name === 'NotAllowedError' ? 'Fingerprint cancelled. Use your passphrase.' : error.code === 'passkey_vault_locked' ? 'Type your passphrase once: Messenger restarted or was locked.' : error.code?.startsWith('passkey_') ? "Fingerprint unlock didn't work. Use your passphrase." : friendly(error);
+        $('setup-error').textContent = error.name === 'NotAllowedError' ? 'Fingerprint cancelled. Use your passphrase.' : error.code === 'passkey_vault_locked' ? 'Type your passphrase once: Messages restarted or was locked.' : error.code?.startsWith('passkey_') ? "Fingerprint unlock didn't work. Use your passphrase." : friendly(error);
       } finally { updateSetup(); }
     });
   };
@@ -1170,9 +1170,9 @@
     $('copy-error').textContent = '';
     if (phone.available) {
       act(async () => {
-        if (phone.saved) { await vault().forget(); phone.saved = false; renderPasskey(); $('copy-error').textContent = 'Fingerprint unlock is off. Messenger asks for your password.'; return; }
-        if (!phone.typed) { $('copy-error').textContent = 'Lock Messenger, then type your password once: your fingerprint takes over from then on.'; return; }
-        if (await savePhoneFingerprint(phone.typed)) $('copy-error').textContent = 'Fingerprint unlock is on, even after Messenger restarts.';
+        if (phone.saved) { await vault().forget(); phone.saved = false; renderPasskey(); $('copy-error').textContent = 'Fingerprint unlock is off. Messages asks for your password.'; return; }
+        if (!phone.typed) { $('copy-error').textContent = 'Lock Messages, then type your password once: your fingerprint takes over from then on.'; return; }
+        if (await savePhoneFingerprint(phone.typed)) $('copy-error').textContent = 'Fingerprint unlock is on, even after Messages restarts.';
       });
       return;
     }
@@ -1186,7 +1186,7 @@
           await api('api/view/passkey/register', {method: 'POST', signal, body: {clientDataJSON: b64u(credential.response.clientDataJSON), attestationObject: b64u(credential.response.attestationObject)}});
         }
         await refreshPasskey();
-        $('copy-error').textContent = wasOn ? 'Fingerprint unlock is off.' : 'Fingerprint unlock is on. Type your passphrase once more next time it asks; after that your fingerprint reopens Messenger, even after restarts.';
+        $('copy-error').textContent = wasOn ? 'Fingerprint unlock is off.' : 'Fingerprint unlock is on. Type your passphrase once more next time it asks; after that your fingerprint reopens Messages, even after restarts.';
       } catch (error) {
         if (error.name !== 'AbortError') $('copy-error').textContent = error.name === 'NotAllowedError' ? 'Fingerprint setup cancelled.' : error.name === 'InvalidStateError' ? 'This phone is already set up.' : friendly(error);
       }
@@ -1355,7 +1355,7 @@
         if (updating || transient(error) || (trustedWizard && error.code !== 'setup_link_required')) {
           bootTries++; state.retrying = true; clearTimeout(bootTimer);
           if (updating || bootTries <= 40) { gate('opening'); $('gate-description').textContent = updating ? UPDATING_TEXT : RESTARTING_TEXT; renderActivity(); }
-          else { if (state.mode !== 'reconnect') { cancelView(); gate('reconnect'); } $('gate-description').textContent = "Couldn't reach Messenger yet. Still trying… or tap Try again."; }
+          else { if (state.mode !== 'reconnect') { cancelView(); gate('reconnect'); } $('gate-description').textContent = "Couldn't reach Messages yet. Still trying… or tap Try again."; }
           bootTimer = setTimeout(() => boot(), updating || bootTries <= 40 ? Math.min(1000 * bootTries, 5000) : 15000); return;
         }
         bootTries = 0; state.retrying = false; disconnect(); if (error.code === 'setup_link_required') gate('first_open');
@@ -1363,7 +1363,7 @@
     }, false, true);
   }
   let bootTries = 0, bootTimer = null;
-  const UPDATING_TEXT = 'Messenger is updating · back in a moment', RESTARTING_TEXT = 'Messenger is restarting. Reconnecting…';
+  const UPDATING_TEXT = 'Messages is updating · back in a moment', RESTARTING_TEXT = 'Messages is restarting. Reconnecting…';
   // Issue 439: is the App Manager updating this app right now? Same origin, owner only, read at most every 10 s while
   // Messenger can't be reached. No App Manager route (raw port, older box, a refusal): not updating, as before.
   let updatesCheckedAt = 0;

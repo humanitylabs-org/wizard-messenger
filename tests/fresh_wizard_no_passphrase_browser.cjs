@@ -130,11 +130,11 @@ const stop = s => new Promise(r => { s.proc.once('exit', r); s.proc.kill(); });
     const ctx2 = await context({}), page2 = await ctx2.newPage(); page2.on('pageerror', e => errors.push(e.message));
     w = watch(page2);
     await page2.goto(`http://127.0.0.1:${port}/`);
-    await page2.waitForFunction(() => /Open Messenger from your Wizard/.test(document.getElementById('gate-description').textContent), null, {timeout: 20000});
+    await page2.waitForFunction(() => /Open Messages from your Wizard/.test(document.getElementById('gate-description').textContent), null, {timeout: 20000});
     await page2.waitForTimeout(3000); w.stop();
     assert.equal(w.seen.passphrase, false, 'no passphrase box in another browser');
     assert.equal(await page2.locator('#workspace').isHidden(), true, 'another browser does not open the chats');
-    assert.match(await page2.locator('#gate-description').textContent(), /Open Messenger from your Wizard/, 'the card stays (no Try again loop)');
+    assert.match(await page2.locator('#gate-description').textContent(), /Open Messages from your Wizard/, 'the card stays (no Try again loop)');
     await page2.screenshot({path: path.join(out, 'fresh-wizard-other-browser.png')});
     console.log('ok 3 no tailnet identity: refused with a plain card, no passphrase, no session');
     // The owner's own browser still opens after that, also with the vault locked again.

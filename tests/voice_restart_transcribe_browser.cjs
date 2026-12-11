@@ -130,7 +130,7 @@ const cases = [
   }}],
 ];
 if (!process.env.QUICK) cases.push(['stays-down', {down: () => html(502), expect: r => {
-  assert.deepEqual(r.toasts, ['Messenger is updating. Try again in a moment. · Tap Retry transcription'], 'plain words');
+  assert.deepEqual(r.toasts, ['Messages is updating. Try again in a moment. · Tap Retry transcription'], 'plain words');
   assert.ok(r.took >= 50000 && r.took <= 75000, 'waits about a minute: ' + r.took);
   assert.equal(r.button, 'Retry transcription');
 }}]);

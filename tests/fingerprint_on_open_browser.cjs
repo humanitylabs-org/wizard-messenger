@@ -35,7 +35,7 @@ const assert = require('node:assert/strict');
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/frame-error/.test(m.text())) errors.push(m.text()); });
   await page.goto('http://wizard.test/');
   const frame = page.frameLocator('#m');
-  await frame.locator('#gate-title', {hasText: 'Unlock Messenger'}).waitFor({state: 'attached', timeout: 10000}).catch(async e => { console.log('gate', await frame.locator('#gate').innerText().catch(x => x.message)); throw e; });
+  await frame.locator('#gate-title', {hasText: 'Unlock Messages'}).waitFor({state: 'attached', timeout: 10000}).catch(async e => { console.log('gate', await frame.locator('#gate').innerText().catch(x => x.message)); throw e; });
   await page.waitForTimeout(2500);
   assert.equal(await page.evaluate(() => opens), 0, 'no fingerprint prompt while Messenger sits off screen');
   // A parked desk (loaded, not rendered: the shell's content-visibility) in place still does not ask.

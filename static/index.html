@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#121214">
   <meta name="referrer" content="no-referrer">
   <meta name="messenger-enrollment" content="manual">
-  <title>Messenger</title>
+  <title>Messages</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <script src="boot-early.js" async></script>
@@ -22,13 +22,13 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main id="messenger" aria-label="Messenger">
+  <main id="messenger" aria-label="Messages">
     <nav id="inbox-tabs" aria-label="Inbox sections" hidden><button data-tab="people" aria-label="Inbox"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg><span>Inbox</span></button></nav>
     <section id="unified-inbox" hidden></section>
     <section id="gate" class="gate" aria-labelledby="gate-title">
       <div class="setup-card">
         <span class="gate-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg></span>
-        <h1 id="gate-title">Messenger</h1>
+        <h1 id="gate-title">Messages</h1>
         <p id="gate-description">Opening your messages…</p>
         <div id="gate-progress" class="loading-line" aria-hidden="true"><span class="spinner"></span></div>
         <form id="setup-form" hidden autocomplete="off">
@@ -47,7 +47,7 @@
     </section>
     <section id="workspace" class="workspace" hidden>
       <aside class="list-pane" aria-label="Conversations">
-        <header class="pane-header"><h1>Messenger</h1><button id="add-contact" class="icon-button" aria-label="Add contact" title="Add contact"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg></button><button id="my-address" class="icon-button" aria-label="My address" title="My address"><span id="own-initial" class="own-avatar">M</span></button></header>
+        <header class="pane-header"><h1>Messages</h1><button id="add-contact" class="icon-button" aria-label="Add contact" title="Add contact"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg></button><button id="my-address" class="icon-button" aria-label="My address" title="My address"><span id="own-initial" class="own-avatar">M</span></button></header>
         <p id="list-error" class="error pane-error" role="status"></p>
         <p id="list-loading" class="loading-line pane-loading" aria-hidden="true" hidden><span class="spinner"></span><span>Loading conversations…</span></p>
         <div id="conversation-list" class="conversation-list"></div>
@@ -70,7 +70,7 @@
         <span class="grabber" aria-hidden="true"></span>
         <header class="sheet-header"><h2 id="sheet-title"></h2><button id="close-sheet" class="icon-button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
         <form id="contact-form" hidden autocomplete="off"><label>Their address<input id="contact-address" placeholder="npub… or name@domain" spellcheck="false" autocapitalize="none" autocomplete="off" required></label><p id="address-preview" class="helper address-preview"></p><label>Name<input id="contact-name" placeholder="Optional" maxlength="160" autocomplete="off"></label><p id="contact-error" class="error" role="alert"></p><button id="contact-submit" class="primary wide" type="submit">Send invite</button><div id="saved-contacts" class="saved-contacts"></div></form>
-        <div id="address-panel" hidden><p class="helper">Your public Messenger address. Share it with someone you want to chat with.</p><code id="public-address" class="address-card"></code><button id="copy-own" class="primary wide">Copy</button><p id="copy-error" class="error" role="status"></p><button id="fingerprint-toggle" class="secondary wide lock-button" type="button" hidden>Unlock with fingerprint</button><button id="lock" class="secondary wide lock-button">Lock Messenger</button></div>
+        <div id="address-panel" hidden><p class="helper">Your public Messages address. Share it with someone you want to chat with.</p><code id="public-address" class="address-card"></code><button id="copy-own" class="primary wide">Copy</button><p id="copy-error" class="error" role="status"></p><button id="fingerprint-toggle" class="secondary wide lock-button" type="button" hidden>Unlock with fingerprint</button><button id="lock" class="secondary wide lock-button">Lock Messages</button></div>
       </section>
     </div>
     <p id="activity-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
