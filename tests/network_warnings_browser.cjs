@@ -1,14 +1,14 @@
-// Issue 544 (switch network-warnings): when a network stops working for the owner's account, that network's open
-// chats show a bar and the owner gets one Notifications alert when it starts and one when it works again.
+// Issue 544: when a network stops working for the owner's account, that network's open chats show a bar, and the
+// owner gets one Notifications alert when it starts and one when it works again. Approved in issue 544, so this is
+// always on: no switch.
 // Staged by tests/bridge_refused_stage.py (issue 540's stage: real ViewServer + ConnectorInbox, a stand-in Instagram
 // bridge saying CONNECTED, the bridge's error log where the real bridge writes it, a stand-in Notifications app that
 // records every notify call in <dir>/notifications.json, and the account-alerts loop every 2 s).
-//  1. Switch off, Instagram refuses the account (mautrix-meta's real 1357031 lines): no bar in Ana's Instagram chat,
-//     no Notifications item.
-//  2. Switch on: Ana's Instagram chat shows "Instagram isn’t working right now, messages won’t be delivered"; Zoe's
-//     Telegram chat shows no bar; exactly one Notifications item, "Instagram is refusing your account. Open Instagram
-//     to unlock it, then reconnect in Messenger", and no second one while it stays refused.
-//  3. A new Instagram message comes through (the account works again): the bar in the open chat goes away by itself
+//  1. Instagram refuses the account (mautrix-meta's real 1357031 lines): Ana's Instagram chat shows "Instagram isn’t
+//     working right now, messages won’t be delivered"; Zoe's Telegram chat shows no bar; exactly one Notifications
+//     item, "Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messenger", and no
+//     second one while it stays refused.
+//  2. A new Instagram message comes through (the account works again): the bar in the open chat goes away by itself
 //     (within about a minute) and one "Instagram works again" item follows.
 // AGENT_STAGE_DIR=<dir> python tests/bridge_refused_stage.py <port> &
 // AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/network_warnings_browser.cjs [shots dir]
@@ -69,46 +69,35 @@ const bar = page => page.evaluate(() => { const b = [...document.querySelectorAl
   });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const setSwitch = on => page.evaluate(async on => (await fetch('api/switches', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1'}, body: JSON.stringify({id: 'network-warnings', on})})).status, on);
   try {
-    // 1. Switch off.
+    // 1. Always on: Instagram refuses, Ana's chat gets the bar and the owner gets one alert.
     await home(page);
-    check(await setSwitch(false) === 200, '1. switch network-warnings set off');
     refuse(8);
     await home(page);
     await openChat(page, 'Ana');
-    check(await bar(page) === '', '1. switch off: no bar in the Instagram chat');
-    await page.screenshot({path: path.join(out, 'off-instagram-chat.png')});
-    await sleep(5000);
-    check(notes().length === 0, '1. switch off: nothing posted to Notifications ' + JSON.stringify(notes()));
-
-    // 2. Switch on.
-    check(await setSwitch(true) === 200, '2. switch network-warnings set on');
-    await home(page);
-    await openChat(page, 'Ana');
-    check(await bar(page) === BAR, '2. Instagram chat bar: ' + JSON.stringify(await bar(page)));
+    check(await bar(page) === BAR, '1. Instagram chat bar: ' + JSON.stringify(await bar(page)));
     await page.screenshot({path: path.join(out, 'on-instagram-chat.png')});
     await home(page);
     await openChat(page, 'Zoe');
-    check(await bar(page) === '', '2. Telegram chat: no bar');
+    check(await bar(page) === '', '1. Telegram chat: no bar');
     for (let i = 0; i < 20 && !notes().length; i++) await sleep(500);
     await sleep(5000);  // more passes of the loop: still one
     let n = notes();
-    check(n.length === 1, '2. exactly one Notifications item while refused: ' + n.length);
-    check(n[0]?.message === 'Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messenger.', '2. alert text: ' + JSON.stringify(n[0]?.message));
-    check(n[0]?.app === 'messenger' && n[0]?.priority === 'high', '2. alert is a high-priority Messenger notification');
+    check(n.length === 1, '1. exactly one Notifications item while refused: ' + n.length);
+    check(n[0]?.message === 'Instagram is refusing your account. Open Instagram to unlock it, then reconnect in Messenger.', '1. alert text: ' + JSON.stringify(n[0]?.message));
+    check(n[0]?.app === 'messenger' && n[0]?.priority === 'high', '1. alert is a high-priority Messenger notification');
 
-    // 3. A new Instagram message: it works again.
+    // 2. A new Instagram message: it works again.
     await home(page);
     await openChat(page, 'Ana');
     fs.writeFileSync(path.join(dir, 'incoming'), '1');
     let gone = false;
     for (let i = 0; i < 80 && !gone; i++) { await sleep(1000); gone = await bar(page) === ''; }
-    check(gone, '3. the bar in the open Instagram chat went away by itself');
+    check(gone, '2. the bar in the open Instagram chat went away by itself');
     await page.screenshot({path: path.join(out, 'recovered-instagram-chat.png')});
     for (let i = 0; i < 20 && notes().length < 2; i++) await sleep(500);
     n = notes();
-    check(n.length === 2 && n[1]?.title === 'Instagram works again', '3. one "works again" item: ' + JSON.stringify(n.map(x => x.title)));
+    check(n.length === 2 && n[1]?.title === 'Instagram works again', '2. one "works again" item: ' + JSON.stringify(n.map(x => x.title)));
     check(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } finally { await browser.close(); }
   if (failures.length && !process.env.NO_ASSERT) { console.error(failures.length + ' failed'); process.exit(1); }

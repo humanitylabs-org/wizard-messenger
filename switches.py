@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Draft a reply, issue 566) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -32,12 +32,6 @@ SWITCHES = (
                     'an album stays one album.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#521']},
-    {'id': 'network-warnings', 'name': 'Warn when a network stops working',
-     'description': 'When a network refuses your connected account (for example Instagram after it locks the '
-                    'account), that network\'s chats show a bar saying messages won\'t be delivered, and you get one '
-                    'Notifications alert when it starts and one when it works again.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#544']},
     {'id': 'lean-backups', 'name': 'Faster updates',
      'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again (its photo and video '
                     'cache and the chat server\'s thumbnails), so backups leave them out, including the one taken '

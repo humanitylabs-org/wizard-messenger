@@ -53,11 +53,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'arrives as a normal message marked Forwarded; photos, videos, voice notes and files go '
                                'from your Wizard at full quality and an album stays one album.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}, {
-                'id': 'network-warnings', 'name': 'Warn when a network stops working',
-                'description': 'When a network refuses your connected account (for example Instagram after it locks '
-                               'the account), that network\'s chats show a bar saying messages won\'t be delivered, '
-                               'and you get one Notifications alert when it starts and one when it works again.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#544']}, {
                 'id': 'lean-backups', 'name': 'Faster updates',
                 'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again '
                                '(its photo and video cache and the chat server\'s thumbnails), so backups leave them '
@@ -540,7 +535,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'network-warnings', 'lean-backups', 'passphrase-lock', 'delivered-ticks'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'passphrase-lock', 'delivered-ticks'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
@@ -567,6 +562,7 @@ class SwitchStorage(unittest.TestCase):
                 'messages-list',  # issue 640: the Messages list in AI chats' look
                 'messages-phone-list',  # issue 655: the finished Messages list on the phone
                 'messages-row-counts',  # issue 662: per-chat unread counts on Messages rows
+                'network-warnings',  # issue 544: warn in the chat and in Notifications when a network stops working
                 'draft-a-reply')  # issue 566: Draft a reply
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'

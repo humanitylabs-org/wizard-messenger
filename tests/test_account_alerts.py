@@ -1,5 +1,5 @@
-"""Issue 544 (switch network-warnings): one Notifications alert when a network starts refusing the owner's account,
-one when it works again, never a repeat (also not after a restart), and nothing at all with the switch off."""
+"""Issue 544: one Notifications alert when a network starts refusing the owner's account, one when it works again,
+never a repeat (also not after a restart). Approved and always on (no switch)."""
 import json
 import os
 from pathlib import Path
@@ -46,14 +46,7 @@ class AccountAlerts(unittest.TestCase):
     def check(self, inbox=None):
         return account_alerts.check(inbox or self.inbox, post=self.posted.append)
 
-    def test_switch_off_posts_nothing(self):
-        self.refuse()
-        self.assertEqual(self.check(), [])
-        self.assertEqual(self.posted, [])
-        self.assertEqual(self.inbox.store.get(account_alerts.KV), '')
-
     def test_one_alert_when_it_starts_and_one_when_it_works_again(self):
-        self.inbox.switches.set(account_alerts.SWITCH, True)
         self.assertEqual(self.check(), [])  # works: nothing to say
         now = self.refuse()
         self.check()
@@ -72,25 +65,11 @@ class AccountAlerts(unittest.TestCase):
         self.assertEqual([n['title'] for n in self.posted], ["Instagram isn't working", 'Instagram works again'])
         self.assertEqual(self.inbox.store.get(account_alerts.KV), '')
 
-    def test_turning_it_on_during_an_outage_tells_at_once(self):
-        self.refuse()
-        self.check()
-        self.inbox.switches.set(account_alerts.SWITCH, True)
-        self.check()
-        self.assertEqual(len(self.posted), 1)
-        # Off clears what was told, so on again tells the current problem once more.
-        self.inbox.switches.set(account_alerts.SWITCH, False)
-        self.check()
-        self.inbox.switches.set(account_alerts.SWITCH, True)
-        self.check()
-        self.assertEqual(len(self.posted), 2)
-
     def test_alert_goes_through_notifications_and_opens_messenger(self):
         sent = []
         notifier = phone_notify.Notifier(self.inbox, send=lambda args: sent.append(args) or True)
         self.inbox.__dict__['phone_notifier'] = notifier
         self.inbox.store.put(phone_notify.KV_BASE, 'https://box.example.ts.net/messenger/')
-        self.inbox.switches.set(account_alerts.SWITCH, True)
         self.refuse()
         account_alerts.check(self.inbox)
         notifier.close()
@@ -100,7 +79,6 @@ class AccountAlerts(unittest.TestCase):
                                  'link': 'https://box.example.ts.net/messenger/'}])
 
     def test_the_background_loop_runs_it(self):
-        self.inbox.switches.set(account_alerts.SWITCH, True)
         self.refuse()
         with patch.object(account_alerts, 'check', side_effect=lambda u: self.posted.append(u)):
             thread = account_alerts.watch(self.inbox, every=0.05)
