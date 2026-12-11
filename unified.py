@@ -1054,7 +1054,7 @@ class PeopleStore:
     # (draft_people is set by the web service: () -> person ids with a waiting draft), so a discarded draft also
     # takes the empty chat off the list.
     draft_people = None
-    # Issue 511 (switch spam-block): () -> rooms the chat lists leave out (chats the owner blocked), set by UnifiedInbox.
+    # Issue 511: () -> rooms the chat lists leave out (chats the owner blocked), set by UnifiedInbox.
     hidden_rooms = None
 
     def started(self):
@@ -4750,11 +4750,9 @@ class UnifiedInbox:
         return {'ok': True}
 
     def read_all(self, payload):
-        """Issue 585 (switch mark-all-read): Mark all read. Every chat and group with an unread incoming message gets
+        """Issue 585: Mark all read. Every chat and group with an unread incoming message gets
         the read mark per-chat Mark as read gives it (its newest incoming message up to `timestamp`), and the networks
         get their read receipts, one after another in one background thread."""
-        if not self.switch_on('mark-all-read'):
-            fail('feature_off', 'Mark all read is switched off', 404)
         stamp = payload.get('timestamp')
         if not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < 0:
             fail('invalid_input', 'Missing read position')
@@ -4910,7 +4908,7 @@ class UnifiedInbox:
             import group_create
             return group_create.dispatch(self, method, suffix[1:], payload, query, raw)
         if suffix == ['read-all'] and method == 'POST':
-            # Issue 585 (switch mark-all-read), owner session only: no agent capability maps here and there is no MCP tool.
+            # Issue 585, owner session only: no agent capability maps here and there is no MCP tool.
             return self.read_all(payload)
         if suffix == ['sync'] and method == 'POST':
             # The background long-poll keeps the store current; this answers at once.
@@ -4960,7 +4958,7 @@ class UnifiedInbox:
             if suffix[3:] == ['grant'] and method == 'POST': return self.catchup.grant(pid, payload.get('mode'))
             if suffix[3:] == ['revoke'] and method == 'POST': return self.catchup.revoke(pid, payload.get('clear') is True)
         if suffix == ['blocked'] or (len(suffix) == 3 and suffix[0] == 'people' and suffix[2] in ('block', 'unblock')):
-            # Issue 511 (switch spam-block), owner session only: no agent capability maps here and there is no MCP tool.
+            # Issue 511, owner session only: no agent capability maps here and there is no MCP tool.
             return spam_block.dispatch(self, method, suffix, payload)
         if len(suffix) == 3 and suffix[0] == 'people' and suffix[2] == 'network-contact':
             # Issue 399, owner session only: no agent capability maps here and there is no MCP tool.

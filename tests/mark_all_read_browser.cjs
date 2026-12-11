@@ -1,4 +1,4 @@
-// Issue 585 (switch mark-all-read): Mark all read in the chat list's ⋯ menu clears every unread chat at once.
+// Issue 585: Mark all read in the chat list's ⋯ menu clears every unread chat at once.
 // Stage: tests/unread_divider_stage.py (real ViewServer + UnifiedInbox store, 6 of 7 chats unread). Read POSTs go to
 // the stage's throw-away store, so start a fresh stage for each run.
 // AGENT_STAGE_DIR=<dir> python3 tests/unread_divider_stage.py <port> &  then
@@ -35,26 +35,14 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
     return items.map(s => s.trim());
   };
   const closeMenu = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(600); };
-  const setSwitch = on => page.evaluate(async on => (await fetch('api/view/switches', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1'}, body: JSON.stringify({id: 'mark-all-read', on})})).status, on);
 
   await page.goto(st.origin + '/'); await boot();
   const start = await unread();
   assert.ok(start >= 5, 'stage starts with unread chats (' + start + ')');
 
-  // 1. Switch off: the menu is exactly as before and nothing is cleared.
-  assert.equal(await setSwitch(false), 200);
-  await page.reload(); await boot();
+  // 1. The item is there while something is unread; one tap clears every row and the box keeps it.
   let items = await menu();
-  assert.ok(!items.includes('Mark all read'), 'off: no Mark all read in ' + JSON.stringify(items));
-  await page.screenshot({path: path.join(out, 'mark-all-read-off.png')});
-  await closeMenu();
-  assert.equal(await unread(), start);
-
-  // 2. Switch on: the item is there while something is unread; one tap clears every row and the box keeps it.
-  assert.equal(await setSwitch(true), 200);
-  await page.reload(); await boot();
-  items = await menu();
-  assert.ok(items.includes('Mark all read'), 'on: Mark all read in ' + JSON.stringify(items));
+  assert.ok(items.includes('Mark all read'), 'Mark all read in ' + JSON.stringify(items));
   await page.screenshot({path: path.join(out, 'mark-all-read-on.png')});
   await tap(page.getByRole('menuitem', {name: 'Mark all read'}));
   await page.locator('.u-toast', {hasText: 'marked read'}).waitFor({timeout: 5000});
@@ -64,7 +52,7 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
   assert.equal(answers.length, 1); assert.equal(answers[0].result.chats, start);
   await page.screenshot({path: path.join(out, 'mark-all-read-done.png')});
 
-  // 3. A reload (or another device) reads the box: still nothing unread, and the item is gone with nothing left.
+  // 2. A reload (or another device) reads the box: still nothing unread, and the item is gone with nothing left.
   await page.reload(); await boot();
   assert.equal(await unread(), 0, 'still read after a reload');
   items = await menu();

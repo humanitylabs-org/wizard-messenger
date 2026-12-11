@@ -1,4 +1,4 @@
-"""Report spam & block from the chat menu (issue 511, switch `spam-block`).
+"""Report spam & block from the chat menu (issue 511, always on since switch-default).
 
 The owner holds a one-to-one chat (or opens its ⋯), confirms, and Messenger asks that chat's bridge to block the
 person on the network, reporting them as spam where the network takes a report, then takes the chat out of every
@@ -17,8 +17,7 @@ only block (their bridges answer "spam reporting is not supported").
 
 Owner only: the routes sit under /api/unified (people/<id>/block, people/<id>/unblock, blocked), which
 permissions.capability_for maps to no agent capability, and there is no MCP tool. The command line and the bridge's
-answer never become chat lines (UnifiedInbox.ingest skips them). With the switch off nothing is offered, the routes
-answer 404, and every chat shows as before (a chat blocked earlier shows again; it stays blocked on the network).
+answer never become chat lines (UnifiedInbox.ingest skips them).
 """
 import json
 import re
@@ -30,7 +29,6 @@ from typing import NoReturn
 
 from engine import EngineError
 
-SWITCH = 'spam-block'
 # Network -> whether its bridge takes a spam report with the block. Others (LINE, Slack, ...) are never offered.
 NETWORKS = {'telegram': True, 'signal': True, 'whatsapp': False, 'instagram': False, 'facebook': False}
 # The bridges' command prefixes (bridge.command_prefix in plumbing/<network>-template.json, read at start; these
@@ -131,9 +129,7 @@ def _save(inbox, data):
 
 
 def hidden(inbox):
-    """Rooms the chat lists leave out: the blocked ones, while the switch is on."""
-    if not inbox.switch_on(SWITCH):
-        return set()
+    """Rooms the chat lists leave out: the blocked ones."""
     return set(blocked(inbox))
 
 
@@ -293,8 +289,6 @@ def listing(inbox):
 
 def dispatch(inbox, method, suffix, payload):
     """suffix: ['blocked'] or ['people', <id>, 'block'|'unblock']."""
-    if not inbox.switch_on(SWITCH):
-        _fail('not_found', 'No such unified inbox route', 404)
     if suffix == ['blocked'] and method == 'GET':
         return listing(inbox)
     if len(suffix) == 3 and suffix[0] == 'people' and method == 'POST':

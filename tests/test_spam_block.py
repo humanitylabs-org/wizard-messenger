@@ -1,4 +1,4 @@
-"""Report spam & block from the chat menu (issue 511, switch spam-block).
+"""Report spam & block from the chat menu (issue 511, always on).
 
 A recorded homeserver stands in for each chat's bridge: the command line the box sends into the one-to-one room is
 answered like mautrix-go v0.32's `block-user [--report-spam]` / `unblock-user` (bridgev2/commands/managechat.go):
@@ -67,7 +67,6 @@ class Base(unittest.TestCase):
     def make(self, data):
         self.inbox = UnifiedInbox(data, Mock())
         self.inbox.switches = SwitchStore()
-        self.inbox.switches.set('spam-block', True)
         self.hs = Bridges()
         self.inbox.mx = self.hs
         self.inbox.matrix_token = lambda: 'x'
@@ -210,20 +209,9 @@ class Block(Base):
         self.inbox._spam_block['pending'].clear()
         self.inbox.ingest(ident, meta, {'event_id': '$late', 'type': 'm.room.message', 'sender': '@whatsappbot' + D,
                                         'origin_server_ts': 2200, 'content': {'msgtype': 'm.notice', 'body': 'Failed to block user: timeout'}})
-        self.inbox.switches.set('spam-block', False)
         rows = self.inbox.timeline(self.wa, None, 50)['messages']
         self.assertEqual([(m['original'], m.get('failed')) for m in rows],
                          [('hi from Fern Ito', None), ('real message', None)])
-
-    def test_with_the_switch_off_nothing_is_offered_and_every_chat_shows(self):
-        self.go('POST', 'people/%s/block' % self.spam, {})
-        self.inbox.switches.set('spam-block', False)
-        self.assertIn(self.spam, self.listed())
-        for method, path in (('GET', 'blocked'), ('POST', 'people/%s/block' % self.wa), ('POST', 'people/%s/unblock' % self.spam)):
-            with self.assertRaises(EngineError) as caught:
-                self.go(method, path)
-            self.assertEqual(caught.exception.status, 404)
-        self.assertEqual(len(self.hs.sent), 1)
 
     def test_a_merged_person_hides_only_the_blocked_chat(self):
         tg = self.chat('telegram', '!tg2', 'Fern TG', DM_REPORT)
@@ -246,7 +234,6 @@ class OwnerOnly(unittest.TestCase):
         self.inbox = UnifiedInbox(self.temp.name, self.server.engine)
         self.server.unified = self.inbox
         self.inbox.switches = SwitchStore()
-        self.inbox.switches.set('spam-block', True)
         self.hs = Bridges()
         self.inbox.mx = self.hs
         ident = self.inbox.store.identity('telegram', '!spam' + D, 'Crypto Deals', 'person')

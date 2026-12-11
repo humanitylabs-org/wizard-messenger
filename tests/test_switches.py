@@ -13,7 +13,7 @@ ORIGIN = test_web.ORIGIN
 WRITE = {'X-Wizard-Switch': '1'}
 
 
-def sample(listing, switch_id='spam-block'):
+def sample(listing, switch_id='forward-to-chat'):
     """The sample switch these tests flip, found by id (the list changes as switches are approved and removed)."""
     return next(s for s in listing['switches'] if s['id'] == switch_id)
 
@@ -47,12 +47,6 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'Encrypted voice and video calls from your own Wizard. Turning it on starts the call '
                                'server on your box (LiveKit); turning it off stops it again.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#445']}, {
-                'id': 'spam-block', 'name': 'Report spam & block',
-                'description': 'Hold a one-to-one chat (or open its ⋯) and pick Report spam & block: Messenger blocks '
-                               'them on the network, reports them as spam where the network takes a report (Telegram, '
-                               'Signal), and takes the chat out of your lists. WhatsApp, Instagram and Facebook say '
-                               'Block & delete. Settings > Blocked unblocks them again and brings the chat back.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#511']}, {
                 'id': 'forward-to-chat', 'name': 'Forward to a person or chat',
                 'description': 'Messages get Forward next to Forward to Wizard (hold a message, or Select several): '
                                'pick one or more chats, recent first, add a note if you like, and Send. Each copy '
@@ -71,11 +65,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'shorter time and backups get smaller. After restoring a backup, older photos load once '
                                'more from where they came from.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#563']}, {
-                'id': 'mark-all-read', 'name': 'Mark all read',
-                'description': 'The chat list\'s ⋯ menu gets Mark all read whenever something is unread: one tap '
-                               'clears every unread chat and group at once, on every network, the same as opening '
-                               'each one. The Unread counts and the app badge go to zero, also on your other devices.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#585']}, {
                 'id': 'passphrase-lock', 'name': 'Passphrase lock',
                 'description': 'Settings gets Passphrase lock: choose a passphrase and Messenger asks for it after '
                                'Wizard restarts, when you press Lock Messenger and on any device that is not signed in '
@@ -93,19 +82,19 @@ class SwitchEndpoint(unittest.TestCase):
     def test_thumbs_up_or_down_stays_on_the_box(self):
         # Issue 202: Try new features records a thumbs up / down per switch, and that the owner turned it on.
         h = {**self.owner(), **WRITE}
-        status, _, body = self.request('POST', '/api/view/switches/feedback', {'id': 'spam-block', 'vote': 'up'}, h)
+        status, _, body = self.request('POST', '/api/view/switches/feedback', {'id': 'forward-to-chat', 'vote': 'up'}, h)
         self.assertEqual(status, 200)
-        self.assertEqual(body['feedback'], {'spam-block': {'tried': False, 'vote': 'up'}})
-        self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, h)
-        self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': False}, h)
-        status, _, body = self.request('POST', '/api/view/switches/feedback', {'id': 'spam-block', 'vote': None}, h)
-        self.assertEqual(body['feedback'], {'spam-block': {'tried': True}})
-        self.assertEqual(self.request('GET', '/api/switches', headers=self.owner())[2]['feedback'], {'spam-block': {'tried': True}})
-        for bad in ({'id': 'spam-block', 'vote': 'meh'}, {'id': 'spam-block'}, {'id': 'spam-block', 'vote': 'up', 'on': True}):
+        self.assertEqual(body['feedback'], {'forward-to-chat': {'tried': False, 'vote': 'up'}})
+        self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, h)
+        self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': False}, h)
+        status, _, body = self.request('POST', '/api/view/switches/feedback', {'id': 'forward-to-chat', 'vote': None}, h)
+        self.assertEqual(body['feedback'], {'forward-to-chat': {'tried': True}})
+        self.assertEqual(self.request('GET', '/api/switches', headers=self.owner())[2]['feedback'], {'forward-to-chat': {'tried': True}})
+        for bad in ({'id': 'forward-to-chat', 'vote': 'meh'}, {'id': 'forward-to-chat'}, {'id': 'forward-to-chat', 'vote': 'up', 'on': True}):
             self.assertEqual(self.request('POST', '/api/view/switches/feedback', bad, h)[0], 400, bad)
         self.assertEqual(self.request('POST', '/api/view/switches/feedback', {'id': 'nope', 'vote': 'up'}, h)[0], 404)
-        self.assertEqual(self.request('POST', '/api/view/switches/feedback', {'id': 'spam-block', 'vote': 'up'}, self.owner())[0], 403)
-        self.assertEqual(self.request('POST', '/api/view/switches/feedback', {'id': 'spam-block', 'vote': 'up'}, {'Origin': ORIGIN, **WRITE})[0], 401)
+        self.assertEqual(self.request('POST', '/api/view/switches/feedback', {'id': 'forward-to-chat', 'vote': 'up'}, self.owner())[0], 403)
+        self.assertEqual(self.request('POST', '/api/view/switches/feedback', {'id': 'forward-to-chat', 'vote': 'up'}, {'Origin': ORIGIN, **WRITE})[0], 401)
         self.assertEqual(self.request('GET', '/api/view/switches/feedback', headers=self.owner())[0], 405)
 
     def test_shared_section_votes_on_the_switches_path(self):
@@ -113,27 +102,27 @@ class SwitchEndpoint(unittest.TestCase):
         # switches path itself and reads `tried` / `vote` on each switch.
         h = {**self.owner(), **WRITE}
         for path in ('/api/view/switches', '/api/switches'):
-            status, _, body = self.request('POST', path, {'id': 'spam-block', 'vote': 'down'}, h)
+            status, _, body = self.request('POST', path, {'id': 'forward-to-chat', 'vote': 'down'}, h)
             self.assertEqual(status, 200)
             warm = sample(body)
-            self.assertEqual((warm['id'], warm['vote'], warm['tried'], warm['on']), ('spam-block', 'down', False, False))
-        self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, h)
-        status, _, body = self.request('POST', '/api/view/switches', {'id': 'spam-block', 'vote': None}, h)
+            self.assertEqual((warm['id'], warm['vote'], warm['tried'], warm['on']), ('forward-to-chat', 'down', False, False))
+        self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, h)
+        status, _, body = self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'vote': None}, h)
         self.assertEqual((sample(body)['vote'], sample(body)['tried']), (None, True))
-        self.assertEqual(body['feedback'], {'spam-block': {'tried': True}})
-        for bad in ({'id': 'spam-block', 'vote': 'meh'}, {'id': 'spam-block', 'vote': 'up', 'on': True}):
+        self.assertEqual(body['feedback'], {'forward-to-chat': {'tried': True}})
+        for bad in ({'id': 'forward-to-chat', 'vote': 'meh'}, {'id': 'forward-to-chat', 'vote': 'up', 'on': True}):
             self.assertEqual(self.request('POST', '/api/view/switches', bad, h)[0], 400, bad)
         self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'nope', 'vote': 'up'}, h)[0], 404)
-        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'vote': 'up'}, self.owner())[0], 403)
+        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'vote': 'up'}, self.owner())[0], 403)
 
     def test_owner_flips_it_and_every_reader_sees_it(self):
         h = {**self.owner(), **WRITE}
-        status, _, body = self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, h)
+        status, _, body = self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, h)
         self.assertEqual(status, 200)
         self.assertTrue(sample(body)['on'])
         self.assertTrue(sample(self.request('GET', '/api/switches', headers=self.owner())[2])['on'])
         # Messenger's own Settings sends its CSRF token as well; that is fine.
-        status, _, body = self.request('POST', '/api/switches', {'id': 'spam-block', 'on': False}, {**self.owner_headers(), **WRITE})
+        status, _, body = self.request('POST', '/api/switches', {'id': 'forward-to-chat', 'on': False}, {**self.owner_headers(), **WRITE})
         self.assertEqual(status, 200)
         self.assertFalse(sample(body)['on'])
 
@@ -159,29 +148,29 @@ class SwitchEndpoint(unittest.TestCase):
     def test_owner_only(self):
         status, _, body = self.request('GET', '/api/view/switches', headers={'Origin': ORIGIN})
         self.assertEqual(status, 401); self.assertIsInstance(body['error'], str)
-        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, {'Origin': ORIGIN, **WRITE})[0], 401)
+        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, {'Origin': ORIGIN, **WRITE})[0], 401)
         for auth in ({'Authorization': 'Bearer ' + TOKEN}, {**self.owner(), 'Authorization': 'Bearer ' + TOKEN}):
             status, _, body = self.request('GET', '/api/view/switches', headers=auth)
             self.assertEqual(status, 403); self.assertIsInstance(body['error'], str)
-            self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, {**auth, **WRITE})[0], 403)
-        self.assertFalse(self.server.switches.is_on('spam-block'))
+            self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, {**auth, **WRITE})[0], 403)
+        self.assertFalse(self.server.switches.is_on('forward-to-chat'))
 
     def test_write_needs_origin_and_header(self):
-        body = {'id': 'spam-block', 'on': True}
+        body = {'id': 'forward-to-chat', 'on': True}
         cookie = {'Cookie': self.owner()['Cookie'], **WRITE}
         self.assertEqual(self.request('POST', '/api/view/switches', body, cookie)[0], 403)  # no Origin
         self.assertEqual(self.request('POST', '/api/view/switches', body, {**cookie, 'Origin': 'https://evil.example'})[0], 403)
         status, _, reply = self.request('POST', '/api/view/switches', body, self.owner())  # no X-Wizard-Switch
         self.assertEqual(status, 403); self.assertIsInstance(reply['error'], str)
         self.assertEqual(self.request('POST', '/api/view/switches', body, {**self.owner(), 'X-Wizard-Switch': '0'})[0], 403)
-        self.assertFalse(self.server.switches.is_on('spam-block'))
+        self.assertFalse(self.server.switches.is_on('forward-to-chat'))
 
     def test_unknown_id_and_bad_body(self):
         h = {**self.owner(), **WRITE}
         status, _, body = self.request('POST', '/api/view/switches', {'id': 'nope', 'on': True}, h)
         self.assertEqual(status, 404); self.assertIsInstance(body['error'], str)
-        for bad in ({'id': 'spam-block'}, {'id': 'spam-block', 'on': 'yes'}, {'id': 7, 'on': True}, {'on': True},
-                    {'id': 'spam-block', 'on': True, 'extra': 1}):
+        for bad in ({'id': 'forward-to-chat'}, {'id': 'forward-to-chat', 'on': 'yes'}, {'id': 7, 'on': True}, {'on': True},
+                    {'id': 'forward-to-chat', 'on': True, 'extra': 1}):
             status, _, body = self.request('POST', '/api/view/switches', bad, h)
             self.assertEqual(status, 400, bad); self.assertIsInstance(body['error'], str)
         status, _, body = self.request('POST', '/api/view/switches', b'not json', {**h, 'Content-Type': 'application/json'})
@@ -209,44 +198,44 @@ class SwitchesWithWizardOwnerProof(unittest.TestCase):
     def test_proof_alone_lists_and_flips_without_a_session(self):
         status, _, body = self.request('GET', '/api/view/switches')
         self.assertEqual(status, 200); self.assertFalse(sample(body)['on'])
-        status, _, body = self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, headers=WRITE)
+        status, _, body = self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, headers=WRITE)
         self.assertEqual(status, 200); self.assertTrue(sample(body)['on'])
-        self.assertTrue(self.server.switches.is_on('spam-block'))
+        self.assertTrue(self.server.switches.is_on('forward-to-chat'))
 
     def test_no_proof_a_reused_proof_or_a_bearer_is_refused(self):
         self.assertEqual(self.request('GET', '/api/view/switches', proof=False)[0], 403)
         from trusted_owner import PLATFORM_HEADER, sign_platform_request
         once = sign_platform_request(self.proof, 'messenger', 'POST', '/api/view/switches')
         h = {**WRITE, PLATFORM_HEADER: once}
-        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': True}, headers=h)[0], 200)
-        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': False}, headers=h)[0], 403)
-        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': False},
+        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, headers=h)[0], 200)
+        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': False}, headers=h)[0], 403)
+        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': False},
                                       headers={**WRITE, 'Authorization': 'Bearer ' + TOKEN})[0], 403)
-        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'spam-block', 'on': False}, headers={})[0], 403)
-        self.assertTrue(self.server.switches.is_on('spam-block'))
+        self.assertEqual(self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': False}, headers={})[0], 403)
+        self.assertTrue(self.server.switches.is_on('forward-to-chat'))
 
 
 class SwitchStorage(unittest.TestCase):
     def test_kept_on_the_box_and_survives_a_restart(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            SwitchStore(path).set('spam-block', True)
+            SwitchStore(path).set('forward-to-chat', True)
             # Issue 202: turning a switch on also records that the owner tried it (Try new features feedback).
-            self.assertEqual(json.loads(path.read_text()), {'switches': {'spam-block': True}, 'feedback': {'spam-block': {'tried': True}}})
+            self.assertEqual(json.loads(path.read_text()), {'switches': {'forward-to-chat': True}, 'feedback': {'forward-to-chat': {'tried': True}}})
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            self.assertTrue(SwitchStore(path).is_on('spam-block'))
-            SwitchStore(path).set('spam-block', False)
-            self.assertEqual(json.loads(path.read_text()), {'switches': {}, 'feedback': {'spam-block': {'tried': True}}})
+            self.assertTrue(SwitchStore(path).is_on('forward-to-chat'))
+            SwitchStore(path).set('forward-to-chat', False)
+            self.assertEqual(json.loads(path.read_text()), {'switches': {}, 'feedback': {'forward-to-chat': {'tried': True}}})
 
     def test_drafts_at_top_is_no_longer_a_switch(self):
         # Issue 150: Drafts at top was approved, so it is always on and leaves the list; a box that stored it on or
         # off before keeps working and the stale value is ignored.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"drafts-first": true, "spam-block": true}}')
+            path.write_text('{"switches": {"drafts-first": true, "forward-to-chat": true}}')
             store = SwitchStore(path)
             self.assertNotIn('drafts-first', [s['id'] for s in store.listing()['switches']])
-            self.assertTrue(store.is_on('spam-block'))
+            self.assertTrue(store.is_on('forward-to-chat'))
             with self.assertRaises(UnknownSwitch):
                 store.set('drafts-first', True)
 
@@ -255,7 +244,7 @@ class SwitchStorage(unittest.TestCase):
         # before is ignored and dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"transcript-paragraphs": false, "spam-block": true}}')
+            path.write_text('{"switches": {"transcript-paragraphs": false, "forward-to-chat": true}}')
             store = SwitchStore(path)
             self.assertNotIn('transcript-paragraphs', [s['id'] for s in store.listing()['switches']])
             with self.assertRaises(UnknownSwitch):
@@ -268,7 +257,7 @@ class SwitchStorage(unittest.TestCase):
         # feedback from before are ignored and dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text(json.dumps({'switches': {'add-contact': False, 'spam-block': True},
+            path.write_text(json.dumps({'switches': {'add-contact': False, 'forward-to-chat': True},
                                         'feedback': {'add-contact': {'tried': True, 'vote': 'up'}}}))
             store = SwitchStore(path)
             self.assertNotIn('add-contact', [s['id'] for s in store.listing()['switches']])
@@ -277,7 +266,7 @@ class SwitchStorage(unittest.TestCase):
                 store.set('add-contact', True)
             store.set('photo-timings', True)
             saved = json.loads(path.read_text())
-            self.assertEqual(saved['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(saved['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('add-contact', saved.get('feedback', {}))
 
     def test_telegram_emoji_is_no_longer_a_switch(self):
@@ -285,7 +274,7 @@ class SwitchStorage(unittest.TestCase):
         # from before is ignored and dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"telegram-emoji": true, "spam-block": true}}')
+            path.write_text('{"switches": {"telegram-emoji": true, "forward-to-chat": true}}')
             store = SwitchStore(path)
             self.assertNotIn('telegram-emoji', [s['id'] for s in store.listing()['switches']])
             with self.assertRaises(UnknownSwitch):
@@ -297,20 +286,20 @@ class SwitchStorage(unittest.TestCase):
         # Issue 176: new-contact-drafts is on for everyone now; a stored value from before is dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"new-contact-drafts": false, "spam-block": true}}')
+            path.write_text('{"switches": {"new-contact-drafts": false, "forward-to-chat": true}}')
             store = SwitchStore(path)
             self.assertNotIn('new-contact-drafts', [s['id'] for s in store.listing()['switches']])
             with self.assertRaises(UnknownSwitch):
                 store.set('new-contact-drafts', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
 
     def test_agent_chat_is_gone_and_its_stored_value_cleared(self):
         # Issue 265 removed the agent-chat switch (issue 571 then removed the Agent chat itself); a stored value and its
         # feedback are dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"agent-chat": false, "spam-block": true}, '
+            path.write_text('{"switches": {"agent-chat": false, "forward-to-chat": true}, '
                             '"feedback": {"agent-chat": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('agent-chat', [s['id'] for s in store.listing()['switches']])
@@ -318,14 +307,14 @@ class SwitchStorage(unittest.TestCase):
                 store.set('agent-chat', True)
             store.set('photo-timings', True)
             stored = json.loads(path.read_text())
-            self.assertEqual(stored['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(stored['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('agent-chat', stored.get('feedback', {}))
 
     def test_agent_documents_is_gone_and_its_stored_value_cleared(self):
         # Issue 245: agent-documents is on for everyone now; a stored value and its feedback are dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"agent-documents": true, "spam-block": true}, '
+            path.write_text('{"switches": {"agent-documents": true, "forward-to-chat": true}, '
                             '"feedback": {"agent-documents": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('agent-documents', [s['id'] for s in store.listing()['switches']])
@@ -334,41 +323,41 @@ class SwitchStorage(unittest.TestCase):
                 store.set('agent-documents', False)
             store.set('photo-timings', True)
             raw = json.loads(path.read_text())
-            self.assertEqual(raw['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(raw['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('agent-documents', raw['feedback'])
 
     def test_agent_drafts_is_gone_and_its_stored_value_cleared(self):
         # Issue 178: agent-drafts is on for everyone now; a stored value from before is dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"agent-drafts": true, "spam-block": true}}')
+            path.write_text('{"switches": {"agent-drafts": true, "forward-to-chat": true}}')
             store = SwitchStore(path)
             self.assertNotIn('agent-drafts', [s['id'] for s in store.listing()['switches']])
             self.assertFalse(store.is_on('agent-drafts'))
             with self.assertRaises(UnknownSwitch):
                 store.set('agent-drafts', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
 
     def test_line_photo_groups_is_gone_and_its_stored_value_cleared(self):
         # Issue 188: LINE photo groups are on for everyone now; a stored value from before is dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"line-photo-groups": true, "spam-block": true}}')
+            path.write_text('{"switches": {"line-photo-groups": true, "forward-to-chat": true}}')
             store = SwitchStore(path)
             self.assertNotIn('line-photo-groups', [s['id'] for s in store.listing()['switches']])
             self.assertFalse(store.is_on('line-photo-groups'))
             with self.assertRaises(UnknownSwitch):
                 store.set('line-photo-groups', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
 
     def test_on_device_translate_is_gone_and_its_stored_value_cleared(self):
         # Issue 199: Translate on this device is on for everyone now; a stored value from before is dropped on the next
         # write, and its Try new features feedback no longer shows.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"on-device-translate": false, "spam-block": true}, '
+            path.write_text('{"switches": {"on-device-translate": false, "forward-to-chat": true}, '
                             '"feedback": {"on-device-translate": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('on-device-translate', [s['id'] for s in store.listing()['switches']])
@@ -377,7 +366,7 @@ class SwitchStorage(unittest.TestCase):
             with self.assertRaises(UnknownSwitch):
                 store.set('on-device-translate', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('on-device-translate', json.loads(path.read_text()).get('feedback', {}))
 
     def test_device_auto_translate_is_gone_and_its_stored_value_cleared(self):
@@ -385,7 +374,7 @@ class SwitchStorage(unittest.TestCase):
         # write, and its Try new features feedback no longer shows.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"device-auto-translate": false, "spam-block": true}, '
+            path.write_text('{"switches": {"device-auto-translate": false, "forward-to-chat": true}, '
                             '"feedback": {"device-auto-translate": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('device-auto-translate', [s['id'] for s in store.listing()['switches']])
@@ -394,7 +383,7 @@ class SwitchStorage(unittest.TestCase):
             with self.assertRaises(UnknownSwitch):
                 store.set('device-auto-translate', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('device-auto-translate', json.loads(path.read_text()).get('feedback', {}))
 
     def test_clean_settings_is_gone_and_its_stored_value_cleared(self):
@@ -402,7 +391,7 @@ class SwitchStorage(unittest.TestCase):
         # next write, and its Try new features feedback no longer shows.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"clean-settings": true, "spam-block": true}, '
+            path.write_text('{"switches": {"clean-settings": true, "forward-to-chat": true}, '
                             '"feedback": {"clean-settings": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('clean-settings', [s['id'] for s in store.listing()['switches']])
@@ -411,14 +400,14 @@ class SwitchStorage(unittest.TestCase):
             with self.assertRaises(UnknownSwitch):
                 store.set('clean-settings', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('clean-settings', json.loads(path.read_text()).get('feedback', {}))
 
     def test_photo_file_names_is_gone_and_its_stored_value_cleared(self):
         # Issue 337: saved photos keep their own or a dated file name for everyone now; a stored value is dropped.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"photo-file-names": false, "spam-block": true}, '
+            path.write_text('{"switches": {"photo-file-names": false, "forward-to-chat": true}, '
                             '"feedback": {"photo-file-names": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('photo-file-names', [s['id'] for s in store.listing()['switches']])
@@ -426,14 +415,14 @@ class SwitchStorage(unittest.TestCase):
             with self.assertRaises(UnknownSwitch):
                 store.set('photo-file-names', True)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('photo-file-names', json.loads(path.read_text()).get('feedback', {}))
 
     def test_list_draft_ready_is_gone_and_its_stored_value_cleared(self):
         # Issue 201: the chat-list draft item and the header Drafts toggle are on for everyone now.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"list-draft-ready": true, "spam-block": true}, '
+            path.write_text('{"switches": {"list-draft-ready": true, "forward-to-chat": true}, '
                             '"feedback": {"list-draft-ready": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('list-draft-ready', [s['id'] for s in store.listing()['switches']])
@@ -441,7 +430,7 @@ class SwitchStorage(unittest.TestCase):
             with self.assertRaises(UnknownSwitch):
                 store.set('list-draft-ready', False)
             store.set('photo-timings', True)
-            self.assertEqual(json.loads(path.read_text())['switches'], {'spam-block': True, 'photo-timings': True})
+            self.assertEqual(json.loads(path.read_text())['switches'], {'forward-to-chat': True, 'photo-timings': True})
             self.assertNotIn('list-draft-ready', json.loads(path.read_text()).get('feedback', {}))
 
     def test_phone_notifications_is_gone_and_its_stored_value_cleared(self):
@@ -449,7 +438,7 @@ class SwitchStorage(unittest.TestCase):
         # feedback from before are ignored and dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"phone-notifications": false, "spam-block": true}, '
+            path.write_text('{"switches": {"phone-notifications": false, "forward-to-chat": true}, '
                             '"feedback": {"phone-notifications": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('phone-notifications', [s['id'] for s in store.listing()['switches']])
@@ -466,7 +455,7 @@ class SwitchStorage(unittest.TestCase):
         # value and its feedback from before are ignored and dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"row-tap-menu": false, "spam-block": true}, '
+            path.write_text('{"switches": {"row-tap-menu": false, "forward-to-chat": true}, '
                             '"feedback": {"row-tap-menu": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('row-tap-menu', [s['id'] for s in store.listing()['switches']])
@@ -483,7 +472,7 @@ class SwitchStorage(unittest.TestCase):
         # its feedback from before are ignored and dropped on the next write.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            path.write_text('{"switches": {"share-files": false, "spam-block": true}, '
+            path.write_text('{"switches": {"share-files": false, "forward-to-chat": true}, '
                             '"feedback": {"share-files": {"tried": true, "vote": "up"}}}')
             store = SwitchStore(path)
             self.assertNotIn('share-files', [s['id'] for s in store.listing()['switches']])
@@ -494,7 +483,7 @@ class SwitchStorage(unittest.TestCase):
             saved = json.loads(path.read_text())
             self.assertNotIn('share-files', saved['switches'])
             self.assertNotIn('share-files', saved.get('feedback', {}))
-            self.assertTrue(saved['switches']['spam-block'])
+            self.assertTrue(saved['switches']['forward-to-chat'])
 
     def test_new_group_is_gone_and_its_stored_value_cleared(self):
         # Issue 397: New group was approved (switch-default), so it is always on; a stored value and its feedback
@@ -514,6 +503,24 @@ class SwitchStorage(unittest.TestCase):
             self.assertNotIn('new-group', saved['switches'])
             self.assertNotIn('new-group', saved.get('feedback', {}))
 
+    def test_mark_all_read_is_gone_and_its_stored_value_cleared(self):
+        # Issue 585: Mark all read was approved (switch-default), so it is always on; a stored value and its
+        # feedback from before are ignored and dropped on the next write.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'switches.json'
+            path.write_text('{"switches": {"mark-all-read": true, "calls": false}, '
+                            '"feedback": {"mark-all-read": {"tried": true, "vote": "up"}}}')
+            store = SwitchStore(path)
+            self.assertNotIn('mark-all-read', [s['id'] for s in store.listing()['switches']])
+            self.assertNotIn('mark-all-read', store.listing()['feedback'])
+            self.assertFalse(store.is_on('mark-all-read'))
+            with self.assertRaises(UnknownSwitch):
+                store.set('mark-all-read', True)
+            store.set('photo-timings', True)
+            saved = json.loads(path.read_text())
+            self.assertNotIn('mark-all-read', saved['switches'])
+            self.assertNotIn('mark-all-read', saved.get('feedback', {}))
+
     def test_feedback_survives_switch_writes(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
@@ -530,10 +537,24 @@ class SwitchStorage(unittest.TestCase):
     def test_a_damaged_file_reads_as_defaults(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
-            for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
+            for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
-                self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
+                self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'network-warnings', 'lean-backups', 'passphrase-lock', 'delivered-ticks'])
+
+    def test_spam_block_is_gone_and_its_stored_value_cleared(self):
+        # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
+        # before is ignored and dropped on the next write.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'switches.json'
+            path.write_text('{"switches": {"spam-block": true, "calls": false}}')
+            store = SwitchStore(path)
+            self.assertNotIn('spam-block', [s['id'] for s in store.listing()['switches']])
+            with self.assertRaises(UnknownSwitch):
+                store.set('spam-block', True)
+            store.set('photo-timings', True)
+            saved = json.loads(path.read_text())
+            self.assertNotIn('spam-block', saved['switches'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -559,9 +580,9 @@ class SwitchStorage(unittest.TestCase):
             for g in gone:
                 with self.assertRaises(UnknownSwitch):
                     store.set(g, True)
-            store.set('spam-block', True)
+            store.set('forward-to-chat', True)
             saved = json.loads(path.read_text())
-            self.assertEqual(saved['switches'], {'photo-timings': True, 'spam-block': True})
+            self.assertEqual(saved['switches'], {'photo-timings': True, 'forward-to-chat': True})
             self.assertFalse(set(gone) & set(saved.get('feedback', {})))
 
 
