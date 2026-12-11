@@ -430,7 +430,7 @@
         'On a computer, open instagram.com in your own browser and sign in. Finish any code, approval or security check there first.',
         'Open Instagram Messages (instagram.com/direct/inbox/). Press F12 (⌥⌘I on a Mac) and choose the Network tab.',
         'Reload the inbox. Right-click the direct/inbox request to www.instagram.com → Copy → Copy as cURL (bash). Paste it below, then choose Connect.',
-        'Treat this copied request like a password: paste it only here, never into chat or a support message. Only the named sign-in cookies go to your private bridge. Close the extra tab afterwards; signing out may disconnect Messenger.']},
+        'Treat this copied request like a password: paste it only here, never into chat or a support message. Only the named sign-in cookies go to your private bridge. Close the extra tab afterwards; signing out may disconnect Messages.']},
       dots: {page: 'https://chatgpt.com/api/auth/session', steps: host => [
         'On a computer, sign in at chatgpt.com in your browser.',
         'In the same browser, open chatgpt.com/api/auth/session (link below). It shows a block of text.',
