@@ -2895,7 +2895,6 @@
         .finally(() => { submit.disabled = false; });
     };
     const load = () => api('api/view/passphrase-lock').then(paint).catch(() => { wrap.hidden = true; });
-    switchState.paints['passphrase-lock'] = () => { if (wrap.isConnected) load(); };
     load(); return wrap;
   }
   // Unread again stays on this Messenger only; opening the chat reads it as usual.
