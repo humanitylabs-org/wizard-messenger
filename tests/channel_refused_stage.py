@@ -1,7 +1,7 @@
 """Usage: CHANNEL_STAGE_DIR=<dir> python tests/channel_refused_stage.py <port>, then node tests/channel_refused_browser.cjs.
 Issue 757: a Telegram channel where the owner may not post (Synapse answers 403 M_FORBIDDEN) next to a group where he
 may. Real ViewServer + real UnifiedInbox store; only the private homeserver's HTTP is faked (unified.http), so the
-box's own error handling runs. Prints 'ready'; state.json has the port, owner cookie, agent key and person ids."""
+box's own error handling runs. Prints 'ready'; state.json has the port, owner cookie and person ids. Oscar's drafts are made here (as that agent)."""
 import json, os, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, 'tests'))
 OUT = os.environ.get('CHANNEL_STAGE_DIR') or tempfile.mkdtemp(prefix='channel757-'); os.makedirs(OUT, exist_ok=True)
@@ -19,8 +19,11 @@ LEVELS = {  # what the bridge wrote: the channel ghost may post, the owner (no e
     '!group': {'events_default': 0, 'users_default': 0, 'users': {OWNER: 95}},
     # A room whose cached levels let the owner post, but the homeserver refuses anyway (levels changed meanwhile).
     '!stale': {'events_default': 0, 'users_default': 0, 'users': {}},
+    '!stale2': {'events_default': 0, 'users_default': 0, 'users': {}},
+    '!free': {'events_default': 0, 'users_default': 0, 'users': {}},
 }
-NAMES = {'!chan': 'Wingman Connect', '!group': 'Beta testers', '!stale': 'Old Portal'}
+NAMES = {'!chan': 'Wingman Connect', '!group': 'Beta testers', '!stale': 'Old Portal', '!stale2': 'Second Portal', '!free': 'Family'}
+REFUSED = ('!chan', '!stale', '!stale2')
 sent = []
 
 
@@ -36,7 +39,7 @@ def fake_http(base, path, method='GET', body=None, token='', timeout=15):
     room = next((r for r in LEVELS if '/rooms/' + r.replace('!', '%21') in path or '/rooms/' + r in path), None)
     if method == 'PUT' and '/send/' in path:
         sent.append({'room': room, 'path': path, 'body': body})
-        if room in ('!chan', '!stale'):  # Synapse: the owner's power is below events_default
+        if room in REFUSED:  # Synapse: the owner's power is below events_default
             raise EngineError('upstream_rejected', 'Upstream rejected the request (M_FORBIDDEN)', 502)
         return {'event_id': '$sent%d' % len(sent)}
     if room and path.endswith('/state'):
@@ -57,18 +60,21 @@ inbox.owner = OWNER
 inbox.matrix_token = lambda: 'staged'
 inbox.provision = lambda path, method='GET', body=None, query=None, timeout=65: (sent.append({'room': 'bridge', 'path': path, 'body': {'body': method}}), {})[1]
 now = int(time.time() * 1000)
-chan = inbox.store.identity('telegram', '!chan', 'Wingman Connect', 'group')
-group = inbox.store.identity('telegram', '!group', 'Beta testers', 'group')
-stale = inbox.store.identity('telegram', '!stale', 'Old Portal', 'group')
-for room in LEVELS:
+people = {}
+for room, name in NAMES.items():
+    ident = inbox.store.identity('telegram', room, name, 'group')
     inbox.room_meta(room, {'state': {'events': state(room)}})
-inbox.store.add_message('$c1', chan, '@telegram_channel-5774307353:messenger.internal', False, 'Welcome to Wingman Connect', now - 600000)
-inbox.store.add_message('$s1', stale, '@telegram_2:messenger.internal', False, 'Old news', now - 400000)
-inbox.store.add_message('$g1', group, '@telegram_1:messenger.internal', False, 'Who is testing today?', now - 300000)
+    inbox.store.add_message('$' + room[1:] + '1', ident, '@telegram_1:messenger.internal', False, 'Hello from ' + name, now - 600000)
+    people[room[1:]] = ident
 server.drafts = Drafts(tmp)
+oscar = {'id': 'agent:oscar', 'name': 'Oscar'}
+for room, texts in (('chan', ['Join us Thursday at 7pm']), ('stale', ['Old news is good news']),
+                    ('stale2', ['First stacked draft', 'Second stacked draft']), ('group', ['Group draft one', 'Group draft two'])):
+    for words in texts:
+        server.drafts.dispatch('POST', [], {'person_id': people[room]['person_id'], 'identity_id': people[room]['id'], 'text': words},
+                               inbox, owner=False, actor=oscar)
 token, _ = server.auth.create()
-made = server.agent_keys.create('Oscar'); server.agent_keys.set_level(made['agent']['id'], 'draft_only')
-info = {'port': port, 'origin': origin, 'cookie': token, 'agent': made['key'], 'chan': chan['person_id'], 'group': group['person_id'], 'stale': stale['person_id'], 'data': tmp}
+info = {'port': port, 'origin': origin, 'cookie': token, 'data': tmp, **{k: v['person_id'] for k, v in people.items()}}
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(info))
 threading.Thread(target=lambda: [time.sleep(0.5) or open(os.path.join(OUT, 'sent.json'), 'w').write(json.dumps(sent)) for _ in iter(int, 1)], daemon=True).start()
 print('ready', OUT, flush=True)
