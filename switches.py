@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Warn when a network stops working, issue 544) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Warn when a network stops working, issue 544) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -25,13 +25,6 @@ SWITCHES = (
                     'your box (LiveKit); turning it off stops it again.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#445']},
-    {'id': 'spam-block', 'name': 'Report spam & block',
-     'description': 'Hold a one-to-one chat (or open its ⋯) and pick Report spam & block: Messenger blocks them on the '
-                    'network, reports them as spam where the network takes a report (Telegram, Signal), and takes the '
-                    'chat out of your lists. WhatsApp, Instagram and Facebook say Block & delete. Settings > Blocked '
-                    'unblocks them again and brings the chat back.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#511']},
     {'id': 'forward-to-chat', 'name': 'Forward to a person or chat',
      'description': 'Messages get Forward next to Forward to Wizard (hold a message, or Select several): pick one or '
                     'more chats, recent first, add a note if you like, and Send. Each copy arrives as a normal message '

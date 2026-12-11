@@ -1054,7 +1054,7 @@ class PeopleStore:
     # (draft_people is set by the web service: () -> person ids with a waiting draft), so a discarded draft also
     # takes the empty chat off the list.
     draft_people = None
-    # Issue 511 (switch spam-block): () -> rooms the chat lists leave out (chats the owner blocked), set by UnifiedInbox.
+    # Issue 511: () -> rooms the chat lists leave out (chats the owner blocked), set by UnifiedInbox.
     hidden_rooms = None
 
     def started(self):
@@ -4960,7 +4960,7 @@ class UnifiedInbox:
             if suffix[3:] == ['grant'] and method == 'POST': return self.catchup.grant(pid, payload.get('mode'))
             if suffix[3:] == ['revoke'] and method == 'POST': return self.catchup.revoke(pid, payload.get('clear') is True)
         if suffix == ['blocked'] or (len(suffix) == 3 and suffix[0] == 'people' and suffix[2] in ('block', 'unblock')):
-            # Issue 511 (switch spam-block), owner session only: no agent capability maps here and there is no MCP tool.
+            # Issue 511, owner session only: no agent capability maps here and there is no MCP tool.
             return spam_block.dispatch(self, method, suffix, payload)
         if len(suffix) == 3 and suffix[0] == 'people' and suffix[2] == 'network-contact':
             # Issue 399, owner session only: no agent capability maps here and there is no MCP tool.
