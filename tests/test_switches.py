@@ -59,11 +59,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'arrives as a normal message marked Forwarded; photos, videos, voice notes and files go '
                                'from your Wizard at full quality and an album stays one album.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#521']}, {
-                'id': 'network-warnings', 'name': 'Warn when a network stops working',
-                'description': 'When a network refuses your connected account (for example Instagram after it locks '
-                               'the account), that network\'s chats show a bar saying messages won\'t be delivered, '
-                               'and you get one Notifications alert when it starts and one when it works again.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#544']}, {
                 'id': 'lean-backups', 'name': 'Faster updates',
                 'description': 'Messenger tells your Wizard which of its folders only hold copies it can make again '
                                '(its photo and video cache and the chat server\'s thumbnails), so backups leave them '
@@ -539,7 +534,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"spam-block": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('spam-block'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'network-warnings', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'spam-block', 'forward-to-chat', 'lean-backups', 'draft-a-reply', 'mark-all-read', 'passphrase-lock', 'delivered-ticks'])
 
     def test_the_photo_speed_switches_are_gone_and_their_stored_values_cleared(self):
         # Issue 468: Photos ready on arrival, Photos open instantly, Photos ready in Wizard's viewer and Background
@@ -551,7 +546,8 @@ class SwitchStorage(unittest.TestCase):
                 'filter-bar',  # issue 547: one phone filter bar
                 'messages-list',  # issue 640: the Messages list in AI chats' look
                 'messages-phone-list',  # issue 655: the finished Messages list on the phone
-                'messages-row-counts')  # issue 662: per-chat unread counts on Messages rows
+                'messages-row-counts',  # issue 662: per-chat unread counts on Messages rows
+                'network-warnings')  # issue 544: warn in the chat and in Notifications when a network stops working
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},

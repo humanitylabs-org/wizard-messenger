@@ -2382,7 +2382,7 @@ class UnifiedInbox:
         for n in range(2):
             threading.Thread(target=photos, name='photo-warm-%d' % n, daemon=True).start()
         if getattr(self, 'connectors', None) is not None:
-            # Issue 544 (switch network-warnings): one Notifications alert when a network starts or stops refusing.
+            # Issue 544: one Notifications alert when a network starts or stops refusing (always on).
             import account_alerts
             account_alerts.watch(self)
 
