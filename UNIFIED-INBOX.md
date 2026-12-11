@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.237
+
+- Same app as 0.2.0-unified.16.236, which the App Index refused: its rule "the app id is the app's name in kebab-case"
+  rejects `name: Messages` with id `messenger`, and the id must stay. wizard.md keeps `name: Messenger` (the index's
+  identity); runtipi/config.json `name`, the app's own screens, notifications and the shell say Messages
+  (Refs humanitylabs-org/wizard-messenger#742). Image built from 99f7222.
+
 ## 0.2.0-unified.16.236
 
 - The app calls itself Messages (Refs humanitylabs-org/wizard-messenger#742; wizard-messenger PR 746): the browser
