@@ -100,6 +100,10 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.232
+
+- Draft a reply is on for everyone (issue 566, switch `draft-a-reply` removed: a stored value is ignored and cleared on the next switches write; PR #740). A chat's ⋯ menu and its list hold / right-click menu offer Draft a reply with no switch to turn on: the agent is asked for ONE reply draft in that chat now, without the keep-a-draft-ready watch. The box keeps the request (kv `draft_requests`, 30 min), lists the chat first in `messenger_chats_needing_draft` with `one_off: true`, wakes the agent through the box's own wake, and clears it when an agent saves a draft there, the owner sends there or cancels. While it waits the composer shows "Agent is drafting… Cancel"; without an agent at Draft-only the item is greyed with the reason. Image built from main e811753 (PR #740): `sha-e811753cd3ae6049f1bb60c31316be9b35c17c8b`.
+
 ## 0.2.0-unified.16.231
 
 - Report spam & block is on for everyone (Refs humanitylabs-org/wizard-messenger#511; feature approved, switch
