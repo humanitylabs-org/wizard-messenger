@@ -129,9 +129,9 @@
     "source": "https://github.com/mautrix/slack/tree/v0.2611.0"
   },
   "instagram": {
-    "tag": "v0.2610.0",
-    "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
-    "upstream_image": "dock.mau.dev/mautrix/meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
+    "tag": "v0.2611.0",
+    "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:c1a5a0d4bd54cfb77d2f6dcd2924f0028118bc1e4b3f4f75158a5519c66dde0c",
+    "upstream_image": "dock.mau.dev/mautrix/meta@sha256:c1a5a0d4bd54cfb77d2f6dcd2924f0028118bc1e4b3f4f75158a5519c66dde0c",
     "manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -139,7 +139,7 @@
         {
           "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
           "size": 1365,
-          "digest": "sha256:fdac5d84f3f455c8b38d5c40310a4269616fcd7397426ad072fdccc4e2f2dba5",
+          "digest": "sha256:b7c67df832a704564f518d655e57ebee6eacd682505d10e540762aecb6a67c87",
           "platform": {
             "architecture": "amd64",
             "os": "linux"
@@ -148,7 +148,7 @@
         {
           "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
           "size": 1365,
-          "digest": "sha256:5b4944a956b82a170f1e1368703ef5c8c4dbe420c83bce91da8a57227c0dbed6",
+          "digest": "sha256:afe810700169ff8126a61cb2122303ff9f00280abf55b77154340ffcfc148ee0",
           "platform": {
             "architecture": "arm64",
             "os": "linux"
@@ -156,13 +156,13 @@
         }
       ]
     },
-    "source": "https://github.com/mautrix/meta/tree/v0.2610.0",
+    "source": "https://github.com/mautrix/meta/tree/v0.2611.0",
     "license": "AGPL-3.0-or-later",
-    "mautrix_go": "v0.32.0",
+    "mautrix_go": "v0.33.0",
     "template_sha256": "39328d70ec7c3da426f07d0810fe10420303f9e9caeb9d298eb88b19e977f10d",
     "image_executable": "/usr/bin/mautrix-meta",
-    "image_binary_sha256": "c3b469ea8c257055ae9e6a5695292686b1c82692761fae2e969eea9a426d94fa",
-    "release_binary_sha256": "c3b469ea8c257055ae9e6a5695292686b1c82692761fae2e969eea9a426d94fa"
+    "image_binary_sha256": "0643a23009229a0b3b2bb4efae0dbb8ae6889824b0d82d7d40565aecf0a469c0",
+    "release_binary_sha256": "0643a23009229a0b3b2bb4efae0dbb8ae6889824b0d82d7d40565aecf0a469c0"
   },
   "line": {
     "tag": null,

@@ -12,13 +12,13 @@ covers phone/desktop in Nebula and Signal with live skin switching.
 
 ## Exact pinned source
 
-The Instagram image is **`dock.mau.dev/mautrix/meta:ig-v0.2610.0`**, not the
+The Instagram image is **`dock.mau.dev/mautrix/meta:ig-v0.2611.0`**, not the
 Messenger-only tag. Its pinned index is
-`sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d`
+`sha256:c1a5a0d4bd54cfb77d2f6dcd2924f0028118bc1e4b3f4f75158a5519c66dde0c`
 (`plumbing/connectors-provenance.json`). This image names its Instagram executable
 `/usr/bin/mautrix-meta`. Do not infer the protocol from the executable name.
 
-Pinned upstream source revision: `3c16226686c71af64df294df0803791685064e0b`.
+Pinned upstream source revision: `16f0987cee69791c0da6ccb4387b34a1a954a540` (v0.2611.0, issue 731: stories are fetched with POST feed/reels_media, upstream 2a64606).
 Instagram code is in **pkg/igconnector**, not pkg/connector (the latter is now
 Facebook/Messenger only):
 
