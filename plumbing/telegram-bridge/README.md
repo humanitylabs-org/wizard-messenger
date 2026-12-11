@@ -108,3 +108,18 @@ A Telegram file the Wizard has no disk space to keep (the bridge's temp file on 
 can't be preallocated or written: ENOSPC) arrives as "Not enough space on your Wizard to keep <name> (<size> MiB).
 Free some space, then open it in Telegram." instead of "Failed to transfer media. Check Telegram app."
 `wizardOutOfSpace` in `pkg/connector/wizardspace.go`; test `wizardspace_test.go`.
+
+## Posting in a channel you run (`ownpower.patch`, applied after `space.patch`; Messenger issue 757)
+
+Member sync is off for broadcast channels, so the owner's power in a channel portal came only from the Channel
+object's creator/admin flags, and a `min` Channel (sent without those flags) wrote it back to 0: Synapse then refused
+the owner's posts (`M_FORBIDDEN`, power 0 < `events_default` 42) although Telegram would take them. Now:
+
+- a `min` Channel never sets the owner's level (`wizardOwnLevelFromChannel`);
+- for a broadcast channel the bridge reads the owner's own participant entry (`channels.getParticipant` with
+  `inputPeerSelf`): creator 95, admin by its rights (post rights 42 or more), a subscriber stays at 0;
+- `POST /v3/wizard/resync/{room_id}` (same shared secret, owner login) re-reads one portal's chat info and applies
+  it, so a channel portal created before this patch gets the owner's level back. Messenger asks it (at most hourly
+  per room) when a Telegram chat it opens says the owner can't post.
+
+`pkg/connector/wizardownpower.go`; test `wizardownpower_test.go`.
