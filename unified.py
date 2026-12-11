@@ -207,6 +207,14 @@ LINE_REACTION_ICONS = {
 }
 IMAGE_REACTION = '\u2728'
 ONLY_MXC = re.compile(r'\s*(?:mxc://[A-Za-z0-9.:_-]+/[A-Za-z0-9_-]*\s*)+')
+# Issue 731: an Instagram story caption (the bridge's "[story link](link)" or "> Replied to @X's story" + link) is
+# read whole by the list (static/unified.js storyOf); cut at 140 mid-link, a long story address showed as raw Markdown.
+STORY_CAPTION = re.compile(r'(?:>\s*(?:Replied|Reacted) to @[^\n]+story\s*\n+\s*)?\[https?://(?:www\.)?instagram\.com/stories/[^\]\s]+\]\(https?://[^)\s]+\)\s*')
+
+
+def preview_text(text):
+    """The chat list's last-message text: 140 characters, a whole story caption (bounded: two links) up to 1000."""
+    return text[:1000] if len(text) > 140 and STORY_CAPTION.fullmatch(text[:1000]) else text[:140]
 
 
 def reaction_key(key, known=None):
@@ -1343,7 +1351,7 @@ class PeopleStore:
             if pid in last:
                 r = last[pid]
                 media = json.loads(r['media']) if r['media'] else {}
-                p['last'] = {'text': '' if r['deleted'] else r['original'][:140], 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'timestamp': r['timestamp']}
+                p['last'] = {'text': '' if r['deleted'] else preview_text(r['original']), 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'timestamp': r['timestamp']}
                 if r['outgoing'] and not r['deleted'] and r['failed']:
                     p['last']['failed'] = r['failed']  # issue 541: never a normal sent last message
                 elif r['outgoing'] and not r['deleted'] and r['confirm_by']:

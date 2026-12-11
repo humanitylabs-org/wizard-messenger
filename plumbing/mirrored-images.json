@@ -22,8 +22,8 @@
     },
     {
       "service": "instagram",
-      "upstream_image": "dock.mau.dev/mautrix/meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d",
-      "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:cfba25bf06e97412c5ea60e3c237b6e07b17a8681d2d1c2f7c97db2608fa664d"
+      "upstream_image": "dock.mau.dev/mautrix/meta@sha256:c1a5a0d4bd54cfb77d2f6dcd2924f0028118bc1e4b3f4f75158a5519c66dde0c",
+      "image": "ghcr.io/humanitylabs-org/mautrix-meta@sha256:c1a5a0d4bd54cfb77d2f6dcd2924f0028118bc1e4b3f4f75158a5519c66dde0c"
     },
     {
       "service": "facebook",
