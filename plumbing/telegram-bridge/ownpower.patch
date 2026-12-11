@@ -1,0 +1,200 @@
+diff --git a/pkg/connector/chatinfo.go b/pkg/connector/chatinfo.go
+index 5157d05b..715bc181 100644
+--- a/pkg/connector/chatinfo.go
++++ b/pkg/connector/chatinfo.go
+@@ -170,6 +170,7 @@ func (tc *TelegramClient) wrapChatInfo(portalID networkid.PortalID, rawChat tg.C
+ 		} else {
+ 			ownPL = anyonePowerLevel
+ 		}
++		ownPL = wizardOwnLevelFromChannel(chat, ownPL)
+ 		if chat.LinkedCommunityID != 0 && tc.main.Config.BridgeCommunities {
+ 			// Note: must be set before forum child check, as the forum parent will overwrite this
+ 			info.ParentID = ptr.Ptr(ids.MakePortalID(ids.PeerTypeChannel, chat.LinkedCommunityID))
+@@ -266,7 +267,12 @@ func (tc *TelegramClient) getChannelParticipants(ctx context.Context, req *tg.Ch
+ }
+ 
+ func (tc *TelegramClient) fillChannelMembers(ctx context.Context, mfm *memberFetchMeta, info *bridgev2.ChatMemberList) error {
+-	if mfm.Input == nil || mfm.ParticipantsHidden || (mfm.IsBroadcast && !tc.main.Config.MemberList.SyncBroadcastChannels) {
++	if mfm.Input != nil && mfm.IsBroadcast && !tc.main.Config.MemberList.SyncBroadcastChannels {
++		// Wizard (Messenger issue 757): no member sync here, so ask for the owner's own entry (creator / admin).
++		tc.wizardOwnChannelPower(ctx, tc.client.API(), mfm.Input, info)
++		return nil
++	}
++	if mfm.Input == nil || mfm.ParticipantsHidden {
+ 		return nil
+ 	}
+ 	memberSyncLimit := tc.main.Config.MemberList.NormalizedMaxInitialSync()
+diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
+index 18fce705..76ddb04d 100644
+--- a/pkg/connector/connector.go
++++ b/pkg/connector/connector.go
+@@ -48,6 +48,7 @@ func (tc *TelegramConnector) Start(ctx context.Context) error {
+ 	tc.registerWizardPickers()
+ 	tc.registerWizardContacts()
+ 	tc.registerWizardOriginals()
++	tc.registerWizardOwnPower()
+ 	return tc.Store.Upgrade(ctx)
+ }
+ 
+diff --git a/pkg/connector/wizardownpower.go b/pkg/connector/wizardownpower.go
+new file mode 100644
+index 00000000..79e4b60a
+--- /dev/null
++++ b/pkg/connector/wizardownpower.go
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++
++// Wizard Messenger issue 757: the owner's power in a Telegram broadcast channel he runs. Member sync is off for
++// broadcast channels, so the owner's level came only from the Channel object's creator/admin flags, and a "min"
++// Channel (sent without those flags) wrote him back to 0: Synapse then refused his posts (M_FORBIDDEN) while
++// Telegram would have taken them. Here a min Channel never sets his level, the owner's own participant entry
++// (creator, or admin rights) decides it, and a provisioning route lets Messenger re-sync one channel room.
++package connector
++
++import (
++	"context"
++	"iter"
++	"net/http"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/id"
++
++	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
++)
++
++// WizardOwnPowerAPI is the slice of the Telegram API the own-entry lookup reads. *tg.Client satisfies it.
++type WizardOwnPowerAPI interface {
++	ChannelsGetParticipant(ctx context.Context, request *tg.ChannelsGetParticipantRequest) (*tg.ChannelsChannelParticipant, error)
++}
++
++// wizardOwnLevelFromChannel: a min Channel carries no creator/admin flags, so it says nothing about the owner's level.
++func wizardOwnLevelFromChannel(chat *tg.Channel, level *int) *int {
++	if chat.Min {
++		return nil
++	}
++	return level
++}
++
++// wizardOwnChannelPower sets the owner's level in a broadcast channel from his own participant entry.
++func (tc *TelegramClient) wizardOwnChannelPower(ctx context.Context, api WizardOwnPowerAPI, input *tg.InputChannel, info *bridgev2.ChatMemberList) {
++	resp, err := APICallWithUpdates(ctx, tc, func() (*tg.ChannelsChannelParticipant, error) {
++		return api.ChannelsGetParticipant(ctx, &tg.ChannelsGetParticipantRequest{Channel: input, Participant: &tg.InputPeerSelf{}})
++	})
++	if err != nil || resp == nil {
++		zerolog.Ctx(ctx).Debug().Err(err).Msg("Wizard: could not read own channel participant entry")
++		return
++	}
++	wizardApplyOwnEntry(tc.mySender(), info, tc.filterChannelParticipants([]tg.ChannelParticipantClass{resp.Participant}, 1))
++}
++
++// wizardApplyOwnEntry puts the level of the owner's own entry on the owner's member (added when missing).
++func wizardApplyOwnEntry(own bridgev2.EventSender, info *bridgev2.ChatMemberList, entries iter.Seq[bridgev2.ChatMember]) {
++	for entry := range entries {
++		if !entry.IsFromMe || entry.PowerLevel == nil || entry.Membership != "" {
++			continue
++		}
++		if info.MemberMap == nil {
++			info.MemberMap = bridgev2.ChatMemberMap{}
++		}
++		member, ok := info.MemberMap[own.Sender]
++		if !ok {
++			member = bridgev2.ChatMember{EventSender: own}
++		}
++		member.PowerLevel = entry.PowerLevel
++		info.MemberMap[own.Sender] = member
++	}
++}
++
++// registerWizardOwnPower adds POST /v3/wizard/resync/{room}: re-read one portal's chat info (shared secret, owner login).
++func (tc *TelegramConnector) registerWizardOwnPower() {
++	matrix, ok := tc.Bridge.Matrix.(bridgev2.MatrixConnectorWithProvisioning)
++	if !ok {
++		return
++	}
++	prov := matrix.GetProvisioning()
++	if prov == nil || prov.GetRouter() == nil {
++		return
++	}
++	prov.GetRouter().HandleFunc("POST /v3/wizard/resync/{room}", func(w http.ResponseWriter, r *http.Request) {
++		login := prov.GetUser(r).GetDefaultLogin()
++		if login == nil || !login.Client.IsLoggedIn() {
++			mautrix.MForbidden.WithMessage("Telegram is not connected").Write(w)
++			return
++		}
++		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
++		defer cancel()
++		portal, err := tc.Bridge.GetPortalByMXID(ctx, id.RoomID(r.PathValue("room")))
++		if err != nil || portal == nil {
++			mautrix.MNotFound.WithMessage("No such chat").Write(w)
++			return
++		}
++		info, err := login.Client.GetChatInfo(ctx, portal)
++		if err != nil || info == nil {
++			mautrix.MUnknown.WithMessage("Telegram did not answer").Write(w)
++			return
++		}
++		portal.UpdateInfo(ctx, info, login, nil, time.Time{})
++		wizardWriteJSON(w, map[string]bool{"resynced": true})
++	})
++}
+diff --git a/pkg/connector/wizardownpower_test.go b/pkg/connector/wizardownpower_test.go
+new file mode 100644
+index 00000000..3e546ce7
+--- /dev/null
++++ b/pkg/connector/wizardownpower_test.go
+@@ -0,0 +1,52 @@
++package connector
++
++import (
++	"testing"
++
++	"maunium.net/go/mautrix/bridgev2"
++
++	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
++)
++
++func TestWizardOwnLevelFromChannel(t *testing.T) {
++	if got := wizardOwnLevelFromChannel(&tg.Channel{Broadcast: true, Min: true}, anyonePowerLevel); got != nil {
++		t.Fatalf("a min channel must not set the owner's level, got %d", *got)
++	}
++	if got := wizardOwnLevelFromChannel(&tg.Channel{Broadcast: true, Creator: true}, creatorPowerLevel); got == nil || *got != *creatorPowerLevel {
++		t.Fatalf("a full channel keeps its level, got %v", got)
++	}
++}
++
++func TestWizardApplyOwnEntry(t *testing.T) {
++	tc := &TelegramClient{telegramUserID: 7}
++	own := bridgev2.EventSender{IsFromMe: true, Sender: "7"}
++	channelGhost := bridgev2.ChatMember{EventSender: bridgev2.EventSender{Sender: "channel-1"}, PowerLevel: superadminPowerLevel}
++	cases := []struct {
++		name  string
++		entry tg.ChannelParticipantClass
++		want  *int
++	}{
++		{"creator posts", &tg.ChannelParticipantCreator{UserID: 7}, creatorPowerLevel},
++		{"admin with post rights", &tg.ChannelParticipantAdmin{UserID: 7, AdminRights: tg.ChatAdminRights{PostMessages: true}}, postMessagesPowerLevel},
++		{"subscriber stays read-only", &tg.ChannelParticipantSelf{UserID: 7}, anyonePowerLevel},
++	}
++	for _, c := range cases {
++		info := &bridgev2.ChatMemberList{MemberMap: bridgev2.ChatMemberMap{}}
++		info.MemberMap.Set(channelGhost)
++		info.MemberMap.Add(bridgev2.ChatMember{EventSender: own, PowerLevel: anyonePowerLevel})
++		wizardApplyOwnEntry(own, info, tc.filterChannelParticipants([]tg.ChannelParticipantClass{c.entry}, 1))
++		got := info.MemberMap[own.Sender].PowerLevel
++		if got == nil || *got != *c.want {
++			t.Fatalf("%s: want %d, got %v", c.name, *c.want, got)
++		}
++		if *info.MemberMap["channel-1"].PowerLevel != 75 || len(info.MemberMap) != 2 {
++			t.Fatalf("%s: other members changed: %+v", c.name, info.MemberMap)
++		}
++	}
++	// Someone else's entry never touches the owner.
++	info := &bridgev2.ChatMemberList{MemberMap: bridgev2.ChatMemberMap{}}
++	wizardApplyOwnEntry(own, info, tc.filterChannelParticipants([]tg.ChannelParticipantClass{&tg.ChannelParticipantCreator{UserID: 9}}, 1))
++	if len(info.MemberMap) != 0 {
++		t.Fatalf("another user's entry changed the owner: %+v", info.MemberMap)
++	}
++}

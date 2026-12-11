@@ -3,7 +3,7 @@ import json
 import threading
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import test_web as fixtures
 from drafts import Drafts
@@ -205,6 +205,52 @@ class DraftWatch(unittest.TestCase):
         agent = self.mcp('messenger_create_draft', {'chat_id': a['person_id'], 'text': 'Agent'})[0]['draft']
         self.owner_delete(agent)  # an older view that does not say why
         self.assertEqual(draft_watch.feedback(self.inbox.store), [])
+
+    def test_a_draft_closed_for_a_send_counts_only_once_that_send_went(self):
+        # Issue 757: the view closes the draft when Send is tapped, naming the send (client_id). The homeserver refused
+        # it (403 M_FORBIDDEN in a channel the owner may not post in): no feedback. A send that went through: sent.
+        from engine import EngineError
+        a = self.chat('Anna')
+        self.say(a, 'When?')
+        refused = self.mcp('messenger_create_draft', {'chat_id': a['person_id'], 'text': 'Tuesday at 3?'})[0]['draft']
+        self.owner_delete(refused, outcome='sent', sent_text='Tuesday at 3?', client_id='wrefused0001')
+        self.inbox.matrix_token = lambda: 'staged'
+        with patch('unified.http', side_effect=EngineError('upstream_rejected', 'Upstream rejected the request (M_FORBIDDEN)', 502)):
+            del self.inbox.mx  # the real mx: the homeserver's refusal becomes a 403 the view puts back
+            with self.assertRaises(EngineError) as caught:
+                self.inbox.send(a['person_id'], {'text': 'Tuesday at 3?', 'client_id': 'wrefused0001'})
+        self.assertEqual((caught.exception.code, caught.exception.status), ('send_not_allowed', 403))
+        self.assertEqual(draft_watch.feedback(self.inbox.store), [])
+        went = self.mcp('messenger_create_draft', {'chat_id': a['person_id'], 'text': 'Wednesday then'})[0]['draft']
+        self.owner_delete(went, outcome='sent', sent_text='Wednesday then', client_id='wwent0000001')
+        self.assertEqual(draft_watch.feedback(self.inbox.store), [])  # not yet: its send has not answered
+        self.inbox.mx = Mock(return_value={'event_id': '$went'})
+        self.inbox.send(a['person_id'], {'text': 'Wednesday then', 'client_id': 'wwent0000001'})
+        self.assertEqual([r['outcome'] for r in draft_watch.feedback(self.inbox.store)], ['sent_as_drafted'])
+        # A send that went before the view's delete reached the box counts at once.
+        late = self.mcp('messenger_create_draft', {'chat_id': a['person_id'], 'text': 'Thursday'})[0]['draft']
+        self.inbox.mx = Mock(return_value={'event_id': '$late'})
+        self.inbox.send(a['person_id'], {'text': 'Thursday', 'client_id': 'wlate0000001'})
+        self.owner_delete(late, outcome='sent', sent_text='Thursday', client_id='wlate0000001')
+        self.assertEqual([r['outcome'] for r in draft_watch.feedback(self.inbox.store)], ['sent_as_drafted', 'sent_as_drafted'])
+
+    def test_a_stacked_draft_closes_only_when_its_send_went(self):
+        # Issue 757: Send on a stacked draft passes close_draft; the box deletes it after the send, never on a refusal.
+        from engine import EngineError
+        a = self.chat('Anna')
+        self.say(a, 'When?')
+        self.inbox.draft_close = self.server.drafts.close_sent
+        d = self.mcp('messenger_create_draft', {'chat_id': a['person_id'], 'text': 'Tuesday at 3?'})[0]['draft']
+        row = self.server.drafts.get(d['id'])
+        self.inbox.mx = Mock(side_effect=EngineError('send_not_allowed', 'Only channel admins can post here', 403))
+        with self.assertRaises(EngineError):
+            self.inbox.send(a['person_id'], {'text': 'Tuesday at 3?', 'client_id': 'wstack000001', 'close_draft': {'id': d['id'], 'revision': row['revision']}})
+        self.assertEqual(self.server.drafts.get(d['id'])['state'], 'draft')
+        self.assertEqual(draft_watch.feedback(self.inbox.store), [])
+        self.inbox.mx = Mock(return_value={'event_id': '$stack'})
+        self.inbox.send(a['person_id'], {'text': 'Tuesday at 3?', 'client_id': 'wstack000002', 'close_draft': {'id': d['id'], 'revision': row['revision']}})
+        self.assertNotIn(d['id'], self.server.drafts.rows)
+        self.assertEqual([r['outcome'] for r in draft_watch.feedback(self.inbox.store)], ['sent_as_drafted'])
 
 
 class DraftAReply(DraftWatch):

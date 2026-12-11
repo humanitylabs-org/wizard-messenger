@@ -47,6 +47,21 @@ def fail(code, message, status=400) -> NoReturn:
     raise EngineError(code, message, status)
 
 
+CANT_POST = 'Only channel admins can post here'
+
+
+def can_post(levels, user):
+    """Issue 757: may this user send an m.room.message under these m.room.power_levels? None when unknown."""
+    if not isinstance(levels, dict):
+        return None
+    def level(value, default):
+        return value if isinstance(value, int) and not isinstance(value, bool) else default
+    users = levels.get('users') if isinstance(levels.get('users'), dict) else {}
+    mine = level(users.get(user), level(levels.get('users_default'), 0))
+    events = levels.get('events') if isinstance(levels.get('events'), dict) else {}
+    return mine >= level(events.get('m.room.message'), level(levels.get('events_default'), 0))
+
+
 def text(value, maximum=16384):
     if not isinstance(value, str) or not value.strip() or len(value) > maximum:
         fail('invalid_input', 'Please enter valid text')
@@ -2280,6 +2295,7 @@ class UnifiedInbox:
     HOLD_MAX = 25
     WAITERS_MAX = 8
     draft_file = None  # issue 481: the web server sets Drafts.attachment_file, so a send can use draft copies
+    draft_close = None  # issue 757: the web server sets Drafts.close_sent, so a send closes its stacked draft once it went
 
     def __init__(self, data, engine):
         self.root = Path(data) / 'unified'
@@ -2291,6 +2307,8 @@ class UnifiedInbox:
         self.translator = Translator(self.store, self.root)
         self.catchup = catchup.CatchUpService(self.store, self.catchup_complete, fail, self.store.own_names)
         self.lock = threading.RLock()
+        self._draft_sends, self._draft_sends_lock = {}, threading.Lock()  # issue 757: client_id -> closed draft
+        self._resynced = {}  # issue 757: room -> when its bridge re-sync was last asked
         self.sync_lock = threading.Lock()
         self.warm_queue = queue.Queue(maxsize=200)
         self.photo_queue = queue.Queue(maxsize=1000)
@@ -2423,7 +2441,14 @@ class UnifiedInbox:
         return result['access_token']
 
     def mx(self, path, method='GET', body=None, timeout=15):
-        return http(self.matrix, '/_matrix/client/v3' + path, method, body, self.matrix_token(), timeout)
+        try:
+            return http(self.matrix, '/_matrix/client/v3' + path, method, body, self.matrix_token(), timeout)
+        except EngineError as error:
+            # Issue 757: the homeserver refuses a message in a room where the owner may not post (a Telegram channel
+            # he doesn't run). That is a refusal, never "may still have landed": the view puts the message back.
+            if method == 'PUT' and '/send/' in path and error.code == 'upstream_rejected' and '(M_FORBIDDEN)' in error.message:
+                fail('send_not_allowed', CANT_POST, 403)
+            raise
 
     def room(self, address):
         return '/rooms/' + quote(address, safe='')
@@ -2576,7 +2601,8 @@ class UnifiedInbox:
             return {'state': 'unavailable', 'message': error.message, 'logins': [], 'flows': []}
 
     # ---------- Matrix ingest ----------
-    META_TYPES = ('m.room.member', 'm.room.name', 'm.room.avatar', 'm.room.topic', 'm.bridge', 'uk.half-shot.bridge', 'm.room.create')
+    META_TYPES = ('m.room.member', 'm.room.name', 'm.room.avatar', 'm.room.topic', 'm.bridge', 'uk.half-shot.bridge', 'm.room.create',
+                  'm.room.power_levels')
 
     def room_meta(self, room, data):
         """Room kind/label/member names, cached; full state is fetched only for new rooms or state changes."""
@@ -2586,7 +2612,9 @@ class UnifiedInbox:
                 row = db.execute('SELECT json FROM room_meta WHERE room=?', (room,)).fetchone()
             meta = json.loads(row[0]) if row else None
         events = (data.get('state', {}).get('events') or []) + [e for e in data.get('timeline', {}).get('events', []) if 'state_key' in e]
-        if meta is not None and 'network' in meta and not any(e.get('type') in self.META_TYPES for e in events):
+        # 'can_post' (issue 757) is read once more, on the room's next sync, for rooms cached before it was kept.
+        unread = meta is not None and meta.get('network') and 'can_post' not in meta and bool(data.get('timeline') or data.get('state'))
+        if meta is not None and 'network' in meta and not unread and not any(e.get('type') in self.META_TYPES for e in events):
             self.rooms[room] = meta
             return meta
         state = self.mx(self.room(room) + '/state')
@@ -2608,10 +2636,39 @@ class UnifiedInbox:
             meta['names'] = {e.get('state_key'): (e.get('content') or {}).get('displayname') for e in state if e['type'] == 'm.room.member' and (e.get('content') or {}).get('displayname')}
             if network == 'whatsapp' and isinstance(channel.get('id'), str):
                 meta['channel_id'] = channel['id']  # the portal jid: tells the Status Broadcast chat apart
+            # Issue 757: a room the owner may not post in (a channel he only follows) says so instead of a box.
+            meta['can_post'] = can_post(next((e.get('content') for e in state if e['type'] == 'm.room.power_levels' and e.get('state_key', '') == ''), None), self.owner)
         with self.store.db() as db:
             db.execute('INSERT OR REPLACE INTO room_meta VALUES (?,?)', (room, json.dumps(meta, ensure_ascii=False)))
         self.rooms[room] = meta
         return meta
+
+    RESYNC_EVERY = 3600
+
+    def resync_channel(self, room):
+        """Issue 757: a Telegram channel the owner can't post in is re-read by the bridge (at most hourly per room), so
+        a channel he runs gets his post rights back without anyone editing its power levels. An older bridge 404s."""
+        now = time.time()
+        if now - self._resynced.get(room, 0) < self.RESYNC_EVERY:
+            return
+        self._resynced[room] = now
+        def run():
+            try:
+                self.provision('/wizard/resync/' + quote(room, safe=''), 'POST', {})
+            except EngineError:
+                pass
+        threading.Thread(target=run, daemon=True).start()
+
+    def room_can_post(self, identity):
+        """Issue 757: False only when the room's power levels say the owner may not post there (else True)."""
+        if identity.get('network') not in MATRIX_NETWORKS:
+            return True
+        meta = self.rooms.get(identity['address'])
+        if meta is None:
+            with self.store.db() as db:
+                row = db.execute('SELECT json FROM room_meta WHERE room=?', (identity['address'],)).fetchone()
+            meta = json.loads(row[0]) if row else {}
+        return meta.get('can_post') is not False
 
     def ingest(self, identity, meta, event, *, live=False):
         etype, content = event.get('type'), event.get('content') or {}
@@ -3250,6 +3307,10 @@ class UnifiedInbox:
         # Issue 715: the opened chat carries how far the other side has read (each identity keeps its own), as the
         # chat list does, so my sent lines show ✓✓ on open and not only after a live update.
         person['peer_read_ts'] = max((i['peer_read_ts'] for i in person['identities']), default=0)
+        for identity in person['identities']:
+            identity['can_post'] = self.room_can_post(identity)
+            if not identity['can_post'] and identity['network'] == 'telegram':
+                self.resync_channel(identity['address'])
         if before is None:
             for identity in person['identities']:
                 if identity['network'] == 'messenger':
@@ -3523,11 +3584,23 @@ class UnifiedInbox:
     def send(self, person_id, payload):
         # Issue 481: attachments the composer already saved to the chat's draft are sent from that copy here.
         payload = self.from_draft(person_id, payload)
+        # Issue 757: a draft sent from the drafts stack is closed here, once its send went through (close_draft).
+        close = payload.pop('close_draft', None) if isinstance(payload, dict) else None
         # Serialize duplicate taps, including the local rows after the Matrix receipt.
-        with self.lock:
-            result = self._send(person_id, payload)
-            if isinstance(payload.get('thumb_upload_id'), str):
-                self.drop_upload(payload['thumb_upload_id'])  # a video's first frame, sent with it (issue 402)
+        try:
+            with self.lock:
+                result = self._send(person_id, payload)
+                if isinstance(payload.get('thumb_upload_id'), str):
+                    self.drop_upload(payload['thumb_upload_id'])  # a video's first frame, sent with it (issue 402)
+        except EngineError as error:
+            if error.status < 500:  # refused: never sent, so a draft closed for it was not "sent"
+                self.draft_send_settled(payload.get('client_id'), False)
+            raise
+        if result.get('state') == 'sent':
+            self.draft_send_settled(payload.get('client_id'), True)
+            closer = getattr(self, 'draft_close', None)
+            if callable(closer) and isinstance(close, dict):
+                closer(close.get('id'), close.get('revision'), self, payload.get('client_id'))
         self.agent_drafted(person_id)  # issue 566: the owner answered himself, so a one-off draft request is over
         return result
 
@@ -4796,10 +4869,33 @@ class UnifiedInbox:
         import start_chat
         return start_chat.start(self, network, to)
 
-    def draft_closed(self, row, outcome, sent_text=None):
-        """Issue 178: keep what the agent drafted next to what the owner sent, or that he discarded it."""
+    DRAFT_SEND_WAIT = 3600  # seconds a closed draft waits for its send's answer (issue 757)
+
+    def draft_closed(self, row, outcome, sent_text=None, client_id=None):
+        """Issue 178: keep what the agent drafted next to what the owner sent, or that he discarded it.
+        Issue 757: a draft closed for a send (client_id) counts as sent only once that send went through."""
         import draft_watch
+        if outcome == 'sent' and isinstance(client_id, str) and client_id:
+            with self.store.db() as db:
+                done = db.execute('SELECT 1 FROM message WHERE client_id=?', (client_id,)).fetchone()
+            if not done:
+                with self._draft_sends_lock:
+                    now = time.time()
+                    for key in [k for k, v in self._draft_sends.items() if now - v[2] > self.DRAFT_SEND_WAIT]:
+                        del self._draft_sends[key]
+                    self._draft_sends[client_id] = (row, sent_text, now)
+                return None
         return draft_watch.closed(self, row, outcome, sent_text)
+
+    def draft_send_settled(self, client_id, sent):
+        """Issue 757: the send a draft was closed for went through (recorded as sent) or was refused (dropped)."""
+        if not isinstance(client_id, str):
+            return
+        with self._draft_sends_lock:
+            waiting = self._draft_sends.pop(client_id, None)
+        if waiting and sent:
+            import draft_watch
+            draft_watch.closed(self, waiting[0], 'sent', waiting[1])
 
     def phone_notify_incoming(self, message_id):
         """Issue 308: a new live incoming message goes to Notifications, so it shows on the phone as a Messenger

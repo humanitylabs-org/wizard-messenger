@@ -5283,9 +5283,16 @@
       const text = (d.text || '').trim();
       if ((d.attachments || []).length || ui.reviewed || !text) { if (await editStacked(d)) await ui.submit(); return; }
       const identity_id = [...ui.channel.options].some(o => o.value === d.identity_id) ? d.identity_id : ui.channel.value;
-      const job = {text, photo: null, reply: null, identity_id};
-      queueSend(id, {...job, onFailure: e => restoreSend(id, job, e)});
-      await closeStacked(d, {outcome: 'sent', sent_text: text});
+      // Issue 757: the draft leaves the stack now, but the box deletes it only once the send went through
+      // (close_draft). A send the network refused brings it back here, and says so wherever the owner is.
+      const job = {text, photo: null, reply: null, identity_id, closeDraft: {id: d.id, revision: d.revision}};
+      forget(d);
+      queueSend(id, {...job, onDelivered: () => { draftWrote(); refreshDraftIndex(); check(false); }, onFailure: e => {
+        if (offline(e) || e?.status >= 500) return false; // may still land: its Retry bubble resends (same client id)
+        closedDrafts.delete(d.id); draftWrote(); refreshDraftIndex(); check(false);
+        toast(sendReason(e?.message) + '. The draft is still in ' + (store.threads[id]?.person?.display_name || 'this chat') + '.');
+        return true;
+      }});
     }
     async function removeStacked(d) {
       if (!await ask({title: 'Remove this draft?', body: 'Nothing is sent.', yes: 'Remove', no: 'Keep'})) return;
@@ -5507,14 +5514,14 @@
     // copy. A send that fails puts the message back (restoreSend). Restarting Messenger: deleted after delivery instead.
     // Issue 481: the send uses the files saved in this draft, so the draft is deleted once the send has taken them
     // (taken), or after SD_SEND_HOLD_MS at most; a send that finds it gone uploads from this phone instead.
-    function closeForSend(sentText = '', taken = null) {
+    function closeForSend(sentText = '', taken = null, clientId = null) {
       clearTimeout(sd.timer); sd.timer = null; sd.epoch++;
       if (sd.row && taken) closedDrafts.add(sd.row.id); // kept for its send a little longer, but no longer a waiting draft
       const up = sd.uploading, wait = sd.closing;
       const run = (async () => {
         await wait; await sd.busy?.catch(() => {}); await Promise.resolve(up).catch(() => {});
         if (taken) await Promise.race([Promise.resolve(taken).catch(() => {}), new Promise(r => setTimeout(r, SD_SEND_HOLD_MS))]);
-        return clear(true, {outcome: 'sent', sent_text: sentText});
+        return clear(true, {outcome: 'sent', sent_text: sentText, ...(clientId ? {client_id: clientId} : {})});
       })();
       sd.closing = run.finally(() => { if (sd.closing === closing) sd.closing = null; });
       const closing = sd.closing;
@@ -5942,7 +5949,9 @@
       for (const it of a) it.sending = true;
       const saved = a.length && sendingDraft ? sendingDraft.uploading : null;
       const taken = jobs.map(job => new Promise(r => { job.taken = r; }));
-      sendingDraft?.closeForSend(text, saved ? Promise.all(taken) : null);
+      // Issue 757: the draft closes now, but the box counts it as sent only once this send went through.
+      if (jobs[0]) jobs[0].client_id = 'w' + uid();
+      sendingDraft?.closeForSend(text, saved ? Promise.all(taken) : null, jobs[0]?.client_id);
       let delivered = 0;
       for (const job of jobs) queueSend(id, {...job, saved, onDelivered: () => { if (++delivered === jobs.length) sendingDraft?.afterSend(); }, onFailure: e => restoreSend(id, job, e)});
     }
@@ -6142,6 +6151,11 @@
     };
     Object.assign(view, {draft, grow, paintBar, paintRecording, paintRecordingTick, stageFiles});
     form.append(...(p.native ? [] : [draftingLine(p.id || id)]), bar, via, channel, mediaPicker.panel, row, notice); grow(); paintBar(); paintRecording();
+    // Issue 757: a chat the owner may not post in (a channel he only follows) says so in place of the box, instead of
+    // taking a message its network will refuse. Its drafts stay visible above, so they can still be discarded.
+    if ((p.identities || []).length && p.identities.every(i => i.can_post === false)) {
+      form.classList.add('u-cant-post'); form.append(node('p', 'u-readonly', 'Only channel admins can post here'));
+    }
     // Switching chats in the split (or redrawing on resize) must not drop a save that is still waiting.
     const prev = view.sd, flushing = prev?.timer ? prev.save() : prev?.saving || prev?.busy;
     prev?.stop?.(); view.sd = serverDraft(id, {form, draft, channel, grow, paintBar, paintVia, submit, reviewed}, prev?.id === id ? flushing : null);
@@ -6760,7 +6774,7 @@
   const offline = e => e?.code === 'server_restarting' || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || ''));
   function queueSend(id, job) {
     const t = store.threads[id]; if (!t) return;
-    const client_id = 'w' + uid();
+    const client_id = job.client_id || 'w' + uid(); // issue 757: a draft closed for this send names it
     const m = {id: 'pending:' + client_id, client_id, outgoing: true, pending: true, original: job.text || '', timestamp: Date.now(), network: t.person.identities?.[0]?.network || 'telegram',
       msgtype: job.pick ? (job.pick.kind === 'sticker' ? 'm.sticker' : 'm.image') : job.photo || job.photos ? 'm.image' : job.video ? 'm.video' : job.voice ? 'm.audio' : job.file ? 'm.file' : 'm.text', reactions: [], reply_to: job.reply?.id || null,
       reply: job.reply ? {id: job.reply.id, sender: job.reply.sender, outgoing: job.reply.outgoing, text: job.reply.original, msgtype: job.reply.msgtype, voice: job.reply.media?.voice} : null};
@@ -6819,7 +6833,7 @@
           media = {duration: v.duration, waveform: v.waveform};
         }
         const r = await call('people/' + id + '/send', job.pick ? {pick: job.pick.id, client_id, reply_to: job.reply?.id || null, identity_id: job.identity_id || null}
-          : {text: job.text || '', client_id, reply_to: job.reply?.id || null, identity_id: job.identity_id || null, upload_id, upload_ids, media, thumb_upload_id, ...(draft_id ? {draft_id} : {})});
+          : {text: job.text || '', client_id, reply_to: job.reply?.id || null, identity_id: job.identity_id || null, upload_id, upload_ids, media, thumb_upload_id, ...(draft_id ? {draft_id} : {}), ...(job.closeDraft ? {close_draft: job.closeDraft} : {})});
         job.taken?.();
         if (r.message) mergeMessages(id, r.messages || [r.message]);
         job.onDelivered?.();

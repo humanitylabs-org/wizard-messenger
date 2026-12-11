@@ -64,12 +64,24 @@ class Drafts:
         # list() copies the values in one step under the GIL.
         return {r.get('person_id') for r in list(self.rows.values()) if shows(r)}
     @staticmethod
-    def closed(unified, row, outcome, sent_text=None):
+    def closed(unified, row, outcome, sent_text=None, client_id=None):
         # Issue 178: the owner sent or discarded a draft; an agent's words in it are feedback.
+        # Issue 757: client_id names the send it went with; it counts as sent only once that send went through.
         hook = getattr(unified, 'draft_closed', None)
         if callable(hook):
-            try: hook(row, outcome, sent_text)
+            try: hook(row, outcome, sent_text, client_id) if isinstance(client_id, str) else hook(row, outcome, sent_text)
             except Exception: pass
+    def close_sent(self, ident, revision, unified, client_id=None):
+        """Issue 757: a draft sent from the drafts stack is deleted here, after its send went through (never before,
+        so a refused send leaves it waiting). A draft changed or gone meanwhile is left alone."""
+        with self.lock:
+            row = self.rows.get(ident) if isinstance(ident, str) else None
+            if not row or row.get('revision') != revision or row.get('state') != 'draft' or row.get('export'):
+                return False
+            del self.rows[ident]; self.save(); self.drop_files(ident)
+            self.closed(unified, row, 'sent', row.get('text'), client_id)
+            self.changed(unified, row)
+            return True
     @staticmethod
     def changed(unified, row):
         # A chat started for a new contact (issue 176) is listed only while its draft waits: tell the inbox.
@@ -214,7 +226,7 @@ class Drafts:
                     if row['state'] == 'sending': raise EngineError('draft_sending', 'Delivery may still be in progress', 409)
                     self.check(row, payload); del self.rows[ident]; self.save(); self.drop_files(ident)
                     # The view says why it closed a draft: 'sent' (with the text it sent) or 'discarded'.
-                    if row['state'] == 'draft': self.closed(unified, row, payload.get('outcome'), payload.get('sent_text'))
+                    if row['state'] == 'draft': self.closed(unified, row, payload.get('outcome'), payload.get('sent_text'), payload.get('client_id'))
                     self.changed(unified, row); return {'deleted': True}
                 if method == 'DELETE' and not owner:
                     # Discarding an unsent draft is a draft action, never a provider write.
