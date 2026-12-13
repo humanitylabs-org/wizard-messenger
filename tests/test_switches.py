@@ -75,7 +75,10 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'When a chat\'s account is signed out, "Sign in to LINE again" (or WhatsApp, Telegram...) '
                                'in the line in place of the message box becomes a link: tap it and that network\'s '
                                'sign-in opens.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#774']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#774']}, {
+                'id': 'tile-network-icons', 'name': 'Network icons in the Messages tile menu',
+                'description': "In Wizard's Messages tile menu, Networks becomes one row of the networks' own icons: tap one to show only its chats, tap more to add them, tap again to take one away. Networks now combine with Unread, a label, a priority or a type, and All clears everything. On the phone, Messages' own Filter tab goes away (the tile menu has every filter and Settings and more); on the desktop it stays, with the same networks.",
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-ux#2860']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -539,7 +542,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'tile-network-icons'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
