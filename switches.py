@@ -51,6 +51,11 @@ SWITCHES = (
                     'the file opens it as before.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#769']},
+    {'id': 'signin-link', 'name': 'Sign in from a signed-out chat',
+     'description': 'When a chat\'s account is signed out, "Sign in to LINE again" (or WhatsApp, Telegram...) in the '
+                    'line in place of the message box becomes a link: tap it and that network\'s sign-in opens.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#774']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

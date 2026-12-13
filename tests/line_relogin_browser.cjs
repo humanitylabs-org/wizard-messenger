@@ -2,8 +2,8 @@
 // Usage: RELOGIN_STAGE_DIR=<dir> python tests/line_relogin_stage.py 18773   (venv python, PYTHONPATH=.:tests; background)
 //        RELOGIN_STAGE_DIR=<dir> SHELL_DIR=<wizard-ux>/web node tests/line_relogin_browser.cjs
 // SHOTS=<dir> saves phone shots (412 px). BEFORE=1 only reports what happens (old code) instead of asserting.
-// 1. While the LINE login is signed out (and nothing else can reach Aiko), Aiko's chat says so in place of the box;
-//    its "Sign in to LINE again to send here." opens LINE's sign-in card.
+// 1. While the LINE login is signed out (and nothing else can reach Aiko), Aiko's chat says so in place of the box
+//    (its sign-in link is issue 774's switch signin-link: tests/signin_link_browser.cjs).
 // 2. The owner signs in to the same LINE account again (<dir>/relogin) while Aiko's chat is open: within 3 s (no
 //    5-minute wait) its message box comes back by itself; the group (opened while signed out) shows the box when
 //    opened again; a typed message goes into each chat's own room. The send API takes it too (forward sheet, agents).
@@ -48,18 +48,6 @@ const SIGNED_OUT = 'This LINE account is signed out. Sign in to LINE again to se
   out.signedOut = await readonly();
   if (!BEFORE) { assert.equal(out.signedOut, SIGNED_OUT); assert.equal(out.groupSignedOut, SIGNED_OUT); }
   await shot(BEFORE ? 'before-773-signed-out' : 'after-773-signed-out');
-  if (!BEFORE) {
-    // 1b. "Sign in to LINE again to send here." in that line opens LINE's sign-in (its card in Accounts).
-    await page.locator('.u-readonly .u-locked-signin').tap();
-    const card = page.locator('.c-card[data-network=line]').first();
-    await card.waitFor({timeout: 15000});
-    out.signInCard = (await card.innerText()).split('\n')[0];
-    await shot('after-773-sign-in');
-    for (let i = 0; i < 4 && await page.locator('#u-overlay').count(); i++) { await page.locator('#u-overlay').getByRole('button', {name: 'Close'}).first().click(); await sleep(600); }
-    assert.equal(await page.locator('#u-overlay').count(), 0, 'Accounts closes again');
-    out.backInChat = await readonly() === SIGNED_OUT;
-  }
-
   // 2. Sign in to the same LINE account again while Aiko's chat stays open: its box comes back by itself.
   fs.writeFileSync(path.join(dir, 'relogin'), '');
   const t0 = Date.now();
