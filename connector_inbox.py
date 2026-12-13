@@ -85,10 +85,14 @@ SAVED_NAMES_AFTER = 600
 HISTORY_PAGES, HISTORY_PAGE = 5, 100
 
 
+RECHECK_OUT = 30  # issue 773: seconds between /whoami questions while a login is known signed out
+
+
 class ConnectorInbox(UnifiedInbox):
     def __init__(self, data, engine, sender=None):
         self._picture_skip = set()
         self.management_rooms = {}
+        self.signed_out_checked = {}  # issue 773: network -> when learn_me last asked a signed-out login's bridge
         super().__init__(data, engine)
         self.importing = set()
         self.import_slots = threading.Semaphore(2)
@@ -101,6 +105,8 @@ class ConnectorInbox(UnifiedInbox):
                                      ensure_owner=self.matrix_token)
         # Issue 540: each bridge's folder sits next to unified/; its error lines say when the network refuses the account.
         self.connectors.account_health = BridgeHealth(Path(self.root).parent, self.store.latest_incoming)
+        # Issue 773: a finished sign-in makes the next signed-out check ask the bridge at once.
+        self.connectors.after_sign_in = self.signed_in_again
 
     def mx(self, path, method='GET', body=None, timeout=15):
         if method == 'GET':
@@ -273,6 +279,15 @@ class ConnectorInbox(UnifiedInbox):
         owner's phone before that (or when it fails) arrives from their own
         ghost @<network>_<escaped login id>. Those lines are the owner's."""
         if time.time() - self.mine_checked < 300:
+            # Issue 773: while a login is known signed out, ask its bridge again every RECHECK_OUT seconds (a sign-in
+            # that did not go through Messages, or one whose CONNECTED came after the sign-in finished).
+            for network in sorted(signed_out_login.logins(self.store)):
+                if time.time() - self.signed_out_checked.get(network, 0) >= RECHECK_OUT:
+                    self.signed_out_checked[network] = time.time()
+                    try:
+                        self.recheck_signed_out(network)
+                    except Exception:
+                        pass
             return
         self.mine_checked = time.time()
         found, signed_out = set(), {}
@@ -289,8 +304,7 @@ class ConnectorInbox(UnifiedInbox):
                 self.management_rooms[network] = whoami['management_room']
             names = set()
             # Issue 762: logins the network signed out (an old WhatsApp number): their rooms are never sent into.
-            signed_out[network] = [str(l['id']) for l in logins if isinstance(l, dict) and isinstance(l.get('id'), (str, int))
-                                   and str(((l.get('state') if isinstance(l.get('state'), dict) else l) or {}).get('state_event') or '') in SIGN_IN_STATES]
+            signed_out[network] = self.signed_out_ids(logins)
             for login in logins:
                 if not isinstance(login, dict):
                     continue
@@ -300,7 +314,8 @@ class ConnectorInbox(UnifiedInbox):
                 profile = login.get('profile') if isinstance(login.get('profile'), dict) else {}
                 names.update(v for v in (login.get('name'), profile.get('name'), profile.get('username')) if isinstance(v, str))
             self.store.remember_own_names(network, names)
-        signed_out_login.remember(self.store, signed_out)
+        self.signed_out_changed(signed_out_login.remember(self.store, signed_out))
+        self.signed_out_checked.update((network, time.time()) for network in signed_out)
         if found - self.mine:
             self.mine |= found
             self.store.put('own_ghosts', json.dumps(sorted(self.mine)))
@@ -310,6 +325,47 @@ class ConnectorInbox(UnifiedInbox):
                 self.store.put('own_fixed:' + ghost, '1')
         self.retry_pictures()
         self.resync_names()
+
+    @staticmethod
+    def signed_out_ids(logins):
+        """Issue 762: the logins a /whoami answer says the network signed out (an old WhatsApp number)."""
+        return [str(l['id']) for l in logins if isinstance(l, dict) and isinstance(l.get('id'), (str, int))
+                and str(((l.get('state') if isinstance(l.get('state'), dict) else l) or {}).get('state_event') or '') in SIGN_IN_STATES]
+
+    def recheck_signed_out(self, network):
+        """Issue 773: ask one bridge again which of its logins are signed out (before a chat is refused). A login
+        signed in again since learn_me's last check leaves the list, and open chats redraw."""
+        self.connectors.config(network)
+        logins = self.connectors.request(network, '/whoami', timeout=5).get('logins') or []
+        return self.signed_out_changed(signed_out_login.remember(self.store, {network: self.signed_out_ids(logins)}))
+
+    def signed_in_again(self, network, waits=(1, 2, 4, 8, 15, 30)):
+        """Issue 773: a sign-in finished in Messages. The next refusal asks the bridge at once, and the bridge is asked
+        again for the next minute (its CONNECTED comes once the new session is up), so open chats get their box back."""
+        signed_out_login.asked(self, network)
+        if network not in signed_out_login.logins(self.store):
+            return
+
+        def watch():
+            for wait in waits:
+                time.sleep(wait)
+                try:
+                    if network not in signed_out_login.logins(self.store):
+                        return
+                    self.recheck_signed_out(network)
+                except Exception:  # an unreachable bridge (or a closed inbox) leaves what was known
+                    pass
+        threading.Thread(target=watch, name='signed-in-again', daemon=True).start()
+
+    def signed_out_changed(self, changed):
+        """Issue 773: chats whose login was signed out or in again redraw (change feed)."""
+        if not changed:
+            return False
+        try:
+            signed_out_login.touch(self, changed)
+        finally:
+            self.notify()
+        return True
 
     def resync_names(self, now=None):
         """Issue 763: once per NAME_RULE, ask the bridge to rename every contact with the current template."""

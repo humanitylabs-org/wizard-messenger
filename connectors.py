@@ -202,6 +202,7 @@ class Connectors:
         self._jobs = {}
         self._starting = set()
         self.account_health = None  # bridge_health.BridgeHealth, set by ConnectorInbox (issue 540)
+        self.after_sign_in = None  # set by ConnectorInbox: a finished sign-in re-asks which logins are signed out (issue 773)
 
     def provider(self, network):
         if network not in PROVIDERS:
@@ -242,6 +243,8 @@ class Connectors:
         """A finished sign-in: earlier refusals (issue 540) no longer say anything about this account."""
         if self.account_health is not None:
             self.account_health.signed_in(network)
+        if callable(self.after_sign_in):
+            self.after_sign_in(network)
 
     def status(self, network):
         p = self.provider(network)
