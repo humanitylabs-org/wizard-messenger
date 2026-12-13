@@ -891,6 +891,30 @@
     if (seg === 'unread') return {kind: 'unread', value: ''};
     return {kind: 'all', value: ''};
   }
+  // wizard-ux issue 2854 (Wizard's switch wizard/messages-filters): All, Unread and the Filter list as the items of
+  // Wizard's Messages-tile menu (WizardApp.menu), each with the choice a pick makes. `c` the chosen filter, `lists` the
+  // labels, networks, priorities and types with their unread counts (as this app's own Filter menu counts them).
+  function filterMenuItems(c, lists = {}) {
+    const items = [], picks = {};
+    const add = (id, kind, value, label, icon, group, count) => {
+      items.push({id, label, icon, ...(group ? {group} : {}), on: c.kind === kind && (c.value || '') === (value || ''), ...(count > 0 ? {count} : {})});
+      picks[id] = {kind, value};
+    };
+    add('all', 'all', '', 'All', 'all', '', 0);
+    add('unread', 'unread', '', 'Unread', 'unread', '', lists.unread || 0);
+    (lists.labels || []).forEach((l, i) => add('label-' + i, 'label', l.value, l.label, 'label', 'Labels', l.count));
+    (lists.nets || []).forEach((n, i) => add('net-' + i, 'net', n.value, n.label, 'network', 'Networks', n.count));
+    (lists.priority || []).forEach(x => add('priority-' + x.value, 'priority', x.value, x.label, x.value === 'low' ? 'low' : 'priority', 'Priority', x.count));
+    (lists.types || []).forEach(x => add('type-' + x.value, 'type', x.value, x.label, {direct: 'person', groups: 'group', merged: 'merged'}[x.value] || '', 'Type', x.count));
+    return {items, picks};
+  }
+  // What a pick from Wizard's Messages-tile menu leaves first, so the list it filters is the one on screen: an open
+  // Wizard chat ('native'), an open chat in a one-pane window ('chat'), a search ('search'), or nothing ('').
+  function menuPickLeaves(st, splitOn) {
+    if (st.native) return 'native';
+    if (st.person && !splitOn) return 'chat';
+    return st.search != null ? 'search' : '';
+  }
   // The list's filter state for one choice: every other filter off.
   function choiceState(kind, value) {
     const st = {seg: 'all', net: '', type: 'all', label: ''};
@@ -1101,7 +1125,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2280,6 +2304,38 @@
     pick.querySelector('.u-ml-tab-text').textContent = name || 'Filter';
     pick.setAttribute('aria-label', name ? 'Filter: ' + name + '. Change filter' : 'Filter'); pick.title = pick.getAttribute('aria-label');
     queueMicrotask(syncFrameTabs); // issue 2544: Wizard's frame draws these tabs
+    syncFrameMenu(all); // wizard-ux issue 2854: and its Messages tile offers these filters
+  }
+  // wizard-ux issue 2854 (Wizard's switch wizard/messages-filters, off by default; James, 13 Dec 2026: "put filters in
+  // that menu, instead of having it be an additional submenu"): Messenger hands Wizard All, Unread and the Filter list
+  // (WizardApp.menu); while the switch is on, a tap on Wizard's Messages tile opens them in its bar menu, and a pick comes
+  // back here and is applied as this app's own Filter menu applies it (from a chat: back to the list, showing it).
+  // Messenger stays the source of truth: the list goes again whenever it or the chosen filter changes. The switch off,
+  // or an older Wizard: Wizard keeps its app menu, and nothing changes here (Filter ▴ stays either way).
+  const frameMenu = {key: null, picks: {}};
+  function syncFrameMenu(all) {
+    const menu = window.WizardApp?.menu; if (!menu?.set) return;
+    const lists = barLists(all), n = filterCounts(all);
+    const {items, picks} = filterMenuItems(barChoice(), {
+      unread: all.filter(pings).length,
+      labels: lists.labels.map(l => ({value: l, label: l, count: n({kind: 'label', value: l})})),
+      nets: lists.nets.map(v => ({value: v, label: choiceName({kind: 'net', value: v}), count: n({kind: 'net', value: v})})),
+      priority: PRIORITY_CHOICES.map(([v, t]) => ({value: v, label: t, count: n({kind: 'priority', value: v})})),
+      types: TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => ({value: v, label: t, count: n({kind: 'type', value: v})})),
+    });
+    const key = JSON.stringify(items); if (key === frameMenu.key) return; frameMenu.key = key; frameMenu.picks = picks;
+    let pending; try { pending = Promise.resolve(menu.set(items, ({id} = {}) => pickFromMenu(id))); } catch { pending = Promise.resolve(false); }
+    // Not offered (the switch off, refused): sent again on the next paint, so a switch turned on later gets it.
+    pending.then(ok => { if (ok !== true && frameMenu.key === key) frameMenu.key = null; }, () => { if (frameMenu.key === key) frameMenu.key = null; });
+  }
+  function pickFromMenu(id) {
+    const c = Object.prototype.hasOwnProperty.call(frameMenu.picks, id) ? frameMenu.picks[id] : null; if (!c) return;
+    if (s.overlay) closeOverlay();
+    const leave = menuPickLeaves(s, split.on);
+    if (leave === 'native') returnNative(); // (it shows the list again)
+    if (leave === 'chat') { s.person = null; view.id = null; inChat(false); }
+    if (leave) { s.search = null; applyChoice(c.kind, c.value); s.epoch++; renderList(); keepListTop(); return; }
+    pickChoice(c.kind, c.value);
   }
   // The rows in one rounded card, then AI chats' folded rows under All: "Snoozed n" and "Archived n", each only above
   // zero (Messenger keeps neither today, so they stay hidden until a chat is snoozed or archived). A tap unfolds it.
@@ -2356,6 +2412,13 @@
     const nets = f.nets.filter(n => n === 'private' ? all.some(p => matchesFilter(p, 'net:private')) : accountsSeen ? connected.includes(n) : true);
     return {labels: f.labels, nets, tones: labelTones(f.labels), merged: f.merged};
   }
+  // The unread count beside one filter choice, as both filter menus show it (this app's Filter ▴ and Wizard's Messages
+  // tile, wizard-ux issue 2854): unread chats that would ping (Medium and Low: their unread unmuted chats).
+  function filterCounts(all) {
+    const inbox = all.filter(p => !isLow(p));
+    return c => c.kind === 'priority' ? all.filter(p => p.unread > 0 && !p.muted && (c.value === 'low' ? isLow(p) : isMedium(p))).length
+      : inbox.filter(p => pings(p) && matchesFilter(p, c.kind === 'type' ? c.value : c.kind + ':' + c.value)).length;
+  }
   function applyChoice(kind, value) {
     const st = choiceState(kind, value);
     setSeg(st.seg); setNarrowQuiet('net', st.net); setNarrowQuiet('type', st.type); setNarrowQuiet('label', st.label);
@@ -2379,7 +2442,6 @@
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-fmenu' + (appsMenuWide() ? ' u-fm-wide' : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
     const body = node('div', 'u-fm-body');
-    const count = chats => { const n = chats.length; return n ? (n > 99 ? '99+' : String(n)) : ''; };
     const isOn = ch => ch.kind === c.kind && (ch.value || '') === (c.value || '');
     const row = (choice, label, mark, n) => {
       const on = isOn(choice);
@@ -2398,14 +2460,14 @@
       const h = node('div', 'u-fm-h'); h.setAttribute('role', 'presentation'); h.append(node('span', 'u-fm-ht', name));
       body.append(h, list(name, rows));
     };
-    const inbox = all.filter(p => !isLow(p));
     body.append(list('All chats', [row({kind: 'all', value: ''}, 'All chats', icon('inbox'), '')]));
     const add = button('', () => { closeOverlay(); manageLabels(); }, 'u-fm-add'); add.setAttribute('role', 'menuitem');
     add.append(icon('plus'), node('span', 'u-fm-nm', 'New label'));
-    section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return row(ch, l, choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'label:' + l)))); }), add]);
-    section('Networks', lists.nets.map(n => { const ch = {kind: 'net', value: n}; return row(ch, choiceName(ch), choiceMark(ch, lists.tones), count(inbox.filter(p => pings(p) && matchesFilter(p, 'net:' + n)))); }));
-    section('Priority', PRIORITY_CHOICES.map(([v, t]) => { const ch = {kind: 'priority', value: v}; return row(ch, t, choiceMark(ch), count(all.filter(p => p.unread > 0 && !p.muted && (v === 'low' ? isLow(p) : isMedium(p))))); }));
-    section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return row(ch, t, choiceMark(ch), count(inbox.filter(p => pings(p) && matchesFilter(p, v)))); }));
+    const n = filterCounts(all), count = ch => { const k = n(ch); return k ? (k > 99 ? '99+' : String(k)) : ''; };
+    section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return row(ch, l, choiceMark(ch, lists.tones), count(ch)); }), add]);
+    section('Networks', lists.nets.map(v => { const ch = {kind: 'net', value: v}; return row(ch, choiceName(ch), choiceMark(ch, lists.tones), count(ch)); }));
+    section('Priority', PRIORITY_CHOICES.map(([v, t]) => { const ch = {kind: 'priority', value: v}; return row(ch, t, choiceMark(ch), count(ch)); }));
+    section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return row(ch, t, choiceMark(ch), count(ch)); }));
     // Issue 640: the Messages list's top bar holds only Search, so Settings and the list's other options (My QR codes,
     // Mark all read, Inbox view, ...) are one row at the end of this list (today's ⋯ menu), from the bottom Filter ▴.
     {
