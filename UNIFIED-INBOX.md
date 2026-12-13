@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.240
+
+- WhatsApp chats show the name you saved for the contact in your phone, then the contact's own WhatsApp name, then
+  the number. The WhatsApp bridge names contacts with your saved address-book name first (also for chats under a
+  privacy id), Messages asks the bridge once after the update to rename the contacts it already knows, and a person
+  merged with another network's chat takes the saved name too. Names you set yourself are never changed. Agent tools
+  list the same names (Refs humanitylabs-org/wizard-messenger#763; wizard-messenger PR 765). Images built from 1ed3e90.
+
 ## 0.2.0-unified.16.239
 
 - A chat from an old WhatsApp login that is signed out no longer sends into that dead chat. When the same contact has a
