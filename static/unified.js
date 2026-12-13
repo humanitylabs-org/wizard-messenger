@@ -6153,8 +6153,9 @@
     form.append(...(p.native ? [] : [draftingLine(p.id || id)]), bar, via, channel, mediaPicker.panel, row, notice); grow(); paintBar(); paintRecording();
     // Issue 757: a chat the owner may not post in (a channel he only follows) says so in place of the box, instead of
     // taking a message its network will refuse. Its drafts stay visible above, so they can still be discarded.
+    // Issue 762: a chat of a signed-out login with no live twin says that its account is signed out instead.
     if ((p.identities || []).length && p.identities.every(i => i.can_post === false)) {
-      form.classList.add('u-cant-post'); form.append(node('p', 'u-readonly', 'Only channel admins can post here'));
+      form.classList.add('u-cant-post'); form.append(node('p', 'u-readonly', p.identities.find(i => i.cant_post)?.cant_post || 'Only channel admins can post here'));
     }
     // Switching chats in the split (or redrawing on resize) must not drop a save that is still waiting.
     const prev = view.sd, flushing = prev?.timer ? prev.save() : prev?.saving || prev?.busy;

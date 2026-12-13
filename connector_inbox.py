@@ -5,14 +5,15 @@ this class adds provider classification, DM naming from the other participant,
 own-name learning and silent first-discovery history import.
 """
 from unified import *
-from connectors import Connectors, MATRIX_NETWORKS, PROVIDERS, room_network, own_ghost
+from connectors import Connectors, MATRIX_NETWORKS, PROVIDERS, SIGN_IN_STATES, room_network, own_ghost
+import signed_out_login
 from unified import dm_label, dm_more, label_kind, label_rank, masked_number, pretty_number, topic_number, MXC
 import synapse_postgres
 from bridge_health import BridgeHealth
 
 # Cached room_meta written before this version may have dropped a bridged room
 # (protocol.id aliases): re-read room state once for those.
-META_VERSION = 4  # 4: exact joined-member IDs for identity-safe mention autocomplete
+META_VERSION = 5  # 4: exact joined-member IDs for identity-safe mention autocomplete; 5: portal + receiver login (762)
 # Bridged history (bridgev2 backfill on stock Synapse) arrives through /sync with
 # its original timestamps; only recent lines may notify.
 LIVE_WINDOW_MS = 15 * 60 * 1000
@@ -194,6 +195,9 @@ class ConnectorInbox(UnifiedInbox):
             meta['names'] = {e.get('state_key'): (e.get('content') or {}).get('displayname') for e in state if e['type'] == 'm.room.member' and (e.get('content') or {}).get('displayname')}
             if network == 'whatsapp' and isinstance(channel.get('id'), str):
                 meta['channel_id'] = channel['id']  # the portal jid: tells the Status Broadcast chat apart
+            # Issue 762: the portal and the login that owns this room (a signed-out login's room is never sent into).
+            meta['portal'] = channel.get('id') if isinstance(channel.get('id'), str) else ''
+            meta['receiver'] = channel.get('fi.mau.receiver') if isinstance(channel.get('fi.mau.receiver'), str) else ''
             # Profile pictures the bridges already copy in (mxc URIs stay on the box; the view gets them through a proxy).
             meta['avatars'] = {e.get('state_key'): (e.get('content') or {}).get('avatar_url') for e in joined if MXC.fullmatch((e.get('content') or {}).get('avatar_url') or '')}
             room_pic = next(((e.get('content') or {}).get('url') for e in state if e['type'] == 'm.room.avatar'), None)
@@ -263,7 +267,7 @@ class ConnectorInbox(UnifiedInbox):
         if time.time() - self.mine_checked < 300:
             return
         self.mine_checked = time.time()
-        found = set()
+        found, signed_out = set(), {}
         for network in sorted(MATRIX_NETWORKS):
             try:
                 self.connectors.config(network)
@@ -276,6 +280,9 @@ class ConnectorInbox(UnifiedInbox):
             if isinstance(whoami.get('management_room'), str) and whoami['management_room'].startswith('!'):
                 self.management_rooms[network] = whoami['management_room']
             names = set()
+            # Issue 762: logins the network signed out (an old WhatsApp number): their rooms are never sent into.
+            signed_out[network] = [str(l['id']) for l in logins if isinstance(l, dict) and isinstance(l.get('id'), (str, int))
+                                   and str(((l.get('state') if isinstance(l.get('state'), dict) else l) or {}).get('state_event') or '') in SIGN_IN_STATES]
             for login in logins:
                 if not isinstance(login, dict):
                     continue
@@ -285,6 +292,7 @@ class ConnectorInbox(UnifiedInbox):
                 profile = login.get('profile') if isinstance(login.get('profile'), dict) else {}
                 names.update(v for v in (login.get('name'), profile.get('name'), profile.get('username')) if isinstance(v, str))
             self.store.remember_own_names(network, names)
+        signed_out_login.remember(self.store, signed_out)
         if found - self.mine:
             self.mine |= found
             self.store.put('own_ghosts', json.dumps(sorted(self.mine)))
@@ -749,6 +757,10 @@ class ConnectorInbox(UnifiedInbox):
             self.refresh_status_rooms()
             self.refresh_dm_labels()
             self.repair_rows()
+            try:
+                signed_out_login.hide(self)  # issue 762: a signed-out login's chat opens as the contact's live chat
+            except Exception as error:
+                print('messenger: signed-out chats not filed: %s' % type(error).__name__, flush=True)
             return {'state': 'ready'}
         except EngineError as error:
             self.store.put('sync_error', error.message)
