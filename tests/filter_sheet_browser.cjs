@@ -6,7 +6,7 @@
 // with a check, New label as an accent row. All chats is the first row; Unread stays on the bar. With 2 labels and 6
 // networks on a 390×844 phone every label and network shows without scrolling. Tap outside or Back closes it; a tap
 // paints the choice in the same frame; exactly one filter at a time.
-// Issue 587 (same menu): three ways back to every chat after picking Slack: tap Slack again, tap All chats, tap the
+// Issue 587 (same menu): three ways back to every chat after picking a label: tap it again, tap All chats, tap the
 // bar's All pill while the menu is open.
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/filter_sheet_browser.cjs [outdir]
 // SHELL_DIR=<wizard-ux>/web also compares the menu with the real app menu panel's CSS, side by side (side-<skin>.png).
@@ -194,24 +194,25 @@ async function appMenu(browser, skin, w, h) {
       let X = await look(r.frame); assert.ok(!X.menu && X.pickText === 'Filter', tag + 'an outside tap closes it, nothing chosen');
       await tapPill(r, 'filter'); await r.page.keyboard.press('Escape'); await r.page.waitForTimeout(400);
       X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on, tag + 'Back closes it');
-      // A tap paints the choice in the same frame: the menu is gone and the bar names Slack before any await.
+      // A tap paints the choice in the same frame: the menu is gone and the bar names the label before any await
+      // (a label: networks toggle beside the other filter and keep the menu up, wizard-ux issues 2860 and 2874).
       await tapPill(r, 'filter');
-      const same = await r.frame().evaluate(() => { const t = [...document.querySelectorAll('.u-fmenu .u-fm-row')].find(b => b.querySelector('.u-fm-nm').textContent === 'Slack'); t.click(); return {menu: !!document.querySelector('.u-fmenu'), pick: document.querySelector('.u-ml-pick .u-ml-tab-text').textContent}; });
-      assert.ok(!same.menu && same.pick === 'Slack', tag + 'the choice shows in the same frame ' + JSON.stringify(same));
-      // One filter at a time; the list is Slack's chats only.
-      X = await look(r.frame); await shot(r, `slack-${skin}.png`);
-      assert.deepEqual(X.people.sort(), ['Eve Adams', 'Finn Berg'], tag + 'only Slack chats ' + JSON.stringify(X.people));
-      assert.ok(X.pills[2].on && !X.pills[0].on && !X.pills[1].on, tag + 'Filter (Slack) is the one on');
-      // Three ways back (issue 587): Slack again, All chats, the All pill with the menu open.
+      const same = await r.frame().evaluate(() => { const t = [...document.querySelectorAll('.u-fmenu .u-fm-row')].find(b => b.querySelector('.u-fm-nm').textContent === 'WizardOS'); t.click(); return {menu: !!document.querySelector('.u-fmenu'), pick: document.querySelector('.u-ml-pick .u-ml-tab-text').textContent}; });
+      assert.ok(!same.menu && same.pick === 'WizardOS', tag + 'the choice shows in the same frame ' + JSON.stringify(same));
+      // One filter at a time; the list is the label's chats only.
+      X = await look(r.frame); await shot(r, `label-${skin}.png`);
+      assert.deepEqual(X.people.sort(), ['Ben Okafor', 'Eve Adams'], tag + 'only WizardOS chats ' + JSON.stringify(X.people));
+      assert.ok(X.pills[2].on && !X.pills[0].on && !X.pills[1].on, tag + 'Filter (WizardOS) is the one on');
+      // Three ways back (issue 587): the label again, All chats, the All pill with the menu open.
       await tapPill(r, 'filter');
-      const R = await look(r.frame); await shot(r, `slack-menu-${skin}.png`);
-      assert.deepEqual(R.rows.filter(t => t.on).map(t => t.name), ['Slack'], tag + 'reopens with Slack marked');
-      assert.ok(R.rows.find(t => t.name === 'Slack').check && !R.rows[0].check, tag + 'the check moved to Slack');
-      await tapTile(r, 'Slack');
-      X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.pickText === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'Slack again shows every chat ' + JSON.stringify(X.people));
-      await tapPill(r, 'filter'); await tapTile(r, 'Slack'); await tapPill(r, 'filter'); await tapTile(r, 'All chats');
+      const R = await look(r.frame); await shot(r, `label-menu-${skin}.png`);
+      assert.deepEqual(R.rows.filter(t => t.on).map(t => t.name), ['WizardOS'], tag + 'reopens with WizardOS marked');
+      assert.ok(R.rows.find(t => t.name === 'WizardOS').check && !R.rows[0].check, tag + 'the check moved to WizardOS');
+      await tapTile(r, 'WizardOS');
+      X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.pickText === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'WizardOS again shows every chat ' + JSON.stringify(X.people));
+      await tapPill(r, 'filter'); await tapTile(r, 'WizardOS'); await tapPill(r, 'filter'); await tapTile(r, 'All chats');
       X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.people.sort().join() === everyone.join(), tag + 'All chats shows every chat');
-      await tapPill(r, 'filter'); await tapTile(r, 'Slack'); await tapPill(r, 'filter');
+      await tapPill(r, 'filter'); await tapTile(r, 'WizardOS'); await tapPill(r, 'filter');
       assert.ok((await look(r.frame)).menu, tag + 'menu open again');
       await tapPill(r, 'all');
       X = await look(r.frame); assert.ok(!X.menu && X.pills[0].on && X.pickText === 'Filter' && X.people.sort().join() === everyone.join(), tag + 'the All pill works with the menu open');

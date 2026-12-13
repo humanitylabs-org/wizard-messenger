@@ -882,58 +882,54 @@
   // UXes should update together"): at every width and in the desktop shell too, so it has no condition left.
   // The one choice the bar shows, read from the list's filter state (seg all|unread|medium|low, f {net, type, label}).
   // A mix left from the two rows (a network AND Unread) keeps only the narrowest: label, network, type, priority, Unread.
-  function filterChoice(seg, f, multi) {
+  function filterChoice(seg, f) {
     f = f || {};
     if (f.label) return {kind: 'label', value: f.label};
-    if (f.net && !multi) return {kind: 'net', value: f.net};
     if (f.type && f.type !== 'all') return {kind: 'type', value: f.type};
     if (seg === 'medium' || seg === 'low') return {kind: 'priority', value: seg};
     if (seg === 'unread') return {kind: 'unread', value: ''};
-    if (f.net) return {kind: 'net', value: f.net}; // (multi: networks only, wizard-ux issue 2860)
+    if (f.net) return {kind: 'net', value: f.net}; // (networks only, wizard-ux issue 2860)
     return {kind: 'all', value: ''};
   }
-  // wizard-ux issue 2860 (switch tile-network-icons, off by default; James, 13 Dec 2026: "Make networks one row with just
-  // app icons, multiselect or unselect"): the network filter is a set, kept as one comma-joined string (the same
+  // wizard-ux issue 2860 (James, 13 Dec 2026: "Make networks one row with just app icons, multiselect or unselect"; on
+  // for everyone since wizard-ux issue 2874): the network filter is a set, kept as one comma-joined string (the same
   // sessionStorage key as the single network before), and it combines with the one other filter (Unread, a label, a
-  // priority or a type); All clears both. With the switch off the string only ever holds one network, as before.
+  // priority or a type); All clears both.
   const netSet = net => String(net || '').split(',').filter(Boolean);
   function toggleNet(net, v) {
     const on = netSet(net);
     return (on.includes(v) ? on.filter(x => x !== v) : [...on, v]).join(',');
   }
-  // The networks kept on a list paint: gone ones drop, and only one stays once the box has said the switch is off
-  // (never before its answer arrives, so a reload keeps the whole set).
-  function keptNets(net, nets, multi, known) {
-    const on = netSet(net).filter(n => nets.includes(n));
-    return (multi || !known ? on : on.slice(0, 1)).join(',');
-  }
+  // The networks kept on a list paint: gone ones drop.
+  const keptNets = (net, nets) => netSet(net).filter(n => nets.includes(n)).join(',');
   // The other filter while networks are a set: the bar's choice with the networks left out.
-  const otherChoice = (seg, f) => filterChoice(seg, {...(f || {}), net: ''}, true);
+  const otherChoice = (seg, f) => filterChoice(seg, {...(f || {}), net: ''});
   // wizard-ux issue 2854 (Wizard's switch wizard/messages-filters): All, Unread and the Filter list as the items of
   // Wizard's Messages-tile menu (WizardApp.menu), each with the choice a pick makes. `c` the chosen filter, `lists` the
   // labels, networks, priorities and types with their unread counts (as this app's own Filter menu counts them).
-  // Issue 2860 (switch tile-network-icons): with `multi` = {nets: [on networks], img: network -> data image, more},
-  // `c` is the other filter, Networks is one row of the networks' own icons that toggle (several on at once), All is on
-  // only with nothing else on, and "Settings and more" (Filter ▴'s last row) ends the list.
-  function filterMenuItems(c, lists = {}, multi = null) {
-    const items = [], picks = {};
+  // Issue 2860: `c` is the other filter and `opt` = {nets: [on networks], img: network -> data image, tint: network ->
+  // its own colour, more}. Networks is one row of the networks' own icons that toggle (several on at once), All is on
+  // only with nothing else on, and "Settings and more" (Filter ▴'s last row) ends the list. Issue 2874: `tint` is the
+  // mark's own colour (#rrggbb), so Wizard draws a mark that would vanish on its skin in the skin's text colour.
+  function filterMenuItems(c, lists = {}, opt = {}) {
+    const items = [], picks = {}, nets = opt.nets || [];
     const add = (id, kind, value, label, icon, group, count) => {
-      const on = kind === 'all' && multi ? c.kind === 'all' && !multi.nets.length : c.kind === kind && (c.value || '') === (value || '');
+      const on = kind === 'all' ? c.kind === 'all' && !nets.length : c.kind === kind && (c.value || '') === (value || '');
       items.push({id, label, icon, ...(group ? {group} : {}), on, ...(count > 0 ? {count} : {})});
       picks[id] = {kind, value};
     };
+    const own = (f, v) => { try { return typeof f === 'function' ? f(v) || '' : ''; } catch { return ''; } };
     add('all', 'all', '', 'All', 'all', '', 0);
     add('unread', 'unread', '', 'Unread', 'unread', '', lists.unread || 0);
     (lists.labels || []).forEach((l, i) => add('label-' + i, 'label', l.value, l.label, 'label', 'Labels', l.count));
-    if (multi) (lists.nets || []).forEach((n, i) => {
-      const img = typeof multi.img === 'function' ? multi.img(n.value) : '';
-      items.push({id: 'net-' + i, label: n.label, icon: 'network', group: 'Networks', toggle: true, on: multi.nets.includes(n.value), ...(img ? {img} : {}), ...(n.count > 0 ? {count: n.count} : {})});
+    (lists.nets || []).forEach((n, i) => {
+      const img = own(opt.img, n.value), tint = img ? own(opt.tint, n.value) : '';
+      items.push({id: 'net-' + i, label: n.label, icon: 'network', group: 'Networks', toggle: true, on: nets.includes(n.value), ...(img ? {img} : {}), ...(tint ? {tint} : {}), ...(n.count > 0 ? {count: n.count} : {})});
       picks['net-' + i] = {kind: 'net', value: n.value, toggle: true};
     });
-    else (lists.nets || []).forEach((n, i) => add('net-' + i, 'net', n.value, n.label, 'network', 'Networks', n.count));
     (lists.priority || []).forEach(x => add('priority-' + x.value, 'priority', x.value, x.label, x.value === 'low' ? 'low' : 'priority', 'Priority', x.count));
     (lists.types || []).forEach(x => add('type-' + x.value, 'type', x.value, x.label, {direct: 'person', groups: 'group', merged: 'merged'}[x.value] || '', 'Type', x.count));
-    if (multi?.more) { items.push({id: 'more', label: multi.more, icon: 'settings', group: 'More', on: false}); picks.more = {kind: 'more', value: ''}; }
+    if (opt.more) { items.push({id: 'more', label: opt.more, icon: 'settings', group: 'More', on: false}); picks.more = {kind: 'more', value: ''}; }
     return {items, picks};
   }
   // The name a set of networks shows (issue 2860): one network's name, two joined, or how many.
@@ -2283,7 +2279,7 @@
     const nets = [...new Set([...all.flatMap(networksOf), ...connected])].filter(n => n !== 'private' && n !== 'messenger').sort((a, b) => netLabel(a).localeCompare(netLabel(b))).concat('private');
     const labels = labelNames(all), merged = all.some(p => networksOf(p).length > 1);
     const f = Object.assign(filterState, {nets, labels, merged});
-    { const on = keptNets(f.net, nets, tileNets(), switchState.known); if (on !== (f.net || '')) setNarrowQuiet('net', on); }
+    { const on = keptNets(f.net, nets); if (on !== (f.net || '')) setNarrowQuiet('net', on); }
     if (!TYPES.some(t => t[0] === f.type) || (f.type === 'merged' && !merged)) setNarrowQuiet('type', 'all');
     if (f.label && labelCat.ok && !labels.includes(f.label)) setNarrowQuiet('label', '');
     paintMessagesList(mlTabs, all);
@@ -2321,7 +2317,7 @@
   }
   function paintMessagesList(tabs, all) {
     let c = barChoice();
-    const f = filterState, want = choiceState(c.kind, c.value, tileNets() ? f.net || '' : '');
+    const f = filterState, want = choiceState(c.kind, c.value, f.net || '');
     if (want.seg !== (s.seg || 'all') || want.net !== (f.net || '') || want.type !== (f.type || 'all') || want.label !== (f.label || '')) applyChoice(c.kind, c.value);
     c = barChoice();
     const tab = messagesTab(c);
@@ -2350,18 +2346,17 @@
   const frameMenu = {key: null, picks: {}};
   function syncFrameMenu(all) {
     const menu = window.WizardApp?.menu; if (!menu?.set) return;
-    const lists = barLists(all), n = filterCounts(all), multi = tileNets();
-    const img = v => { try { return window.MessengerConnectors?.badgeImage?.(v) || ''; } catch { return ''; } };
-    const {items, picks} = filterMenuItems(multi ? otherChoice(s.seg, filterState) : barChoice(), {
+    const lists = barLists(all), n = filterCounts(all), C = window.MessengerConnectors;
+    const {items, picks} = filterMenuItems(otherChoice(s.seg, filterState), {
       unread: all.filter(pings).length,
       labels: lists.labels.map(l => ({value: l, label: l, count: n({kind: 'label', value: l})})),
       nets: lists.nets.map(v => ({value: v, label: choiceName({kind: 'net', value: v}), count: n({kind: 'net', value: v})})),
       priority: PRIORITY_CHOICES.map(([v, t]) => ({value: v, label: t, count: n({kind: 'priority', value: v})})),
       types: TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => ({value: v, label: t, count: n({kind: 'type', value: v})})),
-    }, multi ? {nets: netSet(filterState.net), img, more: 'Settings and more'} : null);
+    }, {nets: netSet(filterState.net), img: C?.badgeImage, tint: C?.badgeTint, more: 'Settings and more'});
     const key = JSON.stringify(items); if (key === frameMenu.key) return; frameMenu.key = key; frameMenu.picks = picks;
     let pending; try { pending = Promise.resolve(menu.set(items, ({id} = {}) => pickFromMenu(id))); } catch { pending = Promise.resolve(false); }
-    // Not offered (the switch off, refused): sent again on the next paint, so a switch turned on later gets it.
+    // Not offered (an older Wizard, refused): sent again on the next paint.
     pending.then(ok => { if (ok !== true && frameMenu.key === key) frameMenu.key = null; }, () => { if (frameMenu.key === key) frameMenu.key = null; });
   }
   function pickFromMenu(id) {
@@ -2436,8 +2431,7 @@
   }
   const PRIORITY_CHOICES = [['medium', 'Medium', 'medium'], ['low', 'Low', 'down']];
   const TYPE_CHOICES = [['direct', 'Direct', 'person'], ['groups', 'Groups', 'group'], ['merged', 'Merged', 'merge']];
-  const tileNets = () => switchState.on['tile-network-icons'] === true; // issue 2860
-  const barChoice = () => filterChoice(s.seg, filterState, tileNets());
+  const barChoice = () => filterChoice(s.seg, filterState);
   const netName = v => v === 'private' ? 'Wizard' : netLabel(v);
   function choiceName(c) {
     if (c.kind === 'label') return c.value;
@@ -2469,19 +2463,19 @@
       : inbox.filter(p => pings(p) && matchesFilter(p, c.kind === 'type' ? c.value : c.kind + ':' + c.value)).length;
   }
   function applyChoice(kind, value) {
-    const st = choiceState(kind, value, tileNets() ? filterState.net || '' : '');
+    const st = choiceState(kind, value, filterState.net || '');
     setSeg(st.seg); setNarrowQuiet('net', st.net); setNarrowQuiet('type', st.type); setNarrowQuiet('label', st.label);
   }
   function pickChoice(kind, value = '') {
     if (s.overlay === 'Filter') closeOverlay();
     applyChoice(kind, value); s.epoch++; drawList();
   }
-  // Issue 2860 (switch tile-network-icons): a network turns on or off beside whatever else is on.
+  // Issue 2860: a network turns on or off beside whatever else is on.
   function toggleNetwork(v) { setNarrowQuiet('net', toggleNet(filterState.net, v)); s.epoch++; drawList(); }
-  // Filter ▴ goes where Wizard's Messages tile carries these filters (html[data-wz-bar-menu], wizard-ux issue 2860,
-  // with this app's switch tile-network-icons on); on the desktop shell (no such tile), outside Wizard or with an older
+  // Filter ▴ goes where Wizard's Messages tile carries these filters (html[data-wz-bar-menu], wizard-ux issue 2860, on
+  // for everyone since wizard-ux issue 2874); on the desktop shell (no such tile), outside Wizard or with an older
   // Wizard it stays, so labels, networks, priority, type and Settings and more are always reachable.
-  const filterPillGone = () => tileNets() && 'wzBarMenu' in document.documentElement.dataset;
+  const filterPillGone = () => 'wzBarMenu' in document.documentElement.dataset;
   function paintFilterPill(pick = $('u-ml-tabs')?.querySelector('.u-ml-pick')) {
     if (!pick) return;
     const gone = filterPillGone(); if (pick.hidden === gone) return;
@@ -2499,24 +2493,24 @@
   // while Wizard's switch wizard/apps-menu-list is on, in any shell (issue 711: no shell-keyed list look).
   const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
   function filterBarMenu(pill) {
-    const all = inboxRows(), lists = barLists(all), c = barChoice(), bar = pill.closest('.u-ml-tabs');
+    const all = inboxRows(), lists = barLists(all), bar = pill.closest('.u-ml-tabs');
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-fmenu' + (appsMenuWide() ? ' u-fm-wide' : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
     const body = node('div', 'u-fm-body');
-    // Issue 2860 (switch tile-network-icons): networks toggle beside the other filter, and the menu stays up.
-    const multi = tileNets(), other = multi ? otherChoice(s.seg, filterState) : c, nets = netSet(filterState.net);
-    const isOn = ch => multi && ch.kind === 'net' ? nets.includes(ch.value) : multi && ch.kind === 'all' ? other.kind === 'all' && !nets.length : ch.kind === other.kind && (ch.value || '') === (other.value || '');
+    // Issue 2860: networks toggle beside the other filter, and the menu stays up.
+    const other = otherChoice(s.seg, filterState), nets = netSet(filterState.net);
+    const isOn = ch => ch.kind === 'net' ? nets.includes(ch.value) : ch.kind === 'all' ? other.kind === 'all' && !nets.length : ch.kind === other.kind && (ch.value || '') === (other.value || '');
     const tap = (choice, on) => {
-      if (multi && choice.kind === 'net') { toggleNetwork(choice.value); filterBarMenu(pill); return; }
-      if (on && choice.kind !== 'all') { if (multi) pickChoice('none'); else pickChoice('all'); return; }
+      if (choice.kind === 'net') { toggleNetwork(choice.value); filterBarMenu(pill); return; }
+      if (on && choice.kind !== 'all') { pickChoice('none'); return; }
       pickChoice(choice.kind, choice.value);
     };
     const row = (choice, label, mark, n) => {
       const on = isOn(choice);
       const b = button('', () => tap(choice, on), 'u-fm-row' + (on ? ' on' : ''));
-      b.setAttribute('role', multi && choice.kind === 'net' ? 'menuitemcheckbox' : 'menuitemradio'); b.setAttribute('aria-checked', String(on));
-      b.setAttribute('aria-label', label + (n ? ', ' + n + ' unread' : '') + (on && choice.kind !== 'all' ? (multi && choice.kind === 'net' ? '. Tap again to turn it off' : '. Tap again for all chats') : ''));
+      b.setAttribute('role', choice.kind === 'net' ? 'menuitemcheckbox' : 'menuitemradio'); b.setAttribute('aria-checked', String(on));
+      b.setAttribute('aria-label', label + (n ? ', ' + n + ' unread' : '') + (on && choice.kind !== 'all' ? (choice.kind === 'net' ? '. Tap again to turn it off' : '. Tap again for all chats') : ''));
       const ic = node('span', 'u-fm-ic' + (choice.kind === 'net' ? ' brand' : '')); ic.setAttribute('aria-hidden', 'true'); if (mark) ic.append(mark);
       b.append(ic, node('span', 'u-fm-nm', label));
       if (n) { const badge = node('b', 'u-fm-n', n); badge.setAttribute('aria-hidden', 'true'); b.append(badge); }
@@ -7659,9 +7653,8 @@
   // now; the old per-device keys they left behind are dropped once.
   const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList', ML_TIDY_KEY = 'messenger.messagesPhoneList';
   const SWITCH_POLL_MS = 5000;
-  const switchState = {on: {}, paints: {}, known: false};
+  const switchState = {on: {}, paints: {}};
   switchState.paints['file-previews'] = () => paintThread();
-  switchState.paints['tile-network-icons'] = () => { frameMenu.key = null; paintFilterPill(); drawList(); }; // wizard-ux issue 2860
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
@@ -7675,7 +7668,7 @@
   }
   function applySwitches(data) {
     const was = JSON.stringify(switchState.on);
-    switchState.on = Object.fromEntries(data.switches.map(x => [x.id, x.on === true])); switchState.known = true;
+    switchState.on = Object.fromEntries(data.switches.map(x => [x.id, x.on === true]));
     if (was !== JSON.stringify(switchState.on)) { repaintSwitches(); if (prefetchMode() !== 'off') prefetchSoon(); primeChatCopies(store.threads[view.id]?.messages); }
     sendPhoneBase();
   }

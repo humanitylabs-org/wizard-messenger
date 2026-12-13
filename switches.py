@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -56,14 +56,6 @@ SWITCHES = (
                     'line in place of the message box becomes a link: tap it and that network\'s sign-in opens.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#774']},
-    {'id': 'tile-network-icons', 'name': 'Network icons in the Messages tile menu',
-     'description': 'In Wizard\'s Messages tile menu, Networks becomes one row of the networks\' own icons: tap one to '
-                    'show only its chats, tap more to add them, tap again to take one away. Networks now combine with '
-                    'Unread, a label, a priority or a type, and All clears everything. On the phone, Messages\' own '
-                    'Filter tab goes away (the tile menu has every filter and Settings and more); on the desktop it '
-                    'stays, with the same networks.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-ux#2860']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 

@@ -15,7 +15,9 @@ test('one choice from the list state: the narrowest filter wins a mix left from 
   assert.deepEqual(filterChoice('medium', {}), {kind: 'priority', value: 'medium'});
   assert.deepEqual(filterChoice('low', {type: 'all'}), {kind: 'priority', value: 'low'});
   assert.deepEqual(filterChoice('all', {type: 'groups'}), {kind: 'type', value: 'groups'});
-  assert.deepEqual(filterChoice('unread', {net: 'telegram'}), {kind: 'net', value: 'telegram'});
+  // (wizard-ux issue 2874: networks are a set beside the other filter for everyone, so Unread stays the choice)
+  assert.deepEqual(filterChoice('unread', {net: 'telegram'}), {kind: 'unread', value: ''});
+  assert.deepEqual(filterChoice('all', {net: 'telegram'}), {kind: 'net', value: 'telegram'});
   assert.deepEqual(filterChoice('unread', {net: 'telegram', label: 'Family', type: 'direct'}), {kind: 'label', value: 'Family'});
   assert.deepEqual(filterChoice(undefined, undefined), {kind: 'all', value: ''});
 });
