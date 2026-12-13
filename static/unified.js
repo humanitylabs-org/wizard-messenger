@@ -3266,6 +3266,14 @@
   }
   // Issue 762/757: every channel of the chat refuses posts, so its box is a line saying why (see the composer).
   const cantPost = person => !!person?.identities?.length && person.identities.every(i => i.can_post === false);
+  // Issue 773: a signed-out account's line ends in "Sign in to <network> again to send here.", which opens that sign-in.
+  function cantPostLine(p) {
+    const why = p.identities.find(i => i.cant_post), said = why?.cant_post || 'Only channel admins can post here';
+    const line = node('p', 'u-readonly'), cut = why?.sign_in ? said.indexOf('. ') + 2 : 0;
+    if (cut < 2) { line.textContent = said; return line; }
+    line.append(said.slice(0, cut), button(said.slice(cut), e => { e.preventDefault(); openSignIn(why.sign_in); }, 'u-locked-signin'));
+    return line;
+  }
   // Issue 773: the open chat could not post and its account was signed in again: only its box is drawn again.
   async function freshComposer(id) {
     try {
@@ -6184,7 +6192,7 @@
     // taking a message its network will refuse. Its drafts stay visible above, so they can still be discarded.
     // Issue 762: a chat of a signed-out login with no live twin says that its account is signed out instead.
     if (cantPost(p)) {
-      form.classList.add('u-cant-post'); form.append(node('p', 'u-readonly', p.identities.find(i => i.cant_post)?.cant_post || 'Only channel admins can post here'));
+      form.classList.add('u-cant-post'); form.append(cantPostLine(p));
     }
     // Switching chats in the split (or redrawing on resize) must not drop a save that is still waiting.
     const prev = view.sd, flushing = prev?.timer ? prev.save() : prev?.saving || prev?.busy;

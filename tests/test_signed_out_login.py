@@ -239,6 +239,7 @@ class SignInAgainTests(unittest.TestCase):
                 self.assertEqual(signed_out_login.logins(inbox.store), {network: [self.LOGIN[network]]})
                 refusal = 'This %s account is signed out. Sign in to %s again to send here.' % (label, label)
                 self.assertEqual(self.composer(inbox, dm['person_id']), (False, refusal))
+                self.assertEqual(inbox.timeline(dm['person_id'])['person']['identities'][0].get('sign_in'), network)
                 with self.assertRaises(EngineError) as raised:
                     inbox.send(dm['person_id'], {'client_id': 'client-773-0000', 'text': 'hi'})
                 self.assertEqual(raised.exception.code, 'account_signed_out')

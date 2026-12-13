@@ -3403,6 +3403,7 @@ class UnifiedInbox:
             if gone is not None and not gone['twin']:
                 # Issue 762: a signed-out login's room with no live twin says so in place of the box.
                 identity['can_post'], identity['cant_post'] = False, signed_out_login.refusal(net_label(identity['network']))
+                identity['sign_in'] = identity['network']  # issue 773: the line's "Sign in ... again" opens that sign-in
             if not identity['can_post'] and identity['network'] == 'telegram':
                 self.resync_channel(identity['address'])
         if before is None:
