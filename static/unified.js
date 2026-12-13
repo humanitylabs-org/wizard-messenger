@@ -6168,7 +6168,9 @@
     // taking a message its network will refuse. Its drafts stay visible above, so they can still be discarded.
     // Issue 762: a chat of a signed-out login with no live twin says that its account is signed out instead.
     if ((p.identities || []).length && p.identities.every(i => i.can_post === false)) {
-      form.classList.add('u-cant-post'); form.append(node('p', 'u-readonly', p.identities.find(i => i.cant_post)?.cant_post || 'Only channel admins can post here'));
+      const said = p.identities.find(i => i.cant_post), line = node('p', 'u-readonly', said?.cant_post || 'Only channel admins can post here');
+      if (said?.signed_out) { line.dataset.signin = said.network; line.dataset.said = said.cant_post; paintSigninLine(line); }
+      form.classList.add('u-cant-post'); form.append(line);
     }
     // Switching chats in the split (or redrawing on resize) must not drop a save that is still waiting.
     const prev = view.sd, flushing = prev?.timer ? prev.save() : prev?.saving || prev?.busy;
@@ -7086,6 +7088,13 @@
     }
   }
   function openSignIn(network) { accounts('accounts', network); }
+  // Issue 774 (switch signin-link): in a signed-out chat's line, "Sign in to LINE again" opens that network's sign-in.
+  function paintSigninLine(line) {
+    const said = line.dataset.said || '', network = line.dataset.signin, ask = /Sign in to .+? again/.exec(said);
+    if (switchState.on['signin-link'] !== true || !ask || !network) { line.textContent = said; return; }
+    const go = button(ask[0], e => { e.stopPropagation(); openSignIn(network); }, 'u-readonly-signin');
+    line.replaceChildren(said.slice(0, ask.index), go, said.slice(ask.index + ask[0].length));
+  }
   function paintNetDown() {
     for (const bar of document.querySelectorAll('.u-net-down')) {
       const text = networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel);
@@ -7493,6 +7502,7 @@
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   switchState.paints['file-previews'] = () => paintThread();
+  switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
   async function switchCall(body) {

@@ -123,6 +123,7 @@ class SignedOutLoginTests(unittest.TestCase):
         ident = thread['person']['identities'][0] if 'person' in thread else thread['identities'][0]
         self.assertIs(ident['can_post'], False)
         self.assertEqual(ident['cant_post'], 'This WhatsApp account is signed out. Sign in to WhatsApp again to send here.')
+        self.assertIs(ident['signed_out'], True)  # issue 774: the page links its line to WhatsApp's sign-in
         with self.assertRaises(EngineError) as raised:
             self.send(dead['person_id'])
         self.assertEqual((raised.exception.code, raised.exception.status), ('account_signed_out', 409))

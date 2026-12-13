@@ -109,6 +109,8 @@ body { --wz-panel: color-mix(in srgb, var(--wz-text, var(--ink)) 10%, var(--wz-b
 /* Issue 757: a chat the owner may not post in shows one line instead of the box. */
 .u-composer.u-cant-post .u-compose-row, .u-composer.u-cant-post .u-via-pick { display: none; }
 .u-readonly { margin: 4px 0; text-align: center; font-size: .8125rem; opacity: .7; }
+/* Issue 774 (switch signin-link): the signed-out line's "Sign in to <network> again" is a link to that sign-in. */
+.u-readonly-signin { font: inherit; font-weight: 600; color: var(--link); background: none; border: 0; padding: 0.5rem 0; min-height: 0; cursor: pointer; text-decoration: underline; }
 .u-compose-row textarea { flex: 1; resize: none; min-height: 44px; max-height: 140px; line-height: 20px; padding: 12px 18px; border-radius: 22px; overflow-y: auto; }
 .u-send { flex: 0 0 44px; background: var(--accent); color: var(--on-accent); }
 .u-send svg { width: 20px; height: 20px; margin-left: -1px; }
