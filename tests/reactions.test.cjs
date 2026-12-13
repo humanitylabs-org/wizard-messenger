@@ -53,6 +53,26 @@ test('signout abandons queued requests and ignores stale completion', async () =
   f.requests[0].resolve({message: row('1', [r('😁', 1, true)])}); await Promise.all([first, second]);
   assert.equal(f.requests.length, 1); assert.deepEqual(f.store.threads.a.messages, [row('new')]);
 });
+test('issue 781: several own reactions up to the chat limit; the oldest makes room; one taken back alone', async () => {
+  globalThis.reactionRulesNow = () => ({reactions: true, allowed: null, limit: 3});
+  try {
+    const f = fixture([row('1', [r('👍', 2, false)])]);
+    for (const k of ['👍', '❤️', '😂']) f.react(f.post(), k);
+    assert.deepEqual(f.post().reactions, [r('👍', 3, true), r('❤️', 1, true), r('😂', 1, true)]);
+    f.react(f.post(), '😮');
+    assert.deepEqual(f.post().reactions, [r('👍', 2, false), r('❤️', 1, true), r('😂', 1, true), r('😮', 1, true)]);
+    f.react(f.post(), '❤️');
+    assert.deepEqual(f.post().reactions, [r('👍', 2, false), r('😂', 1, true), r('😮', 1, true)]);
+    assert.deepEqual(f.requests.map(q => q.body.key), ['👍']); // sent in order, one at a time
+  } finally { delete globalThis.reactionRulesNow; }
+});
+test('issue 781: no limit known: one per person on WhatsApp, any number on Slack', () => {
+  for (const [network, want] of [['whatsapp', [r('❤️', 1, true)]], ['slack', [r('👍', 1, true), r('❤️', 1, true)]]]) {
+    const f = fixture([{...row('1'), network}]);
+    f.react(f.post(), '👍'); f.react(f.post(), '❤️');
+    assert.deepEqual(f.post().reactions, want, network);
+  }
+});
 test('expanded picker retains old choices and includes exact grinning key once', () => {
   const data = new Function(section('  const QUICK =', '  // Saved copy') + '; return [...QUICK, ...MORE];')();
   assert.equal(data.filter(k => k === '😁').length, 1); assert.equal(new Set(data).size, data.length);
