@@ -43,3 +43,13 @@ test('no labels or networks yet: All, Unread and the fixed groups only', () => {
   const {items} = filterMenuItems({kind: 'all', value: ''}, {unread: 0, priority: LISTS.priority, types: LISTS.types});
   assert.deepEqual(items.map(x => x.id), ['all', 'unread', 'priority-medium', 'priority-low', 'type-direct', 'type-groups']);
 });
+
+test('a pick from the tile first leaves what hides the list: a Wizard chat, a chat in one pane, a search', () => {
+  const {menuPickLeaves} = require('../static/unified.js');
+  assert.equal(menuPickLeaves({native: true, person: 'maya', search: null}, false), 'native');
+  assert.equal(menuPickLeaves({native: true, person: null, search: null}, true), 'native', 'a Wizard chat beside the list too');
+  assert.equal(menuPickLeaves({person: 'maya', search: null}, false), 'chat');
+  assert.equal(menuPickLeaves({person: 'maya', search: null}, true), '', 'the split keeps the chat beside the list');
+  assert.equal(menuPickLeaves({person: null, search: 'ma'}, false), 'search');
+  assert.equal(menuPickLeaves({person: null, search: null}, false), '');
+});
