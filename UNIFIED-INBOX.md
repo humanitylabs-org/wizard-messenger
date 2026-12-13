@@ -100,6 +100,12 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.247
+
+- Wizard apps that `uses: [messenger]` read the owner's own X and Instagram usernames (`GET /consumer/v1/own-accounts`,
+  App Manager grant only, no messages), so Wizard Social's Connect screen says "Found you as @handle"
+  (humanitylabs-org/wizard-social issue 11).
+
 ## 0.2.0-unified.16.246
 
 - Network icons in Wizard's Messages tile menu (switch `tile-network-icons`, off by default; wizard-ux issue 2860):
