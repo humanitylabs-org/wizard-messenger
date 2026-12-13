@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.243
+
+- Signing in again to the same LINE, WhatsApp or Telegram account makes its existing chats and groups sendable
+  straight away: before a chat is refused as "signed out" the box asks the network again, a finished sign-in in
+  Messages asks again for the next minute, and an open chat gets its message box back by itself (before, chats kept
+  saying the account was signed out for up to 5 minutes, and longer in a chat already loaded). Refs
+  humanitylabs-org/wizard-messenger#773; wizard-messenger PR 775. Images built from 925910e.
+
 ## 0.2.0-unified.16.242
 
 - Sign in from a signed-out chat (switch `signin-link`, off until you turn it on): when a chat's account is signed
