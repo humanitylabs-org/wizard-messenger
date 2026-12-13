@@ -29,8 +29,8 @@
     },
     "binary_sha256": "6ae3dade4888a2ea6ccc87f6902b0faabe47f143ca50c43eb011ad94745bfec8",
     "upstream_template_sha256": "2632697ff43f622626d98dc54b43158388d062d7211e80977657bccafc3ecb66",
-    "template_overrides": "Pairing/device label changed to Wizard; upstream binary unchanged",
-    "template_sha256": "c44ac662cddb8907dde4356fe441d20a3d3e6d2ea037c44cbd523a5ae51e3734",
+    "template_overrides": "Pairing/device label changed to Wizard; displayname_template names contacts by the owner's saved address-book name first, then business name, push name, number (single-owner box, issue 763); upstream binary unchanged",
+    "template_sha256": "65894dbe84a2893df95842ac562cf111ca64e57be7694d4e4418ee255fb29f00",
     "source": "https://github.com/mautrix/whatsapp/tree/v0.2610.0"
   },
   "signal": {

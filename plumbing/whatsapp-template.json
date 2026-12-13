@@ -5,7 +5,7 @@
     "proxy": null,
     "get_proxy_url": null,
     "proxy_only_login": false,
-    "displayname_template": "{{or .BusinessName .PushName .Phone .RedactedPhone \"Unknown user\"}} (WA)",
+    "displayname_template": "{{or .FullName .BusinessName .PushName .Phone .RedactedPhone \"Unknown user\"}} (WA)",
     "call_start_notices": true,
     "identity_change_notices": false,
     "send_presence_on_typing": false,

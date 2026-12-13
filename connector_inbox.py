@@ -73,6 +73,14 @@ def contact_phone(entry):
 # missing pictures belong to people who hide theirs (the bridge remembers those and does not refetch).
 PICTURE_RETRY_COMMANDS = {'whatsapp': 'sync contacts'}
 PICTURE_RETRY_FIRST, PICTURE_RETRY_MIN, PICTURE_RETRY_MAX = 600, 6 * 3600, 7 * 86400
+# Issue 763: the bridges name contacts with the owner's saved (address-book) name first
+# (plumbing/<network>-template.json displayname_template). Contacts the bridge named under an older rule keep that
+# name until it resyncs them, so once per rule Messenger asks the bridge to rename all of them with its own
+# `sync contacts` (read from its local store). Bump the rule to ask again after the template changes.
+NAME_RULE = {'whatsapp': ('763', 'sync contacts')}
+# After that resync, the bridge's saved-contact list (provisioning GET /contacts: WhatsApp lists only contacts with
+# an address-book name) names each matching chat and its person (also a merged person).
+SAVED_NAMES_AFTER = 600
 HISTORY_PAGES, HISTORY_PAGE = 5, 100
 
 
@@ -293,6 +301,71 @@ class ConnectorInbox(UnifiedInbox):
                 self.store.claim_own(ghost)
                 self.store.put('own_fixed:' + ghost, '1')
         self.retry_pictures()
+        self.resync_names()
+
+    def resync_names(self, now=None):
+        """Issue 763: once per NAME_RULE, ask the bridge to rename every contact with the current template."""
+        now = time.time() if now is None else now
+        for network, (rule, command) in NAME_RULE.items():
+            room = self.management_rooms.get(network)
+            if not room or self.sender is None:
+                continue
+            key = 'name_rule:' + network
+            try:
+                state = json.loads(self.store.get(key) or '{}')
+            except ValueError:
+                state = {}
+            if state.get('rule') == rule:
+                continue
+            sent = self.__dict__.get('contacts_synced', {}).get(network)
+            if not (sent is not None and 0 <= now - sent < 60):  # a picture retry just asked for the same resync
+                try:
+                    self.mx(self.room(room) + '/send/m.room.message/wizard-names-' + str(int(now * 1000)), 'PUT',
+                            {'msgtype': 'm.text', 'body': command})
+                except Exception as error:  # the next pass tries again
+                    print('name resync %s: failed %s' % (network, type(error).__name__), flush=True)
+                    continue
+            self.store.put(key, json.dumps({'rule': rule, 'at': now}))
+            print('name resync %s: asked the bridge to rename its contacts (rule %s)' % (network, rule), flush=True)
+
+    def apply_saved_names(self, now=None):
+        """Issue 763: each one-to-one chat with a contact the owner saved in their address book takes that saved name,
+        and so does its person, from the bridge's own saved-contact list (read-only), once the bridge renamed its
+        contacts under the current rule (resync_names). A name the owner set by hand is never touched."""
+        now = time.time() if now is None else now
+        for network, (rule, _) in NAME_RULE.items():
+            try:
+                state = json.loads(self.store.get('name_rule:' + network) or '{}')
+            except ValueError:
+                state = {}
+            if state.get('rule') != rule or now - state.get('at', now) < SAVED_NAMES_AFTER:
+                continue
+            try:
+                self.connectors.config(network)
+                listed = self.connectors.request(network, '/contacts', timeout=20).get('contacts')
+            except Exception:
+                continue
+            with self.store.db() as db:
+                rows = db.execute("SELECT i.address,r.json FROM identity i JOIN room_meta r ON r.room=i.address "
+                                  "WHERE i.network=? AND i.kind='person'", (network,)).fetchall()
+            rooms, by_peer = {r[0] for r in rows}, {}
+            for room, raw in rows:
+                try:
+                    peers = self.bridge_peers(network, json.loads(raw))
+                except ValueError:
+                    continue
+                if len(peers) == 1:
+                    by_peer.setdefault(next(iter(peers)), set()).add(room)
+            names = {}
+            for entry in listed if isinstance(listed, list) else []:
+                if not isinstance(entry, dict) or not isinstance(entry.get('name'), str):
+                    continue
+                room = entry.get('dm_room_mxid')
+                found = {room} & rooms if isinstance(room, str) else by_peer.get(entry.get('mxid'), set())
+                for room in found:
+                    names[room] = entry['name']
+            if names and self.store.apply_saved_names(network, names):
+                print('saved names %s: retitled chats from %d saved contacts' % (network, len(names)), flush=True)
 
     def rooms_without_picture(self, network):
         """Inbox chats on a network whose bridge has not given us a picture (spaces and hidden rooms excluded)."""
@@ -335,6 +408,7 @@ class ConnectorInbox(UnifiedInbox):
             except Exception as error:  # the next pass tries again
                 print('picture retry %s: failed %s' % (network, type(error).__name__), flush=True)
                 continue
+            self.__dict__.setdefault('contacts_synced', {})[network] = now
             self.store.put(key, json.dumps({'at': now, 'rooms': missing,
                                             'wait': PICTURE_RETRY_MIN if new else min(wait * 2, PICTURE_RETRY_MAX)}))
             print('picture retry %s: %d chats without a picture' % (network, len(missing)), flush=True)
@@ -421,6 +495,10 @@ class ConnectorInbox(UnifiedInbox):
             return
         self.dm_labels_checked = now
         tried = self.__dict__.setdefault('dm_number_tried', {})
+        try:
+            self.apply_saved_names(now)
+        except Exception as error:
+            print('messenger: saved names failed: %s' % type(error).__name__, flush=True)
         try:
             self.store.repair_person_titles()
             own = self.store.own_names()

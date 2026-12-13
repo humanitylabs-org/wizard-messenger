@@ -1163,6 +1163,37 @@ class PeopleStore:
         self.changed()
         return changed
 
+    def apply_saved_names(self, network, names):
+        """Issue 763: {room: the name the owner saved for that one-to-one chat's contact in their address book}.
+        The chat takes that name, and so does its person (also a person merged from several networks: the saved
+        name on any of its chats, the most recently used one first), unless the owner named the person by hand
+        (name_locked). Returns how many titles changed."""
+        own, changed = self.own_names(), 0
+        peers = self.peer_names(names)
+        with self.db() as db:
+            rows = db.execute("SELECT id,person_id,address,label,last_used FROM identity WHERE network=? AND kind='person' "
+                              "AND address IN (SELECT value FROM json_each(?))",
+                              (network, json.dumps(sorted(a for a in names if isinstance(a, str))))).fetchall()
+            best = {}
+            for row in rows:
+                name = names[row['address']].strip()[:160] if isinstance(names[row['address']], str) else ''
+                if label_rank(name, own - {peers.get(row['address'])}) < 2:
+                    continue
+                if row['label'] != name:
+                    db.execute('UPDATE identity SET label=?,seq=? WHERE id=?', (name, self.next_seq(), row['id']))
+                    changed += 1
+                if row['person_id'] not in best or (row['last_used'] or 0) > best[row['person_id']][0]:
+                    best[row['person_id']] = (row['last_used'] or 0, name)
+            for person_id, (_, name) in best.items():
+                person = db.execute('SELECT display_name,name_locked FROM person WHERE id=?', (person_id,)).fetchone()
+                if person and not person['name_locked'] and person['display_name'] != name:
+                    db.execute('UPDATE person SET display_name=? WHERE id=?', (name, person_id))
+                    db.execute('UPDATE identity SET seq=? WHERE person_id=?', (self.next_seq(), person_id))
+                    changed += 1
+        if changed:
+            self.changed()
+        return changed
+
     def set_identity_kind(self, identity_id, kind):
         """The bridge says what a room is (issue 401: a DM an older sync filed as a group)."""
         with self.db() as db:
