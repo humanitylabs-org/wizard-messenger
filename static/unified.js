@@ -901,6 +901,12 @@
     const on = netSet(net);
     return (on.includes(v) ? on.filter(x => x !== v) : [...on, v]).join(',');
   }
+  // The networks kept on a list paint: gone ones drop, and only one stays once the box has said the switch is off
+  // (never before its answer arrives, so a reload keeps the whole set).
+  function keptNets(net, nets, multi, known) {
+    const on = netSet(net).filter(n => nets.includes(n));
+    return (multi || !known ? on : on.slice(0, 1)).join(',');
+  }
   // The other filter while networks are a set: the bar's choice with the networks left out.
   const otherChoice = (seg, f) => filterChoice(seg, {...(f || {}), net: ''}, true);
   // wizard-ux issue 2854 (Wizard's switch wizard/messages-filters): All, Unread and the Filter list as the items of
@@ -1153,7 +1159,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, netSet, toggleNet, otherChoice, netChoiceName, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2277,7 +2283,7 @@
     const nets = [...new Set([...all.flatMap(networksOf), ...connected])].filter(n => n !== 'private' && n !== 'messenger').sort((a, b) => netLabel(a).localeCompare(netLabel(b))).concat('private');
     const labels = labelNames(all), merged = all.some(p => networksOf(p).length > 1);
     const f = Object.assign(filterState, {nets, labels, merged});
-    { const on = netSet(f.net).filter(n => nets.includes(n)).slice(0, tileNets() ? undefined : 1).join(','); if (on !== (f.net || '')) setNarrowQuiet('net', on); } // (gone networks drop; one only with issue 2860's switch off)
+    { const on = keptNets(f.net, nets, tileNets(), switchState.known); if (on !== (f.net || '')) setNarrowQuiet('net', on); }
     if (!TYPES.some(t => t[0] === f.type) || (f.type === 'merged' && !merged)) setNarrowQuiet('type', 'all');
     if (f.label && labelCat.ok && !labels.includes(f.label)) setNarrowQuiet('label', '');
     paintMessagesList(mlTabs, all);
@@ -2360,9 +2366,13 @@
   }
   function pickFromMenu(id) {
     const c = Object.prototype.hasOwnProperty.call(frameMenu.picks, id) ? frameMenu.picks[id] : null; if (!c) return;
-    if (c.kind === 'more') { if (s.overlay) closeOverlay(); inboxMenu($('u-ml-tabs') || $('messenger')); return; } // (issue 2860: Filter ▴'s last row)
     if (s.overlay) closeOverlay();
     const leave = menuPickLeaves(s, split.on);
+    if (c.kind === 'more') { // issue 2860: Filter ▴'s last row, from the list (an open chat is left first, as for a filter)
+      if (leave === 'native') returnNative();
+      if (leave === 'chat') { s.person = null; view.id = null; inChat(false); renderList(); }
+      inboxMenu($('u-ml-tabs') || $('messenger')); return;
+    }
     if (leave === 'native') returnNative(); // (it shows the list again)
     if (leave === 'chat') { s.person = null; view.id = null; inChat(false); }
     if (c.toggle) { // issue 2860: a network on or off, beside the other filter (Wizard's menu stays up)
@@ -7649,7 +7659,7 @@
   // now; the old per-device keys they left behind are dropped once.
   const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList', ML_TIDY_KEY = 'messenger.messagesPhoneList';
   const SWITCH_POLL_MS = 5000;
-  const switchState = {on: {}, paints: {}};
+  const switchState = {on: {}, paints: {}, known: false};
   switchState.paints['file-previews'] = () => paintThread();
   switchState.paints['tile-network-icons'] = () => { frameMenu.key = null; paintFilterPill(); drawList(); }; // wizard-ux issue 2860
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
@@ -7665,7 +7675,7 @@
   }
   function applySwitches(data) {
     const was = JSON.stringify(switchState.on);
-    switchState.on = Object.fromEntries(data.switches.map(x => [x.id, x.on === true]));
+    switchState.on = Object.fromEntries(data.switches.map(x => [x.id, x.on === true])); switchState.known = true;
     if (was !== JSON.stringify(switchState.on)) { repaintSwitches(); if (prefetchMode() !== 'off') prefetchSoon(); primeChatCopies(store.threads[view.id]?.messages); }
     sendPhoneBase();
   }

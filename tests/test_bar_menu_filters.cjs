@@ -56,7 +56,7 @@ test('a pick from the tile first leaves what hides the list: a Wizard chat, a ch
 
 // wizard-ux issue 2860 (switch tile-network-icons, off by default): Networks as one row of the networks' own icons that
 // toggle, combined with the one other filter; All clears both; "Settings and more" ends the list.
-const {netSet, toggleNet, otherChoice, netChoiceName, filterChoice} = require('../static/unified.js');
+const {netSet, toggleNet, keptNets, otherChoice, netChoiceName, filterChoice} = require('../static/unified.js');
 test('issue 2860: networks are a set that toggles', () => {
   assert.deepEqual(netSet(''), []); assert.deepEqual(netSet('whatsapp,line'), ['whatsapp', 'line']);
   assert.equal(toggleNet('', 'whatsapp'), 'whatsapp');
@@ -90,4 +90,24 @@ test('issue 2860: the menu draws Networks as icon toggles, marks each that is on
   assert.equal(filterMenuItems({kind: 'all', value: ''}, LISTS, {nets: ['whatsapp'], img}).items[0].on, false, 'a network on: All is not');
   const off = filterMenuItems({kind: 'all', value: ''}, LISTS);
   assert.ok(off.items.every(x => !x.toggle && !x.img && x.id !== 'more'), 'switch off: the text rows as before');
+});
+
+test('issue 2860: a reload keeps the whole set until the box says the switch is off', () => {
+  const nets = ['line', 'signal', 'whatsapp'];
+  assert.equal(keptNets('whatsapp,line', nets, false, false), 'whatsapp,line', 'switches not known yet (just reloaded): both kept');
+  assert.equal(keptNets('whatsapp,line', nets, true, true), 'whatsapp,line', 'switch on: both kept');
+  assert.equal(keptNets('whatsapp,line', nets, false, true), 'whatsapp', 'switch off on the box: one, as before');
+  assert.equal(keptNets('whatsapp,telegram', nets, true, true), 'whatsapp', 'a network no longer there drops');
+});
+test('issue 2860: a network\'s mark as a safe data image (brand glyph, or its letter), escaped', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  const window = {btoa: s => Buffer.from(s, 'binary').toString('base64'), document: {}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../static/connectors.js'), 'utf8'), {window, unescape, encodeURIComponent, console});
+  const svg = net => { const u = window.MessengerConnectors.badgeImage(net); assert.match(u, /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/); return Buffer.from(u.split(',')[1], 'base64').toString('utf8'); };
+  const wa = svg('whatsapp');
+  assert.match(wa, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="white"\/><path [^>]*fill="#25D366"[^>]* d="M17\.472/);
+  const odd = svg('<x>"&');
+  assert.match(odd, /<text [^>]*>&lt;<\/text>/, 'no glyph: its first letter, escaped');
+  assert.doesNotMatch(odd, /<x>|"&"/, 'nothing unescaped from the name');
+  assert.match(odd, /fill="gray"/, 'an unknown network: a plain colour');
 });
