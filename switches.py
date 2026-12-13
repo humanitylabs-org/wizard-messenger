@@ -45,6 +45,12 @@ SWITCHES = (
                     'delivery (WhatsApp, Signal, Google Messages); elsewhere it stays ✓ until read.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#721']},
+    {'id': 'file-previews', 'name': 'File previews',
+     'description': 'A file in a chat shows a small picture of what it is above its name: the first page of a PDF, or '
+                    'the picture itself for an image sent as a file. Your Wizard draws it once and keeps it; tapping '
+                    'the file opens it as before.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#769']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 
