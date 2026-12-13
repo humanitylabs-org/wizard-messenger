@@ -518,6 +518,44 @@ def photo_as_jpeg(source, target):
         return None
 
 
+
+# Issue 769 (switch file-previews): a PDF's first page as a small JPEG for its file bubble, drawn on the box by poppler's
+# pdftoppm. Bounded: PDFs up to PDF_PREVIEW_MAX, one page, PDF_PREVIEW_SECONDS at most.
+PDF_PREVIEW_SIDE = 480
+PDF_PREVIEW_MAX = 40 * 1024 * 1024
+PDF_PREVIEW_SECONDS = 20
+
+
+def is_pdf(msgtype, media):
+    media = media if isinstance(media, dict) else {}
+    return msgtype == 'm.file' and (str(media.get('mime') or '').lower() == 'application/pdf'
+                                    or str(media.get('filename') or '').lower().endswith('.pdf'))
+
+
+def pdf_first_page(source, target, side=PDF_PREVIEW_SIDE):
+    """Write the first page of the PDF at source as a JPEG (longest side `side`) to target; None when the box has no
+    pdftoppm, the file is not a PDF it can draw, or drawing takes too long."""
+    target = Path(target)
+    tool = shutil.which('pdftoppm')
+    if not tool:
+        return None
+    prefix = target.with_name(target.name + '-page')  # pdftoppm -singlefile adds .jpg
+    out = prefix.with_name(prefix.name + '.jpg')
+    try:
+        import subprocess
+        subprocess.run([tool, '-f', '1', '-l', '1', '-singlefile', '-jpeg', '-jpegopt', 'quality=80', '-scale-to', str(side),
+                        str(source), str(prefix)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=PDF_PREVIEW_SECONDS, check=True)
+        with out.open('rb') as f:
+            if sniff(f.read(64)) != 'image/jpeg':
+                raise ValueError('not a JPEG')
+        os.replace(out, target)
+        return target
+    except Exception:
+        out.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+        return None
+
 FASTSTART_MOOV_MAX = 64 * 1024 * 1024
 FASTSTART_CONTAINERS = (b'trak', b'mdia', b'minf', b'stbl')
 
@@ -4510,6 +4548,8 @@ class UnifiedInbox:
             fail('not_found', 'No media on that message', 404)
         thumb = kind == 'thumb'
         mime = media.get('mime') or 'application/octet-stream'
+        if thumb and not media.get('thumb') and is_pdf(message.get('msgtype'), media) and self.switch_on('file-previews'):
+            return self.pdf_preview(media)
         if thumb and not (media.get('thumb') or is_picture(message.get('msgtype'), media)):
             fail('not_found', 'No preview for that message', 404)
         mxc = (media.get('thumb') if thumb and media.get('thumb') else media['mxc'])
@@ -4583,6 +4623,41 @@ class UnifiedInbox:
             os.replace(made, path)
             self.evict(path.parent)
         return Blob(path, 'image/jpeg', full.filename, True)
+
+    def pdf_preview(self, media):
+        """The first page of a PDF file, drawn once on the box and kept in the media cache like a photo thumbnail
+        (issue 769). A PDF that can't be drawn is remembered, so its bubble keeps the paperclip without retrying."""
+        if not re.fullmatch(r'mxc://([A-Za-z0-9.:_-]+)/([A-Za-z0-9_-]+)', media.get('mxc') or ''):
+            fail('not_found', 'No media on that message', 404)
+        if (media.get('size') or 0) > PDF_PREVIEW_MAX:
+            fail('not_found', 'No preview for that message', 404)
+        cache = self.root / 'media-cache'
+        cache.mkdir(mode=0o700, exist_ok=True)
+        path = cache / hashlib.sha256((media['mxc'] + '|pdf-page1-%d' % PDF_PREVIEW_SIDE).encode()).hexdigest()
+        name = (media.get('filename') or 'file') + '.jpg'
+        meta_path = Path(str(path) + '.type')
+        if path.exists():
+            os.utime(path)
+            return Blob(path, 'image/jpeg', name, True)
+        if meta_path.exists() and meta_path.read_text().strip() == 'none':
+            fail('not_found', 'No preview for that message', 404)
+        full = self.media_blob(media['mxc'], 'application/pdf', media.get('filename') or 'file')
+        with _MEDIA_LOCKS[int(path.name[:8], 16) % len(_MEDIA_LOCKS)]:
+            if path.exists():
+                os.utime(path)
+                return Blob(path, 'image/jpeg', name, True)
+            started = time.time()
+            made = pdf_first_page(full.path, path.with_name(path.name + '.part-' + secrets.token_hex(4)))
+            if not made:
+                if shutil.which('pdftoppm'):
+                    meta_path.write_text('none')
+                fail('not_found', 'No preview for that message', 404)
+            meta_path.write_text('image/jpeg')
+            Path(str(path) + '.thumb').touch()
+            os.replace(made, path)
+            self.timing('pdf_preview', started)
+            self.evict(path.parent)
+        return Blob(path, 'image/jpeg', name, True)
 
     def view_copy(self, message, media):
         """A still photo's screen-size copy (longest side PHOTO_VIEW_SIDE, JPEG q80), made once from the cached original
