@@ -891,6 +891,23 @@
     if (seg === 'unread') return {kind: 'unread', value: ''};
     return {kind: 'all', value: ''};
   }
+  // wizard-ux issue 2854 (Wizard's switch wizard/messages-filters): All, Unread and the Filter list as the items of
+  // Wizard's Messages-tile menu (WizardApp.menu), each with the choice a pick makes. `c` the chosen filter, `lists` the
+  // labels, networks, priorities and types with their unread counts (as this app's own Filter menu counts them).
+  function filterMenuItems(c, lists = {}) {
+    const items = [], picks = {};
+    const add = (id, kind, value, label, icon, group, count) => {
+      items.push({id, label, icon, ...(group ? {group} : {}), on: c.kind === kind && (c.value || '') === (value || ''), ...(count > 0 ? {count} : {})});
+      picks[id] = {kind, value};
+    };
+    add('all', 'all', '', 'All', 'all', '', 0);
+    add('unread', 'unread', '', 'Unread', 'unread', '', lists.unread || 0);
+    (lists.labels || []).forEach((l, i) => add('label-' + i, 'label', l.value, l.label, 'label', 'Labels', l.count));
+    (lists.nets || []).forEach((n, i) => add('net-' + i, 'net', n.value, n.label, 'network', 'Networks', n.count));
+    (lists.priority || []).forEach(x => add('priority-' + x.value, 'priority', x.value, x.label, x.value === 'low' ? 'low' : 'priority', 'Priority', x.count));
+    (lists.types || []).forEach(x => add('type-' + x.value, 'type', x.value, x.label, {direct: 'person', groups: 'group', merged: 'merged'}[x.value] || '', 'Type', x.count));
+    return {items, picks};
+  }
   // The list's filter state for one choice: every other filter off.
   function choiceState(kind, value) {
     const st = {seg: 'all', net: '', type: 'all', label: ''};
@@ -1101,7 +1118,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2280,6 +2297,36 @@
     pick.querySelector('.u-ml-tab-text').textContent = name || 'Filter';
     pick.setAttribute('aria-label', name ? 'Filter: ' + name + '. Change filter' : 'Filter'); pick.title = pick.getAttribute('aria-label');
     queueMicrotask(syncFrameTabs); // issue 2544: Wizard's frame draws these tabs
+    syncFrameMenu(all); // wizard-ux issue 2854: and its Messages tile offers these filters
+  }
+  // wizard-ux issue 2854 (Wizard's switch wizard/messages-filters, off by default; James, 13 Dec 2026: "put filters in
+  // that menu, instead of having it be an additional submenu"): Messenger hands Wizard All, Unread and the Filter list
+  // (WizardApp.menu); while the switch is on, a tap on Wizard's Messages tile opens them in its bar menu, and a pick comes
+  // back here and is applied as this app's own Filter menu applies it (from a chat: back to the list, showing it).
+  // Messenger stays the source of truth: the list goes again whenever it or the chosen filter changes. The switch off,
+  // or an older Wizard: Wizard keeps its app menu, and nothing changes here (Filter ▴ stays either way).
+  const frameMenu = {key: null, picks: {}};
+  function syncFrameMenu(all) {
+    const menu = window.WizardApp?.menu; if (!menu?.set) return;
+    const lists = barLists(all), inbox = all.filter(p => !isLow(p)), n = (rows, f) => rows.filter(p => pings(p) && matchesFilter(p, f)).length;
+    const {items, picks} = filterMenuItems(barChoice(), {
+      unread: all.filter(pings).length,
+      labels: lists.labels.map(l => ({value: l, label: l, count: n(inbox, 'label:' + l)})),
+      nets: lists.nets.map(v => ({value: v, label: choiceName({kind: 'net', value: v}), count: n(inbox, 'net:' + v)})),
+      priority: PRIORITY_CHOICES.map(([v, t]) => ({value: v, label: t, count: all.filter(p => p.unread > 0 && !p.muted && (v === 'low' ? isLow(p) : isMedium(p))).length})),
+      types: TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => ({value: v, label: t, count: n(inbox, v)})),
+    });
+    const key = JSON.stringify(items); if (key === frameMenu.key) return; frameMenu.key = key; frameMenu.picks = picks;
+    let pending; try { pending = Promise.resolve(menu.set(items, ({id} = {}) => pickFromMenu(id))); } catch { pending = Promise.resolve(false); }
+    pending.catch(() => { frameMenu.key = null; }); // (refused: sent again on the next change)
+  }
+  function pickFromMenu(id) {
+    const c = Object.prototype.hasOwnProperty.call(frameMenu.picks, id) ? frameMenu.picks[id] : null; if (!c) return;
+    if (s.overlay) closeOverlay();
+    const leave = (s.person && !split.on) || s.search != null;
+    if (s.person && !split.on) { s.person = null; view.id = null; inChat(false); }
+    if (leave) { s.search = null; applyChoice(c.kind, c.value); s.epoch++; renderList(); keepListTop(); return; }
+    pickChoice(c.kind, c.value);
   }
   // The rows in one rounded card, then AI chats' folded rows under All: "Snoozed n" and "Archived n", each only above
   // zero (Messenger keeps neither today, so they stay hidden until a chat is snoozed or archived). A tap unfolds it.
