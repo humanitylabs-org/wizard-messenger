@@ -53,3 +53,61 @@ test('a pick from the tile first leaves what hides the list: a Wizard chat, a ch
   assert.equal(menuPickLeaves({person: null, search: 'ma'}, false), 'search');
   assert.equal(menuPickLeaves({person: null, search: null}, false), '');
 });
+
+// wizard-ux issue 2860 (switch tile-network-icons, off by default): Networks as one row of the networks' own icons that
+// toggle, combined with the one other filter; All clears both; "Settings and more" ends the list.
+const {netSet, toggleNet, keptNets, otherChoice, netChoiceName, filterChoice} = require('../static/unified.js');
+test('issue 2860: networks are a set that toggles', () => {
+  assert.deepEqual(netSet(''), []); assert.deepEqual(netSet('whatsapp,line'), ['whatsapp', 'line']);
+  assert.equal(toggleNet('', 'whatsapp'), 'whatsapp');
+  assert.equal(toggleNet('whatsapp', 'line'), 'whatsapp,line');
+  assert.equal(toggleNet('whatsapp,line', 'whatsapp'), 'line', 'a second tap takes it away');
+  assert.equal(toggleNet('line', 'line'), '', 'none on: every network');
+  const name = v => ({whatsapp: 'WhatsApp', line: 'LINE', signal: 'Signal'})[v];
+  assert.equal(netChoiceName('line', name), 'LINE'); assert.equal(netChoiceName('whatsapp,line', name), 'WhatsApp + LINE');
+  assert.equal(netChoiceName('whatsapp,line,signal', name), '3 networks');
+});
+test('issue 2860: networks combine with the other filter; All clears them; switch off keeps one filter', () => {
+  assert.deepEqual(choiceState('unread', '', 'whatsapp,line'), {seg: 'unread', net: 'whatsapp,line', type: 'all', label: ''}, 'Unread with WhatsApp and LINE');
+  assert.deepEqual(choiceState('label', 'Work', 'line'), {seg: 'all', net: 'line', type: 'all', label: 'Work'});
+  assert.deepEqual(choiceState('all', '', 'whatsapp,line'), {seg: 'all', net: '', type: 'all', label: ''}, 'All clears the networks too');
+  assert.deepEqual(choiceState('none', '', 'line'), {seg: 'all', net: 'line', type: 'all', label: ''}, 'the other filter off, networks kept');
+  assert.deepEqual(choiceState('unread', ''), {seg: 'unread', net: '', type: 'all', label: ''}, 'switch off: unchanged');
+  assert.deepEqual(otherChoice('unread', {net: 'whatsapp,line', type: 'all', label: ''}), {kind: 'unread', value: ''});
+  assert.deepEqual(filterChoice('unread', {net: 'line', type: 'all', label: ''}), {kind: 'net', value: 'line'}, 'switch off: a network is the one filter');
+  assert.deepEqual(filterChoice('all', {net: 'whatsapp,line', type: 'all', label: ''}, true), {kind: 'net', value: 'whatsapp,line'}, 'networks only');
+});
+test('issue 2860: the menu draws Networks as icon toggles, marks each that is on, and ends with Settings and more', () => {
+  const img = v => 'data:image/svg+xml;base64,' + Buffer.from(v).toString('base64');
+  const {items, picks} = filterMenuItems({kind: 'unread', value: ''}, LISTS, {nets: ['whatsapp'], img, more: 'Settings and more'});
+  const nets = items.filter(x => x.group === 'Networks');
+  assert.deepEqual(nets.map(x => [x.id, x.label, x.toggle, x.on, x.img]), [['net-0', 'WhatsApp', true, true, img('whatsapp')], ['net-1', 'Wizard', true, false, img('private')]]);
+  assert.deepEqual(picks['net-0'], {kind: 'net', value: 'whatsapp', toggle: true});
+  assert.deepEqual(items.filter(x => x.on).map(x => x.id), ['unread', 'net-0'], 'Unread and WhatsApp on together');
+  assert.deepEqual(items.at(-1), {id: 'more', label: 'Settings and more', icon: 'settings', group: 'More', on: false}); assert.equal(picks.more.kind, 'more');
+  const none = filterMenuItems({kind: 'all', value: ''}, LISTS, {nets: [], img});
+  assert.deepEqual(none.items.filter(x => x.on).map(x => x.id), ['all'], 'nothing on: All');
+  assert.equal(filterMenuItems({kind: 'all', value: ''}, LISTS, {nets: ['whatsapp'], img}).items[0].on, false, 'a network on: All is not');
+  const off = filterMenuItems({kind: 'all', value: ''}, LISTS);
+  assert.ok(off.items.every(x => !x.toggle && !x.img && x.id !== 'more'), 'switch off: the text rows as before');
+});
+
+test('issue 2860: a reload keeps the whole set until the box says the switch is off', () => {
+  const nets = ['line', 'signal', 'whatsapp'];
+  assert.equal(keptNets('whatsapp,line', nets, false, false), 'whatsapp,line', 'switches not known yet (just reloaded): both kept');
+  assert.equal(keptNets('whatsapp,line', nets, true, true), 'whatsapp,line', 'switch on: both kept');
+  assert.equal(keptNets('whatsapp,line', nets, false, true), 'whatsapp', 'switch off on the box: one, as before');
+  assert.equal(keptNets('whatsapp,telegram', nets, true, true), 'whatsapp', 'a network no longer there drops');
+});
+test('issue 2860: a network\'s mark as a safe data image (brand glyph, or its letter), escaped', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  const window = {btoa: s => Buffer.from(s, 'binary').toString('base64'), document: {}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../static/connectors.js'), 'utf8'), {window, unescape, encodeURIComponent, console});
+  const svg = net => { const u = window.MessengerConnectors.badgeImage(net); assert.match(u, /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/); return Buffer.from(u.split(',')[1], 'base64').toString('utf8'); };
+  const wa = svg('whatsapp');
+  assert.match(wa, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="white"\/><path [^>]*fill="#25D366"[^>]* d="M17\.472/);
+  const odd = svg('<x>"&');
+  assert.match(odd, /<text [^>]*>&lt;<\/text>/, 'no glyph: its first letter, escaped');
+  assert.doesNotMatch(odd, /<x>|"&"/, 'nothing unescaped from the name');
+  assert.match(odd, /fill="gray"/, 'an unknown network: a plain colour');
+});

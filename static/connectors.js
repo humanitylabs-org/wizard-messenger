@@ -59,6 +59,19 @@
     if (glyph) el.append(glyph); else { el.textContent = b.mark; el.classList?.add('text'); el.style.background = b.color; }
     el.title = b.title || b.label || network; return el;
   }
+  // The badge as a small data: image (wizard-ux issue 2860: Wizard's Messages-tile menu draws each network as its own
+  // icon, and an app hands Wizard pictures, never markup): the brand glyph on a light disc, or the text mark on the
+  // brand colour. Base64 SVG, a few KB, which Wizard's WizardApp.menu accepts. '' without btoa.
+  const xmlText = v => String(v).replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch]);
+  function badgeImage(network) {
+    const b = BRAND[network] || {color: 'gray', mark: ((network || '?')[0] || '?').toUpperCase()}, d = GLYPH[network];
+    const color = /^(#[0-9a-fA-F]{3,8}|[a-z]{3,20})$/.test(b.color || '') ? b.color : 'gray'; // (only a colour fits in the SVG's attribute)
+    const body = d
+      ? `<circle cx="12" cy="12" r="12" fill="white"/><path transform="translate(4 4) scale(.6667)" fill="${color}"${network === 'private' || network === 'messenger' ? ' fill-rule="evenodd"' : ''} d="${xmlText(d)}"/>`
+      : `<circle cx="12" cy="12" r="12" fill="${color}"/><text x="12" y="16.2" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="${String(b.mark || '').length > 1 ? 9 : 12}" fill="white">${xmlText(b.mark || '?')}</text>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`;
+    try { return 'data:image/svg+xml;base64,' + global.btoa(unescape(encodeURIComponent(svg))); } catch { return ''; }
+  }
   // What linking does for each network, in one line.
   const ABOUT = {
     whatsapp: 'Links like WhatsApp Web. Your phone stays the main device.',
@@ -909,4 +922,5 @@
   global.MessengerConnectors.BRAND = BRAND;
   global.MessengerConnectors.brandIcon = brandIcon;
   global.MessengerConnectors.badge = badge;
+  global.MessengerConnectors.badgeImage = badgeImage;
 })(window);
