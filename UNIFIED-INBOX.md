@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.245
+
+- Several own reactions where the chat allows them (issue 781): the box reads the bridge's per-person limit
+  (`reaction_count` in the room features; Telegram Premium 3, free 1). Under the limit a new emoji is added; picking an
+  own one again removes only that one; at the limit only the oldest own reaction is replaced. A room with no limit
+  keeps one per person on WhatsApp, Signal, Instagram, Facebook, Telegram, LINE, Google Messages, X and LinkedIn, and
+  any number elsewhere (Slack). The menu's quick row lights every own reaction.
+
 ## 0.2.0-unified.16.244
 
 - Wizard's Messages tile can open Messenger's filters (Wizard's switch `wizard/messages-filters`, off until it is
