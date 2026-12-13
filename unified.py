@@ -35,6 +35,7 @@ import history_cursor
 import tinfoil_link
 import spam_block
 import group_invite
+import signed_out_login
 import telegram_originals
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
@@ -1585,6 +1586,16 @@ class PeopleStore:
         self.changed()
         return self.person(target)
 
+    def attach_identity(self, identity_id, person_id):
+        """Issue 762: file one chat under another person (a signed-out login's room under its live twin's person)."""
+        with self.db() as db:
+            old = db.execute('SELECT person_id FROM identity WHERE id=?', (identity_id,)).fetchone()
+            db.execute('UPDATE identity SET person_id=?,seq=? WHERE id=?', (person_id, self.next_seq(), identity_id))
+            db.execute('UPDATE person SET preferred_identity=NULL WHERE preferred_identity=?', (identity_id,))
+            if old and old[0] != person_id and not db.execute('SELECT 1 FROM identity WHERE person_id=?', (old[0],)).fetchone():
+                db.execute('DELETE FROM person WHERE id=?', (old[0],))
+        self.changed()
+
     def unmerge(self, person_id, identity_id):
         person = self.person(person_id)
         identity = next((i for i in person['identities'] if i['id'] == identity_id), None)
@@ -1794,6 +1805,11 @@ class PeopleStore:
         if cur.rowcount:
             self.changed()
         return cur.rowcount
+
+    def send_refused(self, event_id):
+        """Issue 762: True when the bridge's send status already refused this event (its reason is kept)."""
+        with self.db() as db:
+            return bool(db.execute('SELECT 1 FROM send_status WHERE event_id=? AND ok=0', (event_id,)).fetchone())
 
     def expire_unanswered(self, now_ms=None):
         """Issue 541: sent messages whose bridge did not answer in time become Not delivered."""
@@ -2638,6 +2654,9 @@ class UnifiedInbox:
             meta['names'] = {e.get('state_key'): (e.get('content') or {}).get('displayname') for e in state if e['type'] == 'm.room.member' and (e.get('content') or {}).get('displayname')}
             if network == 'whatsapp' and isinstance(channel.get('id'), str):
                 meta['channel_id'] = channel['id']  # the portal jid: tells the Status Broadcast chat apart
+            # Issue 762: the portal and the login that owns this room (a signed-out login's room is never sent into).
+            meta['portal'] = channel.get('id') if isinstance(channel.get('id'), str) else ''
+            meta['receiver'] = channel.get('fi.mau.receiver') if isinstance(channel.get('fi.mau.receiver'), str) else ''
             # Issue 757: a room the owner may not post in (a channel he only follows) says so instead of a box.
             meta['can_post'] = can_post(next((e.get('content') for e in state if e['type'] == 'm.room.power_levels' and e.get('state_key', '') == ''), None), self.owner)
         with self.store.db() as db:
@@ -2713,7 +2732,9 @@ class UnifiedInbox:
                 # Issue 541: bridgev2's error notice replies to the event it could not bridge, often minutes later
                 # (mautrix-meta retries a failing send 5 times). That message failed, whenever the notice comes;
                 # a notice about a reaction or deletion names no message row and marks nothing.
-                self.store.send_answer(identity['id'], reply, False, net_label(identity['network']) + ' did not accept it')
+                # Issue 762: the bridge's send status came first and already said why; the notice keeps that reason.
+                if not self.store.send_refused(reply):
+                    self.store.send_answer(identity['id'], reply, False, net_label(identity['network']) + ' did not accept it')
                 return
             # Bridge error notices are not chat lines: mark our newest recent outgoing message as failed.
             if content.get('msgtype') == 'm.notice':
@@ -3309,6 +3330,10 @@ class UnifiedInbox:
         person['peer_read_ts'] = max((i['peer_read_ts'] for i in person['identities']), default=0)
         for identity in person['identities']:
             identity['can_post'] = identity['network'] not in MATRIX_NETWORKS or self.room_can_post(identity['address'])
+            gone = signed_out_login.check(self, identity)
+            if gone is not None and not gone['twin']:
+                # Issue 762: a signed-out login's room with no live twin says so in place of the box.
+                identity['can_post'], identity['cant_post'] = False, signed_out_login.refusal(net_label(identity['network']))
             if not identity['can_post'] and identity['network'] == 'telegram':
                 self.resync_channel(identity['address'])
         if before is None:
@@ -3579,6 +3604,9 @@ class UnifiedInbox:
         identity = next((i for i in person['identities'] if i['id'] == identity_id), None)
         if not identity:
             fail('invalid_identity', 'Choose this person’s channel')
+        # Issue 762: a room of a signed-out login hands its chat to the same contact's live room in this person.
+        twin = (signed_out_login.check(self, identity) or {}).get('twin')
+        identity = next((i for i in person['identities'] if twin and i['id'] == twin['id']), identity)
         return person, identity
 
     def send(self, person_id, payload):
@@ -3604,6 +3632,16 @@ class UnifiedInbox:
         self.agent_drafted(person_id)  # issue 566: the owner answered himself, so a one-off draft request is over
         return result
 
+    def live_channel(self, identity):
+        """Issue 762: (identity to send through, routed). A room of a signed-out login is never sent into: the same
+        contact's room on a signed-in login takes the send, else it is refused in plain words."""
+        found = signed_out_login.check(self, identity)
+        if found is None:
+            return identity, False
+        if not found['twin']:
+            fail('account_signed_out', signed_out_login.refusal(net_label(identity['network'])), 409)
+        return found['twin'], True
+
     def _send(self, person_id, payload, review=True):
         """One-call send for chats that need no translation review; the client id is the Matrix
         transaction id, so a retried tap can never produce a second message. review=False (a forward, issue 521)
@@ -3623,6 +3661,7 @@ class UnifiedInbox:
                 rows.append(self.row(caption[0]))
             return {'state': 'sent', 'event_id': done[0], 'message': self.row(done[0]), 'messages': rows}
         person, identity = self.channel(person_id, payload.get('identity_id'))
+        identity, routed = self.live_channel(identity)
         upload_ids = payload.get('upload_ids')
         gallery = None
         if upload_ids is not None:
@@ -3650,7 +3689,12 @@ class UnifiedInbox:
         if review and body and not upload and person['language'] and person['language'] != 'en':
             fail('review_required', 'This chat translates before sending', 409)
         mentions = find_mentions(body, self.store.members(identity))
-        reply_to = self.reply_target(identity, payload.get('reply_to'))
+        try:
+            reply_to = self.reply_target(identity, payload.get('reply_to'))
+        except EngineError:
+            if not routed:
+                raise
+            reply_to = None  # a line of the signed-out room can't be quoted in the live one (issue 762)
         caption = None
         if identity['network'] in CAPTIONLESS_PHOTOS and body and upload and upload['kind'] in ('image', 'video'):
             caption, body, mentions = (body, mentions), '', []
@@ -3757,6 +3801,10 @@ class UnifiedInbox:
                 stamp = self.receipt_stamp(identity, target)
                 if stamp is not None:
                     self.store.touch_identity(identity['id'], peer_delivered_ts=stamp)
+        elif status in ('FAIL_RETRIABLE', 'FAIL_PERMANENT'):
+            # Issue 762: bridgev2's refusals (mautrix event.MessageStatus); its message says why, and a room of a
+            # signed-out login says that in Messenger's words.
+            self.store.send_answer(identity['id'], target, False, signed_out_login.reason(self, identity, content, net_label(identity['network'])))
         elif status in ('FAIL', 'RETRIABLE'):
             self.store.send_answer(identity['id'], target, False, net_label(identity['network']) + ' did not accept it')
 
@@ -3773,6 +3821,14 @@ class UnifiedInbox:
                 fail('not_retryable', 'Only a message that was not delivered can be sent again', 409)
             room = self.room(message['address'])
             content = self.mx(room + '/event/' + quote(target, safe=''))['content']
+            identity = {'id': message['identity_id'], 'network': message['network'], 'address': message['address'],
+                        'label': message['label'], 'kind': message['kind'], 'person_id': message['person_id']}
+            # Issue 762: a message that failed in a signed-out login's room goes again through the live room.
+            live, routed = self.live_channel(identity)
+            if routed:
+                room = self.room(live['address'])
+                if 'm.in_reply_to' in (content.get('m.relates_to') or {}):
+                    content.pop('m.relates_to', None)  # it quotes a line of the signed-out room
             # A LINE photo sent again goes alone: its old photo group on LINE is gone.
             content.pop(NATIVE_ALBUM_MARKERS.get('line'), None)
             client_id = message['client_id'] or secrets.token_hex(8)
@@ -3781,8 +3837,6 @@ class UnifiedInbox:
             event_id = self.mx(room + '/send/' + kind + '/' + txn, 'PUT', content)['event_id']
             with self.store.db() as db:
                 old = [r[0] for r in db.execute('SELECT id FROM message WHERE id=? OR source_event=?', (target, target))]
-            identity = {'id': message['identity_id'], 'network': message['network'], 'address': message['address'],
-                        'label': message['label'], 'kind': message['kind'], 'person_id': message['person_id']}
             with self.store.db() as db:
                 if not db.in_transaction:
                     db.execute('BEGIN')
@@ -3790,7 +3844,7 @@ class UnifiedInbox:
                     db.execute('INSERT OR IGNORE INTO scoped_redaction VALUES (?,?)', (message['identity_id'], gone))
                     db.execute('DELETE FROM message WHERE id=?', (gone,))
                 event = {'event_id': event_id, 'type': kind, 'sender': self.owner, 'content': content, 'origin_server_ts': int(time.time() * 1000)}
-                self.ingest(identity, getattr(self, 'rooms', {}).get(message['address']) or {}, event)
+                self.ingest(live, getattr(self, 'rooms', {}).get(live['address']) or {}, event)
                 db.execute('UPDATE message SET client_id=? WHERE id=?', (client_id, event_id))
                 if message['network'] in self.store.confirming:
                     self.store.await_answer(db, event_id, message['msgtype'])

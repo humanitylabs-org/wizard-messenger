@@ -14,7 +14,7 @@ from engine import EngineError
 from unified_setup import setup
 from connector_setup import setup_connectors, EXTRA_NETWORKS
 from connectors import room_network, ghost_mxid, own_ghost, ghost_network, MATRIX_NETWORKS
-from connector_inbox import ConnectorInbox
+from connector_inbox import ConnectorInbox, META_VERSION
 from unified import PeopleStore, weak_label
 
 SERVER = 'messenger.internal'
@@ -373,7 +373,7 @@ class SignalDmLabelTests(Base):
         inbox = self.inbox()
         inbox.learn_me = lambda: None
         stuck, named, group = '!stuck:' + SERVER, '!named:' + SERVER, '!grp:' + SERVER
-        old = {'network': 'signal', 'telegram': False, 'v': 4, 'kind': 'person', 'label': 'Signal conversation', 'names': {}}
+        old = {'network': 'signal', 'telegram': False, 'v': META_VERSION, 'kind': 'person', 'label': 'Signal conversation', 'names': {}}
         with inbox.store.db() as db:  # what an older release left behind
             db.execute('INSERT INTO room_meta VALUES (?,?)', (stuck, json.dumps(old)))
             db.execute('INSERT INTO room_meta VALUES (?,?)', (group, json.dumps(dict(old, kind='group'))))
@@ -381,7 +381,7 @@ class SignalDmLabelTests(Base):
         b = inbox.store.identity('signal', named, 'Bob')
         g = inbox.store.identity('signal', group, 'Signal conversation', 'group')
         inbox.store.put('sync_token', 'previous')
-        for marker in ('meta_members_v4', 'meta_rescan_v4', 'meta_status_channel_v1'):
+        for marker in ('meta_members_v%d' % META_VERSION, 'meta_rescan_v%d' % META_VERSION, 'meta_status_channel_v1'):
             inbox.store.put(marker, '1')
         reads = []
 
