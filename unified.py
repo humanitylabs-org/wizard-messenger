@@ -253,9 +253,15 @@ def reaction_bare(key):
     return (key or '').replace('\ufe0f', '').replace('\ufe0e', '')
 
 
+# Issue 781: `reaction_count` (bridgev2 RoomFeatures) is how many reactions one person may put on a message (Telegram:
+# 1, Premium 3). A room that gives none keeps one per person on networks that only allow one, any number elsewhere.
+ONE_REACTION_NETWORKS = frozenset(('whatsapp', 'signal', 'instagram', 'facebook', 'telegram', 'line', 'gmessages', 'twitter', 'linkedin'))
+
+
 def reaction_rules(state):
-    """The chat's reaction rules from its room state: {reactions: bool, allowed: [emoji] or None (any), custom: bool}."""
-    rules = {'reactions': True, 'allowed': None, 'custom': False}
+    """The chat's reaction rules from its room state: {reactions: bool, allowed: [emoji] or None (any), custom: bool,
+    count: the bridge's per-person limit or 0 (none given)}."""
+    rules = {'reactions': True, 'allowed': None, 'custom': False, 'count': 0}
     for event in state or []:
         content = event.get('content') if isinstance(event, dict) and event.get('type') == ROOM_FEATURES else None
         if not isinstance(content, dict) or not content:
@@ -267,10 +273,18 @@ def reaction_rules(state):
         if isinstance(allowed, list) and allowed:
             rules['allowed'] = [k for k in allowed if isinstance(k, str) and k and not k.startswith('mxc://')]
         rules['custom'] = content.get('custom_emoji_reactions') is True
+        count = content.get('reaction_count')
+        rules['count'] = count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
         break
     if rules['custom']:
         rules['allowed'] = None  # any emoji goes (the bridge sends one it lacks as a custom emoji)
     return rules
+
+
+def reaction_limit(rules, network):
+    """How many own reactions a message may carry in this chat; None means no limit."""
+    count = (rules or {}).get('count') or 0
+    return count if count > 0 else (1 if network in ONE_REACTION_NETWORKS else None)
 
 
 def reaction_allowed(rules, key):
@@ -4891,8 +4905,9 @@ class UnifiedInbox:
         message = self.store.message(message_id)
         message = self.store.message(message.get('source_event') or message_id)
         if message['network'] not in MATRIX_NETWORKS:
-            return {'reactions': False, 'allowed': [], 'custom': False, 'network': self.network_label(message['network'])}
-        return dict(self.room_reaction_rules(message['address']), network=self.network_label(message['network']))
+            return {'reactions': False, 'allowed': [], 'custom': False, 'count': 0, 'limit': 0, 'network': self.network_label(message['network'])}
+        rules = self.room_reaction_rules(message['address'])
+        return dict(rules, limit=reaction_limit(rules, message['network']), network=self.network_label(message['network']))
 
     def react(self, message_id, payload):
         message = self.store.message(message_id)
@@ -4905,17 +4920,25 @@ class UnifiedInbox:
             fail('unsupported', 'Reactions are not available on Messages yet', 409)
         room = self.room(message['address'])
         with self.store.db() as db:
-            mine = db.execute('SELECT event_id,key FROM reaction WHERE message_id=? AND outgoing=1', (message_id,)).fetchall()
-        removing = payload.get('remove') is True or any(reaction_key(r[1], self.store.image_reactions()) == key for r in mine)
-        if not removing:
+            # Oldest first (insertion order), so the limit below drops the oldest own reaction.
+            mine = db.execute('SELECT event_id,key FROM reaction WHERE message_id=? AND outgoing=1 ORDER BY rowid', (message_id,)).fetchall()
+        known = self.store.image_reactions()
+        same = [r for r in mine if reaction_key(r[1], known) == key]
+        removing = payload.get('remove') is True or bool(same)
+        if removing:
+            # Issue 781: taking one own reaction back leaves the others (an old view's bare remove takes all).
+            drop = same or mine
+        else:
             # Issue 471: never send a reaction the chat's network has said it refuses; the owner gets one plain line.
             rules = self.room_reaction_rules(message['address'])
             if not reaction_allowed(rules, key):
                 label = self.network_label(message['network'])
                 fail('reaction_not_allowed', label + (' only allows some reactions in this chat' if rules.get('reactions', True)
                                                       else " doesn't allow reactions in this chat"), 409)
-        # Telegram allows one reaction per person here: replace any previous one (Signal behaves the same).
-        for row in mine:
+            # Issue 781: add while under the chat's per-person limit; at it, only the oldest own ones make room.
+            limit = reaction_limit(rules, message['network'])
+            drop = mine[:max(0, len(mine) - limit + 1)] if limit else []
+        for row in drop:
             self.mx(room + '/redact/' + quote(row[0], safe='') + '/' + secrets.token_hex(8), 'PUT', {})
             self.store.redact(row[0])
         if removing:

@@ -4971,11 +4971,12 @@
     if (telegram) {
       // Issue 471: most-used reactions first, ＋ opens the full emoji panel, both narrowed to what the chat takes.
       const strip = node('div', 'u-quick');
-      const mine = m.reactions?.find(r => r.mine)?.key;
+      // Issue 781: every own reaction is lit (a chat may take several).
+      const mine = new Set((m.reactions || []).filter(r => r.mine).map(r => reactionBare(r.key)));
       const paintStrip = rules => {
         strip.hidden = rules?.reactions === false;
         strip.replaceChildren(...reactionQuick(emojiRanked(emojiUsageNow(), Date.now(), 24), QUICK, rules?.allowed)
-          .map(k => button(k, () => { closeOverlay(); react(m, k); }, 'u-qr-btn' + (reactionBare(mine) === reactionBare(k) ? ' mine' : ''))));
+          .map(k => button(k, () => { closeOverlay(); react(m, k); }, 'u-qr-btn' + (mine.has(reactionBare(k)) ? ' mine' : ''))));
         const more = button('＋', () => fullReactionPanel(panel, b, m.outgoing, k => { closeOverlay(); react(m, k); }, rules?.allowed), 'u-qr-btn more');
         more.setAttribute('aria-label', 'More reactions'); strip.append(more);
       };
@@ -5019,7 +5020,7 @@
     if (hit && hit.at > Date.now() - 300000) return hit.ask;
     const entry = {at: Date.now(), rules: null};
     entry.ask = api('api/unified/messages/' + encodeURIComponent(m.id) + '/reactions')
-      .then(r => { entry.rules = r && typeof r === 'object' ? {reactions: r.reactions !== false, allowed: Array.isArray(r.allowed) ? r.allowed : null} : null; return entry.rules; })
+      .then(r => { entry.rules = r && typeof r === 'object' ? {reactions: r.reactions !== false, allowed: Array.isArray(r.allowed) ? r.allowed : null, ...('limit' in r ? {limit: r.limit > 0 ? r.limit : null} : {})} : null; return entry.rules; })
       .catch(() => { reactionRules.delete(m.id); return null; });
     reactionRules.set(m.id, entry);
     return entry.ask;
@@ -5123,17 +5124,28 @@
   }
   const reactionEdits = new Map();
   const reactionSlot = (pid, id) => JSON.stringify([pid, id]);
-  function toggledReactions(reactions, key) {
-    const had = reactions.some(r => r.mine && r.key === key);
+  // Issue 781: how many own reactions one message may carry (null: no limit). The box says it with the chat's rules
+  // (the bridge's reaction_count); until they arrive, the networks that allow one per person keep one, as the box does.
+  const ONE_REACTION = new Set(['whatsapp', 'signal', 'instagram', 'facebook', 'telegram', 'line', 'gmessages', 'twitter', 'linkedin']);
+  function reactionLimit(m) {
+    const rules = typeof reactionRulesNow === 'function' ? reactionRulesNow(m) : null;
+    if (rules && 'limit' in rules) return rules.limit;
+    return ONE_REACTION.has(m.network) ? 1 : null;
+  }
+  // Picking an own reaction again takes only that one back; a new one is added, and at the limit only the oldest own
+  // ones make room (Telegram's own behaviour).
+  function toggledReactions(reactions, key, limit = 1) {
+    const had = reactions.some(r => r.mine && r.key === key), own = reactions.filter(r => r.mine).map(r => r.key);
+    const drop = new Set(had ? [key] : limit ? own.slice(0, Math.max(0, own.length - limit + 1)) : []);
     // Copy every entry: increasing an existing count must not mutate the rollback snapshot.
-    const next = reactions.map(r => ({...r, count: r.count - (r.mine ? 1 : 0), mine: false, ...(r.reactors ? {reactors:r.reactors.filter(u => !u.mine)} : {})})).filter(r => r.count > 0);
+    const next = reactions.map(r => r.mine && drop.has(r.key) ? {...r, count: r.count - 1, mine: false, ...(r.reactors ? {reactors:r.reactors.filter(u => !u.mine)} : {})} : {...r}).filter(r => r.count > 0);
     if (!had) { const r = next.find(r => r.key === key); if (r) { r.count++; r.mine = true; } else next.push({key, count: 1, mine: true}); }
     return next;
   }
   function pendingReactions(pid, message) {
     const edit = reactionEdits.get(reactionSlot(pid, message.id));
     if (!edit || edit.threads !== store.threads) return message;
-    return {...message, reactions: edit.queue.reduce((rs, op) => toggledReactions(rs, op.key), edit.confirmed)};
+    return {...message, reactions: edit.queue.reduce((rs, op) => toggledReactions(rs, op.key, op.limit), edit.confirmed)};
   }
   async function react(m, key) {
     const pid = view.id, t = store.threads[pid]; if (!t) return;
@@ -5150,7 +5162,7 @@
     if (!edit || edit.threads !== store.threads) {
       edit = {threads: store.threads, confirmed: target.reactions || [], queue: []}; reactionEdits.set(slot, edit);
     }
-    const done = new Promise(resolve => edit.queue.push({key, resolve}));
+    const limit = reactionLimit(m), done = new Promise(resolve => edit.queue.push({key, limit, resolve}));
     target.reactions = pendingReactions(pid, target).reactions;
     paintThread(); // Before the first await or HTTP call, even on a slow bridge.
     if (edit.queue.length > 1) return done;
@@ -5170,7 +5182,7 @@
       if (reactionEdits.get(slot) === edit && !edit.queue.length) reactionEdits.delete(slot);
       if (edit.threads === store.threads) {
         const row = store.threads[pid]?.messages.find(row => row.id === target.id);
-        if (row) row.reactions = edit.queue.reduce((rs, next) => toggledReactions(rs, next.key), edit.confirmed);
+        if (row) row.reactions = edit.queue.reduce((rs, next) => toggledReactions(rs, next.key, next.limit), edit.confirmed);
         // A late completion belongs to its original thread, never the thread now open.
         if (view.id === pid && s.person === pid) { paintThread(); if (failure) error(failure); }
       }

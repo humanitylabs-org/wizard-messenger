@@ -784,6 +784,7 @@ class SignalMvpTests(unittest.TestCase):
     def test_react_replaces_own_reaction(self):
         self.ingest(self.event('$q', {'msgtype': 'm.text', 'body': 'hi'}))
         # Issue 471: react() first reads the room's reaction rules (state; none here, so any reaction goes).
+        # Issue 781: no reaction_count either, and Telegram allows one per person by default, so a new one replaces.
         sends = iter([{'event_id': '$r1'}, {}, {'event_id': '$r2'}, {}])
         self.inbox.mx = Mock(side_effect=lambda path, *a, **k: [] if path.endswith('/state') else next(sends))
         self.inbox.react('$q', {'key': '👍'})
