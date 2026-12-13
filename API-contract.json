@@ -869,6 +869,12 @@
       "auth": "owner session + X-Messenger-CSRF (trusted ingress proof when enabled); all bearers refused",
       "body": {"marks": [{"group": "private chat group id", "seen": "64-hex message id or null", "quiet": "boolean: muted, Medium or Low priority"}]},
       "result": "{\"saved\": N}: the view hands the box its private chats' seen marks (merged per chat, nothing else stored) so GET /api/unread can count them (issue 302)"
+    },
+    {
+      "method": "GET",
+      "path": "/consumer/v1/own-accounts",
+      "auth": "another Wizard app's App Manager grant in X-Wizard-Grant (an `incoming` row `from: <app id>`, never the gateway's host: row); any Origin, Cookie, Authorization or Sec-Fetch-Site header is refused",
+      "result": "{\"accounts\": [{\"network\": \"x\"|\"instagram\", \"username\": \"string\"}]}: the owner's own usernames on the connected X and Instagram bridges, so Wizard Social can say \"Found you as @handle\" (wizard-social issue 11). Usernames only: no ids, names, phone numbers, chats or messages. Cached for a minute"
     }
   ],
   "models": {

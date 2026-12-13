@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from engine import EngineError, MarmotEngine
 from permissions import AgentAccess, PUBLIC, route_shape
 from agent_keys import AgentKeys, LABELS as LEVEL_LABELS
-from wizard_agents import GatewayGrant, GatewayKey, WizardAgents
+from wizard_agents import AppGrant, GatewayGrant, GatewayKey, WizardAgents
 import agent_tools
 
 MAX_BODY=65536
@@ -53,6 +53,8 @@ class MessengerServer(ThreadingHTTPServer):
         # The Wizard's own agents, reached through the Agent Service gateway with its app grant key (wizard_agents.py).
         self.wizard_agents = WizardAgents(getattr(engine, 'data', None))
         self.gateway_grant = GatewayGrant(os.environ.get('WIZARD_GRANTS_FILE') or None)
+        # Other Wizard apps that `uses: [messenger]`: only /consumer/v1/own-accounts (web.py) reads it.
+        self.app_grants = AppGrant(os.environ.get('WIZARD_GRANTS_FILE') or None)
         # Agent Services that predate app grants: the per-app key, only where the operator provisioned it.
         self.gateway_key = GatewayKey(os.environ.get('MESSENGER_GATEWAY_KEY_FILE') or None)
         super().__init__(address,Handler)
