@@ -16,6 +16,7 @@ from engine import EngineError
 from unified_setup import setup
 from connector_setup import setup_connectors
 from connector_inbox import ConnectorInbox
+import connector_inbox
 import signed_out_login
 import unified
 
@@ -165,6 +166,128 @@ class SignedOutLoginTests(unittest.TestCase):
         self.assertEqual(self.sent[-1], (LIVE, {'msgtype': 'm.text', 'body': 'hello'}))
         self.assertEqual(self.inbox.store.message(again['event_id'])['address'], LIVE)
         self.assertEqual(again['replaced'], [out['event_id']])
+
+
+class SignInAgainTests(unittest.TestCase):
+    """Issue 773: signing in again to the SAME account keeps its login id, so /whoami turns CONNECTED for it. The
+    old session was marked BAD_CREDENTIALS just before (beeper/line does that the moment LINE logs it out). Existing
+    one-on-one and group chats must send straight away, not after learn_me's next 5-minute check."""
+    LOGIN = {'line': 'u0f3a9c1', 'whatsapp': '15550000', 'telegram': '123456789'}
+
+    def make(self, network):
+        tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        with patch.dict(os.environ, {'TELEGRAM_API_ID': '', 'TELEGRAM_API_HASH': ''}):
+            setup(root)
+        setup_connectors(root, () if network == 'telegram' else (network,))  # Telegram is not an optional connector
+        engine = Mock()
+        engine.status.return_value = {'state': 'dormant'}
+        inbox = ConnectorInbox(root, engine)
+        self.addCleanup(inbox.close)
+        self.addCleanup(inbox.store._conn.close)
+        inbox.store.put('matrix_token', 'synthetic-read-token')
+        login, bot = self.LOGIN[network], '@%sbot:%s' % (network, SERVER)
+        rooms = {'!dm:' + SERVER: ('Aiko', 'dm', 'peer1'), '!group:' + SERVER: ('Trip group', 'group', 'group1')}
+        sent, whoami, asked = [], {'state': 'BAD_CREDENTIALS'}, []
+
+        def room_state(room):
+            name, kind, portal = rooms[room]
+            members = [{'type': 'm.room.member', 'state_key': '@%s_%s:%s' % (network, p, SERVER),
+                        'content': {'membership': 'join', 'displayname': p}} for p in (['p1'] if kind == 'dm' else ['p1', 'p2'])]
+            return [{'type': 'm.bridge', 'state_key': 'x', 'sender': bot,
+                     'content': {'protocol': {'id': network}, 'com.beeper.room_type': kind if kind == 'dm' else 'group',
+                                 'channel': {'id': portal, 'displayname': name, 'fi.mau.receiver': login}}},
+                    {'type': 'm.room.member', 'state_key': '@owner:' + SERVER, 'content': {'membership': 'join'}}] + members
+
+        def mx(path, method='GET', body=None, timeout=15):
+            room = unquote(path.split('/')[2]) if path.startswith('/rooms/') else ''
+            if path.endswith('/state'):
+                return room_state(room)
+            if method == 'PUT' and '/send/' in path:
+                sent.append(room)
+                return {'event_id': '$sent%d' % len(sent)}
+            return {}
+        inbox.mx = mx
+
+        def request(net, path, *a, **k):
+            if net != network:
+                raise EngineError('connector_not_configured', 'x', 409)
+            asked.append(path)
+            return {'logins': [{'id': login, 'name': 'Owner', 'state': {'state_event': whoami['state']}}]}
+        patches = [patch.object(inbox.connectors, 'request', side_effect=request),
+                   patch.object(inbox.connectors, 'config', return_value=('u', 't' * 20))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        chats = []
+        for room in rooms:
+            meta = inbox.room_meta(room, {})
+            chats.append(inbox.store.identity(network, room, meta['label'], meta['kind']))
+        return inbox, chats, sent, whoami, asked
+
+    def composer(self, inbox, person_id):
+        thread = inbox.timeline(person_id)
+        ident = (thread['person'] if 'person' in thread else thread)['identities'][0]
+        return ident['can_post'], ident.get('cant_post')
+
+    def test_signing_in_again_to_the_same_account_sends_at_once(self):
+        for network, label in (('line', 'LINE'), ('whatsapp', 'WhatsApp'), ('telegram', 'Telegram')):
+            with self.subTest(network=network):
+                inbox, (dm, group), sent, whoami, asked = self.make(network)
+                inbox.learn_me()  # the box saw the old session signed out
+                self.assertEqual(signed_out_login.logins(inbox.store), {network: [self.LOGIN[network]]})
+                refusal = 'This %s account is signed out. Sign in to %s again to send here.' % (label, label)
+                self.assertEqual(self.composer(inbox, dm['person_id']), (False, refusal))
+                with self.assertRaises(EngineError) as raised:
+                    inbox.send(dm['person_id'], {'client_id': 'client-773-0000', 'text': 'hi'})
+                self.assertEqual(raised.exception.code, 'account_signed_out')
+                # Signed in again: the same login id is CONNECTED. learn_me would not ask again for 5 minutes.
+                whoami['state'] = 'CONNECTED'
+                inbox.connectors.signed_in(network)
+                for chat, n in ((dm, 1), (group, 2)):
+                    can_post, cant_post = self.composer(inbox, chat['person_id'])
+                    self.assertIsNot(can_post, False)
+                    self.assertIsNone(cant_post)
+                    inbox.send(chat['person_id'], {'client_id': 'client-773-000%d' % n, 'text': 'hello'})
+                    self.assertEqual(sent[-1], chat['address'])
+                self.assertEqual(signed_out_login.logins(inbox.store), {})
+
+    def test_still_signed_out_is_refused_and_the_bridge_is_not_asked_on_every_look(self):
+        inbox, (dm, group), sent, whoami, asked = self.make('line')
+        inbox.learn_me()
+        before = len(asked)
+        for _ in range(5):
+            self.assertIs(self.composer(inbox, dm['person_id'])[0], False)
+            with self.assertRaises(EngineError):
+                inbox.send(group['person_id'], {'client_id': 'client-773-0100', 'text': 'hi'})
+        self.assertEqual(len(asked) - before, 1, 'asked once within RECHECK seconds')
+        self.assertEqual(sent, [])
+        # Without a finished sign-in in Messages (signed in elsewhere), the next check after RECHECK still sees it.
+        whoami['state'] = 'CONNECTED'
+        stamps = inbox.__dict__['_signed_out_asked']
+        stamps['line'] -= signed_out_login.RECHECK
+        inbox.send(dm['person_id'], {'client_id': 'client-773-0101', 'text': 'hello'})
+        self.assertEqual(sent, [dm['address']])
+
+    def test_signed_in_elsewhere_is_seen_within_half_a_minute_and_open_chats_get_it_in_the_feed(self):
+        inbox, (dm, group), sent, whoami, asked = self.make('line')
+        inbox.learn_me()
+        seq = inbox.store.seq
+        whoami['state'] = 'CONNECTED'  # signed in again without Messages' sign-in (no signed_in call)
+        inbox.learn_me()  # learn_me's own 5-minute pause: not asked yet
+        self.assertEqual(signed_out_login.logins(inbox.store), {'line': [self.LOGIN['line']]})
+        inbox.signed_out_checked['line'] -= connector_inbox.RECHECK_OUT
+        inbox.learn_me()
+        self.assertEqual(signed_out_login.logins(inbox.store), {})
+        rows, touched = inbox.store.since(seq)
+        self.assertEqual(touched, {dm['person_id'], group['person_id']}, 'both chats go out in the change feed')
+
+    def test_an_unreachable_bridge_keeps_what_was_known(self):
+        inbox, (dm, group), sent, whoami, asked = self.make('line')
+        inbox.learn_me()
+        with patch.object(inbox.connectors, 'request', side_effect=EngineError('bridge_unavailable', 'x', 502)):
+            self.assertIs(self.composer(inbox, dm['person_id'])[0], False)
 
 
 if __name__ == '__main__':

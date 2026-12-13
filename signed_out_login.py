@@ -8,15 +8,22 @@ state BAD_CREDENTIALS or LOGGED_OUT), every send into its rooms fails with "You'
 So a room owned by a signed-out login is never sent into: the same portal's room on a signed-in login (its twin)
 takes the send, forward and Retry, and the signed-out room's chat is filed under the twin's person once, so the owner
 opens the live chat. With no twin the composer says the account is signed out, and a send is refused with that line.
+
+Issue 773: signing in again to the same account keeps its login id (LINE: the account's mid, WhatsApp: the number,
+Telegram: the user id), so the bridge's /whoami soon says CONNECTED for it. The box asks /whoami only every few
+minutes, so before a chat is refused the bridge is asked again (at most every RECHECK seconds per network, and at
+once after a sign-in in Messages): a login that is signed in again never leaves its chats blocked.
 """
 from __future__ import annotations
 
 import json
 import re
+import time
 
 KEY = 'signed_out_logins'
 HIDDEN = 'signed_out_hidden'
 NOT_LOGGED_IN = re.compile(r"\bnot logged in", re.I)
+RECHECK = 3  # seconds between two fresh /whoami questions for one network before refusing (issue 773)
 
 
 def words(label):
@@ -28,12 +35,28 @@ def refusal(label):
 
 
 def remember(store, found):
-    """found: {network: [login ids signed out]} for the networks whose /whoami answered (others keep what was known)."""
-    known = logins(store)
+    """found: {network: [login ids signed out]} for the networks whose /whoami answered (others keep what was known).
+    Returns {network: login ids that were signed out or signed in since} (empty: nothing changed)."""
+    before = logins(store)
+    known = dict(before)
     known.update({n: sorted(set(ids)) for n, ids in found.items()})
     value = json.dumps({n: ids for n, ids in sorted(known.items()) if ids})
     if store.get(KEY) != value:
         store.put(KEY, value)
+    changed = {n: set(known.get(n) or ()) ^ set(before.get(n) or ()) for n in found}
+    return {n: ids for n, ids in changed.items() if ids}
+
+
+def touch(unified, changed):
+    """Issue 773: the chats of logins that were signed out or in again go out in the change feed, so an open chat
+    redraws its message box."""
+    with unified.store.db() as db:
+        rows = [r[0] for network, ids in changed.items() for r in db.execute(
+            "SELECT i.id FROM identity i JOIN room_meta m ON m.room=i.address WHERE i.network=? "
+            "AND json_extract(m.json,'$.receiver') IN (SELECT value FROM json_each(?))", (network, json.dumps(sorted(ids))))]
+    for identity_id in rows:
+        unified.store.touch_identity(identity_id)
+    return len(rows)
 
 
 def logins(store):
@@ -58,16 +81,43 @@ def _meta(unified, room):
     return meta if isinstance(meta, dict) else {}
 
 
-def check(unified, identity, gone=None):
+def asked(unified, network=None):
+    """Forget when the bridges were last asked (a finished sign-in): the next refusal asks again at once."""
+    stamps = unified.__dict__.setdefault('_signed_out_asked', {})
+    stamps.clear() if network is None else stamps.pop(network, None)
+
+
+def ask_again(unified, network):
+    """Issue 773: before refusing, ask the network's bridge which logins are signed out now (throttled per network).
+    Returns the signed-out login ids then known."""
+    recheck = getattr(unified, 'recheck_signed_out', None)
+    stamps = unified.__dict__.setdefault('_signed_out_asked', {})
+    now = time.monotonic()
+    if callable(recheck) and now - stamps.get(network, now - RECHECK) >= RECHECK:
+        stamps[network] = now
+        try:
+            recheck(network)
+        except Exception:  # an unreachable bridge leaves what was known
+            pass
+    return set(logins(unified.store).get(network) or ())
+
+
+def check(unified, identity, gone=None, ask=True):
     """None when the chat's room belongs to a signed-in login (or nothing says otherwise); else {'twin': identity row
-    of the same portal's room on a signed-in login, or None}."""
+    of the same portal's room on a signed-in login, or None}. ask: a room that looks signed out first asks the bridge
+    again (issue 773), so a login signed in again since the last check is not refused."""
     network, room = (identity or {}).get('network'), (identity or {}).get('address')
+    fixed = gone is not None
     gone = set(logins(unified.store).get(network) or ()) if gone is None else gone
     if not gone or not isinstance(room, str):
         return None
     meta = _meta(unified, room)
     if meta.get('network') != network or meta.get('receiver') not in gone:
         return None
+    if ask and not fixed:
+        gone = ask_again(unified, network)
+        if meta.get('receiver') not in gone:
+            return None
     portal = meta.get('portal')
     if not isinstance(portal, str) or not portal:
         return {'twin': None}
@@ -107,7 +157,7 @@ def hide(unified):
         for identity in rows:
             if identity['id'] in done:
                 continue
-            found = check(unified, identity, set(ids))
+            found = check(unified, identity, set(ids), ask=False)
             twin = (found or {}).get('twin')
             if not twin:
                 continue
@@ -124,7 +174,7 @@ def reason(unified, identity, content, label):
     """The words for a send the bridge refused (its com.beeper.message_send_status)."""
     said = content.get('message') if isinstance(content.get('message'), str) else ''
     said = ' '.join(said.split())
-    if NOT_LOGGED_IN.search(said) or check(unified, identity) is not None:
+    if NOT_LOGGED_IN.search(said) or check(unified, identity, ask=False) is not None:
         return words(label)
     said = re.sub(r'\bin Beeper\b', 'in Messages', said).rstrip('.')[:160]
     return '%s did not accept it' % label + (': ' + said if said else '')

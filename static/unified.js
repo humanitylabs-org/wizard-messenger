@@ -2086,6 +2086,8 @@
     for (const [pid, rows] of Object.entries(r.messages || {})) mergeMessages(pid, rows);
     if (r.messages) prefetchLive(r.messages);
     if (s.person && store.threads[s.person]) { paintHead(); paintThread(); }
+    // Issue 773: the open chat's account was signed in again (the box sends its chats in the feed): its box comes back.
+    if (s.person && cantPost(store.threads[s.person]?.person) && (r.people || []).some(p => p.id === s.person)) freshComposer(s.person);
     if ((!s.person || split.on) && s.tab !== 'messenger') drawList();
     persist();
   }
@@ -3244,7 +3246,9 @@
     buildThread(id, cached?.person || hint || {display_name: '', identities: []});
     if (fromList) slideIn();
     savedOrder = [id, ...savedOrder.filter(x => x !== id)];
-    if (cached) { paintThread(true); if (!cached.stale) { await landUnread(id); persist(); return; } }
+    // Issue 773: a chat whose box said it can't post (its account was signed out) asks the box again on every open:
+    // signing in again since must bring the message box back, not the saved copy.
+    if (cached) { paintThread(true); if (!cached.stale && !cantPost(cached.person)) { await landUnread(id); persist(); return; } }
     else view.scroll.append(skeleton(6, 'bubbles'));
     if (!s.ready) { if (cached) landUnread(id); return; }
     try {
@@ -3256,9 +3260,21 @@
       if (!store.seq) { store.seq = r.seq || 0; feed(); }
       persist();
       if (split.on ? gen !== split.threadGen || s.person !== id : s.epoch !== epoch) return;
-      if (cached) { paintHead(); paintThread(); } else { buildThread(id, r.person); paintThread(true); }
+      if (cached && cantPost(cached.person) === cantPost(r.person)) { paintHead(); paintThread(); } else { buildThread(id, r.person); paintThread(true); }
       await landUnread(id);
     } catch (e) { error(e); if (view.id === id && store.threads[id]) landUnread(id); }
+  }
+  // Issue 762/757: every channel of the chat refuses posts, so its box is a line saying why (see the composer).
+  const cantPost = person => !!person?.identities?.length && person.identities.every(i => i.can_post === false);
+  // Issue 773: the open chat could not post and its account was signed in again: only its box is drawn again.
+  async function freshComposer(id) {
+    try {
+      const r = await call('people/' + id + '?limit=1' + deviceQuery()), t = store.threads[id];
+      if (!t || cantPost(r.person) || s.person !== id || view.id !== id) return;
+      t.person = r.person; persist();
+      view.root?.querySelector(':scope > form.u-composer')?.replaceWith(composer(id, r.person));
+      refreshAccounts();  // the "isn't working" bar above the chat goes too
+    } catch (e) { /* the next open asks again */ }
   }
   // The list row's unread count is the server's own count (incoming, not deleted, newer than each account's read
   // mark), so it also places the divider right in merged chats. Without a row, fall back on last_read_ts.
@@ -6167,7 +6183,7 @@
     // Issue 757: a chat the owner may not post in (a channel he only follows) says so in place of the box, instead of
     // taking a message its network will refuse. Its drafts stay visible above, so they can still be discarded.
     // Issue 762: a chat of a signed-out login with no live twin says that its account is signed out instead.
-    if ((p.identities || []).length && p.identities.every(i => i.can_post === false)) {
+    if (cantPost(p)) {
       form.classList.add('u-cant-post'); form.append(node('p', 'u-readonly', p.identities.find(i => i.cant_post)?.cant_post || 'Only channel admins can post here'));
     }
     // Switching chats in the split (or redrawing on resize) must not drop a save that is still waiting.
