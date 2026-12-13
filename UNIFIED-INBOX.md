@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the translation worker (`POST /complete`, `TINFOIL_API_KEY`, `https://inference.tinfoil.sh`). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.239
+
+- A chat from an old WhatsApp login that is signed out no longer sends into that dead chat. When the same contact has a
+  chat on the connected login, the two are filed as one chat and every send, forward and Retry goes through the live
+  one; when there is none, the message box says "This WhatsApp account is signed out. Sign in to WhatsApp again to send
+  here." A send the bridge refuses shows its reason ("This WhatsApp account is signed out", or "WhatsApp did not accept
+  it: <reason>") instead of only "did not accept it". Works the same for every bridge with one chat per login
+  (Refs humanitylabs-org/wizard-messenger#762; wizard-messenger PR 764). Images built from 432a3f3.
+
 ## 0.2.0-unified.16.238
 
 - A Telegram channel you can't post in (one you only follow) shows "Only channel admins can post here" in place of the
