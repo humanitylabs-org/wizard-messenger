@@ -391,6 +391,31 @@ def chat_accounts(profiles):
     return out
 
 
+# Wizard Social's Connect screen (wizard-social issue 11) says "Found you as @handle" from these: the owner's own public
+# username on the networks Social reads, as the bridge's /whoami reports it.
+OWN_ACCOUNTS = {'twitter': ('x', re.compile(r'[A-Za-z0-9_]{1,15}')), 'instagram': ('instagram', re.compile(r'[A-Za-z0-9_.]{1,30}'))}
+
+
+def own_accounts(profiles):
+    """[(network, login)] -> [{network, username}]: connected logins on X and Instagram only. Never ids, names, phone
+    numbers, chats or tokens."""
+    out, seen = [], set()
+    for network, login in profiles or []:
+        if not isinstance(login, dict) or network not in OWN_ACCOUNTS:
+            continue
+        state = login.get('state')
+        state = state.get('state_event') if isinstance(state, dict) else login.get('state_event', state)
+        if state not in (None, 'CONNECTED'):
+            continue
+        prof = login.get('profile') if isinstance(login.get('profile'), dict) else {}
+        name, pattern = OWN_ACCOUNTS[network]
+        user = prof.get('username').strip().lstrip('@') if isinstance(prof.get('username'), str) else ''
+        if pattern.fullmatch(user) and (name, user.lower()) not in seen:
+            seen.add((name, user.lower()))
+            out.append({'network': name, 'username': user})
+    return out
+
+
 def agent_levels_listing(agents, accounts):
     """The answer of /api/agent-levels: Messenger's own rows, exactly as Settings > Agents shows them."""
     from wizard_agents import LEVELS, LABELS
@@ -910,11 +935,34 @@ class ViewHandler(Handler):
         try: self._headers(200,body,'application/json; charset=utf-8',None,'no-store',extra)
         except (BrokenPipeError,ConnectionResetError): pass
         return None,None
+    def _own_accounts(self,method):
+        """Another Wizard app that `uses: [messenger]` (its App Manager grant in X-Wizard-Grant) reads the owner's own
+        X and Instagram usernames (wizard-social issue 11). App to app on the box only: a browser, a bearer or a cookie
+        is refused, and nothing about chats or messages is in it."""
+        if method!='GET':
+            raise EngineError('method_not_allowed','Use GET',405)
+        if any(self.headers.get(h) for h in ('Origin','Cookie','Authorization','Sec-Fetch-Site')):
+            raise EngineError('origin_forbidden','Only Wizard apps on this box may ask',403)
+        if not self.service.app_grants.caller(self.headers.get('X-Wizard-Grant')):
+            raise EngineError('unauthorized','A Wizard app grant is required',401)
+        cached=getattr(self.service,'own_accounts_cache',None)
+        if cached and time.time()-cached[0]<60:  # each answer asks every bridge's /whoami: at most once a minute
+            return 200,{'ok':True,'accounts':cached[1]}
+        unified=getattr(self.service,'unified',None)
+        try:
+            profiles=unified.own_profiles() if unified and hasattr(unified,'own_profiles') else []
+        except Exception:
+            profiles=[]
+        accounts=own_accounts(profiles)
+        self.service.own_accounts_cache=(time.time(),accounts)
+        return 200,{'ok':True,'accounts':accounts}
     def _dispatch(self,method):
         if not getattr(self,'_boot_step',False):
             self.pending_cookie=None
             self._trusted_owner_verified=False
         path=urlsplit(self.path).path
+        if path=='/consumer/v1/own-accounts':
+            return self._own_accounts(method)
         if path in ('/api/switches','/api/view/switches'):
             return self._switches(method)
         if path=='/api/view/switches/feedback':

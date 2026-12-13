@@ -90,9 +90,14 @@ class GatewayGrant:
             os.close(fd)
         doc = json.loads(data)
         rows = doc.get('incoming') if isinstance(doc, dict) else None
-        return stamp, tuple(row['sha256'] for row in (rows if isinstance(rows, list) else ())
-                            if isinstance(row, dict) and row.get('from') == GATEWAY
+        return stamp, tuple((row['from'], row['sha256']) for row in (rows if isinstance(rows, list) else ())
+                            if isinstance(row, dict) and isinstance(row.get('from'), str) and self.accepts(row['from'])
                             and isinstance(row.get('sha256'), str) and SHA256_HEX.fullmatch(row['sha256']))
+
+    @staticmethod
+    def accepts(caller):
+        """Which `incoming` rows this grant reads: only the gateway's."""
+        return caller == GATEWAY
 
     def current(self):
         if not self.path:
@@ -108,14 +113,34 @@ class GatewayGrant:
             self.hashes = hashes
             return hashes
 
-    def matches(self, grant):
+    def caller(self, grant):
+        """Who the grant belongs to (the row's `from`), taken from the file and never from the request; else None."""
         if not isinstance(grant, str) or not KEY_RE.fullmatch(grant):
-            return False
-        hashes = self.current()
-        if not hashes:
-            return False
+            return None
+        rows = self.current()
+        if not rows:
+            return None
         digest = hashlib.sha256(grant.encode()).hexdigest().encode()
-        return any(hmac.compare_digest(digest, h.encode()) for h in hashes)
+        found = None
+        for who, h in rows:  # compare against every row: the time taken does not say which one matched
+            if hmac.compare_digest(digest, h.encode()):
+                found = found or who
+        return found
+
+    def matches(self, grant):
+        return self.caller(grant) is not None
+
+
+APP_ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
+
+
+class AppGrant(GatewayGrant):
+    """Other Wizard apps on this box that declare `uses: [messenger]` (wizard-os spec/PERMISSIONS.md layer 2: the App
+    Manager puts each caller's key hash in `incoming` as `from: <app id>`). Only plain app ids match, never the
+    gateway's `host:` row or a `slot:` name, so an app grant can never act as the gateway (and the reverse)."""
+    @staticmethod
+    def accepts(caller):
+        return bool(APP_ID.fullmatch(caller))
 
 
 class GatewayKey:
