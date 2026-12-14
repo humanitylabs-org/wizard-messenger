@@ -82,7 +82,7 @@ class SwitchEndpoint(unittest.TestCase):
                                'saved exactly as it was heard and nothing leaves your Wizard.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#792'],
                 'cloud': {'sends': 'the transcript of a voice note you tap Transcribe on',
-                          'to': 'Tinfoil (inference.tinfoil.sh)'}}])
+                          'to': 'Tinfoil, through the Wizard Tinfoil app, which verifies Tinfoil\'s secure enclave first'}}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):

@@ -11,7 +11,7 @@ Messenger is a user-facing app and belongs under **Apps** in Store. Agent apps h
 - **First open:** Messenger opens straight into Create address. On a Wizard without passphrase-free owner access you choose a passphrase (16+ characters). It encrypts your private Messenger chats. After the server restarts you type it once.
 - **Fingerprint unlock:** in Messenger → your address → *Unlock with fingerprint next time*. Your phone stays signed in for 30 days; *Lock Messenger* signs out at once.
 - **Telegram (optional):** create your own Telegram app ID and hash at https://my.telegram.org → *API development tools*, enter them in the app's settings in Wizard, then *Connect Telegram* inside Messenger. Messages, reads and history sync both ways. Telegram cloud chats are not end-to-end encrypted, and the bridged history is stored on your box.
-- **Translation (optional):** add a Tinfoil API key in the app settings.
+- **Catch me up (optional):** connect the Wizard Tinfoil app; Messenger reaches Tinfoil only through it.
 - Your Wizard agent cannot read your messages unless you allow it for a limited time in Messenger → Connected accounts.
 
 ## Unified inbox
