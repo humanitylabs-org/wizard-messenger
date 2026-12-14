@@ -25,7 +25,7 @@ import threading
 import time
 import unicodedata
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 from engine import EngineError
 from switches import SwitchStore
@@ -305,6 +305,29 @@ def name_key(name):
     return ' '.join(re.sub(r'[^\w\s]', ' ', name.casefold()).split())
 
 
+EMAIL_ADDRESS = re.compile(r'(?:mailto:)?[\w.+-]+@((?:[\w-]+\.)+[\w-]+)', re.I)
+
+
+def bare_host(url):
+    try:
+        host = (urlsplit(url).hostname or '').lower()
+    except ValueError:
+        return ''
+    return host[4:] if host.startswith('www.') else host
+
+
+def only_email_domain(host, body):
+    """Issue 801: Slack unfurls the domain of an e-mail address. True when the text names this host only inside
+    e-mail addresses; a real link to it (https://host/…, host.com) or a host not in the text at all keeps its card."""
+    if not host or not isinstance(body, str):
+        return False
+    domains = {d.lower() for d in EMAIL_ADDRESS.findall(body)}
+    if not any(d == host or d.endswith('.' + host) for d in domains):
+        return False
+    rest = EMAIL_ADDRESS.sub(' ', body.lower())
+    return not re.search(r'(?<![\w.@-])(?:www\.)?' + re.escape(host) + r'(?![\w-])', rest)
+
+
 def link_previews(content):
     """Bridges attach the sender's own link preview (com.beeper.linkpreviews); keep up to two, image as mxc."""
     out = []
@@ -313,6 +336,8 @@ def link_previews(content):
             continue
         url = lp.get('matched_url') or lp.get('og:url') or ''
         if not isinstance(url, str) or not re.match(r'https?://', url):
+            continue
+        if only_email_domain(bare_host(url), content.get('body')):
             continue
         img = lp.get('og:image') or (lp.get('beeper:image:encryption') or {}).get('url')
         item = {'url': url[:2000], 'title': str(lp.get('og:title') or '')[:300], 'desc': str(lp.get('og:description') or '')[:400],
@@ -2907,15 +2932,16 @@ class UnifiedInbox:
         if not isinstance(new.get('body'), str) or kind not in self.EDIT_TEXT:
             return False
         body = ('* ' if kind == 'm.emote' else '') + REPLY_FALLBACK.sub('', new['body'], count=1)
-        flag = '' if quiet else ',edited=1'
+        # Issue 801: an edit that only adds the network's link preview (same words) is not an owner-visible edit.
+        flag = lambda text: '' if quiet or text == row['original'] else ',edited=1'
         if row['msgtype'] == 'm.text' or unavailable_media(body):
             body, media = self.with_mentions(identity, meta, new, body, link_previews(new) if kind != 'm.emote' else None)
-            return self.store.bump(target, ",msgtype='m.text',original=?,media=?,translated=NULL,translation_error=NULL" + flag, (body, dump(media)))
+            return self.store.bump(target, ",msgtype='m.text',original=?,media=?,translated=NULL,translation_error=NULL" + flag(body), (body, dump(media)))
         # A caption edit on a photo/video keeps the media.
         old = json.loads(row['media']) if row['media'] else {}
         old.pop('mentions', None)
         body, media = self.with_mentions(identity, meta, new, body, old)
-        return self.store.bump(target, ',original=?,media=?,translated=NULL,translation_error=NULL' + flag, (body, dump(media)))
+        return self.store.bump(target, ',original=?,media=?,translated=NULL,translation_error=NULL' + flag(body), (body, dump(media)))
 
     def same_author(self, identity, target, row, sender, outgoing, names):
         """Only the author may edit a message. Rows store the sender's display name at the time, and bridges rename

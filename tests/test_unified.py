@@ -127,6 +127,19 @@ class PeopleTests(unittest.TestCase):
             self.assertNotIn('mxc', json.dumps(row.get('links')))
             self.assertTrue(row['links'][0]['image'])
 
+    def test_link_previews_skip_email_domains(self):
+        from unified import link_previews
+        card = lambda u: {'matched_url': u, 'og:title': 'T'}
+        only_mail = {'body': 'write to someone@aiwizards.com', 'com.beeper.linkpreviews': [card('https://aiwizards.com/')]}
+        self.assertIsNone(link_previews(only_mail))
+        self.assertIsNone(link_previews({'body': 'mailto:x@www.aiwizards.com', 'com.beeper.linkpreviews': [card('http://www.aiwizards.com')]}))
+        both = {'body': 'x@aiwizards.com and https://ex.com/a', 'com.beeper.linkpreviews': [card('https://aiwizards.com'), card('https://ex.com/a')]}
+        self.assertEqual([l['url'] for l in link_previews(both)['links']], ['https://ex.com/a'])
+        bare = {'body': 'x@aiwizards.com, site: aiwizards.com', 'com.beeper.linkpreviews': [card('https://aiwizards.com')]}
+        self.assertEqual(len(link_previews(bare)['links']), 1)
+        # A preview whose host is not written in the text at all (a shortened or formatted link) stays as before.
+        self.assertEqual(len(link_previews({'body': 'look', 'com.beeper.linkpreviews': [card('https://ex.com/a')]})['links']), 1)
+
     def test_mark_unread_makes_newest_incoming_unread(self):
         a = self.store.identity('whatsapp', '!u', 'Uma')
         self.store.add_message('$1', a, 'x', False, 'hi', 10)
@@ -792,6 +805,30 @@ class SignalMvpTests(unittest.TestCase):
         self.assertEqual(rows['$q']['reactions'], [])
         self.assertTrue(rows['$q']['deleted'])
         self.assertEqual(rows['$q']['original'], '')
+
+    def test_email_domain_preview_and_preview_only_edit(self):
+        # Issue 801: Slack unfurls the domain of an e-mail address and the bridge adds that preview as an m.replace.
+        card = {'matched_url': 'https://aiwizards.com', 'og:title': 'AI Wizards', 'og:description': 'home'}
+        self.ingest(self.event('$m', {'msgtype': 'm.text', 'body': 'mail someone@aiwizards.com'}))
+        self.ingest(self.event('$m2', {'msgtype': 'm.text', 'body': '* mail someone@aiwizards.com',
+                                       'm.new_content': {'msgtype': 'm.text', 'body': 'mail someone@aiwizards.com', 'com.beeper.linkpreviews': [card]},
+                                       'm.relates_to': {'rel_type': 'm.replace', 'event_id': '$m'}}))
+        row = self.inbox.row('$m')
+        self.assertFalse(row['edited'])
+        self.assertFalse(row.get('links'))
+        # A real link to the same site in the same text keeps its card; the preview-only edit still is not an edit.
+        self.ingest(self.event('$n', {'msgtype': 'm.text', 'body': 'see aiwizards.com or a@aiwizards.com'}))
+        self.ingest(self.event('$n2', {'msgtype': 'm.text', 'body': '* x',
+                                       'm.new_content': {'msgtype': 'm.text', 'body': 'see aiwizards.com or a@aiwizards.com', 'com.beeper.linkpreviews': [card]},
+                                       'm.relates_to': {'rel_type': 'm.replace', 'event_id': '$n'}}))
+        row = self.inbox.row('$n')
+        self.assertFalse(row['edited'])
+        self.assertEqual(len(row['links']), 1)
+        # A changed text is still an edit.
+        self.ingest(self.event('$n3', {'msgtype': 'm.text', 'body': '* x',
+                                       'm.new_content': {'msgtype': 'm.text', 'body': 'see aiwizards.com!'},
+                                       'm.relates_to': {'rel_type': 'm.replace', 'event_id': '$n'}}))
+        self.assertTrue(self.inbox.row('$n')['edited'])
 
     def test_react_replaces_own_reaction(self):
         self.ingest(self.event('$q', {'msgtype': 'm.text', 'body': 'hi'}))
