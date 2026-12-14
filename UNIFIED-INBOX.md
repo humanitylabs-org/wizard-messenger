@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.254
+
+- Your own tabs next to Unread (switch `filter-tabs`, off until you turn it on): a + at the end of the All · Unread bar
+  saves the filter you have on (for example WhatsApp and Unread, a label, Medium or Groups) as your own tab there, up
+  to three. One tap shows it again and it lights up whenever that filter is on; its count follows Unread's rules. Hold
+  it (or right-click) to rename, move or remove it. The tabs are kept on your Wizard, so every device shows them
+  (Refs humanitylabs-org/wizard-messenger#807; wizard-messenger PR 808). Images built from 0cfe21a.
+
 ## 0.2.0-unified.16.253
 
 Store recipe: pins the image built from main `8da3bb2`.
