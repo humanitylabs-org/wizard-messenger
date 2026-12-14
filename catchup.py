@@ -1,8 +1,8 @@
 """Catch me up: private summaries of a chat's unread messages. Tinfoil is the only model destination.
 
 Pure logic only (prompts, numbering, splitting, merging, parsing). The model call is injected as
-`complete(model, system, user) -> str`; in the app it goes to the translation worker, which holds
-TINFOIL_API_KEY and talks only to inference.tinfoil.sh. No public model route exists here.
+`complete(model, system, user) -> str`; in the app it goes to the box's Tinfoil app (tinfoil_link.py), whose SDK
+verifies Tinfoil's enclave before anything is sent (wizard-os issue 1623). No public model route exists here.
 """
 import json
 import math
@@ -241,7 +241,7 @@ def summarize(messages, complete, *, model=DEFAULT_MODEL, owner_names=(), langua
 
 
 def tinfoil_payload(model, system, user):
-    """The exact Tinfoil chat request for a summary call (used by the worker and the bake-off)."""
+    """The exact Tinfoil chat request for a summary call (sent through the Tinfoil app link, and by the bake-off)."""
     payload = {'model': model, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
                'max_tokens': MAX_OUTPUT_TOKENS, 'temperature': 0.2, 'stream': False}
     payload.update(MODEL_EXTRAS.get(model, {}))

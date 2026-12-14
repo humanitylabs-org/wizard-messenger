@@ -6,7 +6,6 @@ connected still answered "Tinfoil not configured". These tests run the real work
 Tinfoil app gateway that checks the bearer the way wizard-tinfoil does.
 """
 import json
-import os
 import tempfile
 import threading
 import unittest
@@ -15,7 +14,6 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import tinfoil_link
-import translation
 from unified import UnifiedInbox
 
 TOKEN = 'messenger-box-token-' + 'x' * 40
@@ -71,12 +69,6 @@ class FakeTinfoil:
         self.server.server_close()
 
 
-def worker(base, path, method, body, token, timeout):
-    """The real translation worker functions with no install-form key, as on a normal App Store install."""
-    with patch.dict(os.environ, {'TINFOIL_API_KEY': ''}):
-        return translation.complete(body['model'], body['system'], body['user'])
-
-
 class TinfoilAppLinkTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -91,7 +83,8 @@ class TinfoilAppLinkTests(unittest.TestCase):
         a = self.inbox.store.identity('line', '!a', 'Somchai')
         self.person = a['person_id']
         self.inbox.store.add_message('$th', a, 'somchai', False, 'สวัสดีครับ', 11)
-        patcher = patch('unified.http', side_effect=worker)
+        # wizard-os issue 1623: the link is the only route; the translation worker is never asked for a completion.
+        patcher = patch('unified.http', side_effect=AssertionError('no worker call'))
         self.http = patcher.start()
         self.addCleanup(patcher.stop)
 

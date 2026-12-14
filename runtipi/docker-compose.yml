@@ -52,7 +52,6 @@ services:
       MATRIX_URL: http://matrix:8008
       TELEGRAM_BRIDGE_URL: http://telegram:29317
       TRANSLATION_URL: http://translation:8766
-      TRANSLATION_MODEL: ${TRANSLATION_MODEL:-gemma4-31b}
       MESSENGER_BROWSER_DEVTOOLS: http://signin-browser:9222
     volumes:
       - ${APP_DATA_DIR}/data:/data
@@ -264,8 +263,6 @@ services:
     mem_limit: 768m
     pids_limit: 64
     environment:
-      TINFOIL_API_KEY: ${TINFOIL_API_KEY:-}
-      TRANSLATION_MODEL: ${TRANSLATION_MODEL:-gemma4-31b}
       TRANSLATION_MODELS: /models
     volumes:
       - ${APP_DATA_DIR}/data/translation:/data:ro

@@ -18,16 +18,9 @@ root.mkdir(parents=True, exist_ok=True, mode=0o700)
 (root / '.unified-preview-owned').touch(mode=0o600)
 with socket.socket() as sock:
     sock.bind(('127.0.0.1', a.port))
-key = os.environ.get('TINFOIL_API_KEY', '')
-if not key:
-    envfile = Path.home() / '.hermes/.env'
-    if envfile.exists():
-        for line in envfile.read_text().splitlines():
-            if line.startswith('TINFOIL_API_KEY='):
-                key = line.split('=', 1)[1].strip().strip('"').strip("'")
 envpath = root / 'preview.env'
 if not envpath.exists():
-    values = {'APP_DATA_DIR': str(root), 'MESSENGER_API_TOKEN': secrets.token_urlsafe(48), 'MESSENGER_ALLOWED_ORIGINS': 'https://localhost:' + str(a.port), 'MESSENGER_PUBLIC_PATH': '/', 'TINFOIL_API_KEY': key, 'TRANSLATION_MODEL': 'gemma4-31b'}
+    values = {'APP_DATA_DIR': str(root), 'MESSENGER_API_TOKEN': secrets.token_urlsafe(48), 'MESSENGER_ALLOWED_ORIGINS': 'https://localhost:' + str(a.port), 'MESSENGER_PUBLIC_PATH': '/'}
     with envpath.open('w') as out:
         os.chmod(envpath, 0o600)
         out.write('\n'.join(k + '=' + v for k, v in values.items()) + '\n')

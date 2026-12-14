@@ -9,8 +9,8 @@ The link works the way Search's AI overviews do: the owner's own Messenger page 
 (0600). Messenger then calls Tinfoil's box-only gateway (`http://wizard-tinfoil:18804/v1`). The Tinfoil API key never
 leaves the Tinfoil app, and Remove on the Tinfoil page revokes the token at once (a 401 drops the link here).
 
-An install-form TINFOIL_API_KEY still wins: the translation worker uses it first, and only its "not configured" answer
-sends a call through this link.
+This link is the only way Messenger reaches Tinfoil (wizard-os issue 1623): the translation worker no longer calls
+Tinfoil's inference host with an install-form TINFOIL_API_KEY, because a plain HTTPS call does not check Tinfoil's enclave.
 """
 import json
 import os

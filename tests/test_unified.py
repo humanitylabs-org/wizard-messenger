@@ -12,7 +12,6 @@ from engine import EngineError
 import unified
 from unified import PeopleStore, Translator, UnifiedInbox
 from unified_setup import setup
-from translation import complete
 
 
 class PeopleTests(unittest.TestCase):
@@ -358,7 +357,7 @@ class UnifiedTests(unittest.TestCase):
             self.assertEqual(self.inbox.dispatch('POST', '/api/unified/messages/' + ident + '/transcript', {'text': raw})['text'], raw, outcome)
         with self.inbox.store.db() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM translation').fetchone()[0], 0)
-        # The real worker route without a secret is a failure too: raw is saved.
+        # The real route with no Tinfoil app link is a failure too: raw is saved.
         del self.inbox.transcript_complete
         self.inbox.store.add_message('$f9', self.a, 'alice', False, '', 300, msgtype='m.audio', media={'voice': True})
         self.assertEqual(self.inbox.dispatch('POST', '/api/unified/messages/%24f9/transcript', {'text': raw})['text'], raw)
@@ -638,11 +637,12 @@ class UnifiedTests(unittest.TestCase):
         self.assertTrue(config['bridge']['cleanup_on_logout']['enabled'])
         self.assertEqual(config['bridge']['cleanup_on_logout']['manual']['private'], 'delete')
 
-    def test_tinfoil_missing_key_is_honest(self):
-        with patch.dict(os.environ, {'TINFOIL_API_KEY': ''}):
-            result = complete('glm-5-3', 'sys', 'Hello')
-            self.assertEqual(result['text'], '')
-            self.assertIn('not configured', result['error'])
+    def test_tinfoil_not_linked_is_honest(self):
+        # wizard-os issue 1623: the Tinfoil app link is the only route; without it nothing is called and it fails.
+        self.inbox.tinfoil = None
+        with patch('unified.http') as net, self.assertRaises(ValueError):
+            self.inbox.catchup_complete('glm-5-3', 'sys', 'Hello')
+        net.assert_not_called()
 
     def test_setup_secrets_stable_and_no_federation(self):
         with patch.dict(os.environ, {'TELEGRAM_API_ID': '', 'TELEGRAM_API_HASH': ''}):
