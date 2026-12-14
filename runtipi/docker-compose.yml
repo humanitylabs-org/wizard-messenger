@@ -264,7 +264,6 @@ services:
     mem_limit: 768m
     pids_limit: 64
     environment:
-      TINFOIL_API_KEY: ${TINFOIL_API_KEY:-}
       TRANSLATION_MODEL: ${TRANSLATION_MODEL:-gemma4-31b}
       TRANSLATION_MODELS: /models
     volumes:
