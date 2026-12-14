@@ -3459,25 +3459,21 @@ class UnifiedInbox:
                 'history_warning': next((g for g in gaps if g), None)}
 
     def catchup_complete(self, model, system, user):
-        """One Catch me up model call through the private worker that holds the Tinfoil key. Nothing else is reachable."""
-        secret = json.loads((self.root / 'secrets.json').read_text())['translation_token']
-        result = http(os.environ.get('TRANSLATION_URL', 'http://translation:8766'), '/complete', 'POST', {'model': model, 'system': system, 'user': user}, secret, 185)
-        out = self.complete_via_app(result, model, system, user, 185)
+        """One Catch me up model call. Nothing else is reachable."""
+        return self.tinfoil_complete(model, system, user, 185)
+
+    def tinfoil_complete(self, model, system, user, timeout):
+        """One model call through the Wizard Tinfoil app link (issue 251, tinfoil_link.py), the only way Messenger reaches
+        Tinfoil: the app's SDK verifies Tinfoil's enclave before anything is sent (wizard-os issue 1623). No link, or no
+        answer: ValueError, never another route."""
+        link = getattr(self, 'tinfoil', None)  # some tests build a bare inbox
+        try:
+            out = link.chat(catchup.tinfoil_payload(model, system, user), timeout, *catchup.MODELS) if link else None
+        except tinfoil_link.NotLinked:
+            out = None
         if not isinstance(out, str) or not out.strip():
             raise ValueError('empty')
         return out
-
-    def complete_via_app(self, result, model, system, user, timeout):
-        """The worker's answer, or (issue 251) the Wizard Tinfoil app's when the worker has no install-form key."""
-        if not (result.get('error') and result.get('unconfigured')):
-            return result.get('text')
-        link = getattr(self, 'tinfoil', None)  # some tests build a bare inbox
-        if link is None:
-            return None
-        try:
-            return link.chat(catchup.tinfoil_payload(model, system, user), timeout, *catchup.MODELS)
-        except tinfoil_link.NotLinked:
-            return None
 
     def tinfoil_state(self):
         return getattr(self, 'tinfoil', None).state() if getattr(self, 'tinfoil', None) else {'linked': False, 'removed': False}
@@ -3527,13 +3523,8 @@ class UnifiedInbox:
         return formatted
 
     def transcript_complete(self, model, system, user):
-        """One formatting call through the private worker that holds the Tinfoil key (the Catch me up route)."""
-        secret = json.loads((self.root / 'secrets.json').read_text())['translation_token']
-        result = http(os.environ.get('TRANSLATION_URL', 'http://translation:8766'), '/complete', 'POST', {'model': model, 'system': system, 'user': user}, secret, 90)
-        out = self.complete_via_app(result, model, system, user, 90)
-        if not isinstance(out, str) or not out.strip():
-            raise ValueError('empty')
-        return out
+        """One formatting call, the Catch me up route (the Tinfoil app link)."""
+        return self.tinfoil_complete(model, system, user, 90)
 
     def switch_on(self, switch_id):
         switches = getattr(self, 'switches', None)  # some tests build a bare inbox

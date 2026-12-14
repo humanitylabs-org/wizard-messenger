@@ -59,13 +59,6 @@
       "label": "Telegram application API hash",
       "env_variable": "TELEGRAM_API_HASH",
       "required": false
-    },
-    {
-      "type": "text",
-      "label": "Tinfoil translation model",
-      "env_variable": "TRANSLATION_MODEL",
-      "required": false,
-      "default": "gemma4-31b"
     }
   ]
 }

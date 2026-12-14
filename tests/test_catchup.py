@@ -222,17 +222,15 @@ class Boundaries(unittest.TestCase):
                              ('GET', '/api/unified/catch-up/settings'), ('POST', '/api/unified/catch-up/settings')]:
             self.assertIsNone(capability_for(method, path), path)
 
-    def test_worker_never_calls_tinfoil_directly_even_with_a_key(self):
-        # wizard-os issue 1623: a raw HTTPS call to inference.tinfoil.sh does not verify the enclave. The worker makes no
-        # model call at all; its "unconfigured" answer sends Catch me up through the Tinfoil app link (SDK, attested).
+    def test_worker_has_no_model_route(self):
+        # wizard-os issue 1623: a raw HTTPS call to Tinfoil does not verify the enclave. The worker makes no model call
+        # at all and has no /complete route; Catch me up goes through the Tinfoil app link (SDK, attested).
         import translation
         src = Path(translation.__file__).read_text()
         self.assertEqual(set(re.findall(r'https?://[a-z0-9.-]+', src)), set())
         self.assertNotIn('urlopen', src)
-        with patch.dict('os.environ', {'TINFOIL_API_KEY': 'k'}):
-            out = translation.complete('glm-5-3', 's', 'u')
-        self.assertEqual(out['text'], '')
-        self.assertTrue(out['unconfigured'])
+        self.assertNotIn('/complete', src)
+        self.assertFalse(hasattr(translation, 'complete'))
 
 if __name__ == '__main__':
     unittest.main()

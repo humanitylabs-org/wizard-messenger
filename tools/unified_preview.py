@@ -20,7 +20,7 @@ with socket.socket() as sock:
     sock.bind(('127.0.0.1', a.port))
 envpath = root / 'preview.env'
 if not envpath.exists():
-    values = {'APP_DATA_DIR': str(root), 'MESSENGER_API_TOKEN': secrets.token_urlsafe(48), 'MESSENGER_ALLOWED_ORIGINS': 'https://localhost:' + str(a.port), 'MESSENGER_PUBLIC_PATH': '/', 'TRANSLATION_MODEL': 'gemma4-31b'}
+    values = {'APP_DATA_DIR': str(root), 'MESSENGER_API_TOKEN': secrets.token_urlsafe(48), 'MESSENGER_ALLOWED_ORIGINS': 'https://localhost:' + str(a.port), 'MESSENGER_PUBLIC_PATH': '/'}
     with envpath.open('w') as out:
         os.chmod(envpath, 0o600)
         out.write('\n'.join(k + '=' + v for k, v in values.items()) + '\n')

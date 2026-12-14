@@ -241,7 +241,7 @@ def summarize(messages, complete, *, model=DEFAULT_MODEL, owner_names=(), langua
 
 
 def tinfoil_payload(model, system, user):
-    """The exact Tinfoil chat request for a summary call (used by the worker and the bake-off)."""
+    """The exact Tinfoil chat request for a summary call (sent through the Tinfoil app link, and by the bake-off)."""
     payload = {'model': model, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
                'max_tokens': MAX_OUTPUT_TOKENS, 'temperature': 0.2, 'stream': False}
     payload.update(MODEL_EXTRAS.get(model, {}))

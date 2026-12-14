@@ -1,23 +1,12 @@
-"""Private translation worker. Translation runs on the box's own model (issue 209); Catch me up calls only Tinfoil."""
+"""Private translation worker. Translation runs on the box's own model (issue 209); it calls no model service.
+Catch me up and transcript formatting go through the Wizard Tinfoil app link in unified.py (wizard-os issue 1623)."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
 import json
 from pathlib import Path
-import catchup
 import private_translation
 
 LANGUAGES = {'en': 'English', 'th': 'Thai', 'ja': 'Japanese', 'zh': 'Chinese', 'es': 'Spanish', 'fr': 'French', 'de': 'German'}
-
-
-COMPLETE_MAX = 4 * 1024 * 1024
-
-
-def complete(model, system, user):
-    """One Catch me up model call: never made here. Tinfoil is reached only through the box's Tinfoil app (wizard-os
-    issue 1623): a direct HTTPS call to Tinfoil's inference host with a raw key does not check Tinfoil's enclave, so this
-    worker no longer makes one, even with an install-form TINFOIL_API_KEY. Its "unconfigured" answer sends the call
-    through the Tinfoil app link (tinfoil_link.py), whose SDK verifies the enclave first and fails closed."""
-    return {'text': '', 'error': 'Tinfoil is not configured here: it goes through the Tinfoil app.', 'unconfigured': True}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -37,14 +26,6 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + token):
                 return self.reply(401, {'error': 'Unauthorized'})
             length = int(self.headers.get('Content-Length', '0'))
-            if self.path == '/complete':
-                if not 0 < length <= COMPLETE_MAX or self.headers.get('Transfer-Encoding'):
-                    return self.reply(400, {'error': 'Invalid request'})
-                self.connection.settimeout(30)
-                body = json.loads(self.rfile.read(length))
-                if body.get('model') not in catchup.MODELS or not isinstance(body.get('system'), str) or not isinstance(body.get('user'), str) or not body['user'].strip():
-                    return self.reply(400, {'error': 'Invalid summary input'})
-                return self.reply(200, complete(body['model'], body['system'], body['user']))
             if self.path != '/translate' or not 0 < length <= 65536 or self.headers.get('Transfer-Encoding'):
                 return self.reply(400, {'error': 'Invalid request'})
             self.connection.settimeout(15)

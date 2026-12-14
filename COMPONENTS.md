@@ -75,7 +75,7 @@ Catch me up (0.2.0-unified.16.28):
 - catch-me-up-sheet: REUSE unified.js overlay/closeOverlay/back (opaque .u-sheet, outside tap, Back one layer); NEW catchUp() content only
 - catch-me-up-entry: EXTEND threadBase title bar (iconButton) + unreadDivider row (Summarize these); no new menu
 - catch-me-up-permission: NEW catchup.py grant/cache (catchup_grant, catchup_summary); owner-session routes only, REUSE permissions.capability_for (no agent capability)
-- catch-me-up-model: REUSE the Tinfoil app link (tinfoil_link.py; the worker's /complete only answers unconfigured since wizard-os issue 1623); NEW catchup.py prompt/map-reduce (pure, injected completion)
+- catch-me-up-model: REUSE the Tinfoil app link (tinfoil_link.py; the worker's /complete route is gone since wizard-os issue 1623); NEW catchup.py prompt/map-reduce (pure, injected completion)
 - catch-me-up-settings: EXTEND moreSettings (model + standing grants) and editPerson sheet (turn off); REUSE jumpTo for bullet taps
 
 ## Attach menu and album grid like Chats (issue 592)
