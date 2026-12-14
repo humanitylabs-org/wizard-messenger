@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.250
+
+- Catch me up and transcript formatting reach Tinfoil only through the Wizard Tinfoil app, whose SDK verifies
+  Tinfoil's enclave before anything is sent (wizard-os issue 1623): the translation worker's direct Tinfoil call and
+  `/complete` route are gone, and so are the unused install-form fields for a Tinfoil key and a model. No Tinfoil app
+  link: Catch me up says Tinfoil isn't connected; nothing falls back to another route.
+- Voice-note transcripts go to Tinfoil only with the owner's own `tidy-transcripts` switch on (DECISIONS #118, #795).
+
 ## 0.2.0-unified.16.249
 
 - wizard.md declares Messenger's direct calls to Tinfoil (`cloud_hosts`, wizard-os spec/WIZARD_MD.md rule 18,
