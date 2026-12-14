@@ -124,3 +124,16 @@ test('issue 2860, 2874: a network\'s mark as a safe data image (brand glyph with
   assert.doesNotMatch(odd, /<x>|"&"/, 'nothing unescaped from the name');
   assert.match(odd, /fill="gray"/, 'an unknown network: a plain colour');
 });
+
+// wizard-ux issue 2923 (Wizard's switch wizard/tile-menu-hint): the words Wizard's Messages tile shows after its name.
+test('issue 2923: the tile label names what is on, nothing for All', () => {
+  const {menuTileLabel} = require('../static/unified.js');
+  const name = {choice: c => ({label: c.value, priority: 'Low', type: 'Groups'})[c.kind] || '', net: v => ({whatsapp: 'WhatsApp', signal: 'Signal', telegram: 'Telegram'})[v] || v};
+  assert.equal(menuTileLabel({kind: 'all', value: ''}, '', name), '');
+  assert.equal(menuTileLabel({kind: 'unread', value: ''}, '', name), 'Unread');
+  assert.equal(menuTileLabel({kind: 'label', value: 'Family'}, '', name), 'Family');
+  assert.equal(menuTileLabel({kind: 'priority', value: 'low'}, '', name), 'Low');
+  assert.equal(menuTileLabel({kind: 'all', value: ''}, 'whatsapp', name), 'WhatsApp');
+  assert.equal(menuTileLabel({kind: 'unread', value: ''}, 'whatsapp,signal', name), 'Unread · WhatsApp + Signal');
+  assert.equal(menuTileLabel({kind: 'type', value: 'groups'}, 'whatsapp,signal,telegram', name), 'Groups · 3 networks');
+});

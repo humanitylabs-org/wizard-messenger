@@ -937,6 +937,13 @@
     const on = netSet(nets);
     return on.length === 1 ? name(on[0]) : on.length === 2 ? name(on[0]) + ' + ' + name(on[1]) : on.length + ' networks';
   }
+  // wizard-ux issue 2923 (Wizard's switch wizard/tile-menu-hint): the short words Wizard's Messages tile shows for what
+  // is on ("Messages · Unread ▾"): the other filter's name, then the networks' (netChoiceName); '' for All.
+  // `c` the other filter, `nets` the networks on (comma-joined), `name` {choice(c), net(value)}.
+  function menuTileLabel(c, nets, name) {
+    const other = c.kind === 'unread' ? 'Unread' : c.kind === 'all' || c.kind === 'net' ? '' : name.choice(c) || '';
+    return [other, netSet(nets).length ? netChoiceName(nets, name.net) : ''].filter(Boolean).join(' · ');
+  }
   // What a pick from Wizard's Messages-tile menu leaves first, so the list it filters is the one on screen: an open
   // Wizard chat ('native'), an open chat in a one-pane window ('chat'), a search ('search'), or nothing ('').
   function menuPickLeaves(st, splitOn) {
@@ -1155,7 +1162,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2357,8 +2364,10 @@
       priority: PRIORITY_CHOICES.map(([v, t]) => ({value: v, label: t, count: n({kind: 'priority', value: v})})),
       types: TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => ({value: v, label: t, count: n({kind: 'type', value: v})})),
     }, {nets: netSet(filterState.net), img: C?.badgeImage, tint: C?.badgeTint, more: 'Settings and more'});
-    const key = JSON.stringify(items); if (key === frameMenu.key) return; frameMenu.key = key; frameMenu.picks = picks;
-    let pending; try { pending = Promise.resolve(menu.set(items, ({id} = {}) => pickFromMenu(id))); } catch { pending = Promise.resolve(false); }
+    // (wizard-ux issue 2923: what is on, for the tile's "Messages · Unread ▾"; an older Wizard ignores it)
+    const label = menuTileLabel(otherChoice(s.seg, filterState), filterState.net || '', {choice: choiceName, net: netName});
+    const key = JSON.stringify([items, label]); if (key === frameMenu.key) return; frameMenu.key = key; frameMenu.picks = picks;
+    let pending; try { pending = Promise.resolve(menu.set(items, ({id} = {}) => pickFromMenu(id), {label})); } catch { pending = Promise.resolve(false); }
     // Not offered (an older Wizard, refused): sent again on the next paint.
     pending.then(ok => { if (ok !== true && frameMenu.key === key) frameMenu.key = null; }, () => { if (frameMenu.key === key) frameMenu.key = null; });
   }
