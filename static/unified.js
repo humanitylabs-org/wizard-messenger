@@ -2261,8 +2261,7 @@
   function setSeg(seg) { s.seg = SEGMENTS.some(x => x[0] === seg) ? seg : 'all'; setLowView(s.seg === 'low'); keep(SEG_KEY, s.seg === 'all' ? '' : s.seg); }
   const isMedium = p => !!p.medium_priority && !p.low_priority;
   // Row 2 narrows whatever row 1 shows: one network, a chat type and a label.
-  function narrowed(p) {
-    const f = filterState;
+  function narrowed(p, f = filterState) {
     if (f.net && !netSet(f.net).some(n => matchesFilter(p, 'net:' + n))) return false; // (issue 2860: any network that is on)
     if (f.type !== 'all' && !matchesFilter(p, f.type)) return false;
     if (f.label && !matchesFilter(p, 'label:' + f.label)) return false;
@@ -2321,7 +2320,8 @@
     const f = filterState, want = choiceState(c.kind, c.value, f.net || '');
     if (want.seg !== (s.seg || 'all') || want.net !== (f.net || '') || want.type !== (f.type || 'all') || want.label !== (f.label || '')) applyChoice(c.kind, c.value);
     c = barChoice();
-    const tab = messagesTab(c);
+    // Issue 807 (switch filter-tabs): a saved tab equal to the filter on screen is the lit one, however it was chosen.
+    const own = paintOwnTabs(tabs, all), tab = own ? 'own-' + own.id : messagesTab(c);
     for (const b of tabs.querySelectorAll('.u-ml-tab')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     // Issue 655 (approved, always on): the unread count that would ping, as the Unread tab counts them, always shown
     // beside Unread (Unread 0 too).
@@ -2473,6 +2473,112 @@
   }
   // Issue 2860: a network turns on or off beside whatever else is on.
   function toggleNetwork(v) { setNarrowQuiet('net', toggleNet(filterState.net, v)); s.epoch++; drawList(); }
+  // ---------- Issue 807 (Messenger's switch filter-tabs, off by default): your own tabs next to Unread ----------
+  // Miguel, 14 Dec 2026: "a little plus button next to unread so that I can add other tabs". The + at the end of the
+  // bar saves the filter on screen (the networks that are on plus the one other filter) as a tab after Unread; one tap
+  // applies it again and it is lit whenever that filter is on (also when picked from Wizard's Messages tile menu). Its
+  // count is the chats there that would ping, as Unread counts them (Medium and Low never do). Hold it (or right-click)
+  // for Rename, Move left/right and Remove. Up to OWN_TABS_MAX, so the bar never scrolls sideways. The tabs live on the
+  // box (api/unified/inbox-tabs, inbox_tabs.py): every device shows the same ones. Switch off: nothing here runs.
+  const OWN_TABS_MAX = 3;
+  const ownTabs = {list: [], loaded: false, rev: 0, sig: null};
+  const ownTabsOn = () => switchState.on['filter-tabs'] === true;
+  // A saved tab's filter and the one on screen, as comparable keys: the networks (any order) and the other filter.
+  const ownKey = (nets, kind, value) => [...nets].sort().join(',') + '|' + kind + ':' + (value || '');
+  const ownNow = () => { const c = otherChoice(s.seg, filterState); return {nets: netSet(filterState.net), kind: c.kind, value: c.value || ''}; };
+  const ownState = t => choiceState(t.kind === 'all' ? 'none' : t.kind, t.value, t.nets.join(','));
+  // A view worth a tab: a network or a filter beyond All and Unread.
+  const ownWorth = v => v.nets.length > 0 || !['all', 'unread'].includes(v.kind);
+  function ownName(v) {
+    const parts = [];
+    if (v.nets.length) parts.push(netChoiceName(v.nets.join(','), netName));
+    if (v.kind === 'unread') parts.push('Unread'); else if (v.kind !== 'all') parts.push(choiceName(v));
+    return parts.join(' · ').slice(0, 40);
+  }
+  function ownCount(all, t) {
+    const st = ownState(t);
+    return (st.seg === 'low' ? all.filter(isLow) : all.filter(p => !isLow(p))).filter(p => narrowed(p, st) && inSegment(p, st.seg) && pings(p)).length;
+  }
+  // Draws the saved tabs after Unread and the + last; returns the saved tab the filter on screen matches, if any.
+  function paintOwnTabs(tabs, all) {
+    const on = ownTabsOn(), now = ownNow(), key = ownKey(now.nets, now.kind, now.value);
+    tabs.classList.toggle('u-ml-own-on', on);
+    const list = on ? ownTabs.list : [], counts = list.map(t => ownCount(all, t));
+    const sig = JSON.stringify([on, list, counts]);
+    if (sig !== ownTabs.sig || !!tabs.querySelector('.u-ml-add') !== on) {
+      ownTabs.sig = sig;
+      tabs.querySelectorAll('.u-ml-own, .u-ml-add').forEach(b => b.remove());
+      if (on) {
+        const after = tabs.querySelector('.u-ml-pick') || null;
+        list.forEach((t, i) => {
+          const b = button('', () => pickOwnTab(t), 'u-ml-tab u-ml-own'); b.dataset.tab = 'own-' + t.id; b.setAttribute('aria-pressed', 'false');
+          b.append(node('span', 'u-ml-tab-text', t.name));
+          const n = counts[i]; if (n > 0) b.append(node('span', 'u-ml-tab-n', n > 99 ? '99+' : String(n)));
+          b.setAttribute('aria-label', t.name + (n > 0 ? ', ' + n + (n === 1 ? ' chat' : ' chats') : '') + '. Hold for Rename, Move or Remove');
+          b.title = t.name;
+          holdToMenu(b, () => ownTabMenu(t, b));
+          tabs.insertBefore(b, after);
+        });
+        const add = button('', e => s.overlay === 'Filter' ? closeOverlay() : addOwnTab(e.currentTarget), 'u-ml-tab u-ml-add'); add.dataset.tab = 'add';
+        add.setAttribute('aria-label', 'Save this view as a tab'); add.title = 'Save this view as a tab'; add.setAttribute('aria-haspopup', 'menu'); add.setAttribute('aria-expanded', 'false');
+        add.append(icon('plus'), node('span', 'u-ml-tab-text', '+'));
+        tabs.append(add);
+      }
+    }
+    return on ? list.find(t => ownKey(t.nets, t.kind, t.value) === key) || null : null;
+  }
+  function pickOwnTab(t) {
+    if (s.overlay === 'Filter') closeOverlay();
+    setNarrowQuiet('net', t.nets.join(',')); applyChoice(t.kind === 'all' ? 'none' : t.kind, t.value); s.epoch++; drawList();
+  }
+  async function loadOwnTabs() {
+    const rev = ownTabs.rev;
+    try { const r = await call('inbox-tabs'); if (rev === ownTabs.rev && Array.isArray(r?.tabs)) { ownTabs.list = r.tabs; ownTabs.loaded = true; drawList(); } }
+    catch { /* an older box or not signed in yet: no saved tabs until the next try */ }
+  }
+  async function saveOwnTabs(next, said) {
+    const before = ownTabs.list, rev = ++ownTabs.rev;
+    ownTabs.list = next; drawList();
+    try { const r = await call('inbox-tabs', {tabs: next}); if (rev === ownTabs.rev && Array.isArray(r?.tabs)) { ownTabs.list = r.tabs; drawList(); } if (said) toast(said); }
+    catch { if (rev === ownTabs.rev) { ownTabs.list = before; drawList(); } toast('Couldn’t save that. Try again.'); }
+  }
+  // Saves the filter on screen as a tab: false when there is nothing to save (only All or Unread on).
+  function saveNowAsTab() {
+    const v = ownNow(); if (!ownWorth(v)) return false;
+    const key = ownKey(v.nets, v.kind, v.value), had = ownTabs.list.find(t => ownKey(t.nets, t.kind, t.value) === key);
+    if (had) { toast('“' + had.name + '” is already a tab'); return true; }
+    if (ownTabs.list.length >= OWN_TABS_MAX) { toast('Up to ' + OWN_TABS_MAX + ' tabs. Hold one to remove it.', 2600); return true; }
+    const t = {id: Math.random().toString(36).slice(2, 10) || String(Date.now()), name: ownName(v), nets: v.nets, kind: v.kind, value: v.value};
+    saveOwnTabs([...ownTabs.list, t], 'Saved “' + t.name + '” as a tab');
+    return true;
+  }
+  // The +: the view on screen becomes a tab; with only All or Unread on, the Filter choices open to build one; at the
+  // limit it says so.
+  function addOwnTab(plus) {
+    const v = ownNow(), key = ownKey(v.nets, v.kind, v.value);
+    if (ownTabs.list.length >= OWN_TABS_MAX && !ownTabs.list.some(t => ownKey(t.nets, t.kind, t.value) === key)) { toast('Up to ' + OWN_TABS_MAX + ' tabs, so the bar never scrolls. Hold a tab to remove it.', 2600); return; }
+    if (!saveNowAsTab()) filterBarMenu(plus, {build: true});
+  }
+  function ownTabMenu(t, b) {
+    const list = ownTabs.list, i = list.findIndex(x => x.id === t.id); if (i < 0) return;
+    const move = d => { const next = [...list]; next.splice(i, 1); next.splice(i + d, 0, t); saveOwnTabs(next); };
+    actionMenu(b, t.name, [
+      {label: 'Rename', icon: 'compose', run: () => renameOwnTab(t)},
+      ...(i > 0 ? [{label: 'Move left', icon: 'back', run: () => move(-1)}] : []),
+      ...(i < list.length - 1 ? [{label: 'Move right', icon: 'forward', run: () => move(1)}] : []),
+      {label: 'Remove', icon: 'trash', danger: true, run: () => saveOwnTabs(ownTabs.list.filter(x => x.id !== t.id), 'Removed “' + t.name + '”')},
+    ], {flip: true});
+  }
+  function renameOwnTab(t) {
+    const sheet = overlay('Rename tab'), form = node('form', 'u-label-new'), input = node('input');
+    input.value = t.name; input.maxLength = 40; input.setAttribute('aria-label', 'Tab name');
+    const save = node('button', 'primary', 'Save'); save.type = 'submit'; form.append(input, save); sheet.append(form);
+    form.onsubmit = e => {
+      e.preventDefault(); const name = input.value.replace(/\s+/g, ' ').trim(); if (!name) return;
+      closeOverlay(); if (name !== t.name) saveOwnTabs(ownTabs.list.map(x => x.id === t.id ? {...x, name} : x));
+    };
+    setTimeout(() => { input.focus(); input.select(); }, 50);
+  }
   // Filter ▴ goes where Wizard's Messages tile carries these filters (html[data-wz-bar-menu], wizard-ux issue 2860, on
   // for everyone since wizard-ux issue 2874); on the desktop shell (no such tile), outside Wizard or with an older
   // Wizard it stays, so labels, networks, priority, type and Settings and more are always reachable.
@@ -2493,19 +2599,23 @@
   // chosen row is the accent one with a check; tapping it again goes back to All chats. Wide like Wizard's apps menu
   // while Wizard's switch wizard/apps-menu-list is on, in any shell (issue 711: no shell-keyed list look).
   const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
-  function filterBarMenu(pill) {
-    const all = inboxRows(), lists = barLists(all), bar = pill.closest('.u-ml-tabs');
+  // Issue 807 (switch filter-tabs): opts.build opens the same choices from the + to build a tab: a pick saves the view as
+  // a tab at once; networks toggle as here, and "Save as a tab" on top saves them.
+  function filterBarMenu(pill, opts = {}) {
+    const all = inboxRows(), lists = barLists(all), bar = pill.closest('.u-ml-tabs'), build = !!opts.build;
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
-    const panel = node('div', 'u-fmenu' + (appsMenuWide() ? ' u-fm-wide' : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Filter');
+    const panel = node('div', 'u-fmenu' + (appsMenuWide() ? ' u-fm-wide' : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', build ? 'New tab' : 'Filter');
     const body = node('div', 'u-fm-body');
     // Issue 2860: networks toggle beside the other filter, and the menu stays up.
     const other = otherChoice(s.seg, filterState), nets = netSet(filterState.net);
     const isOn = ch => ch.kind === 'net' ? nets.includes(ch.value) : ch.kind === 'all' ? other.kind === 'all' && !nets.length : ch.kind === other.kind && (ch.value || '') === (other.value || '');
     const tap = (choice, on) => {
-      if (choice.kind === 'net') { toggleNetwork(choice.value); filterBarMenu(pill); return; }
-      if (on && choice.kind !== 'all') { pickChoice('none'); return; }
+      if (choice.kind === 'net') { toggleNetwork(choice.value); filterBarMenu(pill, opts); return; }
+      if (build && choice.kind === 'all') { pickChoice('all'); filterBarMenu(pill, opts); return; }
+      if (on && choice.kind !== 'all') { pickChoice('none'); if (build) filterBarMenu(pill, opts); return; }
       pickChoice(choice.kind, choice.value);
+      if (build) saveNowAsTab();
     };
     const row = (choice, label, mark, n) => {
       const on = isOn(choice);
@@ -2524,17 +2634,27 @@
       const h = node('div', 'u-fm-h'); h.setAttribute('role', 'presentation'); h.append(node('span', 'u-fm-ht', name));
       body.append(h, list(name, rows));
     };
+    if (build) {
+      const v = ownNow(), h = node('div', 'u-fm-h'); h.setAttribute('role', 'presentation'); h.append(node('span', 'u-fm-ht', 'New tab: pick what it shows'));
+      body.append(h);
+      if (ownWorth(v)) {
+        const save = button('', () => { closeOverlay(); saveNowAsTab(); }, 'u-fm-row u-fm-save'); save.setAttribute('role', 'menuitem');
+        const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); ic.append(icon('plus'));
+        save.append(ic, node('span', 'u-fm-nm', 'Save “' + ownName(v) + '” as a tab'));
+        body.append(list('Save', [save]));
+      }
+    }
     body.append(list('All chats', [row({kind: 'all', value: ''}, 'All chats', icon('inbox'), '')]));
     const add = button('', () => { closeOverlay(); manageLabels(); }, 'u-fm-add'); add.setAttribute('role', 'menuitem');
     add.append(icon('plus'), node('span', 'u-fm-nm', 'New label'));
     const n = filterCounts(all), count = ch => { const k = n(ch); return k ? (k > 99 ? '99+' : String(k)) : ''; };
-    section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return row(ch, l, choiceMark(ch, lists.tones), count(ch)); }), add]);
+    section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return row(ch, l, choiceMark(ch, lists.tones), count(ch)); }), ...(build ? [] : [add])]);
     section('Networks', lists.nets.map(v => { const ch = {kind: 'net', value: v}; return row(ch, choiceName(ch), choiceMark(ch, lists.tones), count(ch)); }));
     section('Priority', PRIORITY_CHOICES.map(([v, t]) => { const ch = {kind: 'priority', value: v}; return row(ch, t, choiceMark(ch), count(ch)); }));
     section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return row(ch, t, choiceMark(ch), count(ch)); }));
     // Issue 640: the Messages list's top bar holds only Search, so Settings and the list's other options (My QR codes,
     // Mark all read, Inbox view, ...) are one row at the end of this list (today's ⋯ menu), from the bottom Filter ▴.
-    {
+    if (!build) {
       const broken = accountsBroken(), more = button('', () => { closeOverlay(); inboxMenu(pill); }, 'u-fm-row u-fm-more'); more.setAttribute('role', 'menuitem');
       const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); ic.append(icon('settings'));
       more.append(ic, node('span', 'u-fm-nm', 'Settings and more')); more.setAttribute('aria-label', broken.length ? 'Settings and more, ' + accountsTroubleText(broken) : 'Settings and more');
@@ -7674,6 +7794,7 @@
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   switchState.paints['file-previews'] = () => paintThread();
+  switchState.paints['filter-tabs'] = () => { if (ownTabsOn()) loadOwnTabs(); else drawList(); }; // issue 807
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
@@ -8482,7 +8603,7 @@
     forwardOn: () => forwardOn(), forwardOpen: () => s.overlay === 'Forward to…', closeForward() { if (s.overlay !== 'Forward to…') return false; closeOverlay(); return true; },
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
-    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(loadDraftAccess, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
+    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(loadDraftAccess, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); if (ownTabsOn()) loadOwnTabs(); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
     // Cached chats are restored only after ready account status, never over enrollment/unlock.
     paintSaved() {
       if (!s.ready || !restore()) return false;
