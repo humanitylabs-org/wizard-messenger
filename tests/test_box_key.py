@@ -259,6 +259,23 @@ class BoxKeyHTTP(unittest.TestCase):
         s, d, phone = self.request('GET', '/api/view/session', headers=TAILNET)
         self.assertEqual(s, 200, d); self.assertTrue(phone)
 
+    def test_the_mac_window_door_opens_every_time_before_the_tailscale_sign_in(self):
+        """Issue 793: after the first open claimed the key, the Mac window kept no session cookie and got \"Open
+        Messages from your Wizard\" on every later open. Its door (try-wizard wizard-local-routes, Messenger's route)
+        now names the owner like a Serve row: owner@wizard.local before the sign-in. With that name the window opens
+        on every load, also after a restart and with no cookie at all; without it the port stays closed."""
+        window_door = {'Tailscale-User-Login': 'owner@wizard.local', 'Origin': None}
+        self.first_setup(headers={})
+        self.assertTrue(self.server.box_key.claimed()); self.assertTrue(self.server.auth.opened())
+        for _ in range(2):
+            self.start()
+            for _ in range(2):
+                s, d, window = self.request('GET', '/api/view/session', headers=window_door)
+                self.assertEqual(s, 200, d); self.assertTrue(d['result']['authenticated']); self.assertTrue(window)
+                self.assertOwnerHome(window)
+        s, d, cookie = self.request('GET', '/api/view/session', headers={'Origin': None})
+        self.assertEqual((s, d['error']['code']), (401, 'device_not_signed_in')); self.assertIsNone(cookie)
+
     def test_a_setup_only_session_is_never_raised_without_the_front_door(self):
         """After the owner opened it, a leftover setup-only cookie on a plain call stays outside."""
         early = 'wizard_messenger_session=' + self.server.auth.create(owner_setup=True)[0]
