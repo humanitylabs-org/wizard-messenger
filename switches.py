@@ -57,7 +57,7 @@ SWITCHES = (
                     'line in place of the message box becomes a link: tap it and that network\'s sign-in opens.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#774']},
-    # Issue 792 (wizard-os DECISIONS #118): a cloud switch. It sends personal data off the box, so it stays off until
+    # Issue 792 (wizard-os DECISIONS no. 118): a cloud switch. It sends personal data off the box, so it stays off until
     # the owner flips it himself, the flip is recorded, and nothing else (a default, an update, a stored value with no
     # record) ever turns it on. Never approve it on for everyone.
     {'id': 'tidy-transcripts', 'name': 'Tidy voice-note transcripts',
@@ -160,7 +160,7 @@ class SwitchStore:
             raise
 
     def _values(self):
-        """Stored values; a cloud switch counts as on only with the owner's recorded flip (DECISIONS #118)."""
+        """Stored values; a cloud switch counts as on only with the owner's recorded flip (DECISIONS no. 118)."""
         values, flips = self._read(), self._flips()
         for k in CLOUD:
             if values.get(k) and k not in flips:
