@@ -68,6 +68,14 @@ SWITCHES = (
      'cloud': {'sends': 'the transcript of a voice note you tap Transcribe on',
                'to': 'Tinfoil, through the Wizard Tinfoil app, which verifies Tinfoil\'s secure enclave first'},
      'issues': ['humanitylabs-org/wizard-messenger#792']},
+    # Issue 807: the owner's own tabs beside All and Unread (inbox_tabs.py keeps them on the box).
+    {'id': 'filter-tabs', 'name': 'Your own tabs next to Unread',
+     'description': 'A + at the end of the All · Unread bar saves the filter you have on (for example WhatsApp and '
+                    'Unread, a label, Medium or Groups) as your own tab there, up to three. One tap shows it again; '
+                    'hold it (or right-click) to rename, move or remove it. Your tabs are kept on your Wizard, so '
+                    'every device shows them.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#807']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
