@@ -319,8 +319,22 @@ class UnifiedTests(unittest.TestCase):
         self.assertIsNone(self.inbox.store.message('$voice')['transcript'])
         with self.assertRaises(EngineError): self.inbox.dispatch('POST', path, {'text': 'resurrect'})
 
+    def test_transcript_is_never_sent_to_tinfoil_with_tidy_transcripts_off(self):
+        # Issue 792 (DECISIONS #118): with the owner's cloud switch off (the default), Transcribe saves the raw text
+        # and makes no model call, also when an old file still says transcript-paragraphs was on.
+        calls = []
+        self.inbox.transcript_complete = lambda *a: calls.append(a) or 'Formatted.'
+        if self.inbox.switches.path:
+            self.inbox.switches.path.write_text('{"switches": {"transcript-paragraphs": true, "tidy-transcripts": true}}')
+        self.inbox.store.add_message('$off', self.a, 'alice', False, '', 100, msgtype='m.audio', media={'voice': True})
+        saved = self.inbox.dispatch('POST', '/api/unified/messages/%24off/transcript', {'text': ' see you at seven '})
+        self.assertEqual(saved['text'], 'see you at seven')
+        self.assertEqual(calls, [])
+
     def test_transcript_paragraphs_formats_once_and_keeps_words(self):
-        # Issue 248 (always on since the switch was removed): paragraphs and punctuation added, words unchanged, cached.
+        # Issue 248, with the owner's tidy-transcripts switch on (issue 792): paragraphs and punctuation added,
+        # words unchanged, cached.
+        self.inbox.switches.set('tidy-transcripts', True, by='owner-session')
         raw = 'hey its me so about saturday i can come at five then on sunday we could go hiking what do you think'
         formatted = "Hey, it's me. So about Saturday, I can come at five.\n\nThen on Sunday we could go hiking.  What do you think?"
         calls = []
@@ -330,9 +344,6 @@ class UnifiedTests(unittest.TestCase):
         self.inbox.transcript_complete = complete
         self.inbox.store.add_message('$v1', self.a, 'alice', False, '', 100, msgtype='m.audio', media={'voice': True})
         path = '/api/unified/messages/%24v1/transcript'
-        # A stale stored off value from the removed switch no longer matters: formatting always runs.
-        if self.inbox.switches.path:
-            self.inbox.switches.path.write_text('{"switches": {"transcript-paragraphs": false}}')
         saved = self.inbox.dispatch('POST', path, {'text': '  ' + raw + ' '})['text']
         self.assertEqual(saved, "Hey, it's me. So about Saturday, I can come at five.\n\nThen on Sunday we could go hiking. What do you think?")
         self.assertEqual(calls, [('glm-5-3', raw)])
@@ -345,6 +356,7 @@ class UnifiedTests(unittest.TestCase):
 
     def test_transcript_paragraphs_falls_back_to_raw(self):
         # Issue 248: a failing, rewording or dropping formatter saves the raw transcript and never blocks.
+        self.inbox.switches.set('tidy-transcripts', True, by='owner-session')
         raw = 'ok see you at the station at seven'
         outcomes = [EngineError('upstream_unavailable', 'down', 503), 'Okay, see you at the station at seven.',
                     'See you at the station.', 'OK, see you at the train station at seven.', '']

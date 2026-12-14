@@ -75,7 +75,14 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'When a chat\'s account is signed out, "Sign in to LINE again" (or WhatsApp, Telegram...) '
                                'in the line in place of the message box becomes a link: tap it and that network\'s '
                                'sign-in opens.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#774']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#774']}, {
+                'id': 'tidy-transcripts', 'name': 'Tidy voice-note transcripts',
+                'description': 'When you tap Transcribe on a voice note, its text goes once to Tinfoil, which adds '
+                               'paragraphs, punctuation and capitals without changing a word. Off: the transcript is '
+                               'saved exactly as it was heard and nothing leaves your Wizard.',
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#792'],
+                'cloud': {'sends': 'the transcript of a voice note you tap Transcribe on',
+                          'to': 'Tinfoil (inference.tinfoil.sh)'}}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -124,6 +131,20 @@ class SwitchEndpoint(unittest.TestCase):
         status, _, body = self.request('POST', '/api/switches', {'id': 'forward-to-chat', 'on': False}, {**self.owner_headers(), **WRITE})
         self.assertEqual(status, 200)
         self.assertFalse(sample(body)['on'])
+
+    def test_cloud_switch_records_the_owners_flip(self):
+        # Issue 792 (DECISIONS #118): the owner's own POST turns tidy-transcripts on and records who and when;
+        # off drops the record.
+        h = {**self.owner(), **WRITE}
+        status, _, body = self.request('POST', '/api/view/switches', {'id': 'tidy-transcripts', 'on': True}, h)
+        self.assertEqual(status, 200)
+        tidy = sample(body, 'tidy-transcripts')
+        self.assertTrue(tidy['on'])
+        self.assertEqual(tidy['owner_flip']['by'], 'owner-session')
+        self.assertIsInstance(tidy['owner_flip']['at'], int)
+        status, _, body = self.request('POST', '/api/view/switches', {'id': 'tidy-transcripts', 'on': False}, h)
+        self.assertNotIn('owner_flip', sample(body, 'tidy-transcripts'))
+        self.assertFalse(sample(body, 'tidy-transcripts')['on'])
 
     def test_calls_switch_starts_and_stops_the_call_server(self):
         # Issue 445: flipping `calls` (Tracker Try it or Try new features) puts or removes calls/enabled, which
@@ -200,6 +221,10 @@ class SwitchesWithWizardOwnerProof(unittest.TestCase):
         status, _, body = self.request('POST', '/api/view/switches', {'id': 'forward-to-chat', 'on': True}, headers=WRITE)
         self.assertEqual(status, 200); self.assertTrue(sample(body)['on'])
         self.assertTrue(self.server.switches.is_on('forward-to-chat'))
+        # Issue 792: the Tracker's Try it (the owner proof) records its flip of a cloud switch as the owner's.
+        status, _, body = self.request('POST', '/api/view/switches', {'id': 'tidy-transcripts', 'on': True}, headers=WRITE)
+        self.assertEqual(status, 200)
+        self.assertEqual(sample(body, 'tidy-transcripts')['owner_flip']['by'], 'owner-proof')
 
     def test_no_proof_a_reused_proof_or_a_bearer_is_refused(self):
         self.assertEqual(self.request('GET', '/api/view/switches', proof=False)[0], 403)
@@ -237,6 +262,38 @@ class SwitchStorage(unittest.TestCase):
             self.assertTrue(store.is_on('forward-to-chat'))
             with self.assertRaises(UnknownSwitch):
                 store.set('drafts-first', True)
+
+    def test_tidy_transcripts_is_a_cloud_switch_only_the_owner_turns_on(self):
+        # Issue 792 (DECISIONS #118): off by default; on only with a recorded owner flip. A stored value with no
+        # record (a shipped file, a migration, an edit) reads as off and is cleared on the next write.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'switches.json'
+            self.assertFalse(SwitchStore(path).is_on('tidy-transcripts'))
+            path.write_text('{"switches": {"tidy-transcripts": true}}')
+            store = SwitchStore(path)
+            self.assertFalse(store.is_on('tidy-transcripts'))
+            self.assertFalse(sample(store.listing(), 'tidy-transcripts')['on'])
+            path.write_text('{"switches": {"tidy-transcripts": true}, "owner_flips": {"tidy-transcripts": {"by": "", "at": 1}}}')
+            self.assertFalse(store.is_on('tidy-transcripts'))
+            with self.assertRaises(PermissionError):
+                store.set('tidy-transcripts', True)
+            store.set('forward-to-chat', True)
+            self.assertNotIn('tidy-transcripts', json.loads(path.read_text())['switches'])
+            store.set('tidy-transcripts', True, by='owner-session')
+            self.assertTrue(SwitchStore(path).is_on('tidy-transcripts'))
+            saved = json.loads(path.read_text())
+            self.assertEqual(saved['switches']['tidy-transcripts'], True)
+            self.assertEqual(saved['owner_flips']['tidy-transcripts']['by'], 'owner-session')
+            # A vote or another switch keeps the record.
+            store.vote('tidy-transcripts', 'up')
+            store.set('forward-to-chat', False)
+            self.assertTrue(SwitchStore(path).is_on('tidy-transcripts'))
+            store.set('tidy-transcripts', False)
+            self.assertFalse(SwitchStore(path).is_on('tidy-transcripts'))
+            self.assertNotIn('owner_flips', json.loads(path.read_text()))
+        memory = SwitchStore()
+        memory.set('tidy-transcripts', True, by='owner-proof')
+        self.assertTrue(memory.is_on('tidy-transcripts'))
 
     def test_transcript_paragraphs_is_no_longer_a_switch(self):
         # Issue 248: Transcripts in paragraphs was approved (switch-default), so it is always on; a stored value from
@@ -539,7 +596,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'tidy-transcripts'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from

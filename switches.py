@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 CONTRACT = 'wizard.app-switches/1'
@@ -56,8 +57,20 @@ SWITCHES = (
                     'line in place of the message box becomes a link: tap it and that network\'s sign-in opens.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#774']},
+    # Issue 792 (wizard-os DECISIONS #118): a cloud switch. It sends personal data off the box, so it stays off until
+    # the owner flips it himself, the flip is recorded, and nothing else (a default, an update, a stored value with no
+    # record) ever turns it on. Never approve it on for everyone.
+    {'id': 'tidy-transcripts', 'name': 'Tidy voice-note transcripts',
+     'description': 'When you tap Transcribe on a voice note, its text goes once to Tinfoil, which adds paragraphs, '
+                    'punctuation and capitals without changing a word. Off: the transcript is saved exactly as it was '
+                    'heard and nothing leaves your Wizard.',
+     'default': False,
+     'cloud': {'sends': 'the transcript of a voice note you tap Transcribe on',
+               'to': 'Tinfoil (inference.tinfoil.sh)'},
+     'issues': ['humanitylabs-org/wizard-messenger#792']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
+CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
 
 
 VOTES = ('up', 'down')
@@ -77,6 +90,7 @@ class SwitchStore:
         self.lock = threading.Lock()
         self.memory = {}
         self.memory_feedback = {}
+        self.memory_flips = {}
         # Issue 445: what runs when a switch is set (id -> fn(on)), e.g. the calls switch starts or stops LiveKit.
         self.changed = {}
 
@@ -109,18 +123,33 @@ class SwitchStore:
             out[k] = entry
         return out
 
-    def _write(self, values, feedback=None):
+    def _flips(self):
+        """Issue 792: who turned each cloud switch on and when ({"<id>": {"by": ..., "at": <unix seconds>}})."""
+        values = self.memory_flips if self.path is None else self._raw().get('owner_flips')
+        if not isinstance(values, dict):
+            return {}
+        return {k: {'by': v['by'], 'at': v['at']} for k, v in values.items()
+                if k in CLOUD and isinstance(v, dict) and isinstance(v.get('by'), str) and v['by']
+                and isinstance(v.get('at'), int) and not isinstance(v.get('at'), bool)}
+
+    def _write(self, values, feedback=None, flips=None):
         feedback = self._feedback() if feedback is None else feedback
+        flips = self._flips() if flips is None else flips
         if self.path is None:
             self.memory = dict(values)
             self.memory_feedback = dict(feedback)
+            self.memory_flips = dict(flips)
             return
+        data = {'switches': values}
+        if feedback:
+            data['feedback'] = feedback
+        if flips:
+            data['owner_flips'] = flips
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(prefix='.switches-', dir=str(self.path.parent))
         try:
             with os.fdopen(fd, 'w') as f:
-                json.dump({'switches': values, 'feedback': feedback} if feedback else {'switches': values}, f,
-                          sort_keys=True)
+                json.dump(data, f, sort_keys=True)
             os.chmod(tmp, 0o600)
             os.replace(tmp, self.path)
         except BaseException:
@@ -130,20 +159,36 @@ class SwitchStore:
                 pass
             raise
 
+    def _values(self):
+        """Stored values; a cloud switch counts as on only with the owner's recorded flip (DECISIONS #118)."""
+        values, flips = self._read(), self._flips()
+        for k in CLOUD:
+            if values.get(k) and k not in flips:
+                values.pop(k)
+        return values
+
     def is_on(self, switch_id):
         default = next((s['default'] for s in SWITCHES if s['id'] == switch_id), False)
-        return self._read().get(switch_id, default)
+        return self._values().get(switch_id, default)
 
     def listing(self):
         # Issue 217 (wizard-os docs/APP_SWITCHES.md, optional feedback fields): each switch also carries `tried` and
         # `vote` (null = no vote), so the shared Try new features section shows thumbs. The top-level `feedback` map
         # stays for Messenger's own section.
-        values, feedback = self._read(), self._feedback()
-        return {'contract': CONTRACT, 'switches': [
-            {'id': s['id'], 'name': s['name'], 'description': s['description'],
-             'on': values.get(s['id'], s['default']), 'default': s['default'], 'issues': list(s['issues']),
-             'tried': feedback.get(s['id'], {}).get('tried') is True, 'vote': feedback.get(s['id'], {}).get('vote')}
-            for s in SWITCHES], 'feedback': feedback}
+        # Issue 792: a cloud switch also carries `cloud` ({sends, to}) and, while on, `owner_flip` ({by, at}).
+        values, feedback, flips = self._values(), self._feedback(), self._flips()
+        out = []
+        for s in SWITCHES:
+            entry = {'id': s['id'], 'name': s['name'], 'description': s['description'],
+                     'on': values.get(s['id'], s['default']), 'default': s['default'], 'issues': list(s['issues']),
+                     'tried': feedback.get(s['id'], {}).get('tried') is True,
+                     'vote': feedback.get(s['id'], {}).get('vote')}
+            if s.get('cloud'):
+                entry['cloud'] = dict(s['cloud'])
+                if entry['on']:
+                    entry['owner_flip'] = dict(flips[s['id']])
+            out.append(entry)
+        return {'contract': CONTRACT, 'switches': out, 'feedback': feedback}
 
     def vote(self, switch_id, vote):
         """Thumbs up or down (or None to take it back) for a switch on Try new features."""
@@ -161,20 +206,29 @@ class SwitchStore:
             self._write(self._read(), feedback)
         return self.listing()
 
-    def set(self, switch_id, on):
+    def set(self, switch_id, on, by=None):
+        """`by` names the owner who flipped it (issue 792): a cloud switch turns on only with it, and the flip is
+        recorded with the time. Only the owner-only switches POST passes it."""
         if switch_id not in _KNOWN:
             raise UnknownSwitch(switch_id)
+        if on and switch_id in CLOUD and not (isinstance(by, str) and by):
+            raise PermissionError('a cloud switch is turned on only by its owner')
         with self.lock:
-            values = self._read()
+            values = self._values()
+            flips = self._flips()
             default = next(s['default'] for s in SWITCHES if s['id'] == switch_id)
             if on == default:
                 values.pop(switch_id, None)
             else:
                 values[switch_id] = on
+            if switch_id in CLOUD:
+                flips.pop(switch_id, None)
+                if on:
+                    flips[switch_id] = {'by': by, 'at': int(time.time())}
             feedback = self._feedback()
             if on:
                 feedback[switch_id] = {**feedback.get(switch_id, {}), 'tried': True}
-            self._write(values, feedback)
+            self._write(values, feedback, flips)
             if switch_id in self.changed:
                 self.changed[switch_id](values.get(switch_id, default))
         return self.listing()
