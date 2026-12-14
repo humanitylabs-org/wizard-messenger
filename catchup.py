@@ -1,8 +1,8 @@
 """Catch me up: private summaries of a chat's unread messages. Tinfoil is the only model destination.
 
 Pure logic only (prompts, numbering, splitting, merging, parsing). The model call is injected as
-`complete(model, system, user) -> str`; in the app it goes to the translation worker, which holds
-TINFOIL_API_KEY and talks only to inference.tinfoil.sh. No public model route exists here.
+`complete(model, system, user) -> str`; in the app it goes to the box's Tinfoil app (tinfoil_link.py), whose SDK
+verifies Tinfoil's enclave before anything is sent (wizard-os issue 1623). No public model route exists here.
 """
 import json
 import math

@@ -222,18 +222,17 @@ class Boundaries(unittest.TestCase):
                              ('GET', '/api/unified/catch-up/settings'), ('POST', '/api/unified/catch-up/settings')]:
             self.assertIsNone(capability_for(method, path), path)
 
-    def test_worker_only_talks_to_tinfoil_and_only_for_listed_models(self):
+    def test_worker_never_calls_tinfoil_directly_even_with_a_key(self):
+        # wizard-os issue 1623: a raw HTTPS call to inference.tinfoil.sh does not verify the enclave. The worker makes no
+        # model call at all; its "unconfigured" answer sends Catch me up through the Tinfoil app link (SDK, attested).
         import translation
         src = Path(translation.__file__).read_text()
-        self.assertEqual(set(re.findall(r'https?://[a-z0-9.-]+', src)), {'https://inference.tinfoil.sh'})
-        with patch('translation.urlopen') as net, patch.dict('os.environ', {'TINFOIL_API_KEY': 'k'}):
-            net.return_value.__enter__.return_value.read.return_value = json.dumps({'choices': [{'message': {'content': '{"bullets":[]}'}}]}).encode()
+        self.assertEqual(set(re.findall(r'https?://[a-z0-9.-]+', src)), set())
+        self.assertNotIn('urlopen', src)
+        with patch.dict('os.environ', {'TINFOIL_API_KEY': 'k'}):
             out = translation.complete('glm-5-3', 's', 'u')
-            self.assertEqual(out['error'], None)
-            req = net.call_args[0][0]
-            self.assertEqual(req.full_url, 'https://inference.tinfoil.sh/v1/chat/completions')
-            self.assertEqual(json.loads(req.data)['model'], 'glm-5-3')
-
+        self.assertEqual(out['text'], '')
+        self.assertTrue(out['unconfigured'])
 
 if __name__ == '__main__':
     unittest.main()

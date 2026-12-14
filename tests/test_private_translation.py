@@ -151,7 +151,7 @@ class WorkerRouteTest(unittest.TestCase):
         return replies[0]
 
     def test_box_engine_never_calls_tinfoil(self):
-        with patch.object(translation, 'urlopen') as tinfoil, \
+        with patch.object(translation, 'urlopen', create=True) as tinfoil, \
              patch.object(pt, 'translate', return_value={'text': 'Hello', 'error': None}) as box:
             self.assertEqual(self.post({'text': 'สวัสดี', 'language': 'en', 'engine': 'box', 'source': 'th'}), (200, {'text': 'Hello', 'error': None}))
             box.assert_called_once_with('สวัสดี', 'en', 'th')
@@ -162,7 +162,7 @@ class WorkerRouteTest(unittest.TestCase):
         # Issue 209 (on for everyone): the worker has no Tinfoil translation path left.
         self.assertFalse(hasattr(translation, 'translate'))
         with patch.object(pt, 'translate', return_value={'text': 'Hello', 'error': None}) as box, \
-             patch('translation.urlopen') as net:
+             patch('translation.urlopen', create=True) as net:
             self.assertEqual(self.post({'text': 'สวัสดี', 'language': 'en'}), (200, {'text': 'Hello', 'error': None}))
             box.assert_called_once_with('สวัสดี', 'en', None)
             net.assert_not_called()

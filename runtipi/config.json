@@ -64,7 +64,8 @@
       "type": "password",
       "label": "Tinfoil translation API key",
       "env_variable": "TINFOIL_API_KEY",
-      "required": false
+      "required": false,
+      "hint": "Not used any more: Messenger reaches Tinfoil only through the Tinfoil app, which checks Tinfoil's secure enclave first."
     },
     {
       "type": "text",

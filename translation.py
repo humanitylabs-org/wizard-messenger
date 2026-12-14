@@ -2,9 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
 import json
-import os
 from pathlib import Path
-from urllib.request import Request, urlopen
 import catchup
 import private_translation
 
@@ -15,21 +13,11 @@ COMPLETE_MAX = 4 * 1024 * 1024
 
 
 def complete(model, system, user):
-    """One Catch me up model call. Tinfoil is the only destination and the model must be one of catchup.MODELS."""
-    key = os.environ.get('TINFOIL_API_KEY', '')
-    if not key:
-        return {'text': '', 'error': 'Tinfoil is not configured.', 'unconfigured': True}
-    try:
-        request = Request('https://inference.tinfoil.sh/v1/chat/completions', json.dumps(catchup.tinfoil_payload(model, system, user)).encode(),
-                          {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
-        with urlopen(request, timeout=170) as response:
-            result = json.load(response)['choices'][0]['message']['content']
-        if not isinstance(result, str) or not result.strip():
-            raise ValueError('Empty summary')
-        return {'text': result, 'error': None}
-    except Exception:
-        # No upstream text, headers, submitted messages or key in logs or API errors.
-        return {'text': '', 'error': 'Tinfoil did not answer.'}
+    """One Catch me up model call: never made here. Tinfoil is reached only through the box's Tinfoil app (wizard-os
+    issue 1623): a direct HTTPS call to inference.tinfoil.sh with a raw key does not check Tinfoil's enclave, so this
+    worker no longer makes one, even with an install-form TINFOIL_API_KEY. Its "unconfigured" answer sends the call
+    through the Tinfoil app link (tinfoil_link.py), whose SDK verifies the enclave first and fails closed."""
+    return {'text': '', 'error': 'Tinfoil goes through the Tinfoil app.', 'unconfigured': True}
 
 
 class Handler(BaseHTTPRequestHandler):
