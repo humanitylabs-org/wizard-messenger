@@ -51,6 +51,12 @@ provides: [messaging]
 # Notifications: new messages are posted to the Notifications app (phone_notify.py).
 uses: [contacts, tinfoil-api-key, notifications]
 needs: []
+# Direct calls to a model provider (wizard-os spec/WIZARD_MD.md rule 18, DECISIONS #118): Catch me up (and the
+# formatting of a voice-note transcript) calls Tinfoil only when the owner taps it in that chat, never in the background.
+cloud_hosts:
+  inference.tinfoil.sh:
+    sends: the messages of the chat you ask Catch me up about, or the voice note you tap Transcribe on
+    owner_asks: true
 ---
 
 Chats can be put in your own labels (a label is a named group of chats, e.g. WizardOS) from any chat's info sheet; the Inbox filters show a label's chats from every network.
