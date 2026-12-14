@@ -94,6 +94,19 @@ test('phone tap and 450ms touch long-press open reactor sheet, never toggle; out
   click(layer,{target:layer});assert.equal(root.querySelector('.u-overlay'),null);assert.equal(toggles,0);
   f.dispose();
 });
+test('issue 804: finger focus never opens floating names; a finger outside closes them, eats the tap; Back closes them',()=>{
+  const f=fixture(true), {qa,root,document:d}=f, r={key:'👍',count:1,reactors:[{id:'c',name:'Synthetic Cara'}]};
+  const chip=qa.reactionChip(r,[r],{pid:null,toggle(){}});root.append(chip);const tip=root.querySelector('.u-reactor-tooltip');
+  d.dispatchEvent({type:'pointerdown',pointerType:'touch',target:chip,preventDefault(){},stopPropagation(){}});
+  chip.dispatchEvent({type:'focus'});assert(tip.hidden,'focus after a finger (a tap, or the sheet giving focus back) shows no names');
+  chip.dispatchEvent({type:'blur'});d.dispatchEvent({type:'keydown',key:'Tab'});chip.dispatchEvent({type:'focus'});assert(!tip.hidden,'keyboard focus still shows names');
+  const outside=d.createElement('div');root.append(outside);let eaten=0;
+  d.dispatchEvent({type:'pointerdown',pointerType:'touch',target:outside,preventDefault(){eaten++;},stopPropagation(){eaten++;}});
+  assert(tip.hidden,'finger outside closes the names');assert.equal(eaten,2,'and that tap goes no further');
+  d.dispatchEvent({type:'keydown',key:'Tab'});chip.dispatchEvent({type:'blur'});chip.dispatchEvent({type:'focus'});assert(!tip.hidden);
+  assert.equal(qa.back(),true);assert(tip.hidden,'Back closes the names');assert(root.isConnected);
+  f.dispose();
+});
 test('incoming mention link is rendered as data, never executable HTML',()=>{
   const f=fixture(); const text='Hi @Alice Example';
   const el=f.qa.richText('u-text',text,parseMentions(text,members));
