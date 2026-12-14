@@ -17,7 +17,7 @@ def complete(model, system, user):
     issue 1623): a direct HTTPS call to inference.tinfoil.sh with a raw key does not check Tinfoil's enclave, so this
     worker no longer makes one, even with an install-form TINFOIL_API_KEY. Its "unconfigured" answer sends the call
     through the Tinfoil app link (tinfoil_link.py), whose SDK verifies the enclave first and fails closed."""
-    return {'text': '', 'error': 'Tinfoil goes through the Tinfoil app.', 'unconfigured': True}
+    return {'text': '', 'error': 'Tinfoil is not configured here: it goes through the Tinfoil app.', 'unconfigured': True}
 
 
 class Handler(BaseHTTPRequestHandler):
