@@ -66,7 +66,7 @@ SWITCHES = (
                     'heard and nothing leaves your Wizard.',
      'default': False,
      'cloud': {'sends': 'the transcript of a voice note you tap Transcribe on',
-               'to': 'Tinfoil (inference.tinfoil.sh)'},
+               'to': 'Tinfoil, through the Wizard Tinfoil app, which verifies Tinfoil\'s secure enclave first'},
      'issues': ['humanitylabs-org/wizard-messenger#792']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
