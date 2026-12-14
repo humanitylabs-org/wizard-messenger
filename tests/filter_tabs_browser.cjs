@@ -37,9 +37,11 @@ async function open(browser, {w = 412, h = 860, mobile = w < 600, barMenu = mobi
   await ctx.addInitScript(({skin, barMenu}) => {
     if (window === top) return;
     const noop = () => {};
-    window.__menu = {items: null, fn: null};
+    window.__menu = {items: null, fn: null}; window.__tabs = [];
     window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop},
-      titlebar: {set: () => Promise.resolve(true)}, menu: {set: (items, fn) => { window.__menu = {items, fn}; return Promise.resolve(true); }}};
+      titlebar: {set: () => Promise.resolve(true)}, menu: {set: (items, fn) => { window.__menu = {items, fn}; return Promise.resolve(true); }},
+      // Wizard's phone frame draws an app's tabs in its own bar: up to 5, taps only (wizard-ux app-services.js cleanTabs).
+      tabs: {set: list => { window.__tabs.push(list); return list && list.length > 5 ? Promise.reject(new Error('Use up to 5 tabs')) : Promise.resolve(!!list); }}};
     const mark = () => {
       const r = document.documentElement; if (!r) return false;
       r.dataset.wzHosted = ''; r.dataset.colorScheme = skin.scheme; if (barMenu) r.dataset.wzBarMenu = '';
@@ -91,6 +93,8 @@ const bar = r => r.frame().evaluate(() => {
       return {tab: t.dataset.tab, text: x ? x.textContent : '', n: t.querySelector('.u-ml-tab-n:not([hidden])')?.textContent || '', on: t.classList.contains('on'), w: r.width, h: r.height, l: r.left, r: r.right, cut: !!x && x.scrollWidth > x.clientWidth + 1}; }),
     rows: [...document.querySelectorAll('.u-list .u-ml-row strong')].map(n => n.textContent)};
 });
+// What Messenger last handed Wizard's tab bar, and whether Messenger hid its own bar for it.
+const frameTabs = r => r.frame().evaluate(() => { const l = window.__tabs[window.__tabs.length - 1]; return {handed: l ? l.map(t => t.id) : null, drawn: document.documentElement.hasAttribute('data-frame-tabs')}; });
 const names = S => S.tabs.map(t => t.tab === 'add' ? '+' : t.text);
 const tile = async (r, label) => r.frame().evaluate(label => { const it = window.__menu.items.find(i => i.label === label); if (!it) throw new Error('no tile item ' + label); window.__menu.fn({id: it.id}); }, label);
 const tapTab = async (r, text) => { await r.app.locator('.u-ml-tabs .u-ml-tab', {hasText: text}).first().click(); await r.page.waitForTimeout(250); };
@@ -119,6 +123,7 @@ const assertFits = (S, what) => {
     let S = await bar(r);
     assert.deepEqual(names(S), ['All', 'Unread'], JSON.stringify(S));
     assert.equal(Math.round(S.w), 288);
+    assert.deepEqual(await frameTabs(r), {handed: ['all', 'unread'], drawn: true}, 'switch off: Wizard draws All · Unread, as today');
     await r.page.screenshot({path: path.join(out, 'before.png')});
     assert.deepEqual(r.errors, []); await r.ctx.close();
 
@@ -127,6 +132,7 @@ const assertFits = (S, what) => {
     r = await open(browser, {});
     S = await bar(r);
     assert.deepEqual(names(S), ['All', 'Unread', '+'], JSON.stringify(S));
+    assert.deepEqual(await frameTabs(r), {handed: null, drawn: false}, 'switch on: Messenger keeps its own bar (Wizard\'s takes 5 taps only)');
     assert.ok(S.coarse, 'phone context has a coarse pointer');
     for (const t of S.tabs) assert.ok(t.h >= 44, 'touch target ' + JSON.stringify(t));
     assert.ok(S.tabs[2].w >= 44);
@@ -167,6 +173,7 @@ const assertFits = (S, what) => {
     assert.deepEqual(names(S), ['All', 'Unread', 'Work', 'WhatsApp · Unread', 'Medium', '+'], JSON.stringify(S));
     assert.equal(S.tabs[4].n, '', 'Medium never pings');
     assertFits(S, 'three tabs at 412');
+    assert.deepEqual(await frameTabs(r), {handed: null, drawn: false});
     assert.ok(!S.tabs.find(t => t.text === 'Work').cut && !S.tabs.find(t => t.text === 'Medium').cut, 'short names stay whole ' + JSON.stringify(S));
     // 4. At the cap + explains the limit and saves nothing.
     await tapTab(r, 'All'); await tile(r, 'Groups'); await r.page.waitForTimeout(600); await plus(r);
@@ -215,6 +222,7 @@ const assertFits = (S, what) => {
     box.on = false;
     r = await open(browser, {});
     S = await bar(r); assert.deepEqual(names(S), ['All', 'Unread']); assert.equal(Math.round(S.w), 288);
+    assert.deepEqual(await frameTabs(r), {handed: ['all', 'unread'], drawn: true});
     await r.ctx.close();
     console.log('filter tabs: all asks hold; shots in ' + out);
   } finally { await browser.close(); }

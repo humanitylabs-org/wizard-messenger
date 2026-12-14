@@ -1522,7 +1522,9 @@
   const frameTabs = {key: null, gen: 0};
   function syncFrameTabs() {
     const tb = window.WizardApp?.tabs, root = document.documentElement, tabs = $('u-ml-tabs');
-    const list = tb?.set && wantOwnHead(true) && tabs ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
+    // Issue 807 (switch filter-tabs): your own tabs need Messenger's own bar (up to six tabs, hold for Rename / Move /
+    // Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so while the switch is on it gets none.
+    const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
       const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
       return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
         ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {})};
@@ -7794,7 +7796,7 @@
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   switchState.paints['file-previews'] = () => paintThread();
-  switchState.paints['filter-tabs'] = () => { if (ownTabsOn()) loadOwnTabs(); else drawList(); }; // issue 807
+  switchState.paints['filter-tabs'] = () => { drawList(); if (ownTabsOn()) loadOwnTabs(); }; // issue 807
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
