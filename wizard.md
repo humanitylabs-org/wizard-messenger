@@ -49,20 +49,13 @@ switches:
   cloud:
     tidy-transcripts:
       sends: the transcript of a voice note you tap Transcribe on
-      to: Tinfoil (inference.tinfoil.sh)
+      to: Tinfoil, through the Wizard Tinfoil app, which verifies Tinfoil's secure enclave first
 provides: [messaging]
 # Contacts: names, Add to Contacts and My card when the Wizard sandboxes Messenger's window (contacts_link.py).
-# Tinfoil: Translate, Catch me up and transcripts use the connected Tinfoil app's box gateway (tinfoil_link.py).
+# Tinfoil: Catch me up and transcript formatting use the connected Tinfoil app's box gateway (tinfoil_link.py).
 # Notifications: new messages are posted to the Notifications app (phone_notify.py).
 uses: [contacts, tinfoil-api-key, notifications]
 needs: []
-# Direct calls to a model provider (wizard-os spec/WIZARD_MD.md rule 18, DECISIONS #118): Catch me up calls Tinfoil
-# only when the owner taps it in that chat, never in the background. A voice-note transcript goes there only with the
-# owner's own tidy-transcripts cloud switch on (switches.cloud above).
-cloud_hosts:
-  inference.tinfoil.sh:
-    sends: the messages of the chat you ask Catch me up about (and, only with tidy-transcripts on, a voice-note transcript)
-    owner_asks: true
 ---
 
 Chats can be put in your own labels (a label is a named group of chats, e.g. WizardOS) from any chat's info sheet; the Inbox filters show a label's chats from every network.
