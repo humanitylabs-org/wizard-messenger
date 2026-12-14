@@ -847,7 +847,8 @@ class ViewHandler(Handler):
                 except UnknownSwitch: raise EngineError('unknown_switch','No such switch',404) from None
             if not isinstance(body,dict) or not isinstance(body.get('id'),str) or not isinstance(body.get('on'),bool) or set(body)-{'id','on'}:
                 raise EngineError('invalid_input','Send JSON {"id": ..., "on": true|false}',400)
-            try: return 200,self.service.switches.set(body['id'],body['on'])
+            # Issue 792: this owner-only POST is the one place a cloud switch is turned on; it records who flipped it.
+            try: return 200,self.service.switches.set(body['id'],body['on'],by='owner-proof' if proven else 'owner-session')
             except UnknownSwitch: raise EngineError('unknown_switch','No such switch',404) from None
         except EngineError as e:
             self.close_connection=True
