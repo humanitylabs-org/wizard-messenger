@@ -14,7 +14,7 @@ COMPLETE_MAX = 4 * 1024 * 1024
 
 def complete(model, system, user):
     """One Catch me up model call: never made here. Tinfoil is reached only through the box's Tinfoil app (wizard-os
-    issue 1623): a direct HTTPS call to inference.tinfoil.sh with a raw key does not check Tinfoil's enclave, so this
+    issue 1623): a direct HTTPS call to Tinfoil's inference host with a raw key does not check Tinfoil's enclave, so this
     worker no longer makes one, even with an install-form TINFOIL_API_KEY. Its "unconfigured" answer sends the call
     through the Tinfoil app link (tinfoil_link.py), whose SDK verifies the enclave first and fails closed."""
     return {'text': '', 'error': 'Tinfoil is not configured here: it goes through the Tinfoil app.', 'unconfigured': True}
