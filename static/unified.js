@@ -1564,6 +1564,7 @@
     s.login = null; s.overlay = null; $('u-overlay')?.remove(); view.lifted?.classList.remove('lifted'); view.lifted = null; lastFocus?.focus(); hold(); syncBar();
   }
   function back() {
+    if (view.reactorTipClose?.()) return true; // issue 804: the floating who-reacted names
     if (shellMenuReady?.isOpen) { shellMenuReady.back(); return true; } // issue 592: Wizard's attach menu
     if (view.photo?.close()) return true;
     if (selMenu.back()) return true; // issue 591: Look up, then the selected words
@@ -2815,6 +2816,10 @@
     const off = () => setTimeout(() => window.removeEventListener('click', eat, true), 400);
     window.addEventListener('pointerup', off, {once: true, capture: true}); window.addEventListener('pointercancel', off, {once: true, capture: true});
   }
+  // Issue 804: was the last input a finger (touch or pen)? A key press or a mouse resets it.
+  let fingerInput = false;
+  document.addEventListener('pointerdown', e => { fingerInput = e.pointerType === 'touch' || e.pointerType === 'pen'; }, true);
+  document.addEventListener('keydown', () => { fingerInput = false; }, true);
   function holdToMenu(el, open) {
     let timer = null, x0 = 0, y0 = 0;
     const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
@@ -5895,11 +5900,25 @@
     for (const user of group.reactors.slice(0,8)) { const row = node('span','u-reactor-row'); row.append(reactorFace(user,pid),node('span','',user.name || user.id)); tip.append(row); }
     if (group.reactors.length > 8) tip.append(node('span','', '+' + (group.reactors.length-8) + ' more · right-click to see all'));
     if (group.missing) tip.append(node('span','','Who reacted is unavailable for ' + group.missing + ' reaction' + (group.missing===1?'':'s')));
-    let unfloat = null;
-    const hide = () => { tip.hidden = true; unfloat?.(); unfloat = null; };
-    const show = () => { hide(); tip.hidden = false; unfloat = floatPanel(tip, chip, hide); };
+    let unfloat = null, outside = null;
+    const hide = () => {
+      const open = !tip.hidden; tip.hidden = true; unfloat?.(); unfloat = null; outside?.abort(); outside = null;
+      if (view.reactorTipClose === hide) view.reactorTipClose = null; return open;
+    };
+    const show = () => {
+      hide(); tip.hidden = false; unfloat = floatPanel(tip, chip, hide); view.reactorTipClose = hide;
+      // Issue 804: a finger outside the open names only closes them; the tap never reaches the message beneath.
+      outside = new AbortController();
+      document.addEventListener('pointerdown',e => {
+        if (chip.contains(e.target) || tip.contains(e.target)) return;
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') { e.preventDefault(); e.stopPropagation(); swallowRelease(); }
+        hide();
+      },{capture:true,signal:outside.signal});
+    };
+    // Issue 804: on a phone the Reactions sheet shows who reacted. Focus a finger caused (a tap, or the sheet handing
+    // focus back as it closes) never opens the floating names; mouse hover and keyboard focus still do.
     chip.append(tip); chip.addEventListener('pointerenter',e => { if (e.pointerType !== 'touch') show(); });
-    chip.addEventListener('pointerleave',hide); chip.addEventListener('focus',show); chip.addEventListener('blur',hide);
+    chip.addEventListener('pointerleave',hide); chip.addEventListener('focus',() => { if (!fingerInput) show(); }); chip.addEventListener('blur',hide);
     chip.addEventListener('pointerdown',e => { chip.classList.add('pressed'); e.stopPropagation(); });
     for (const event of ['pointerup','pointercancel','pointerleave']) chip.addEventListener(event,() => chip.classList.remove('pressed'));
     holdToMenu(chip,() => { hide(); reactorList(reactions,reaction.key,pid); }); return chip;
