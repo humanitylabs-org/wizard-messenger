@@ -5191,6 +5191,10 @@ class UnifiedInbox:
             import draft_watch
             if method == 'GET': return draft_watch.state(self)
             if method == 'POST': return draft_watch.configure(self, payload)
+        if suffix == ['inbox-tabs']:
+            # Issue 807 (switch filter-tabs), owner session only: no agent capability maps here and there is no MCP tool.
+            import inbox_tabs
+            return inbox_tabs.dispatch(self, method, payload)
         if suffix == ['phone-notify']:
             # Issue 308, owner session only: no agent capability maps here.
             import phone_notify

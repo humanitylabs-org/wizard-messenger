@@ -1573,6 +1573,26 @@ html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_):not(#_) { flex: 0 0 4.25rem; width: 4.25rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_):not(#_) { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: auto; min-width: 4.25rem; padding: 0 .875rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_):not(#_) { position: relative; display: flex; align-items: center; justify-content: center; gap: .25rem; flex: 1 1 0; width: auto; min-width: 0; padding: 0 .5rem; }
+/* Issue 807 (switch filter-tabs): with your own tabs the bar fits its tabs (All · Unread · saved tabs · Filter ▴ · +),
+   centred and never wider than the list, so it never scrolls sideways. A grid shares the room: All, Unread and + keep
+   their size, and the saved tabs (and Filter ▴) grow evenly up to their whole name, so a short name stays whole and
+   only a long one ends in an ellipsis. Under a coarse pointer every tab is 44 px tall. */
+html[data-messages-list] .u-ml-tabs.u-ml-own-on:not(#_):not(#_):not(#_) { display: grid; grid-auto-flow: column; grid-template-columns: minmax(2.75rem, 3.5rem) max-content; grid-auto-columns: minmax(2.75rem, max-content);
+  left: 0; right: 0; width: max-content; max-width: calc(100% - 1rem); margin: 0 auto; }
+html[data-messages-list] .u-ml-tabs.u-ml-own-on > .u-ml-tab[data-tab=all]:not(#_):not(#_):not(#_) { width: 100%; min-width: 0; padding: 0; }
+html[data-messages-list] .u-ml-tabs.u-ml-own-on > .u-ml-tab[data-tab=unread]:not(#_):not(#_):not(#_) { display: flex; align-items: center; justify-content: center; width: auto; min-width: 4.25rem; padding: 0 .875rem; }
+html[data-messages-list] .u-ml-tabs.u-ml-own-on > .u-ml-tab.u-ml-own:not(#_):not(#_):not(#_) { display: flex; align-items: center; justify-content: center; gap: .25rem; width: auto; min-width: 0; max-width: 8rem; padding: 0 .5rem; }
+html[data-messages-list] .u-ml-own > .u-ml-tab-text { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html[data-messages-list] .u-ml-own > .u-ml-tab-n:not(#_) { flex: none; margin-left: 0; }
+html[data-messages-list] .u-ml-tabs.u-ml-own-on > .u-ml-tab.u-ml-pick:not(#_):not(#_):not(#_) { width: auto; min-width: 0; max-width: 9rem; padding: 0 .75rem; }
+html[data-messages-list] .u-ml-tabs.u-ml-own-on > .u-ml-tab.u-ml-add:not(#_):not(#_):not(#_) { display: grid; place-items: center; width: 2.75rem; padding: 0; }
+html[data-messages-list] .u-ml-add > svg { width: 1.125rem; height: 1.125rem; stroke-width: 2.2; }
+html[data-messages-list] .u-ml-add > .u-ml-tab-text { display: none; }
+html[data-messages-list] .u-ml-add[aria-expanded=true]:not(#_) { background-color: color-mix(in srgb, var(--wz-text, var(--ink)) 8%, var(--wz-surface-raised, var(--raised))); }
+@media (pointer: coarse) {
+  html[data-messages-list] .u-ml-tabs.u-ml-own-on:not(#_):not(#_):not(#_) { height: 2.75rem; border-radius: 1.375rem; }
+  html[data-messages-list] .u-ml-tabs.u-ml-own-on > .u-ml-tab:not(#_):not(#_):not(#_) { height: 2.75rem; border-radius: 1.375rem; }
+}
 html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var(--u-fbar-lift, 0px) + 5.5rem + var(--u-safe-b, env(safe-area-inset-bottom))); }
 html[data-filter-bar] .u-fmenu .u-fm-more { position: relative; }
 html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; flex: none; width: .5rem; height: .5rem; margin-right: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }
