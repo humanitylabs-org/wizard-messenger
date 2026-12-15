@@ -95,8 +95,12 @@ async function look(frame) {
         nRight: t.querySelector('.u-fm-n') ? Math.round(t.querySelector('.u-fm-n').getBoundingClientRect().right) : 0,
         visible: b.top >= mb.top && b.bottom <= mb.bottom && t.contains(hit), brand: !!t.querySelector('.net-badge'), dot: !!t.querySelector('.u-fdot')};
     });
+    // Issue 815: Networks is one wrapped row of the networks' own marks (the tile menu's look), not rows.
+    const nets = [...menu.querySelectorAll('.u-fm-icons .u-fm-micon')].map(t => ({name: t.title, n: t.querySelector('.u-fm-n')?.textContent || '', ...box(t),
+      mark: (m => m ? box(m) : null)(t.querySelector('img, .u-fm-mmono, .u-fm-mletter')), img: !!t.querySelector('img, .u-fm-mmono'), label: t.getAttribute('aria-label')}));
+    const netRow = menu.querySelector('.u-fm-icons'), netScroll = netRow ? netRow.scrollWidth - netRow.clientWidth : 0;
     const after = getComputedStyle(menu, '::after');
-    return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-ml-tab-text').textContent, people, vw: innerWidth, vh: innerHeight,
+    return {bar: box(bar), pick: box(pick), pills, pickText: pick.querySelector('.u-ml-tab-text').textContent, people, vw: innerWidth, vh: innerHeight, nets, netScroll,
       menu: {...box(menu), radius: cs.borderTopLeftRadius, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, img: cs.backgroundImage, shadow: cs.boxShadow, transition: cs.transitionProperty, origin: cs.transformOrigin,
         scroll: [body.scrollHeight, body.clientHeight], ptr: menu.hasAttribute('data-ptr') && after.content !== 'none' ? Math.round(mb.left + menu.clientLeft + parseFloat(after.left) + parseFloat(after.width) / 2) : null, ptrTip: Math.round(mb.bottom + parseFloat(after.height) - 1),
         heads: [...menu.querySelectorAll('.u-fm-h')].map(h => ({text: h.textContent, size: getComputedStyle(h.firstChild).fontSize, weight: getComputedStyle(h.firstChild).fontWeight, line: getComputedStyle(h).borderTopWidth, h: Math.round(h.getBoundingClientRect().height)}))},
@@ -163,19 +167,22 @@ async function appMenu(browser, skin, w, h) {
       // 2. Rows, not tiles.
       assert.deepEqual(M.heads.map(h => h.text), ['Labels', 'Networks', 'Priority', 'Type'], tag + 'section heads');
       assert.ok(M.heads.every(h => h.size === '12.5px' && h.weight === '600' && h.line === '1px' && h.h >= 36), tag + 'quiet heads with a hairline ' + JSON.stringify(M.heads));
-      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups', 'Settings and more'], tag + 'every choice, All chats first, no Unread, Settings and more last (issue 646) ' + JSON.stringify(S.rows.map(t => t.name)));
+      assert.deepEqual(S.rows.map(t => t.name), ['All chats', 'Family', 'WizardOS', 'New label', 'Medium', 'Low', 'Direct', 'Groups', 'Settings and more'], tag + 'every choice, All chats first, no Unread, Settings and more last (issue 646) ' + JSON.stringify(S.rows.map(t => t.name)));
       assert.ok(S.rows.every(t => t.h === 44), tag + '44 px rows ' + JSON.stringify(S.rows.map(t => t.h)));
       assert.ok(S.rows.filter(t => !t.add).every(t => t.ic && t.ic.w === 24 && t.ic.h === 24 && t.nameSize === '14px'), tag + '24 px icon tile and 14 px name in every row');
-      assert.ok(S.rows.slice(1, 3).every(t => t.dot) && S.rows.slice(4, 10).every(t => t.brand), tag + 'label dots and network brand marks');
+      assert.ok(S.rows.slice(1, 3).every(t => t.dot), tag + 'label dots');
+      assert.deepEqual(S.nets.map(t => t.name), ['Instagram', 'LINE', 'Signal', 'Slack', 'Telegram', 'WhatsApp'], tag + 'networks as one row of marks (issue 815)');
+      assert.ok(S.nets.every(t => t.w === 40 && t.h === 40 && t.img && t.mark.w === 26 && t.mark.h === 26) && S.netScroll === 0, tag + '26 px marks in 40 px cells, wrapped ' + JSON.stringify(S.nets));
+      assert.deepEqual(S.nets.filter(t => t.n).map(t => [t.name, t.n]), [['Slack', '1'], ['Telegram', '2'], ['WhatsApp', '1']], tag + 'network counts');
       assert.ok(S.rows[3].add && S.rows[3].nameWeight === '600', tag + 'New label is an accent row');
-      assert.deepEqual(S.rows.filter(t => t.n).map(t => [t.name, t.n]), [['Family', '1'], ['WizardOS', '1'], ['Slack', '1'], ['Telegram', '2'], ['WhatsApp', '1'], ['Low', '1'], ['Direct', '3'], ['Groups', '1']], tag + 'counts ' + JSON.stringify(S.rows.map(t => [t.name, t.n])));
+      assert.deepEqual(S.rows.filter(t => t.n).map(t => [t.name, t.n]), [['Family', '1'], ['WizardOS', '1'], ['Low', '1'], ['Direct', '3'], ['Groups', '1']], tag + 'counts ' + JSON.stringify(S.rows.map(t => [t.name, t.n])));
       assert.ok(S.rows.filter(t => t.n).every(t => Math.abs(t.nRight - (M.r - 1 - 6 - 8)) <= 1), tag + 'counts right-aligned in the row');
       // 3. All chats is the one shown: accent name and a check.
       const cur = S.rows.filter(t => t.on);
       assert.deepEqual(cur.map(t => t.name), ['All chats'], tag + 'All chats is the one shown');
       assert.ok(cur[0].check && cur[0].nameWeight === '600' && cur[0].nameColor !== S.rows[1].nameColor, tag + 'the shown row is the accent one with a check');
       // 4. Every label and network without scrolling; the rest scrolls only when it does not fit.
-      assert.ok(S.rows.slice(0, 10).every(t => t.visible), tag + 'every label and network visible ' + JSON.stringify(S.rows.filter(t => !t.visible).map(t => t.name)));
+      assert.ok(S.rows.slice(0, 4).every(t => t.visible) && S.nets.length, tag + 'every label and network visible ' + JSON.stringify(S.rows.filter(t => !t.visible).map(t => t.name)));
       assert.ok(M.scroll[0] <= M.scroll[1] + 1 || M.t <= 12, tag + 'it scrolls only when it reached the top ' + JSON.stringify(M));
       if (process.env.SHELL_DIR) {
         const {v: C, file} = await appMenu(browser, skin, S.vw, S.vh);
@@ -228,7 +235,7 @@ async function appMenu(browser, skin, w, h) {
     // every label and network still shows; Priority and Type may need a scroll.
     const w = await open(browser, {w: 390, h: 730}); await tapPill(w, 'filter');
     const W = await look(w.frame); await shot(w, 'in-shell.png');
-    assert.ok(W.rows.slice(0, 10).every(t => t.visible) && W.menu.t >= 8, 'in the shell: every label and network visible ' + JSON.stringify(W.rows.filter(t => !t.visible).map(t => t.name)));
+    assert.ok(W.rows.slice(0, 4).every(t => t.visible) && W.nets.length && W.menu.t >= 8, 'in the shell: every label and network visible ' + JSON.stringify(W.rows.filter(t => !t.visible).map(t => t.name)));
     await w.ctx.close();
     // A small phone: the menu stops below the top and scrolls only then.
     const s = await open(browser, {w: 360, h: 520}); await tapPill(s, 'filter');

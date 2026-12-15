@@ -164,7 +164,7 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
     await tab('unread'); assert.deepEqual(await names(), ['David Cooper', 'Maya Lin', 'Wizard team', 'AXM production', 'Priya Shah'], 'Unread tab');
     await tab('all'); assert.equal((await names()).length, 8, 'All tab');
     await r.app.locator('.u-ml-pick').click(); await r.page.waitForTimeout(500);
-    const menu = await r.frame().evaluate(() => { const p = document.querySelector('.u-fmenu'); return {heads: [...p.querySelectorAll('.u-fm-ht')].map(h => h.textContent), rows: [...p.querySelectorAll('.u-fm-row .u-fm-nm, .u-fm-add .u-fm-nm')].map(n => n.textContent), top: Math.round(p.getBoundingClientRect().top)}; });
+    const menu = await r.frame().evaluate(() => { const p = document.querySelector('.u-fmenu'); return {heads: [...p.querySelectorAll('.u-fm-ht')].map(h => h.textContent), rows: [...p.querySelectorAll('.u-fm-row .u-fm-nm, .u-fm-add .u-fm-nm, .u-fm-micon')].map(n => n.title || n.textContent), top: Math.round(p.getBoundingClientRect().top)}; });
     assert.deepEqual(menu.heads, ['Labels', 'Networks', 'Priority', 'Type'], 'Filter: every group of issue 547 ' + JSON.stringify(menu));
     for (const want of ['All chats', 'Family', 'Work', 'New label', 'LINE', 'Signal', 'Telegram', 'WhatsApp', 'Medium', 'Low', 'Direct', 'Groups', 'Settings and more']) assert.ok(menu.rows.includes(want), 'Filter has ' + want + ' ' + JSON.stringify(menu.rows));
     assert.ok(menu.top >= 0, 'Filter list inside the screen ' + menu.top);

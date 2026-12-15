@@ -112,7 +112,7 @@ const menuInfo = r => r.frame().evaluate(() => {
   const p = document.querySelector('.u-fmenu'); if (!p) return null;
   const b = p.getBoundingClientRect(), pill = document.querySelector('.u-ml-pick, .u-ml-filter'), pb = pill.getBoundingClientRect(), bar = document.querySelector('.u-ml-tabs').getBoundingClientRect();
   const ptr = p.hasAttribute('data-ptr') ? b.left + parseFloat(getComputedStyle(p).getPropertyValue('--u-fm-ptr')) : null;
-  return {heads: [...p.querySelectorAll('.u-fm-ht')].map(h => h.textContent), rows: [...p.querySelectorAll('.u-fm-row .u-fm-nm, .u-fm-add .u-fm-nm')].map(n => n.textContent),
+  return {heads: [...p.querySelectorAll('.u-fm-ht')].map(h => h.textContent), rows: [...p.querySelectorAll('.u-fm-row .u-fm-nm, .u-fm-add .u-fm-nm, .u-fm-micon')].map(n => n.title || n.textContent),
     top: b.top, bottom: b.bottom, barTop: bar.top, ptr, pillMid: pb.left + pb.width / 2, last: [...p.querySelectorAll('.u-fm-row, .u-fm-add')].pop()?.textContent || '', scrolls: p.scrollHeight > p.clientHeight + 1 || p.querySelector('.u-fm-body').scrollHeight > p.querySelector('.u-fm-body').clientHeight + 1,
     expanded: pill.getAttribute('aria-expanded')};
 });
