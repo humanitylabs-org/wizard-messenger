@@ -1553,7 +1553,7 @@
       const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
       return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
         ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {}),
-        ...(b.dataset.tab === 'unread' && tb.hold === true && unreadHoldReady() ? {hold: true} : {})}; // issue 818
+        ...(b.dataset.tab === 'unread' && tb.hold === true && unreadHoldReady() ? {hold: true} : {})}; // issue 818 (always on)
     }) : null;
     const key = JSON.stringify(list); if (key === frameTabs.key) return; frameTabs.key = key;
     if (!tb?.set) { root.toggleAttribute('data-frame-tabs', false); return; }
@@ -3245,16 +3245,15 @@
     try { if (plan.rows.length) await call('read-all', {timestamp: plan.stamp}); toast(markAllWords(plan.count)); }
     catch (e) { flip(true); error(e); }
   }
-  // ---------- Issue 818 (Messenger's switch unread-hold, off by default): hold Unread for Mark all read ----------
+  // ---------- Issue 818 (approved, always on): hold Unread for Mark all read ----------
   // Hold the Unread tab (a finger, a right-click, or the Menu key / Shift+F10 on it) and a small menu offers Mark all
   // read, the same markAllRead() as before (every unread chat, whatever filter is on). Only picking it marks anything;
   // a hold with nothing unread is a plain tap. Where Wizard draws the tabs (WizardApp.tabs), a Wizard that reports
-  // holds (WizardApp.tabs.hold) carries it; with an older one Mark all read stays in Settings and more. Off: nothing here.
-  const unreadHoldOn = () => switchState.on['unread-hold'] === true;
+  // holds (WizardApp.tabs.hold) carries it; with an older one Mark all read stays in Settings and more.
   const markAllCount = () => markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count;
-  const unreadHoldReady = () => unreadHoldOn() && markAllCount() > 0;
+  const unreadHoldReady = () => markAllCount() > 0;
   // The hold is reachable here: Messenger's own bar, or Wizard's bar when that Wizard reports holds.
-  const unreadHoldHere = () => unreadHoldOn() && (!('frameTabs' in document.documentElement.dataset) || window.WizardApp?.tabs?.hold === true);
+  const unreadHoldHere = () => !('frameTabs' in document.documentElement.dataset) || window.WizardApp?.tabs?.hold === true;
   function unreadMenu(anchor) {
     if (!unreadHoldReady()) return;
     actionMenu(anchor, 'Unread', [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}], {flip: true});
@@ -7929,7 +7928,6 @@
   const switchState = {on: {}, paints: {}};
   switchState.paints['file-previews'] = () => paintThread();
   switchState.paints['filter-tabs'] = () => { drawList(); if (ownTabsOn()) loadOwnTabs(); }; // issue 807
-  switchState.paints['unread-hold'] = () => drawList(); // issue 818: Wizard's bar learns the Unread hold
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
@@ -8083,7 +8081,7 @@
     const top = [{label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
       {label: 'My QR codes', icon: 'qr', run: () => myCodes()}];
     // Issue 585: only while something is unread.
-    // Issue 818 (switch unread-hold): it moves to a hold on Unread wherever that hold is reachable.
+    // Issue 818 (approved, always on): it moves to a hold on Unread wherever that hold is reachable.
     const clear = markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count && !unreadHoldHere()
       ? [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}] : [];
     actionMenu(anchor, 'Inbox options', [

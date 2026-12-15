@@ -1,10 +1,10 @@
 'use strict';
-// Issue 818 (switch unread-hold) where Wizard draws Messages' tabs: the real phone shell (WIZARD_WEB_DIR = a wizard-ux
+// Issue 818 (approved, always on) where Wizard draws Messages' tabs: the real phone shell (WIZARD_WEB_DIR = a wizard-ux
 // web/ folder) with this checkout's Messenger over a stand-in Messenger API, all inside Playwright (no ports). With a
 // Wizard that reports holds (WizardApp.tabs.hold, wizard-ux PR for this issue): a hold on Wizard's Unread pill opens
 // Messenger's menu with Mark all read and does not select Unread; a tap still selects; picking it posts read-all once;
 // Mark all read left Settings and more (the Messages tile menu's last row). With an older Wizard: the hold is a tap and
-// Mark all read stays in Settings and more. SWITCH_OFF=1: the switch off, nothing changes (older behaviour asserted).
+// Mark all read stays in Settings and more.
 // Usage: WIZARD_WEB_DIR=<wizard-ux>/web PLAYWRIGHT_MODULE=<playwright> [QA_OUT=dir] node tests/unread_hold_shell_browser.cjs
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -19,13 +19,13 @@ const PEOPLE = [person('maya', 'Maya Lin', 'signal', 'Are we still on for Saturd
 const LABELS = [{ name: 'Family', chats: ['maya', 'ines'] }];
 const APP = { id: 'messenger', name: 'Messenger', url: '/messenger/', source: 'apps.json', kind: 'wizard', provides: ['messaging'], colors: ['#3f8cff', '#1b4ab8'] };
 const NOTES = { id: 'notes', name: 'Notes', url: '/notes/', source: 'apps.json', kind: 'wizard' };
-const fails = [], seen = [], readAll = [], SWITCH_ON = !process.env.SWITCH_OFF;
+const fails = [], seen = [], readAll = [];
 const ok = (cond, what, detail) => (cond ? seen : fails).push(what + (detail !== undefined ? ' ' + JSON.stringify(detail) : ''));
 const serveFile = (route, file) => fs.existsSync(file) && fs.statSync(file).isFile() ? route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) }) : route.fulfill({ status: 404, body: '' });
 async function messenger(route, rel) {
   const json = result => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
   if (rel === 'api/view/session') return json({ authenticated: true, csrf_token: 'fixture' });
-  if (rel === 'api/view/switches') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ contract: 'wizard.app-switches/1', switches: [{ id: 'unread-hold', name: 'Hold Unread to mark all read', on: SWITCH_ON, default: false, issues: [] }] }) });
+  if (rel === 'api/view/switches') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ contract: 'wizard.app-switches/1', switches: [] }) });
   if (rel === 'api/unified/read-all') { readAll.push(route.request().postDataJSON()); return json({ chats: 2 }); }
   if (rel === 'api/status') return json({ state: 'ready', account_configured: true });
   if (rel === 'api/identity') return json({ identity: { account_id: '11'.repeat(32), npub: 'npub1fixture', display_name: 'Owner' } });
@@ -72,7 +72,7 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
 
     const tabsBar = () => p.evaluate(() => [...document.querySelectorAll('.wapp-tabs button')].map(b => ({ id: b.dataset.tab, hold: 'hold' in b.dataset, text: b.textContent.trim() })));
     const st = () => frame.evaluate(() => ({ on: document.querySelector('#u-ml-tabs .u-ml-tab.on')?.dataset.tab, menu: [...document.querySelectorAll('#u-overlay [role=menuitem]')].map(b => b.textContent.trim()), unread: [...document.querySelectorAll('#unified-inbox .u-ml-row')].filter(r => r.querySelector('.u-unread,.u-count,.u-badge')).length }));
-    const supports = await frame.evaluate(() => window.WizardApp?.tabs?.hold === true), want = supports && SWITCH_ON;
+    const supports = await frame.evaluate(() => window.WizardApp?.tabs?.hold === true), want = supports;
     const cdp = await ctx.newCDPSession(p);
     const holdPill = async () => { const box = await p.locator('.wapp-tabs button[data-tab=unread]').boundingBox(), pt = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await nap(800); const mid = await st();
@@ -81,7 +81,7 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
       const m = (await st()).menu; await p.mouse.click(W / 2, 120); await nap(700); return m; };
     const bar = await tabsBar();
     ok(bar.some(t => t.id === 'unread'), 'Wizard draws Unread', bar);
-    ok(bar.find(t => t.id === 'unread')?.hold === want, 'Unread asks for a hold only with the switch on and a Wizard that reports holds', { bar, supports });
+    ok(bar.find(t => t.id === 'unread')?.hold === want, 'Unread asks for a hold only with a Wizard that reports holds', { bar, supports });
     ok(!bar.some(t => t.id !== 'unread' && t.hold), 'no other tab holds', bar);
     const s0 = await st();
     const more = want ? await moreMenu() : null; // (asked again below with nothing unread)
@@ -112,6 +112,6 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
   ok(!errs.length, 'no page errors', errs.slice(0, 3));
   for (const s of seen) console.log('ok  ' + s);
   for (const f of fails) console.log('NOT ' + f);
-  console.log(fails.length ? 'unread hold in the shell: broken' : 'unread hold in the shell: ok (' + (SWITCH_ON ? 'switch on' : 'switch off') + ')');
+  console.log(fails.length ? 'unread hold in the shell: broken' : 'unread hold in the shell: ok');
   process.exit(fails.length ? 1 : 0);
 })();
