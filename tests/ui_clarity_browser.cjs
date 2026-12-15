@@ -121,9 +121,10 @@ const providers = [
     // Filters (issue 711: the Messages list at every size): All · Unread · Filter ▴ on the bar; Filter holds one row per
     // platform with its icon (Wizard last), Medium / Low, and Direct / Groups / labels. One filter at a time.
     assert.deepEqual(await page.locator('#u-ml-tabs .u-ml-tab-text').allTextContents(), ['All', 'Unread', 'Filter']);
-    const fmRow = name => page.locator('.u-fmenu .u-fm-row', {has: page.locator('.u-fm-nm', {hasText: new RegExp('^' + name + '$')})});
+    const fmRow = name => page.locator('.u-fmenu .u-fm-row', {has: page.locator('.u-fm-nm', {hasText: new RegExp('^' + name + '$')})}).or(page.locator(`.u-fmenu .u-fm-micon[title="${name}"]`));
     await page.locator(ML.filter).click(); await page.locator('.u-fmenu').waitFor();
-    const nets = await page.locator('.u-fmenu .u-fm-row').evaluateAll(els => els.filter(e => e.querySelector('.net-badge')).map(e => [e.querySelector('.u-fm-nm').textContent, !!e.querySelector('svg.brand-icon path')]));
+    // (issue 815: Networks is one row of the networks' own marks, as Wizard's tile menu draws them)
+    const nets = await page.locator('.u-fmenu .u-fm-micon').evaluateAll(els => els.map(e => [e.title, !!e.querySelector('img[src^="data:image/svg"], .u-fm-mmono')]));
     const order = nets.map(c => c[0]);
     for (const n of ['WhatsApp', 'Telegram', 'LINE', 'Slack', 'Instagram', 'Wizard']) { // the networks that have chats
       const c = nets.find(x => x[0] === n); assert.ok(c, 'Filter row ' + n + ' in ' + order); assert.equal(c[1], true, n + ' row shows its icon');

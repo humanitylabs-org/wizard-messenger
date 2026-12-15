@@ -44,7 +44,7 @@ const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
     assert.deepEqual(await tabs(a.page), ['All', 'Unread', 'Filter', '+']);
     // Filter ▴ > WhatsApp, then +: a "WhatsApp" tab.
     await a.page.locator('.u-ml-pick').click(); await a.page.waitForTimeout(300);
-    await a.page.locator('.u-fmenu .u-fm-row', {hasText: 'WhatsApp'}).click(); await a.page.waitForTimeout(300);
+    await a.page.locator('.u-fmenu .u-fm-micon[title="WhatsApp"]').click(); await a.page.waitForTimeout(300);
     await a.page.mouse.click(200, 100); await a.page.waitForTimeout(700); // (an outside tap's click is eaten for 400 ms)
     await a.page.locator('.u-ml-add').click(); await a.page.waitForTimeout(800);
     assert.deepEqual(await tabs(a.page), ['All', 'Unread', 'WhatsApp', 'Filter', '+']);

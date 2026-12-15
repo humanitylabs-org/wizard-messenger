@@ -932,6 +932,24 @@
     if (opt.more) { items.push({id: 'more', label: opt.more, icon: 'settings', group: 'More', on: false}); picks.more = {kind: 'more', value: ''}; }
     return {items, picks};
   }
+  // Issue 815: whether a mark's own colour (#rrggbb) would vanish on the menu's skin, as Wizard's tile menu judges it
+  // (wizard-ux issue 2874, app-appspanel.js apFaint): its contrast with a dark (or, on a light skin, a light) panel is
+  // under 1.5 (WCAG relative luminance). No colour: never.
+  function markFaint(tint, light) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(tint || ''); if (!m) return false;
+    const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    const L = 0.2126 * r + 0.7152 * g + 0.0722 * b, bg = light ? 0.9 : 0.01;
+    return (Math.max(L, bg) + 0.05) / (Math.min(L, bg) + 0.05) < 1.5;
+  }
+  // Issue 815: one icon-row cell as Wizard's tile menu draws a toggle item (wizard-ux issue 2860/2874 .ap-micon): the
+  // network's own mark ('img'), a skin-coloured mask of it when its colour would vanish ('mono'), or its first letter
+  // when it has no mark ('letter'); ring when on, dimmed while another is on; the label as its name and tooltip.
+  function netCellLook(x, some, light) {
+    const mark = !x.img ? 'letter' : markFaint(x.tint, light) ? 'mono' : 'img';
+    const count = x.count > 0 ? (x.count > 99 ? '99+' : String(x.count)) : '';
+    return {mark, letter: [...(x.label || '')][0] || '', state: x.on ? 'on' : some ? 'dim' : '', count,
+      label: x.label + (count ? ', ' + count + ' unread' : '') + (x.on ? '. Tap again to turn it off' : '')};
+  }
   // The name a set of networks shows (issue 2860): one network's name, two joined, or how many.
   function netChoiceName(nets, name) {
     const on = netSet(nets);
@@ -1162,7 +1180,7 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2353,17 +2371,22 @@
   // back here and is applied as this app's own Filter menu applies it (from a chat: back to the list, showing it).
   // Messenger stays the source of truth: the list goes again whenever it or the chosen filter changes. The switch off,
   // or an older Wizard: Wizard keeps its app menu, and nothing changes here (Filter ▴ stays either way).
-  const frameMenu = {key: null, picks: {}};
-  function syncFrameMenu(all) {
-    const menu = window.WizardApp?.menu; if (!menu?.set) return;
+  // The Filter list's items as both filter menus show them (Wizard's Messages tile and this app's own Filter ▴, issue
+  // 815: one source, so the desktop's Filter ▴ draws the same Networks row as the phone's tile menu).
+  function filterMenuNow(all) {
     const lists = barLists(all), n = filterCounts(all), C = window.MessengerConnectors;
-    const {items, picks} = filterMenuItems(otherChoice(s.seg, filterState), {
+    return filterMenuItems(otherChoice(s.seg, filterState), {
       unread: all.filter(pings).length,
       labels: lists.labels.map(l => ({value: l, label: l, count: n({kind: 'label', value: l})})),
       nets: lists.nets.map(v => ({value: v, label: choiceName({kind: 'net', value: v}), count: n({kind: 'net', value: v})})),
       priority: PRIORITY_CHOICES.map(([v, t]) => ({value: v, label: t, count: n({kind: 'priority', value: v})})),
       types: TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => ({value: v, label: t, count: n({kind: 'type', value: v})})),
     }, {nets: netSet(filterState.net), img: C?.badgeImage, tint: C?.badgeTint, more: 'Settings and more'});
+  }
+  const frameMenu = {key: null, picks: {}};
+  function syncFrameMenu(all) {
+    const menu = window.WizardApp?.menu; if (!menu?.set) return;
+    const {items, picks} = filterMenuNow(all);
     // (wizard-ux issue 2923: what is on, for the tile's "Messages · Unread ▾"; an older Wizard ignores it)
     const label = menuTileLabel(otherChoice(s.seg, filterState), filterState.net || '', {choice: choiceName, net: netName});
     const key = JSON.stringify([items, label]); if (key === frameMenu.key) return; frameMenu.key = key; frameMenu.picks = picks;
@@ -2660,7 +2683,26 @@
     add.append(icon('plus'), node('span', 'u-fm-nm', 'New label'));
     const n = filterCounts(all), count = ch => { const k = n(ch); return k ? (k > 99 ? '99+' : String(k)) : ''; };
     section('Labels', [...lists.labels.map(l => { const ch = {kind: 'label', value: l}; return row(ch, l, choiceMark(ch, lists.tones), count(ch)); }), ...(build ? [] : [add])]);
-    section('Networks', lists.nets.map(v => { const ch = {kind: 'net', value: v}; return row(ch, choiceName(ch), choiceMark(ch, lists.tones), count(ch)); }));
+    // Issue 815: Networks is the tile menu's row (wizard-ux issue 2860/2874), from the same items: the networks' own
+    // marks wrapped in 40 px cells, a tap toggles one and the menu stays up.
+    const menuNow = filterMenuNow(all), netItems = menuNow.items.filter(x => x.toggle), light = document.documentElement.dataset.colorScheme === 'light';
+    if (netItems.length) {
+      const some = netItems.some(x => x.on), h = node('div', 'u-fm-h'), g = node('div', 'u-fm-icons');
+      h.setAttribute('role', 'presentation'); h.append(node('span', 'u-fm-ht', 'Networks'));
+      g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Networks');
+      netItems.forEach(x => {
+        const v = menuNow.picks[x.id].value, look = netCellLook(x, some, light), b = button('', () => tap({kind: 'net', value: v}, x.on), 'u-fm-micon' + (look.state ? ' ' + look.state : ''));
+        b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-checked', String(x.on)); b.setAttribute('aria-label', look.label); b.title = x.label; b.dataset.network = v;
+        let m;
+        if (look.mark === 'img') { m = document.createElement('img'); m.src = x.img; m.alt = ''; }
+        else if (look.mark === 'mono') { m = node('span', 'u-fm-mmono'); m.style.setProperty('--u-fm-mask', 'url("' + x.img + '")'); }
+        else m = node('span', 'u-fm-mletter', look.letter);
+        m.setAttribute('aria-hidden', 'true'); b.append(m);
+        if (look.count) { const badge = node('b', 'u-fm-n', look.count); badge.setAttribute('aria-hidden', 'true'); b.append(badge); }
+        g.append(b);
+      });
+      body.append(h, g);
+    }
     section('Priority', PRIORITY_CHOICES.map(([v, t]) => { const ch = {kind: 'priority', value: v}; return row(ch, t, choiceMark(ch), count(ch)); }));
     section('Type', TYPE_CHOICES.filter(x => x[0] !== 'merged' || lists.merged).map(([v, t]) => { const ch = {kind: 'type', value: v}; return row(ch, t, choiceMark(ch), count(ch)); }));
     // Issue 640: the Messages list's top bar holds only Search, so Settings and the list's other options (My QR codes,
@@ -2694,7 +2736,7 @@
     const op = panel.offsetParent, ob = op ? op.getBoundingClientRect() : {left: 0}, pw = panel.clientWidth;
     const x = pb.left + pb.width / 2 - ob.left - (op?.clientLeft || 0) - panel.offsetLeft - (panel.clientLeft || 0);
     if (pw && x >= 0 && x <= pw) { panel.style.setProperty('--u-fm-ptr', Math.round(Math.min(pw - 24, Math.max(24, x)) * 10) / 10 + 'px'); panel.dataset.ptr = ''; }
-    const chosen = body.querySelector('.u-fm-row.on'); chosen?.scrollIntoView?.({block: 'nearest'});
+    const chosen = body.querySelector('.u-fm-row.on, .u-fm-micon.on'); chosen?.scrollIntoView?.({block: 'nearest'});
     requestAnimationFrame(() => { layer.classList.add('open'); panel.classList.add('open'); });
     // Focus goes to the panel itself (no ring on a row the finger never touched, as the app menu); Tab reaches the rows.
     panel.tabIndex = -1; panel.focus({preventScroll: true}); hold();
