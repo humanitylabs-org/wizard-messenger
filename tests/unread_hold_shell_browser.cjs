@@ -98,6 +98,7 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
       const bar2 = await tabsBar(); ok(bar2.find(t => t.id === 'unread')?.hold === false && /Unread\s*0/.test(bar2.find(t => t.id === 'unread')?.text || ''), 'nothing left to clear: Unread 0, no hold', bar2);
     } else {
       ok(mid.menu.length === 0 && after.on === 'unread', 'the hold is a plain tap (selects Unread, no menu)', { mid, after });
+      if (out) { fs.mkdirSync(out, { recursive: true }); await p.screenshot({ path: path.join(out, 'shell-unread-hold-off.png') }); }
       ok(readAll.length === 0, 'nothing marked');
     }
     if (!want) { const m2 = await moreMenu(); ok(m2.includes('Settings') && m2.includes('Mark all read') === (readAll.length === 0), 'Mark all read stays in Settings and more', m2); }
