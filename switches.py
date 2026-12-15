@@ -76,6 +76,13 @@ SWITCHES = (
                     'every device shows them.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#807']},
+    # Issue 812: Copy image in a photo message's menu (static/unified.js copyImage).
+    {'id': 'copy-image', 'name': 'Copy image',
+     'description': 'Hold a photo (or right-click it) and the menu offers Copy image next to Save: the picture goes to '
+                    'your clipboard, ready to paste into another chat, a document or Wizard\'s Chats. In an album it '
+                    'copies the photo you held.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#812']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}

@@ -5158,6 +5158,8 @@
   }
   function gestures(row, b, m) {
     bubbleMessages.set(b, m); selMenu.bind();
+    // Issue 812: the photo of an album the finger (or mouse) is on, so Copy image copies that one.
+    b.addEventListener('pointerdown', e => { heldPhoto.set(b, e.target?.closest?.('.u-media')?.message || null); }, {capture: true, passive: true});
     messageGestures(row, b, {selection: () => view.selection, id: m.id, album: !!m.album, menu: o => menu(m, b, o), reply: () => startReply(m),
       rowTap: !m.outgoing, holdText: () => true}); // issue 591: on for everyone
   }
@@ -5189,6 +5191,9 @@
     if (!m.deleted) item('Forward to Wizard', 'forward', () => view.selection.forward([m.id]));
     if (!m.deleted) item('Reply', 'reply', () => startReply(m));
     if (m.original && !m.deleted) item('Copy', 'copy', () => navigator.clipboard?.writeText(unwrapLinks(shown[m.id] === 'translated' && (deviceText(m) || m.translated) || m.original, true))?.then(() => toast('Copied')).catch(() => toast('Copy is not available here')));
+    // Issue 812 (switch copy-image): a photo message offers Copy image right where Copy sits for text.
+    const photo = copyImageOn() && !m.deleted ? copyPhotoOf(m, heldPhoto.get(b)) : null;
+    if (photo) item('Copy image', 'copy', () => copyImage(photo));
     if (m.media && !m.deleted) item(m.photos?.length > 1 ? 'Save photos' : 'Save', 'download', () => { if (m.msgtype === 'm.file' && !m.photos) return saveFile(m); saveMedia(m); });
     if (m.outgoing && telegram && m.msgtype === 'm.text' && !m.deleted) item('Edit', 'compose', () => startEdit(m));
     if (opts.selectText && m.original && !m.deleted) item('Select text', 'textsel', opts.selectText);
@@ -5290,6 +5295,57 @@
       const failed = all.find(r => r.status === 'rejected');
       toast(failed ? sayError(failed.reason, 'Could not save that') : 'Saved');
     });
+  }
+  // ---------- Issue 812 (Messenger's switch copy-image, off by default): Copy image on photo messages ----------
+  // The picture goes to the clipboard as a PNG (the one image type every clipboard takes), so it pastes into another
+  // chat, a doc or Wizard's Chats. clipboard.write starts inside the tap (Safari allows it only there) and is handed the
+  // picture still being read. The original first; one this browser can't draw (HEIC) or too big for a canvas falls back
+  // to the screen copy, then the thumbnail. An album copies the photo that was held (else its first). Videos, stickers
+  // and files have no Copy image (Save stays).
+  const copyImageOn = () => switchState.on['copy-image'] === true;
+  const heldPhoto = new WeakMap();
+  function copyPhotoOf(m, held) {
+    const ok = x => !!x && !x.deleted && x.msgtype === 'm.image' && !!(x.media || x.local);
+    const all = (m.photos || [m]).filter(ok);
+    return all.find(x => held && x.id === held.id) || all[0] || null;
+  }
+  const PNG_MAX_PIXELS = 16e6; // iPhone Safari's canvas limit
+  function toPNG(blob) {
+    return new Promise(resolve => {
+      const src = URL.createObjectURL(blob), img = new Image(), done = out => { URL.revokeObjectURL(src); resolve(out || null); };
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, Math.sqrt(PNG_MAX_PIXELS / Math.max(1, w * h)));
+          const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob(done, 'image/png');
+        } catch { done(null); }
+      };
+      img.onerror = () => done(null);
+      img.src = src;
+    });
+  }
+  function copyImage(photo) {
+    const clip = navigator.clipboard;
+    if (typeof ClipboardItem !== 'function' || typeof clip?.write !== 'function') return toast('Copy is not available here');
+    const stages = photoStages(photo, true, mediaURL);
+    const urls = [...new Set([stages.full, stages.sharp, stages.first].filter(Boolean))];
+    let unread = false;
+    const png = (async () => {
+      for (const url of urls) {
+        try {
+          const r = await fetch(url, {credentials: 'same-origin'});
+          if (!r.ok) continue;
+          const blob = await r.blob(), out = blob.type === 'image/png' ? blob : await toPNG(blob);
+          if (out) return out;
+        } catch { /* the next copy */ }
+      }
+      unread = true; throw new Error('Could not copy that photo');
+    })();
+    let wrote;
+    try { wrote = clip.write([new ClipboardItem({'image/png': png})]); } catch (e) { wrote = Promise.reject(e); }
+    Promise.resolve(wrote).then(() => toast('Image copied'), () => toast(unread ? 'Could not copy that photo. Try again.' : 'Copy is not available here'));
+    png.catch(() => {});
   }
   // Issue 713: a tapped file opens in Wizard's viewer when it shows files, else it downloads (saveFile) as before.
   function openFile(m) {
