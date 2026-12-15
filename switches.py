@@ -83,6 +83,14 @@ SWITCHES = (
                     'copies the photo you held.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#812']},
+    # Issue 818: hold Unread for Mark all read (static/unified.js unreadMenu). Reason: preference, it moves where Mark
+    # all read shows up (out of Settings and more).
+    {'id': 'unread-hold', 'name': 'Hold Unread to mark all read',
+     'description': 'Hold the Unread tab (or right-click it) and a small menu offers Mark all read: every unread chat '
+                    'is marked read, whichever filter is on. A tap still just shows Unread, and nothing is marked '
+                    'until you pick it. Mark all read then leaves Settings and more.',
+     'default': False, 'reason': 'preference',
+     'issues': ['humanitylabs-org/wizard-messenger#818']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
@@ -198,6 +206,8 @@ class SwitchStore:
                      'on': values.get(s['id'], s['default']), 'default': s['default'], 'issues': list(s['issues']),
                      'tried': feedback.get(s['id'], {}).get('tried') is True,
                      'vote': feedback.get(s['id'], {}).get('vote')}
+            if s.get('reason'):  # issue 818 (wizard-os DECISIONS no. 119): why the switch exists
+                entry['reason'] = s['reason']
             if s.get('cloud'):
                 entry['cloud'] = dict(s['cloud'])
                 if entry['on']:
