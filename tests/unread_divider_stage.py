@@ -124,6 +124,28 @@ ts = run(noor, '!noor', 140, [(NOOR if i % 2 else None, line(i)) for i in range(
 read_upto(noor, ts[-1])
 run(noor, '!noor', 110, [(NOOR, line(i + 1)) for i in range(20)])
 
+# Issue 818: a message arriving later. A test writes <dir>/incoming.json {"chat": "<key above>", "text": "..."}; the
+# stage feeds it through the real ingest path (as the chat's other person, now) and removes the file.
+def incoming_watch():
+    import threading
+    def loop():
+        path = os.path.join(OUT, 'incoming.json')
+        while True:
+            time.sleep(0.3)
+            try:
+                ask = json.load(open(path))
+            except (OSError, ValueError):
+                continue
+            os.remove(path)
+            room = {'lena': '!lena', 'bram': '!bram', 'cora': '!cora', 'dan': '!dan', 'family': '!family', 'noor': '!noor'}[ask['chat']]
+            ident = {'lena': lena, 'bram': bram, 'cora': cora, 'dan': dan, 'family': fam, 'noor': noor}[ask['chat']]
+            sender = next(iter(metas[room]['names']))
+            inbox.ingest(ident, metas[room], {'event_id': '$in-%d' % time.time_ns(), 'type': 'm.room.message', 'origin_server_ts': int(time.time() * 1000),
+                                              'sender': sender, 'content': {'msgtype': 'm.text', 'body': ask['text']}})
+    threading.Thread(target=loop, daemon=True).start()
+
+
+incoming_watch()
 token, session = server.auth.create()
 state.update({'port': port, 'origin': origin, 'cookie': token, 'data': tmp})
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(state))

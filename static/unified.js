@@ -1552,12 +1552,17 @@
     const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
       const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
       return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
-        ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {})};
+        ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {}),
+        ...(b.dataset.tab === 'unread' && tb.hold === true && unreadHoldReady() ? {hold: true} : {})}; // issue 818
     }) : null;
     const key = JSON.stringify(list); if (key === frameTabs.key) return; frameTabs.key = key;
     if (!tb?.set) { root.toggleAttribute('data-frame-tabs', false); return; }
     const gen = ++frameTabs.gen;
-    let pending; try { pending = Promise.resolve(tb.set(list, ({id} = {}) => { const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
+    let pending; try { pending = Promise.resolve(tb.set(list, ({id, hold} = {}) => {
+      // Issue 818: a hold is never a tap. Wizard's bar lies over Messenger's own (kept in place, unseen), so the menu
+      // opens above that one's Unread, right above the pill that was held.
+      if (hold) { if (id === 'unread') unreadMenu($('u-ml-tabs')?.querySelector('.u-ml-tab[data-tab=unread]') || $('messenger')); return; }
+      const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
     pending.then(ok => ok === true, () => false).then(ok => { if (gen === frameTabs.gen) root.toggleAttribute('data-frame-tabs', !!list && ok); });
   }
   // The frame comes and goes with Wizard's switch (a new Appearance context): the header and the tabs follow at once.
@@ -2337,6 +2342,7 @@
       }
       const b = button('', () => pickChoice(c.kind, c.value), 'u-ml-tab'); b.dataset.tab = id; b.setAttribute('aria-pressed', 'false');
       b.append(node('span', 'u-ml-tab-text', text)); if (id === 'unread') { const n = node('span', 'u-ml-tab-n'); n.hidden = true; b.append(n); }
+      if (id === 'unread') holdToMenu(b, () => unreadMenu(b), {when: () => unreadHoldReady(), keys: true}); // issue 818
       tabs.append(b);
     }
     dock.append(tabs); // (issue 655, approved, always on: New message lives in the top bar, not here)
@@ -2993,18 +2999,23 @@
   let fingerInput = false;
   document.addEventListener('pointerdown', e => { fingerInput = e.pointerType === 'touch' || e.pointerType === 'pen'; }, true);
   document.addEventListener('keydown', () => { fingerInput = false; }, true);
-  function holdToMenu(el, open) {
+  // opts.when (issue 818): the hold only counts while it answers true; otherwise the element is left exactly as it was
+  // (a hold is a plain tap, the browser's own right-click menu). opts.keys: the Menu key or Shift+F10 opens it too.
+  function holdToMenu(el, open, opts = {}) {
     let timer = null, x0 = 0, y0 = 0;
     const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    const live = () => !opts.when || opts.when();
     // Mouse uses right-click only: a mouse press whose release never arrives (the first click into a Wizard window)
     // must not count as a long-press.
     el.addEventListener('pointerdown', e => { if (e.button > 0 || e.pointerType === 'mouse') return; delete el.dataset.held; x0 = e.clientX; y0 = e.clientY; cancel();
-      timer = setTimeout(() => { timer = null; el.dataset.held = '1'; navigator.vibrate?.(10); swallowRelease(); open(); }, 450); });
-    el.addEventListener('selectstart', e => e.preventDefault());
+      if (!live()) return;
+      timer = setTimeout(() => { timer = null; if (!live()) return; el.dataset.held = '1'; navigator.vibrate?.(10); swallowRelease(); open(); }, 450); });
+    el.addEventListener('selectstart', e => { if (live()) e.preventDefault(); });
     el.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); });
     el.addEventListener('pointerup', cancel); el.addEventListener('pointercancel', cancel); el.addEventListener('pointerleave', cancel);
     // Android fires contextmenu during a touch long-press too: the timer has already opened the menu then.
-    el.addEventListener('contextmenu', e => { e.preventDefault(); if (el.dataset.held) return; cancel(); open(); });
+    el.addEventListener('contextmenu', e => { if (!live()) return; e.preventDefault(); if (el.dataset.held) return; cancel(); open(); });
+    if (opts.keys) el.addEventListener('keydown', e => { if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) || !live()) return; e.preventDefault(); e.stopPropagation(); open(); });
   }
   // One small action menu under a held row; used by Chats/Groups rows here and the Messenger tab's rows (app.js).
   // A tap anywhere outside an open menu closes it (no Back needed); the tap is consumed so it never lands on the chat beneath.
@@ -3233,6 +3244,20 @@
     for (const n of plan.natives) { try { n.setRead(); } catch { /* the private engine keeps its own mark */ } }
     try { if (plan.rows.length) await call('read-all', {timestamp: plan.stamp}); toast(markAllWords(plan.count)); }
     catch (e) { flip(true); error(e); }
+  }
+  // ---------- Issue 818 (Messenger's switch unread-hold, off by default): hold Unread for Mark all read ----------
+  // Hold the Unread tab (a finger, a right-click, or the Menu key / Shift+F10 on it) and a small menu offers Mark all
+  // read, the same markAllRead() as before (every unread chat, whatever filter is on). Only picking it marks anything;
+  // a hold with nothing unread is a plain tap. Where Wizard draws the tabs (WizardApp.tabs), a Wizard that reports
+  // holds (WizardApp.tabs.hold) carries it; with an older one Mark all read stays in Settings and more. Off: nothing here.
+  const unreadHoldOn = () => switchState.on['unread-hold'] === true;
+  const markAllCount = () => markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count;
+  const unreadHoldReady = () => unreadHoldOn() && markAllCount() > 0;
+  // The hold is reachable here: Messenger's own bar, or Wizard's bar when that Wizard reports holds.
+  const unreadHoldHere = () => unreadHoldOn() && (!('frameTabs' in document.documentElement.dataset) || window.WizardApp?.tabs?.hold === true);
+  function unreadMenu(anchor) {
+    if (!unreadHoldReady()) return;
+    actionMenu(anchor, 'Unread', [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}], {flip: true});
   }
   // The row leaves the list in place (no extra screen); hold it again in the other folder to move it back.
   async function setPriority(p, level) {
@@ -7904,6 +7929,7 @@
   const switchState = {on: {}, paints: {}};
   switchState.paints['file-previews'] = () => paintThread();
   switchState.paints['filter-tabs'] = () => { drawList(); if (ownTabsOn()) loadOwnTabs(); }; // issue 807
+  switchState.paints['unread-hold'] = () => drawList(); // issue 818: Wizard's bar learns the Unread hold
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
@@ -8057,7 +8083,8 @@
     const top = [{label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
       {label: 'My QR codes', icon: 'qr', run: () => myCodes()}];
     // Issue 585: only while something is unread.
-    const clear = markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count
+    // Issue 818 (switch unread-hold): it moves to a hold on Unread wherever that hold is reachable.
+    const clear = markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count && !unreadHoldHere()
       ? [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}] : [];
     actionMenu(anchor, 'Inbox options', [
       ...clear,
