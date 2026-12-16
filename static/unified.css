@@ -1395,6 +1395,25 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-ss .u-ss-level[aria-checked=true] .u-ss-nm { color: var(--wz-accent, var(--accent)); font-weight: 600; }
 .u-ss .u-ss-note { margin: 0; padding: .125rem .5rem .375rem; color: var(--ss-ink-3); font-size: .78125rem; line-height: 1.4; }
 .u-ss .u-ss-note[hidden] { display: none; }
+/* Issue 823: the chat's Labels picker and Manage labels are Settings sheets too (unified.js labelsSheet, manageLabels).
+ * Their label rows, notes and New label box take the Settings row rhythm: 44 px rows, .5rem side inset, flat rows with
+ * the press tint, 14 px names, quiet notes. Labels' own inputs, Rename/Delete and confirmations stay. */
+.u-ss :is(.u-labels-sheet, .u-manage-labels) .u-ss-body { padding-top: .125rem; }
+.u-ss .u-labels-chat:not(#_) { margin: 0; padding: .25rem .5rem 0; font-size: .875rem; color: var(--ss-ink); }
+.u-ss .u-ss-body > .helper:not(#_), .u-ss .u-labels-help:not(#_) { margin: 0; padding: .125rem .5rem .375rem; color: var(--ss-ink-3); font-size: .78125rem; line-height: 1.4; }
+.u-ss .u-label-list:not(#_) { gap: 0; margin: 0 0 .25rem; }
+.u-ss .u-label-list .u-label-none:not(#_) { padding: .25rem .5rem; }
+.u-ss .u-label-row:not(#_) { gap: .625rem; min-height: 2.75rem; padding: .375rem .5rem; border-radius: .625rem; background: none; color: var(--ss-ink); font-family: var(--wz-font-ui, inherit); font-size: .875rem; }
+.u-ss .u-label-row:not(#_):active { background: var(--ss-hover); }
+.u-ss .u-label-row.on:not(#_) { box-shadow: none; }
+.u-ss .u-label-row .u-check:not(#_) { flex-basis: 1.375rem; width: 1.375rem; height: 1.375rem; border-radius: .4375rem; }
+.u-ss .u-label-manage:not(#_) { gap: .5rem; min-height: 2.75rem; padding: .25rem .25rem .25rem .5rem; border-radius: .625rem; background: none; color: var(--ss-ink); font-family: var(--wz-font-ui, inherit); font-size: .875rem; }
+.u-ss .u-label-manage small { color: var(--ss-ink-3); font-size: .75rem; }
+.u-ss .u-ss-body > .u-label-new:not(#_), .u-ss .u-labels > .u-label-new:not(#_) { margin: .25rem 0 .5rem; padding: 0 .5rem; }
+.u-ss .u-label-new input:not(#_) { min-height: 2.75rem; border-radius: .625rem; background: var(--ss-hover); color: var(--ss-ink); font-size: .9375rem; }
+.u-ss .u-label-new button:not(#_), .u-ss .u-label-act:not(#_) { min-height: 2.75rem; border-radius: .625rem; font-size: .875rem; }
+.u-ss .u-label-act:not(#_):not(.danger) { background: var(--ss-hover); color: var(--ss-ink); }
+.u-ss .u-labels-manage:not(#_) { display: block; width: calc(100% - 1rem); min-height: 2.75rem; margin: .25rem .5rem .5rem; border-radius: .625rem; font-size: .875rem; }
 .u-ss .u-more-agent-drafts-pick .u-view-choice { flex: 0 0 auto; grid-template-columns: repeat(2, auto); gap: .125rem; padding: .125rem; border-radius: .625rem; background: var(--ss-hover); }
 .u-ss .u-more-agent-drafts-pick .u-view-btn { min-height: 2.25rem; padding: 0 .625rem; border-radius: .5rem; font-size: .8125rem; white-space: nowrap; }
 .u-ss .u-more-agent-drafts-pick:not(#_) { flex-wrap: wrap; gap: .375rem .625rem; min-height: 2.75rem; padding: .375rem .5rem; font-family: var(--wz-font-ui, inherit); font-size: .875rem; }

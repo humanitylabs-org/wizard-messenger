@@ -108,7 +108,7 @@ const SKINS = {
     const pickLabel = async name => { await openFilters(); await page.locator('.u-fmenu').getByRole('menuitemradio', {name}).click(); };
     await openFilters();
     assert.equal(await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'WizardOS'}).count(), 1, 'empty WizardOS is listed in Filters > Labels');
-    await tall(page.locator('.u-fmenu button'), 'filter menu item');
+    await tall(page.locator('.u-fmenu button:not(.u-fm-micon)'), 'filter menu item'); // network cells are 40 px icons (815)
     await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'WizardOS'}).click();
     assert.equal(await page.locator('.u-person').count(), 0, 'empty label shows no chats');
     const empty = await page.locator('.u-empty').innerText();

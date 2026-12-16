@@ -7595,14 +7595,17 @@
     loadLabelCatalog(true).then(() => { if (box.isConnected) paint(); });
     return box;
   }
-  // The row and thread menus' Labels: the same picker on its own small sheet.
+  // The row and thread menus' Labels: the same picker on its own small sheet. Issue 823: drawn as the Settings sheet
+  // (ssSheet: pinned title and X, one bounded body that scrolls on its own, swipe down to close), not the old overlay
+  // whose whole panel scrolled, so a long list on a phone keeps its title, X and New label reachable.
   function labelsSheet(p) {
-    const sheet = overlay('Labels'); sheet.append(node('p', 'u-labels-chat', p.display_name), labelPicker(p));
-    sheet.append(button('Manage labels', () => manageLabels(p), 'secondary wide'));
+    const body = ssSheet('Labels'); body.parentNode.classList.add('u-labels-sheet');
+    body.append(node('p', 'u-labels-chat', p.display_name), labelPicker(p), button('Manage labels', () => manageLabels(p), 'secondary wide u-labels-manage'));
   }
-  // Create, rename and delete labels. Deleting a label never touches the chats in it.
+  // Create, rename and delete labels. Deleting a label never touches the chats in it. Opened from a chat's Labels
+  // picker it carries the Settings sheet's Back, which returns to that picker (back()).
   function manageLabels(from = null) {
-    const sheet = overlay('Manage labels'); view.manageFrom = from; sheet.classList.add('u-manage-labels');
+    const sheet = ssSheet('Manage labels', !!from); view.manageFrom = from; sheet.parentNode.classList.add('u-manage-labels');
     sheet.append(node('p', 'helper', 'Labels are your own groups of chats, such as WizardOS. Add a chat to one from its info sheet or by holding it in the list. Deleting a label never deletes the chats.'));
     const list = node('div', 'u-label-list');
     const form = node('form', 'u-label-new'); const input = node('input'); input.placeholder = 'New label, e.g. WizardOS'; input.maxLength = 64; input.setAttribute('aria-label', 'New label name');
