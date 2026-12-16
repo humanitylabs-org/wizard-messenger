@@ -4986,7 +4986,7 @@ class UnifiedInbox:
         message = self.store.message(message_id)
         message = self.store.message(message.get('source_event') or message_id)
         if message['network'] == 'messenger':
-            # Issue 846: a Wizard chat takes any emoji, one per person (Marmot's React replaces, Unreact takes it back).
+            # Issue 846: a Wizard chat takes any emoji, one per person (react_marmot takes mine back before a new one).
             return {'reactions': True, 'allowed': None, 'custom': False, 'count': 1, 'limit': 1, 'network': self.network_label(message['network'])}
         if message['network'] not in MATRIX_NETWORKS:
             return {'reactions': False, 'allowed': [], 'custom': False, 'count': 0, 'limit': 0, 'network': self.network_label(message['network'])}
@@ -5035,15 +5035,19 @@ class UnifiedInbox:
         return {'message': self.row(message_id)}
 
     def react_marmot(self, message, key, payload):
-        """Issue 846: react in a Wizard chat through its engine. One reaction per person: the same emoji again (or
-        remove) takes mine back, another one replaces it."""
+        """Issue 846: react in a Wizard chat through its engine. One reaction per person, as on Telegram/WhatsApp: the
+        same emoji again (or remove) takes mine back, another one replaces it."""
         message_id, group = message['id'], message['address']
         target = message_id.split(':', 1)[1].split('#', 1)[0]
         with self.store.db() as db:
             mine = [r[0] for r in db.execute('SELECT key FROM reaction WHERE message_id=? AND outgoing=1', (message_id,))]
         removing = payload.get('remove') is True or key in mine
-        # As the Wizard chat screen does (static/app.js reactTo): React replaces my reaction, Unreact takes it back.
-        self.engine.react(group, {'message_id': target, 'remove': True} if removing else {'message_id': target, 'emoji': key})
+        # The engine's React adds (it never replaces) and Unreact takes back all of mine: a new emoji goes in only
+        # after mine is taken back, so the other side never sees two from me.
+        if removing or mine:
+            self.engine.react(group, {'message_id': target, 'remove': True})
+        if not removing:
+            self.engine.react(group, {'message_id': target, 'emoji': key})
         with self.store.db() as db:
             others = [(r[0], r[1], False) for r in db.execute('SELECT sender,key FROM reaction WHERE message_id=? AND outgoing=0', (message_id,))]
         # Stored under the engine's own key, as the mirror will list it, so its next read changes nothing.

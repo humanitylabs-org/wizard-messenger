@@ -1,8 +1,8 @@
 """Usage: AGENT_STAGE_DIR=<dir> python tests/wizard_reactions_stage.py <port>
 Issue 846 staging: the real ViewServer and UnifiedInbox with one SYNTHETIC Wizard-to-Wizard chat ('Ana Wizard')
 mirrored through the real Marmot mirror (UnifiedInbox.marmot). The stand-in engine keeps reactions the way the
-real one lists them (engine.timeline_row: key, count, mine, reactors by public key) and its react() applies
-React / Unreact (one per person). Ana has already put ❤️ on her first line. No relay or real account.
+real one lists them (engine.timeline_row: key, count, mine, reactors by public key) and its react() acts like the
+real engine: React adds one more, Unreact takes back all of mine. Ana has already put ❤️ on her first line. No relay or real account.
 Writes <dir>/state.json; <dir>/engine-calls.json lists every engine react call.
 """
 import json, os, sys, tempfile, time
@@ -38,10 +38,11 @@ class Engine(fx.FakeEngine):
         self.calls.append(payload)
         with open(os.path.join(OUT, 'engine-calls.json'), 'w') as f: f.write(json.dumps(self.calls))
         by = self.by.setdefault(payload['message_id'], {})
-        for v in by.values():
-            if fx.KEY in v: v.remove(fx.KEY)
-        if not payload.get('remove'):
-            by.setdefault(payload['emoji'], []).append(fx.KEY)
+        if payload.get('remove'):  # as the real engine: Unreact takes back all of mine, React adds one more
+            for v in by.values():
+                while fx.KEY in v: v.remove(fx.KEY)
+        elif fx.KEY not in by.setdefault(payload['emoji'], []):
+            by[payload['emoji']].append(fx.KEY)
         return {'group_id': group, 'message_id': payload['message_id'], 'message_ids': [], 'published': True}
 
 

@@ -1,8 +1,8 @@
 """Issue 846: emoji reactions in Wizard-to-Wizard (Marmot) chats.
 
 The Marmot mirror carries each message's reactions (engine.timeline_row) into the inbox, so the other side's
-reactions show with their name; reacting goes to the engine (React, Unreact; one per person, so another emoji
-replaces mine); the view's picker is told a Wizard chat takes any emoji, one each.
+reactions show with their name; reacting goes to the engine. The real engine's React adds and its Unreact takes back
+all of mine, so another emoji is sent only after mine is taken back (one per person, as on Telegram/WhatsApp).
 """
 import tempfile
 import time
@@ -28,12 +28,13 @@ class Engine:
         return {'messages': [{'message_id': MID, 'group_id': GROUP, 'author': PEER, 'direction': 'received', 'text': 'hi',
                               'created_at': time.time() - 60, 'reactions': reactions, 'attachments': self.attachments}]}
     def react(self, group, payload):
+        # As the real engine (tester receipt on #846): React adds another, Unreact takes back all of mine.
         self.calls.append(payload)
-        mine = [k for k, v in self.by.items() if OWNER in v]
-        for k in mine:
-            self.by[k].remove(OWNER)
-        if not payload.get('remove'):
-            self.by.setdefault(payload['emoji'], []).append(OWNER)
+        if payload.get('remove'):
+            for v in self.by.values():
+                while OWNER in v: v.remove(OWNER)
+        elif OWNER not in self.by.setdefault(payload['emoji'], []):
+            self.by[payload['emoji']].append(OWNER)
         return {'published': True}
 
 
@@ -68,7 +69,7 @@ class WizardReactions(unittest.TestCase):
         self.inbox.marmot()  # the engine lists it the same way: no flicker, still mine
         self.assertEqual(self.reactions(), {'👍': (1, True, ['You'])})
         self.inbox.react(ID, {'key': '❤️'})  # another emoji replaces mine
-        self.assertEqual(self.engine.calls[-1], {'message_id': MID, 'emoji': '❤️'})
+        self.assertEqual(self.engine.calls[-2:], [{'message_id': MID, 'remove': True}, {'message_id': MID, 'emoji': '❤️'}])
         self.inbox.marmot()
         self.assertEqual(self.reactions(), {'❤️': (1, True, ['You'])})
         self.engine.by['❤️'].append(PEER); self.inbox.marmot()
