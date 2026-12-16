@@ -331,22 +331,38 @@ class UnifiedTests(unittest.TestCase):
         self.assertIsNone(self.inbox.store.message('$voice')['transcript'])
         with self.assertRaises(EngineError): self.inbox.dispatch('POST', path, {'text': 'resurrect'})
 
-    def test_transcript_is_never_sent_to_tinfoil_with_tidy_transcripts_off(self):
-        # Issue 792 (DECISIONS #118): with the owner's cloud switch off (the default), Transcribe saves the raw text
-        # and makes no model call, also when an old file still says transcript-paragraphs was on.
-        calls = []
-        self.inbox.transcript_complete = lambda *a: calls.append(a) or 'Formatted.'
+    def test_transcript_is_tidied_with_no_switch_only_through_the_tinfoil_app_link(self):
+        # Issue 861: on for everyone, also when an old switches.json still says tidy-transcripts is off. The one model
+        # call goes through the Wizard Tinfoil app link (self.tinfoil.chat), with the Catch me up models, never
+        # another route.
         if self.inbox.switches.path:
-            self.inbox.switches.path.write_text('{"switches": {"transcript-paragraphs": true, "tidy-transcripts": true}}')
-        self.inbox.store.add_message('$off', self.a, 'alice', False, '', 100, msgtype='m.audio', media={'voice': True})
-        saved = self.inbox.dispatch('POST', '/api/unified/messages/%24off/transcript', {'text': ' see you at seven '})
-        self.assertEqual(saved['text'], 'see you at seven')
-        self.assertEqual(calls, [])
+            self.inbox.switches.path.write_text('{"switches": {"tidy-transcripts": false}}')
+        calls = []
+        class Link:
+            def chat(self, payload, timeout, *want):
+                calls.append((payload['messages'][-1]['content'], timeout, want))
+                return 'See you at seven.'
+        self.inbox.tinfoil = Link()
+        self.inbox.store.add_message('$on', self.a, 'alice', False, '', 100, msgtype='m.audio', media={'voice': True})
+        saved = self.inbox.dispatch('POST', '/api/unified/messages/%24on/transcript', {'text': ' see you at seven '})
+        self.assertEqual(saved['text'], 'See you at seven.')
+        self.assertEqual(calls, [('see you at seven', 90, unified.catchup.MODELS)])
+
+    def test_transcript_is_raw_when_the_tinfoil_app_link_fails(self):
+        # Issue 861: a removed link (NotLinked) or a failing Tinfoil app saves the raw text and never blocks.
+        import tinfoil_link
+        for n, err in enumerate([tinfoil_link.NotLinked(), OSError('connection refused'), ValueError('empty answer')]):
+            class Link:
+                def chat(self, *a, err=err):
+                    raise err
+            self.inbox.tinfoil = Link()
+            ident = '$x%d' % n
+            self.inbox.store.add_message(ident, self.a, 'alice', False, '', 100 + n, msgtype='m.audio', media={'voice': True})
+            self.assertEqual(self.inbox.dispatch('POST', '/api/unified/messages/' + ident + '/transcript', {'text': 'see you at seven'})['text'],
+                             'see you at seven')
 
     def test_transcript_paragraphs_formats_once_and_keeps_words(self):
-        # Issue 248, with the owner's tidy-transcripts switch on (issue 792): paragraphs and punctuation added,
-        # words unchanged, cached.
-        self.inbox.switches.set('tidy-transcripts', True, by='owner-session')
+        # Issue 248 (no switch since issue 861): paragraphs and punctuation added, words unchanged, cached.
         raw = 'hey its me so about saturday i can come at five then on sunday we could go hiking what do you think'
         formatted = "Hey, it's me. So about Saturday, I can come at five.\n\nThen on Sunday we could go hiking.  What do you think?"
         calls = []
@@ -368,7 +384,6 @@ class UnifiedTests(unittest.TestCase):
 
     def test_transcript_paragraphs_falls_back_to_raw(self):
         # Issue 248: a failing, rewording or dropping formatter saves the raw transcript and never blocks.
-        self.inbox.switches.set('tidy-transcripts', True, by='owner-session')
         raw = 'ok see you at the station at seven'
         outcomes = [EngineError('upstream_unavailable', 'down', 503), 'Okay, see you at the station at seven.',
                     'See you at the station.', 'OK, see you at the train station at seven.', '']
