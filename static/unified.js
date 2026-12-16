@@ -1542,6 +1542,7 @@
   // Wizard puts them in its bottom bar around the orb. Wizard answers true only while it draws them; otherwise (switch
   // off, an older Wizard, a window in the main shell) the answer is false and Messenger's own tab bar stays.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset; }
+  const sheetOpen = () => !!document.querySelector('#u-overlay > .u-sheet');
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
   const frameTabs = {key: null, gen: 0};
@@ -1549,7 +1550,10 @@
     const tb = window.WizardApp?.tabs, root = document.documentElement, tabs = $('u-ml-tabs');
     // Issue 807 (switch filter-tabs): your own tabs need Messenger's own bar (up to six tabs, hold for Rename / Move /
     // Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so while the switch is on it gets none.
-    const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
+    // Issue 823: an open sheet (Settings, Labels, Manage labels...) hands Wizard no tabs, so its floating All · Unread
+    // pill never lies over the sheet's last rows and a tap there can't switch the list behind the sheet. Menus (the
+    // Filter and Unread menus anchored to that bar) are not sheets and keep it.
+    const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() && !sheetOpen() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
       const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
       return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
         ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {}),
@@ -1634,7 +1638,7 @@
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     };
     const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'alert'); panel.append(notice);
-    panel.focus(); hold(); return panel;
+    panel.focus(); hold(); syncBar(); return panel;
   }
   // ---------- desktop split (Miguel, 31 Oct 2026) ----------
   // A wide Messenger window (desktop or a wide tablet) shows the chat list and the open chat side by side, like
@@ -7595,14 +7599,17 @@
     loadLabelCatalog(true).then(() => { if (box.isConnected) paint(); });
     return box;
   }
-  // The row and thread menus' Labels: the same picker on its own small sheet.
+  // The row and thread menus' Labels: the same picker on its own small sheet. Issue 823: drawn as the Settings sheet
+  // (ssSheet: pinned title and X, one bounded body that scrolls on its own, swipe down to close), not the old overlay
+  // whose whole panel scrolled, so a long list on a phone keeps its title, X and New label reachable.
   function labelsSheet(p) {
-    const sheet = overlay('Labels'); sheet.append(node('p', 'u-labels-chat', p.display_name), labelPicker(p));
-    sheet.append(button('Manage labels', () => manageLabels(p), 'secondary wide'));
+    const body = ssSheet('Labels'); body.parentNode.classList.add('u-labels-sheet');
+    body.append(node('p', 'u-labels-chat', p.display_name), labelPicker(p), button('Manage labels', () => manageLabels(p), 'secondary wide u-labels-manage'));
   }
-  // Create, rename and delete labels. Deleting a label never touches the chats in it.
+  // Create, rename and delete labels. Deleting a label never touches the chats in it. Opened from a chat's Labels
+  // picker it carries the Settings sheet's Back, which returns to that picker (back()).
   function manageLabels(from = null) {
-    const sheet = overlay('Manage labels'); view.manageFrom = from; sheet.classList.add('u-manage-labels');
+    const sheet = ssSheet('Manage labels', !!from); view.manageFrom = from; sheet.parentNode.classList.add('u-manage-labels');
     sheet.append(node('p', 'helper', 'Labels are your own groups of chats, such as WizardOS. Add a chat to one from its info sheet or by holding it in the list. Deleting a label never deletes the chats.'));
     const list = node('div', 'u-label-list');
     const form = node('form', 'u-label-new'); const input = node('input'); input.placeholder = 'New label, e.g. WizardOS'; input.maxLength = 64; input.setAttribute('aria-label', 'New label name');
