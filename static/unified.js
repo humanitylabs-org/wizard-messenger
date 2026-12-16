@@ -1542,6 +1542,7 @@
   // Wizard puts them in its bottom bar around the orb. Wizard answers true only while it draws them; otherwise (switch
   // off, an older Wizard, a window in the main shell) the answer is false and Messenger's own tab bar stays.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset; }
+  const sheetOpen = () => !!document.querySelector('#u-overlay > .u-sheet');
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
   const frameTabs = {key: null, gen: 0};
@@ -1549,7 +1550,10 @@
     const tb = window.WizardApp?.tabs, root = document.documentElement, tabs = $('u-ml-tabs');
     // Issue 807 (switch filter-tabs): your own tabs need Messenger's own bar (up to six tabs, hold for Rename / Move /
     // Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so while the switch is on it gets none.
-    const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
+    // Issue 823: an open sheet (Settings, Labels, Manage labels...) hands Wizard no tabs, so its floating All · Unread
+    // pill never lies over the sheet's last rows and a tap there can't switch the list behind the sheet. Menus (the
+    // Filter and Unread menus anchored to that bar) are not sheets and keep it.
+    const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() && !sheetOpen() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
       const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
       return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
         ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {}),
@@ -1634,7 +1638,7 @@
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     };
     const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'alert'); panel.append(notice);
-    panel.focus(); hold(); return panel;
+    panel.focus(); hold(); syncBar(); return panel;
   }
   // ---------- desktop split (Miguel, 31 Oct 2026) ----------
   // A wide Messenger window (desktop or a wide tablet) shows the chat list and the open chat side by side, like

@@ -92,14 +92,14 @@ const CASES = [
     await page.goto('https://messenger.test/');
     await page.locator('.u-person', {hasText: 'Person 00'}).waitFor({timeout: 15000});
     // Scroll the inbox a bit first: label sheets must not move it.
-    await swipeUp(C.viewport.width / 2, C.viewport.height / 2, 300);
-    const inboxAt = await listScroll();
+    await swipeUp(C.viewport.width / 2, C.viewport.height / 2, 300); await page.waitForTimeout(600);
 
     // 1. The chat's Labels picker (row menu > Labels) is the Settings sheet and scrolls on its own.
     await page.locator('.u-person', {hasText: 'Person 09'}).click({button: 'right'});
     await page.getByRole('menuitem', {name: 'Labels'}).click();
     const picker = page.locator('.u-sheet.u-ss[aria-label="Labels"]'); await picker.waitFor();
     await page.waitForTimeout(300);
+    const inboxAt = await listScroll(); // read once the row is open (Playwright may scroll the row into view to click it)
     assert.equal(await page.locator('.u-sheet.u-ss .u-ss-head .u-ss-x').count(), 1, 'Labels: Settings sheet header with the round X');
     const style = await page.evaluate(() => { const a = document.querySelector('.u-sheet.u-ss'), cs = getComputedStyle(a); return {radius: cs.borderTopLeftRadius, border: cs.borderTopWidth, bg: cs.backgroundColor}; });
     assert.ok(style.border !== '0px' && style.radius !== '0px', 'Settings chrome: ' + JSON.stringify(style));
@@ -130,7 +130,8 @@ const CASES = [
       const r = await ssBody.boundingBox(); let last = -1;
       for (let i = 0; i < 12; i++) { // keep swiping to the end of the list, like a person would
         await swipeUp(r.x + r.width / 2, r.y + r.height * 0.75, Math.min(300, r.height * 0.5));
-        const now = await ssBody.evaluate(b => b.scrollTop); if (now === last) break; last = now;
+        await page.waitForTimeout(300); // let a fling settle
+        const at = await ssBody.evaluate(b => ({top: b.scrollTop, end: b.scrollTop + b.clientHeight >= b.scrollHeight - 2})); last = at.top; if (at.end) break;
       }
       assert.ok(last > 100, 'Manage labels body scrolled: ' + last);
       assert.equal(await listScroll(), inboxAt, 'the swipe never scrolls the Messages list');
