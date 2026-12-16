@@ -121,17 +121,31 @@ class ConnectorTests(unittest.TestCase):
         self.assertGreater(order.index('gmessages'), order.index('slack'))
         self.assertLess(order.index('telegram'), order.index('signal'))
 
-    def test_fresh_box_telegram_without_wizard_keys_is_soon_not_an_error(self):
+    def test_fresh_box_telegram_without_wizard_keys_offers_guided_keys(self):
+        # Miguel, 16 Dec 2026: no WizardOS keys = a normal tile that guides the owner to make his own, never Soon.
         setup_connectors(self.root)
         c = Connectors(self.root / 'unified', reader=self.reader, writer=Mock())
         c.telegram_app = self.root / 'no-keys.json'
         status = c.status('telegram')
-        self.assertEqual((status['state'], status['supported']), ('unsupported', False))
+        self.assertEqual((status['state'], status['supported'], status['needs_keys']), ('not_configured', True, True))
         self.assertNotIn('installation', status['message'])
+        self.assertNotIn('Soon', status['message'])
         with self.assertRaises(EngineError) as e:
             c.dispatch('POST', ['telegram', 'enable'], {})
-        self.assertEqual(e.exception.code, 'network_soon')
+        self.assertEqual(e.exception.code, 'telegram_keys_needed')
         self.assertFalse((self.root / 'telegram' / 'configured').exists())
+        # The owner's own keys from the guided setup make it a normal Telegram (no more needs_keys).
+        from telegram_application import configure_application
+        configure_application(self.root, {'api_id': '1234567', 'api_hash': 'a' * 32})
+        c.reader = Mock(return_value={'logins': [], 'login_flows': [{'id': 'qr'}, {'id': 'phone'}]})
+        after = c.status('telegram')
+        self.assertNotIn('needs_keys', after)
+        self.assertEqual([f['id'] for f in after['flows']], ['qr', 'phone'])
+        # Never overwritten: a second, different save is refused and the first keys stay.
+        with self.assertRaises(EngineError) as again:
+            configure_application(self.root, {'api_id': '7654321', 'api_hash': 'b' * 32})
+        self.assertEqual(again.exception.code, 'telegram_already_configured')
+        self.assertEqual(json.loads((self.root / 'telegram' / 'config.yaml').read_text())['network']['api_id'], 1234567)
 
     def test_fresh_box_telegram_connect_applies_wizard_keys_once(self):
         setup_connectors(self.root)
