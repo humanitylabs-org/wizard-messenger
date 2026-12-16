@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.260
+
+- Labels (issue 823): a chat's Labels sheet and Manage labels open as the Settings sheet (pinned title and X, one
+  body that scrolls on its own, swipe down to close; Back from Manage labels returns to the chat's Labels). While any
+  sheet is open Messenger hands Wizard no tabs, so Wizard's floating All · Unread pill no longer covers a sheet's last
+  rows (Refs humanitylabs-org/wizard-messenger#823; wizard-messenger PR 824). Images built from ccfbbff.
+
 ## 0.2.0-unified.16.259
 
 - Hold Unread for Mark all read (issue 818) is approved and on for everyone: the switch `unread-hold` is gone (and a
