@@ -1,4 +1,4 @@
-// Issue 818 (switch unread-hold): hold the Unread tab for Mark all read, on Messenger's own bar (a browser tab, the
+// Issue 818 (approved, always on): hold the Unread tab for Mark all read, on Messenger's own bar (a browser tab, the
 // desktop shell, a narrow window). Wizard's phone bar (WizardApp.tabs, wizard-ux) is tests/unread_hold_shell_browser.cjs.
 // Stage: tests/unread_divider_stage.py (real ViewServer + UnifiedInbox store, 6 of 7 chats unread; incoming.json feeds a
 // new message). Read POSTs change the stage's throw-away store, so start a fresh stage for each run.
@@ -50,30 +50,15 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
     await tapAt(page.locator('.u-ml-pick')); await tapAt(page.locator('.u-fm-more'));
     await nap(400); const items = (await state()).menu; await away(); return items;
   };
-  const flip = on => page.evaluate(async on => {
-    const s = await (await fetch('api/view/session', {credentials: 'same-origin'})).json();
-    const r = await fetch('api/view/switches', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': s.result?.csrf_token || s.csrf_token}, body: JSON.stringify({id: 'unread-hold', on})});
-    if (!r.ok) throw new Error('switch ' + r.status);
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, on);
 
   await page.goto(st.origin + '/');
   await page.locator('.u-person').first().waitFor({timeout: 20000}); await nap(1500);
   const start = await state();
   assert.ok(start.unread >= 5, 'the stage starts with unread chats ' + JSON.stringify(start));
 
-  // Switch off: a hold on Unread opens nothing and marks nothing; Mark all read is in Settings and more as before.
-  let s0 = await hold(); await nap(300);
-  assert.deepEqual(s0.menu, [], 'switch off: no menu on a hold');
-  if (DESKTOP) await away();
-  assert.equal((await state()).unread, start.unread);
-  assert.ok((await settingsMore()).includes('Mark all read'), 'switch off: Mark all read stays in Settings and more');
-  await tapAt(page.locator('.u-ml-tab[data-tab=all]'));
-
-  await flip(true); await nap(1500);
-  // Switch on: it left Settings and more (the hold carries it here).
+  // Always on: it already left Settings and more (the hold carries it here).
   const more = await settingsMore();
-  assert.ok(!more.includes('Mark all read') && more.includes('Settings'), 'switch on: Mark all read left Settings and more ' + JSON.stringify(more));
+  assert.ok(!more.includes('Mark all read') && more.includes('Settings'), 'Mark all read left Settings and more ' + JSON.stringify(more));
   // An active network filter (Filter ▴ > WhatsApp): the hold still clears every network.
   await tapAt(page.locator('.u-ml-pick')); await tapAt(page.locator('.u-fmenu .u-fm-micon[title="WhatsApp"]')); await away();
   const filtered = await state();
