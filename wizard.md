@@ -45,11 +45,6 @@ owner_proof:
 switches:
   contract: wizard.app-switches/1
   path: /api/view/switches
-  # Cloud switches (DECISIONS #118): off until the owner turns them on himself; the flip is recorded (switches.py).
-  cloud:
-    tidy-transcripts:
-      sends: the transcript of a voice note you tap Transcribe on
-      to: Tinfoil, through the Wizard Tinfoil app, which verifies Tinfoil's secure enclave first
 provides: [messaging]
 # Contacts: names, Add to Contacts and My card when the Wizard sandboxes Messenger's window (contacts_link.py).
 # Tinfoil: Catch me up and transcript formatting use the connected Tinfoil app's box gateway (tinfoil_link.py).

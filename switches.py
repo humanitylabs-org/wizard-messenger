@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874; Hold Unread for Mark all read, issue 818; Look up points at the words, issue 837) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874; Hold Unread for Mark all read, issue 818; Look up points at the words, issue 837; Tidy voice-note transcripts, issue 861: it only reaches Tinfoil through the attested Wizard Tinfoil app, which DECISIONS no. 118 does not count as a cloud) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -57,17 +57,6 @@ SWITCHES = (
                     'line in place of the message box becomes a link: tap it and that network\'s sign-in opens.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#774']},
-    # Issue 792 (wizard-os DECISIONS no. 118): a cloud switch. It sends personal data off the box, so it stays off until
-    # the owner flips it himself, the flip is recorded, and nothing else (a default, an update, a stored value with no
-    # record) ever turns it on. Never approve it on for everyone.
-    {'id': 'tidy-transcripts', 'name': 'Tidy voice-note transcripts',
-     'description': 'When you tap Transcribe on a voice note, its text goes once to Tinfoil, which adds paragraphs, '
-                    'punctuation and capitals without changing a word. Off: the transcript is saved exactly as it was '
-                    'heard and nothing leaves your Wizard.',
-     'default': False,
-     'cloud': {'sends': 'the transcript of a voice note you tap Transcribe on',
-               'to': 'Tinfoil, through the Wizard Tinfoil app, which verifies Tinfoil\'s secure enclave first'},
-     'issues': ['humanitylabs-org/wizard-messenger#792']},
     # Issue 807: the owner's own tabs beside All and Unread (inbox_tabs.py keeps them on the box).
     {'id': 'filter-tabs', 'name': 'Your own tabs next to Unread',
      'description': 'A + at the end of the All · Unread bar saves the filter you have on (for example WhatsApp and '

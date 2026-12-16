@@ -3680,8 +3680,9 @@ class UnifiedInbox:
         """Issue 248: before the first transcript of a voice note is saved, one Tinfoil
         call adds paragraph breaks, punctuation and capitals. The words must come back unchanged (same letters and
         digits in the same order), else the raw text is saved. Any failure saves the raw text; nothing blocks.
-        Issue 792 (DECISIONS no. 118): only with the owner's `tidy-transcripts` cloud switch on; off, nothing is sent."""
-        if isinstance(payload, dict) and isinstance(payload.get('text'), str) and self.switch_on('tidy-transcripts'):
+        Issue 861: on for everyone, no switch. It goes only through the attested Wizard Tinfoil app link
+        (transcript_complete -> tinfoil_complete), which DECISIONS no. 118 does not count as a cloud service."""
+        if isinstance(payload, dict) and isinstance(payload.get('text'), str):
             m = self.store.message(message_id)
             if not m['deleted'] and m['msgtype'] == 'm.audio' and not m.get('transcript'):
                 raw = payload['text'].strip()
