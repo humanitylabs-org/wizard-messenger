@@ -36,6 +36,7 @@ import tinfoil_link
 import spam_block
 import group_invite
 import signed_out_login
+import reply_network
 import telegram_originals
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
@@ -3467,6 +3468,8 @@ class UnifiedInbox:
                 identity['signed_out'] = True  # issue 774 (switch signin-link): the line links to the network's sign-in
             if not identity['can_post'] and identity['network'] == 'telegram':
                 self.resync_channel(identity['address'])
+        # Issue 845: a merged chat opens on the most secure live network both sides use, unless the owner picked one.
+        person['default_identity'] = reply_network.default(self, person)
         if before is None:
             for identity in person['identities']:
                 if identity['network'] == 'messenger':
@@ -3644,7 +3647,7 @@ class UnifiedInbox:
     # ---------- sending ----------
     def preview(self, person_id, payload):
         person = self.store.person(person_id)
-        identity_id = payload.get('identity_id') or person['preferred_identity'] or person['identities'][0]['id']
+        identity_id = payload.get('identity_id') or reply_network.reply_identity(self, person)
         if not any(i['id'] == identity_id for i in person['identities']):
             fail('invalid_identity', 'Choose this person’s channel')
         original = text(payload.get('text'))
@@ -3723,7 +3726,7 @@ class UnifiedInbox:
 
     def channel(self, person_id, identity_id=None):
         person = self.store.person(person_id)
-        identity_id = identity_id or person['preferred_identity'] or person['identities'][0]['id']
+        identity_id = identity_id or reply_network.reply_identity(self, person)
         identity = next((i for i in person['identities'] if i['id'] == identity_id), None)
         if not identity:
             fail('invalid_identity', 'Choose this person’s channel')
