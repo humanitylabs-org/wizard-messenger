@@ -100,6 +100,12 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.263
+
+- Suggested merges (issue 829): opens as the Settings sheet (pinned title with Back and X, one body that scrolls on its
+  own, swipe down to close), so on a phone every suggestion's Merge and Not the same can be reached and no All · Unread
+  pill sits over it (Refs humanitylabs-org/wizard-messenger#829; wizard-messenger PR 831). Images built from f809249.
+
 ## 0.2.0-unified.16.262
 
 - Messages list (issue 828): holding the Unread tab (touch, right-click, Menu key / Shift+F10) opens Mark all read as
