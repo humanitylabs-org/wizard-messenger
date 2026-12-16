@@ -903,6 +903,8 @@ MIGRATIONS = [
     # than the read mark (a reaction to one of the owner's messages, a message that @mentions the owner). Opening the
     # chat sends one read receipt for it, so Telegram clears its reaction/mention notification; then it is cleared.
     ('identity', 'read_due', 'TEXT'),
+    # Issue 858: when (ms) the owner last picked where a merged chat replies; a newer message moves the reply again.
+    ('person', 'preferred_at', 'INTEGER NOT NULL DEFAULT 0'),
     ('identity', 'read_due_ts', 'INTEGER NOT NULL DEFAULT 0'),
     # 1 once the owner renamed the person: synced network names never overwrite it.
     ('person', 'name_locked', 'INTEGER NOT NULL DEFAULT 0'),
@@ -1721,6 +1723,8 @@ class PeopleStore:
                     if value and not db.execute('SELECT 1 FROM identity WHERE id=? AND person_id=?', (value, person_id)).fetchone():
                         fail('invalid_identity', 'Choose an identity belonging to this person')
                     value = value or None
+                    # Issue 858: the pick wins over a live conversation only until a newer message arrives.
+                    db.execute('UPDATE person SET preferred_at=? WHERE id=?', (int(time.time() * 1000) if value else 0, person_id))
                 elif key in ('muted', 'low_priority', 'medium_priority'):
                     if not isinstance(value, bool):
                         fail('invalid_input', key + ' is true or false')
@@ -3600,7 +3604,9 @@ class UnifiedInbox:
             if not identity['can_post'] and identity['network'] == 'telegram':
                 self.resync_channel(identity['address'])
         # Issue 845: a merged chat opens on the most secure live network both sides use, unless the owner picked one.
+        # Issue 858: while the conversation is live (newest message under 3 days) it opens where you last talked.
         person['default_identity'] = reply_network.default(self, person)
+        person['reply_identity'], person['reply_ts'] = reply_network.choose(self, person)
         if before is None:
             for identity in person['identities']:
                 if identity['network'] == 'messenger':
