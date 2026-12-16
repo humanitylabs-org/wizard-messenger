@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.272
+
+- Transcribe tidies voice notes into paragraphs again, for everyone (issue 861): the `tidy-transcripts` switch is
+  removed (a stored value is ignored). The tidy-up goes only through the attested Wizard Tinfoil app (DECISIONS #118:
+  not a cloud service); without the link, or on any failure or changed word, the raw text is saved. Images built
+  from ae2b6b4.
+
 ## 0.2.0-unified.16.271
 
 - Merged chats reply where you last talked (issue 858): when one person is merged across networks and the newest
