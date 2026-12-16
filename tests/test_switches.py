@@ -93,12 +93,7 @@ class SwitchEndpoint(unittest.TestCase):
                 'description': 'Hold a photo (or right-click it) and the menu offers Copy image next to Save: the picture '
                                'goes to your clipboard, ready to paste into another chat, a document or Wizard\'s Chats. '
                                'In an album it copies the photo you held.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#812']}, {
-                'id': 'lookup-pointer', 'name': 'Look up points at the words',
-                'description': 'The Look up card gets a small pointer aimed at the word or phrase you selected and a '
-                               'soft, deeper shadow, so it reads as attached to those words. It opens on the side with '
-                               'room and never covers them.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#837']}])
+                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#812']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -612,7 +607,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'tidy-transcripts', 'filter-tabs', 'copy-image', 'lookup-pointer'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'tidy-transcripts', 'filter-tabs', 'copy-image'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
@@ -642,7 +637,8 @@ class SwitchStorage(unittest.TestCase):
                 'network-warnings',  # issue 544: warn in the chat and in Notifications when a network stops working
                 'draft-a-reply',  # issue 566: Draft a reply
                 'passphrase-lock',  # issue 669: Passphrase lock is on for everyone
-                'unread-hold')  # issue 818: hold Unread for Mark all read is on for everyone
+                'unread-hold',  # issue 818: hold Unread for Mark all read is on for everyone
+                'lookup-pointer')  # issue 837: Look up points at the words is on for everyone
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},

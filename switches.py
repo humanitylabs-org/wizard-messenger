@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874; Hold Unread for Mark all read, issue 818) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874; Hold Unread for Mark all read, issue 818; Look up points at the words, issue 837) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -83,13 +83,6 @@ SWITCHES = (
                     'copies the photo you held.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#812']},
-    # Issue 837: Look up's card points at the words it explains (static/unified.js lookup, .u-lookup.aim).
-    {'id': 'lookup-pointer', 'name': 'Look up points at the words',
-     'description': 'The Look up card gets a small pointer aimed at the word or phrase you selected and a soft, deeper '
-                    'shadow, so it reads as attached to those words. It opens on the side with room and never covers '
-                    'them.',
-     'default': False,
-     'issues': ['humanitylabs-org/wizard-messenger#837']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
