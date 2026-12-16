@@ -5051,6 +5051,27 @@
   // Look up (issue 591): the shell's lookup-pop.js in Messenger's page. The selected words and at most 800 characters of
   // the same message either side go to the Agent Service's fast route (POST /wizard/v1/lookup/stream, the one Chats
   // uses); nothing else of the chat. A newer lookup, Back, an outside tap or a new selection aborts it.
+  // ---------- Issue 837 (Messenger's switch lookup-pointer, off by default): Look up points at its words ----------
+  const lookupAimOn = () => switchState.on['lookup-pointer'] === true;
+  // The selection's lines as one box per line, only the part still in view (inside the box and every scrolling parent).
+  function lookupLines(r, box) {
+    let rects = [];
+    try { if (r?.commonAncestorContainer?.isConnected) rects = [...r.getClientRects()].filter(q => q.width > 0 && q.height > 0); } catch { /* gone */ }
+    let clip = {...box};
+    for (let n = r?.commonAncestorContainer; n; n = n.parentElement || null) {
+      if (n.nodeType !== 1) continue;
+      if (!/(auto|scroll|hidden|clip)/.test(getComputedStyle(n).overflowY)) continue;
+      const q = n.getBoundingClientRect(); clip = {l: Math.max(clip.l, q.left), r: Math.min(clip.r, q.right), t: Math.max(clip.t, q.top), b: Math.min(clip.b, q.bottom)};
+    }
+    const lines = [];
+    for (const q of rects.map(q => ({top: q.top, bottom: q.bottom, left: q.left, right: q.right})).sort((a, b) => a.top - b.top || a.left - b.left)) {
+      const ln = lines.find(l => Math.min(l.bottom, q.bottom) - Math.max(l.top, q.top) > Math.min(l.bottom - l.top, q.bottom - q.top) / 2);
+      if (ln) Object.assign(ln, {top: Math.min(ln.top, q.top), bottom: Math.max(ln.bottom, q.bottom), left: Math.min(ln.left, q.left), right: Math.max(ln.right, q.right)});
+      else lines.push(q);
+    }
+    return lines.map(l => ({top: Math.max(l.top, clip.t), bottom: Math.min(l.bottom, clip.b), left: Math.max(l.left, clip.l), right: Math.min(l.right, clip.r)}))
+      .filter(l => l.bottom - l.top >= 4 && l.right > l.left);
+  }
   const lookup = (() => {
     let el = null, ctl = null, serial = 0, status = 'closed', req = null, range = null, term = '';
     const cache = new Map();
@@ -5065,16 +5086,46 @@
       const p = mount(); status = kind; p.dataset.state = kind;
       const t = node('div', 'lk-term', term), b = node('p', 'lk-body', body);
       if (kind === 'error' && req) { const r = button('Retry', () => { void run(); }, 'lk-retry'); r.type = 'button'; b.append(' ', r); }
-      p.replaceChildren(t, b, node('small', '', 'AI explanation')); p.hidden = false; place();
+      const parts = [t, b, node('small', '', 'AI explanation')], aim = lookupAimOn();
+      p.classList.toggle('aim', aim);
+      if (aim) { // issue 837: the words scroll inside, so the stem outside the scroll box is never clipped
+        const scroll = node('div', 'lk-scroll'), stem = node('span', 'lk-stem'); stem.setAttribute('aria-hidden', 'true');
+        scroll.append(...parts); p.replaceChildren(scroll, stem);
+      } else { p.style.maxHeight = ''; delete p.dataset.side; p.replaceChildren(...parts); }
+      p.hidden = false; place();
     }
     function place() {
       if (!el || el.hidden) return;
+      if (el.classList.contains('aim')) { placeAimed(); return; }
       let q = {top: 80, bottom: 100, left: 12, right: 40};
       try { if (range?.commonAncestorContainer?.isConnected) { const rs = [...range.getClientRects()].filter(r => r.width || r.height); if (rs.length) q = rs.reduce((a, b) => ({top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left), right: Math.max(a.right, b.right)})); } } catch { /* gone */ }
       const W = innerWidth, H = innerHeight, w = Math.min(340, W - 24); el.style.width = w + 'px';
       const h = el.offsetHeight; let top = q.bottom + 10; if (top + h > H - 12) top = q.top - 10 - h;
       const o = $('messenger').getBoundingClientRect(); // its containing block (a size container)
       el.style.left = Math.round(Math.min(W - 12 - w, Math.max(12, (q.left + q.right) / 2 - w / 2)) - o.left) + 'px'; el.style.top = Math.round(Math.max(12, Math.min(top, H - 12 - h)) - o.top) + 'px';
+    }
+    // Issue 837 (switch lookup-pointer): the card sits by the line of the words nearest to it (the last line when it
+    // opens below them, the first when above), on the side with room, never over them; its stem points at that line
+    // and stays inside the card's rounded corners when the card is pushed in from an edge.
+    function placeAimed() {
+      const M = 12, GAP = 3, STEM = 10, o = $('messenger').getBoundingClientRect(), W = innerWidth, H = innerHeight;
+      const B = {l: Math.max(0, o.left), r: Math.min(W, o.right), t: Math.max(0, o.top), b: Math.min(H, o.bottom)};
+      const lines = lookupLines(range, B), w = Math.max(120, Math.min(340, B.r - B.l - 2 * M));
+      el.style.width = w + 'px'; el.style.maxHeight = Math.max(80, B.b - B.t - 2 * M - STEM - GAP) + 'px';
+      const h = el.offsetHeight;
+      let top, line = null, side = 'none', cap = h;
+      if (lines.length) {
+        const first = lines[0], last = lines[lines.length - 1];
+        const below = B.b - M - (last.bottom + GAP + STEM), above = first.top - GAP - STEM - (B.t + M);
+        if (h <= below || below >= above) { side = 'below'; line = last; cap = Math.min(h, Math.max(80, below)); top = last.bottom + GAP + STEM; }
+        else { side = 'above'; line = first; cap = Math.min(h, Math.max(80, above)); top = first.top - GAP - STEM - cap; }
+      } else top = B.t + (B.b - B.t - h) / 2; // the words scrolled away: the card waits mid-pane without a stem
+      if (cap < h) el.style.maxHeight = cap + 'px';
+      const ax = line ? (line.left + line.right) / 2 : (B.l + B.r) / 2;
+      const left = Math.round(Math.min(B.r - M - w, Math.max(B.l + M, ax - w / 2)));
+      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 16, x = Math.min(w - radius - 11, Math.max(radius + 11, ax - left));
+      el.dataset.side = side; el.style.setProperty('--lk-x', Math.round(x) + 'px');
+      el.style.left = left - o.left + 'px'; el.style.top = Math.round(Math.max(B.t + M, Math.min(top, B.b - M - cap))) - o.top + 'px';
     }
     async function stream(payload, onDelta, signal) {
       const res = await fetch('/wizard/v1/lookup/stream', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify(payload), signal});

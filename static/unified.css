@@ -1512,6 +1512,19 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-lookup small { display: block; margin-top: 12px; color: var(--wz-text-muted, var(--ink-2)); font-size: .66rem; font-weight: 700; line-height: 1; letter-spacing: .12em; text-transform: uppercase; }
 .u-lookup .lk-retry { display: inline-flex; align-items: center; min-width: 0; min-height: 32px; margin-left: 4px; padding: 0 12px; border-radius: 999px;
   border: 1px solid var(--wz-border, var(--line)); background: var(--wz-accent-soft, transparent); color: var(--wz-accent, var(--accent)); font-size: .8125rem; font-weight: 650; line-height: 1; }
+/* Issue 837 (switch lookup-pointer, off by default; static/unified.js placeAimed): the card is a frame with its words
+ * scrolling inside (.lk-scroll), so the stem outside the scroll box is never clipped. The stem is a turned square in
+ * the card's own fill and outline, cut to its outer half, whose base lies just inside the card's border: no seam.
+ * One drop-shadow chain on the frame replaces the box-shadow and its hard 1 px ring, so card and stem cast a single
+ * soft, neutral shadow that starts at the outline and falls deeper below the card. */
+.u-lookup.aim { display: flex; flex-direction: column; padding: 0; overflow: visible; box-shadow: none;
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, black 30%, transparent)) drop-shadow(0 6px 10px color-mix(in srgb, black 34%, transparent)) drop-shadow(0 18px 30px color-mix(in srgb, black 36%, transparent)); }
+.u-lookup.aim .lk-scroll { min-height: 0; flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; border-radius: inherit; }
+.u-lookup.aim .lk-stem { position: absolute; left: calc(var(--lk-x, 50%) - 7px); width: 14px; height: 14px; box-sizing: border-box; pointer-events: none;
+  background: var(--wz-panel, var(--wz-surface-raised, var(--raised))); border: 0 solid var(--wz-border, var(--line)); transform: rotate(45deg); }
+.u-lookup.aim[data-side="below"] .lk-stem { top: -6.5px; border-top-width: 1px; border-left-width: 1px; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.u-lookup.aim[data-side="above"] .lk-stem { bottom: -6.5px; border-bottom-width: 1px; border-right-width: 1px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.u-lookup.aim[data-side="none"] .lk-stem { display: none; }
 /* Issue 640 (approved, always on; issue 711: unified.js sets html[data-messages-list] at every width and in every
  * shell, one list UI, in the split's list pane too) and issue 655 (approved, always on): the finished Messages list in AI chats' look (wizard-ux issue
  * 2483, core/slim-chat-rows.css and core/phone-sections.css), the same sizes, fonts and spacing:
