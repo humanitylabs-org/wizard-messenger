@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.274
+
+- Change your passphrase (switch `change-passphrase`, off by default; wizard-os issue 1680): Settings › Passphrase lock
+  gets Change passphrase (current one, new one twice). The vault key, address and chats stay; the box keeps the key
+  wrapped with the new passphrase only, so the old one stops working. Also offered on a Messenger whose owner chose
+  the passphrase at setup. Images built from 255986c.
+
 ## 0.2.0-unified.16.273
 
 - Catch me up works when Messenger was never linked to the Tinfoil app (issue 863): tapping it makes the link then
