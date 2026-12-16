@@ -1277,9 +1277,9 @@ class SignalMvpTests(unittest.TestCase):
             self.inbox.send(self.pid, {'upload_id': up['upload_id'], 'client_id': 'expired-12345678'})
         self.assertEqual((err.exception.code, err.exception.status), ('upload_expired', 409))
         marmot = self.inbox.store.identity('messenger', 'abc', 'Marmot')
-        with self.assertRaises(EngineError) as err: self.inbox.upload(marmot['person_id'], 'voice', b'OggS' + b'\0' * 10)
-        self.assertEqual((err.exception.code, err.exception.status), ('media_unsupported', 409))
-        self.assertIn('Voice notes', str(err.exception))
+        # Issue 847: Wizard chats take voice notes too (a private copy for the engine, nothing on Synapse).
+        voice = self.inbox.upload(marmot['person_id'], 'voice', b'OggS' + b'\0' * 10)
+        self.assertEqual(Path(self.inbox.uploads[voice['upload_id']]['path']).name, 'voice-message.ogg')
         # A bridge-only upload has no local copy for the Wizard engine: attach again instead of sending nothing.
         up = self.file_upload()
         with self.inbox.store.db() as db:

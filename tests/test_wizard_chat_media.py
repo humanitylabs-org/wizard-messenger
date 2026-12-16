@@ -12,9 +12,15 @@ import unittest
 from unittest.mock import Mock, patch
 
 from engine import EngineError, MarmotEngine, timeline_attachments
-from unified import UnifiedInbox
+from unified import UnifiedInbox, media_label
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
+
+
+def ogg(ms, pre=312):
+    """A synthetic Ogg Opus voice note: an OpusHead page and a last page whose granule says `ms` long."""
+    return (b'OggS\x00\x02' + bytes(20) + b'OpusHead\x01\x01' + pre.to_bytes(2, 'little') + bytes(10)
+            + b'OggS\x00\x04' + (ms * 48 + pre).to_bytes(8, 'little') + bytes(12))
 GROUP = 'ab' * 16
 MID = 'c' * 64
 
@@ -101,10 +107,11 @@ class EngineSendMedia(unittest.TestCase):
             self.engine.media_download(GROUP, '../etc', '/tmp/x')
         self.assertEqual(err.exception.status, 404)
 
-    def test_status_advertises_attachments(self):
+    def test_status_advertises_attachments_and_voice_notes(self):
         status = self.engine.status()
-        self.assertIn('attachments', status['capabilities'])
-        self.assertNotIn('attachments', status['unsupported'])
+        for capability in ('attachments', 'voice_notes'):
+            self.assertIn(capability, status['capabilities'])
+            self.assertNotIn(capability, status['unsupported'])
 
 
 class InboxWizardMedia(unittest.TestCase):
@@ -198,10 +205,50 @@ class InboxWizardMedia(unittest.TestCase):
         self.assertEqual(err.exception.code, 'upstream_unavailable')
         self.assertEqual([p for p in (Path(self.tmp.name) / 'unified' / 'media-cache').iterdir() if not p.name.endswith('.type')], [])
 
-    def test_voice_notes_stay_unsupported_and_expired_uploads_are_pruned(self):
+    def test_voice_note_goes_as_encrypted_media_and_stays_a_voice_note(self):
+        # Issue 847: recorded in a Wizard chat, sent through the same encrypted media path as photos.
+        with patch.object(self.inbox, 'matrix_upload') as synapse:
+            up = self.inbox.upload(self.pid, 'voice', ogg(3000))
+        synapse.assert_not_called()
+        self.assertEqual(up['mime'], 'audio/ogg')
+        out = self.inbox.send(self.pid, {'upload_id': up['upload_id'], 'client_id': 'wizvoice-12345', 'media': {'duration': 3100, 'waveform': [0, 512, 1024]}})
+        group, payload, data, names = self.sent[-1]
+        self.assertEqual((group, data, names, payload['text']), (GROUP, [ogg(3000)], ['voice-message.ogg'], None))
+        m = out['message']
+        self.assertEqual(m['msgtype'], 'm.audio')
+        self.assertEqual({k: m['media'].get(k) for k in ('voice', 'duration', 'waveform', 'mime')},
+                         {'voice': True, 'duration': 3000, 'waveform': [0, 50, 100], 'mime': 'audio/ogg'})  # the file's own length wins
+        self.assertEqual(media_label(m['msgtype'], m['media']), '🎤 Voice message')  # the chat list says so too
+
+    def test_clipped_voice_note_is_never_sent(self):
+        up = self.inbox.upload(self.pid, 'voice', ogg(7000))
         with self.assertRaises(EngineError) as err:
-            self.inbox.upload(self.pid, 'voice', b'OggS' + b'\0' * 10)
-        self.assertEqual(err.exception.code, 'media_unsupported')
+            self.inbox.send(self.pid, {'upload_id': up['upload_id'], 'client_id': 'wizvoice-clip1', 'media': {'duration': 120000}})
+        self.assertEqual((err.exception.code, err.exception.status), ('voice_clipped', 422))
+        self.assertEqual(self.sent, [])
+
+    def test_received_voice_note_is_a_voice_note_and_learns_its_length(self):
+        self.engine.status.return_value = {'state': 'ready'}
+        note, song = ogg(4200), ogg(200000)
+        self.engine.messages.return_value = {'messages': [
+            {'message_id': MID, 'author': 'peer', 'direction': 'received', 'text': '', 'created_at': time.time(),
+             'attachments': [{'sha256': hashlib.sha256(note).hexdigest(), 'mime': 'audio/ogg', 'filename': 'voice-message.ogg'}]},
+            {'message_id': 'e' * 64, 'author': 'peer', 'direction': 'received', 'text': '', 'created_at': time.time(),
+             'attachments': [{'sha256': hashlib.sha256(song).hexdigest(), 'mime': 'audio/ogg', 'filename': 'song.ogg'}]}]}
+        self.inbox.import_marmot(self.peer)
+        self.assertEqual(self.inbox.warm_queue.get_nowait(), 'messenger:' + MID)  # fetched as it arrives, like a Telegram note
+        rows = {m['id']: m for m in self.inbox.timeline(self.pid)['messages']}
+        voice = rows['messenger:' + MID]
+        self.assertEqual((voice['msgtype'], voice['media']['voice']), ('m.audio', True))
+        self.assertNotIn('duration', voice['media'])
+        self.assertEqual(rows['messenger:' + 'e' * 64]['msgtype'], 'm.file')  # an audio file is still a file
+        self.engine.media_download.side_effect = lambda g, d, o: Path(o).write_bytes(note)
+        blob = self.inbox.media('messenger:' + MID, None)
+        self.assertEqual((blob.mime, blob.inline), ('audio/ogg', True))
+        voice = {m['id']: m for m in self.inbox.timeline(self.pid)['messages']}['messenger:' + MID]
+        self.assertEqual(voice['media']['duration'], 4200)
+
+    def test_expired_uploads_are_pruned(self):
         up = self.inbox.upload(self.pid, 'image', PNG)
         folder = Path(self.inbox.uploads[up['upload_id']]['path']).parent
         self.inbox.uploads[up['upload_id']]['expires'] = time.time() - 1

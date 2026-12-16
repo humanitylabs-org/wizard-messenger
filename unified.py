@@ -183,6 +183,8 @@ class _Growing:
 
 _GROWING = {}  # media cache key -> _Growing, while a big file downloads
 # Served inline only for these; everything else (SVG, HTML, PDF...) is an attachment download.
+# Issue 847: how a voice note is named in a Wizard chat's encrypted media (ours: voice-message.ogg/.m4a).
+VOICE_FILE = re.compile(r'voice(?:-message)?\.(?:ogg|oga|opus|m4a|mp4|aac|webm)', re.I)
 INLINE_MIME = {'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'audio/ogg', 'audio/mpeg', 'audio/mp4',
                'audio/webm', 'audio/aac', 'audio/x-m4a', 'video/mp4', 'video/webm', 'video/quicktime'}
 # Downloads (never shown inline) keep their real type so the phone saves report.pdf as a PDF, not report.bin.
@@ -728,6 +730,24 @@ def webm_to_ogg(data):
     if ogg[:4] != b'OggS' or b'OpusHead' not in ogg[:200]:
         fail('invalid_upload', 'That voice note could not be read. Record it again.', 415)
     return ogg
+
+
+def wave_buckets(wave):
+    """A voice note's waveform as the bubble draws it: up to 48 buckets of 0-100."""
+    step = max(1, len(wave) / 48)
+    top = max(max(wave), 1)
+    return [int(100 * wave[int(i * step)] / top) for i in range(min(48, len(wave)))]
+
+
+def voice_take(upload, said, waveform):
+    """A recorded voice note's length (the file's own length wins over what the phone said) and waveform (0-1024,
+    at most 128 points). Never sends a clipped voice note (Miguel, 3 Nov 2026: a 2-minute note reached James as 7 seconds)."""
+    real = upload.get('ms')
+    if real and said and said - real > 3000 and real < said * 0.9:
+        fail('voice_clipped', 'Only %d:%02d of %d:%02d was recorded, so it was not sent. Record again.'
+             % (real // 60000, real // 1000 % 60, said // 60000, said // 1000 % 60), 422)
+    wave = [max(0, min(1024, int(x))) for x in (waveform if isinstance(waveform, list) else []) if isinstance(x, (int, float))][:128]
+    return real or said, wave
 
 
 def ogg_ms(data):
@@ -1929,6 +1949,14 @@ class PeopleStore:
             self.changed()
         return cur.rowcount
 
+    def voice_length(self, event_id, ms):
+        """Issue 847: a Wizard chat's voice note learns its length when its file is first fetched."""
+        with self.db() as db:
+            cur = db.execute("UPDATE message SET media=json_set(media,'$.duration',?),seq=? WHERE id=? AND msgtype='m.audio' "
+                             "AND json_extract(media,'$.duration') IS NULL", (ms, self.next_seq(), event_id))
+        if cur.rowcount:
+            self.changed()
+
     def send_refused(self, event_id):
         """Issue 762: True when the bridge's send status already refused this event (its reason is kept)."""
         with self.db() as db:
@@ -2278,10 +2306,7 @@ def message_parts(event):
             media['source_name'] = source.strip()[:200]
         wave = audio.get('waveform')
         if isinstance(wave, list) and wave:
-            # Normalise to 48 buckets of 0-100 for the voice bubble.
-            step = max(1, len(wave) / 48)
-            top = max(max(wave), 1)
-            media['waveform'] = [int(100 * wave[int(i * step)] / top) for i in range(min(48, len(wave)))]
+            media['waveform'] = wave_buckets(wave)
         if kind == 'm.video':
             # Bridged GIFs (WhatsApp/Telegram) and Telegram animated stickers arrive as short looping videos.
             if info.get('fi.mau.bridged_sticker') or info.get('fi.mau.telegram.animated_sticker'):
@@ -3136,6 +3161,16 @@ class UnifiedInbox:
         except queue.Full:
             pass
 
+    def warm_marmot_voice(self, message_id, stamp):
+        """Issue 847: a voice note from another Wizard is fetched as it arrives (Play starts at once), and the fetch
+        reads its length from the file, since wnd's imeta carries none."""
+        if stamp < (time.time() - self.WARM_DAYS * 86400) * 1000 or not hasattr(self, 'warm_queue'):
+            return
+        try:
+            self.warm_queue.put_nowait(message_id)
+        except queue.Full:
+            pass
+
     def warm_photo(self, message_id, msgtype, outgoing, media, stamp):
         """Queue a picture from someone else for the photo workers (issue 162, on for everyone). The backlog replay after a
         restart passes through here too, so the last WARM_DAYS of history are fetched once as well."""
@@ -3826,8 +3861,6 @@ class UnifiedInbox:
             caption, body, mentions = (body, mentions), '', []
         if identity['network'] not in MATRIX_NETWORKS:
             if upload:
-                if any(u['kind'] == 'voice' for u in (gallery or [upload])):
-                    fail('media_unsupported', 'Voice notes are not available in Wizard chats yet', 409)
                 meta = payload.get('media') if isinstance(payload.get('media'), list) else [payload.get('media')]
                 event, state = self.send_marmot_media(identity, gallery or [upload], body, client_id, meta)
                 for key in (upload_ids or [payload.get('upload_id')]):
@@ -4105,26 +4138,19 @@ class UnifiedInbox:
         for key in ('w', 'h', 'duration'):
             if isinstance(meta.get(key), int) and 0 < meta[key] < 10 ** 8:
                 info[key] = meta[key]
-        real = upload.get('ms')
-        if upload['kind'] == 'voice' and real:
-            # Never send a clipped voice note (Miguel, 3 Nov 2026: a 2-minute note reached James as 7 seconds).
-            said = info.get('duration')
-            if said and said - real > 3000 and real < said * 0.9:
-                fail('voice_clipped', 'Only %d:%02d of %d:%02d was recorded, so it was not sent. Record again.'
-                     % (real // 60000, real // 1000 % 60, said // 60000, said // 1000 % 60), 422)
-            info['duration'] = real
+        wave = []
+        if upload['kind'] == 'voice':
+            duration, wave = voice_take(upload, info.get('duration'), meta.get('waveform'))
+            if duration:
+                info['duration'] = duration
         media = {'mxc': upload['mxc'], 'mime': upload['mime'], 'size': upload['size'], 'w': info.get('w'), 'h': info.get('h'), 'duration': info.get('duration')}
         if upload['kind'] == 'voice':
-            wave = [int(x) for x in (meta.get('waveform') or []) if isinstance(x, (int, float))][:128]
-            wave = [max(0, min(1024, x)) for x in wave]
             content = {'msgtype': 'm.audio', 'body': 'Voice message', 'filename': upload['filename'], 'url': upload['mxc'], 'info': info,
                        'org.matrix.msc1767.audio': {'duration': info.get('duration', 0), 'waveform': wave},
                        'org.matrix.msc1767.text': 'Voice message', 'org.matrix.msc3245.voice': {}}
             media.update(voice=True, filename=upload['filename'])
             if wave:
-                top = max(max(wave), 1)
-                step = max(1, len(wave) / 48)
-                media['waveform'] = [int(100 * wave[int(i * step)] / top) for i in range(min(48, len(wave)))]
+                media['waveform'] = wave_buckets(wave)
             return 'm.audio', content, {k: v for k, v in media.items() if v is not None}
         if upload['kind'] == 'video':
             # Issue 402: a picked video goes as a video (bridges send it to LINE, WhatsApp, Signal, Telegram... as one),
@@ -4191,8 +4217,6 @@ class UnifiedInbox:
         marmot = any(i['network'] == 'messenger' for i in person['identities'])
         if not bridged and not marmot:
             fail('media_unsupported', 'Photos, voice notes and files are not available on Messages yet', 409)
-        if kind == 'voice' and not bridged:
-            fail('media_unsupported', 'Voice notes are not available in Wizard chats yet', 409)
         spool = data if isinstance(data, FileBody) else None
         size = spool.size if spool else len(data)
         if spool and kind not in ('file', 'video'):
@@ -4387,6 +4411,13 @@ class UnifiedInbox:
         """Wizard-to-Wizard photos and files: one encrypted kind-9 message (MIP-04 imeta per file)."""
         if any(not u.get('path') for u in uploads):
             fail('upload_expired', 'Attach the file again', 409)
+        meta = [m if isinstance(m, dict) else {} for m in meta] + [{}] * (len(uploads) - len(meta))
+        for i, u in enumerate(uploads):
+            if u['kind'] == 'voice':
+                # Issue 847: the length and waveform stay with this box's copy; a clipped take is refused before it goes out.
+                said = meta[i].get('duration')
+                duration, wave = voice_take(u, said if isinstance(said, int) and 0 < said < 10 ** 8 else None, meta[i].get('waveform'))
+                meta[i] = {'duration': duration, 'voice': True, 'waveform': wave_buckets(wave) if wave else None}
         request_id = ('media-' + client_id).ljust(16, '0')[:64]
         result = self.engine.send_media(identity['address'], {'paths': [u['path'] for u in uploads], 'text': body or None, 'request_id': request_id})
         mid = result['message_ids'][0]
@@ -4396,10 +4427,12 @@ class UnifiedInbox:
             sent = attachments[i] if i < len(attachments) else {}
             item = {'sha256': sent.get('sha256'), 'mime': u['mime'], 'filename': u['filename'], 'size': u['size'], 'image': u['kind'] == 'image',
                     'video': u['kind'] == 'video'}
-            m = meta[i] if i < len(meta) and isinstance(meta[i], dict) else {}
+            m = meta[i]
             for key in ('w', 'h', 'duration'):
                 if isinstance(m.get(key), int) and 0 < m[key] < 10 ** 8:
                     item[key] = m[key]
+            if m.get('voice'):
+                item.update(voice=True, waveform=m['waveform'])
             items.append(item)
         stamp = int(time.time() * 1000)
         self.store_marmot(mid, identity, self.owner, True, body, stamp, items, client_id=client_id)
@@ -4417,14 +4450,23 @@ class UnifiedInbox:
                 photo = mime in ('image/jpeg', 'image/png', 'image/gif', 'image/webp') and item.get('image', True)
                 # Issue 402: a video sent as a video (or received in a Wizard chat) plays inline like a bridged one.
                 video = mime in ('video/mp4', 'video/quicktime', 'video/webm') and item.get('video', True)
+                # Issue 847: a voice note is an audio attachment named like one (wnd's imeta has no voice marker).
+                voice = mime.startswith('audio/') and bool(item.get('voice') or VOICE_FILE.fullmatch(item.get('filename') or ''))
                 media = {'marmot': {'group': identity['address'], 'sha256': item.get('sha256')}, 'mime': mime,
                          'filename': item.get('filename') or ('photo' if photo else 'file')}
                 for key in ('size', 'w', 'h', 'duration'):
                     if item.get(key):
                         media[key] = item[key]
-                self.store.add_message(event if i == 0 else event + '#photo:%02d' % i, identity, sender, outgoing, body if i == 0 else '', stamp,
-                                       msgtype='m.image' if photo else 'm.video' if video else 'm.file', media=media, client_id=client_id if i == 0 else None,
-                                       album=album, source_event=event if album else None, push_live=push_live and i == 0)
+                if voice:
+                    media['voice'] = True
+                    if isinstance(item.get('waveform'), list) and item['waveform']:
+                        media['waveform'] = item['waveform']
+                message_id = event if i == 0 else event + '#photo:%02d' % i
+                self.store.add_message(message_id, identity, sender, outgoing, body if i == 0 else '', stamp,
+                                       msgtype='m.image' if photo else 'm.video' if video else 'm.audio' if voice else 'm.file', media=media,
+                                       client_id=client_id if i == 0 else None, album=album, source_event=event if album else None, push_live=push_live and i == 0)
+                if voice and not outgoing and not media.get('duration'):
+                    self.warm_marmot_voice(message_id, stamp)
         return event
 
     def marmot_media(self, message, media, kind):
@@ -4459,6 +4501,10 @@ class UnifiedInbox:
         else:
             os.utime(path)
         served = meta_path.read_text().strip() if meta_path.exists() else 'application/octet-stream'
+        if media.get('voice') and not media.get('duration') and served == 'audio/ogg':
+            ms = ogg_ms(path.read_bytes())
+            if ms:
+                self.store.voice_length(message['id'], ms)
         name = media.get('filename') or 'media'
         return Blob(path, served if served in INLINE_MIME else download_mime(served, media.get('mime'), name), name, served in INLINE_MIME)
 
