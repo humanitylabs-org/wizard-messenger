@@ -2165,6 +2165,11 @@
       list.sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
     }
   }
+  function mergeMessages(pid, rows) {
+    const t = store.threads[pid]; if (!t) return;
+    followReply(t.person, rows);
+    mergeRows(t.messages, rows.map(incoming => pendingReactions(pid, incoming)), t.has_more);
+  }
   // Issue 858: a merged chat replies where you last talked: a message newer than the box's basis (reply_ts) and the
   // owner's last pick (preferred_at) moves the reply to its network, unless that network is signed out here.
   function followReply(person, rows) {
@@ -2173,11 +2178,6 @@
     if (!top || (top.timestamp || 0) <= Math.max(person.reply_ts || 0, person.preferred_at || 0)) return;
     const i = ids.find(x => x.id === top.identity_id); if (!i || i.signed_out) return;
     person.reply_identity = i.id; person.reply_ts = top.timestamp;
-  }
-  function mergeMessages(pid, rows) {
-    const t = store.threads[pid]; if (!t) return;
-    followReply(t.person, rows);
-    mergeRows(t.messages, rows.map(incoming => pendingReactions(pid, incoming)), t.has_more);
   }
   function apply(r) {
     if (r.reset) { listMarks.clear(); for (const k in unreadById) delete unreadById[k]; store.seq = r.seq; store.lists = {people: null, groups: null}; store.threads = Object.create(null); if (s.person) { openPerson(s.person); if (split.on) renderList(); } else renderList(); return; } // desktop: the list beside the chat reloads too
