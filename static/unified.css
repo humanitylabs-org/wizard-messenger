@@ -1420,6 +1420,13 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-ss .u-label-new button:not(#_), .u-ss .u-label-act:not(#_) { min-height: 2.75rem; border-radius: .625rem; font-size: .875rem; }
 .u-ss .u-label-act:not(#_):not(.danger) { background: var(--ss-hover); color: var(--ss-ink); }
 .u-ss .u-labels-manage:not(#_) { display: block; width: calc(100% - 1rem); min-height: 2.75rem; margin: .25rem .5rem .5rem; border-radius: .625rem; font-size: .875rem; }
+/* Issue 829: Suggested merges is a Settings sheet too (unified.js mergeSuggestions): its cards sit in the bounded body
+ * with the Settings side inset, a quiet tint instead of the old raised card, and 44 px Merge / Not the same buttons. */
+.u-ss .u-merge-list:not(#_) { display: grid; gap: .5rem; padding: 0 .5rem .5rem; }
+.u-ss .u-merge-card:not(#_) { margin: 0; padding: .625rem; border-radius: .75rem; background: var(--ss-hover); }
+.u-ss .u-merge-who small:not(#_) { color: var(--ss-ink-3); }
+.u-ss .u-merge-actions button:not(#_) { min-height: 2.75rem; border-radius: .625rem; font-size: .875rem; }
+.u-ss .u-merge-list > .u-empty:not(#_) { margin: 0; padding: .5rem; color: var(--ss-ink-3); }
 .u-ss .u-more-agent-drafts-pick .u-view-choice { flex: 0 0 auto; grid-template-columns: repeat(2, auto); gap: .125rem; padding: .125rem; border-radius: .625rem; background: var(--ss-hover); }
 .u-ss .u-more-agent-drafts-pick .u-view-btn { min-height: 2.25rem; padding: 0 .625rem; border-radius: .5rem; font-size: .8125rem; white-space: nowrap; }
 .u-ss .u-more-agent-drafts-pick:not(#_) { flex-wrap: wrap; gap: .375rem .625rem; min-height: 2.75rem; padding: .375rem .5rem; font-family: var(--wz-font-ui, inherit); font-size: .875rem; }
