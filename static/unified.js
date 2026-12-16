@@ -5321,7 +5321,8 @@
     const layer = node('div', 'u-overlay u-menu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-menu'); panel.setAttribute('role', 'menu');
     const telegram = bridged(m.network);
-    if (telegram) {
+    // Issue 846: a Wizard-to-Wizard message takes reactions too (its engine reacts; one per person).
+    if (telegram || (m.network === 'messenger' && !m.deleted && !m.pending)) {
       // Issue 471: most-used reactions first, ＋ opens the full emoji panel, both narrowed to what the chat takes.
       const strip = node('div', 'u-quick');
       // Issue 781: every own reaction is lit (a chat may take several).
@@ -5533,7 +5534,7 @@
   const reactionSlot = (pid, id) => JSON.stringify([pid, id]);
   // Issue 781: how many own reactions one message may carry (null: no limit). The box says it with the chat's rules
   // (the bridge's reaction_count); until they arrive, the networks that allow one per person keep one, as the box does.
-  const ONE_REACTION = new Set(['whatsapp', 'signal', 'instagram', 'facebook', 'telegram', 'line', 'gmessages', 'twitter', 'linkedin']);
+  const ONE_REACTION = new Set(['whatsapp', 'signal', 'instagram', 'facebook', 'telegram', 'line', 'gmessages', 'twitter', 'linkedin', 'messenger']);
   function reactionLimit(m) {
     const rules = typeof reactionRulesNow === 'function' ? reactionRulesNow(m) : null;
     if (rules && 'limit' in rules) return rules.limit;

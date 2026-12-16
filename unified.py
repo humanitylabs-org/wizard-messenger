@@ -284,6 +284,24 @@ def reaction_rules(state):
     return rules
 
 
+def marmot_reactions(reactions):
+    """Issue 846: the engine's reactions on one Wizard message (engine.timeline_row) as (sender, key, outgoing) rows.
+    A count with no named reactors keeps its count under stand-in senders, never a guessed person."""
+    rows = []
+    for reaction in reactions if isinstance(reactions, list) else []:
+        key = reaction.get('key') if isinstance(reaction, dict) else None
+        if not isinstance(key, str) or not key:
+            continue
+        named = [r for r in reaction.get('reactors') or [] if isinstance(r, dict) and isinstance(r.get('id'), str)]
+        rows += [(r['id'], key, bool(r.get('mine'))) for r in named]
+        mine = reaction.get('mine') is True and not any(r.get('mine') for r in named)
+        if mine:
+            rows.append(('', key, True))
+        count = reaction.get('count') if isinstance(reaction.get('count'), int) else 0
+        rows += [('?%d' % i, key, False) for i in range(max(0, count - len(named) - int(mine)))]
+    return rows
+
+
 def reaction_limit(rules, network):
     """How many own reactions a message may carry in this chat; None means no limit."""
     count = (rules or {}).get('count') or 0
@@ -2030,6 +2048,21 @@ class PeopleStore:
             db.execute('INSERT OR IGNORE INTO reaction VALUES (?,?,?,?,?)', (event_id, message_id, sender, key, int(outgoing)))
         return self.bump(message_id)
 
+    def set_reactions(self, message_id, reactions):
+        """Issue 846: a Wizard (Marmot) message's reactions as its engine last listed them: [(sender, key, outgoing)].
+        Rows are keyed by message, sender and emoji, so a re-read changes nothing and a taken-back one goes."""
+        want = {'marmot-reaction|%s|%s|%s' % (message_id, sender, key): (sender, key, outgoing) for sender, key, outgoing in reactions}
+        with self.db() as db:
+            if not db.execute('SELECT 1 FROM message WHERE id=?', (message_id,)).fetchone():
+                return False
+            have = {r[0] for r in db.execute('SELECT event_id FROM reaction WHERE message_id=?', (message_id,))}
+            if have == set(want):
+                return False
+            db.execute('DELETE FROM reaction WHERE message_id=?', (message_id,))
+            db.executemany('INSERT OR IGNORE INTO reaction VALUES (?,?,?,?,?)',
+                           [(event, message_id, sender, key, int(outgoing)) for event, (sender, key, outgoing) in want.items()])
+        return self.bump(message_id)
+
     def redact_scoped(self, identity_id, event_id):
         with self.db() as db:
             db.execute('INSERT OR IGNORE INTO scoped_redaction VALUES (?,?)', (identity_id, event_id))
@@ -2080,14 +2113,22 @@ class PeopleStore:
                     entry['mine'] = entry['mine'] or bool(r[2])
                     iid = by_id[r[0]]['identity_id']
                     if iid not in identity_meta:
-                        ident = db.execute('SELECT network,address FROM identity WHERE id=?', (iid,)).fetchone()
+                        ident = db.execute('SELECT i.network,i.address,i.label,p.display_name FROM identity i LEFT JOIN person p ON p.id=i.person_id '
+                                           'WHERE i.id=?', (iid,)).fetchone()
                         raw = db.execute('SELECT json FROM room_meta WHERE room=?', (ident['address'],)).fetchone()
-                        identity_meta[iid] = (ident['network'], json.loads(raw[0]) if raw else {})
+                        meta = json.loads(raw[0]) if raw else {}
+                        if ident['network'] == 'messenger':
+                            # Issue 846: a Wizard chat is a two-person chat; its other reactor is named like its sender lines.
+                            meta = {'wizard_names': (ident['label'], ident['display_name'])}
+                        identity_meta[iid] = (ident['network'], meta)
                     network, meta = identity_meta[iid]
                     # Never infer a display name from a count or another member.
                     name = OWN_SENDER if r[2] else (meta.get('names') or {}).get(r[3])
+                    wizard = network == 'messenger' and not r[2] and _WIZARD_KEY.fullmatch(r[3] or '')
+                    if wizard:
+                        name = wizard_sender(network, r[3], *meta['wizard_names'])
                     entry.setdefault('reactors', [])
-                    if name and (r[2] or MXID.fullmatch(r[3])):
+                    if name and (r[2] or wizard or MXID.fullmatch(r[3])):
                         reactor = {'id': r[3], 'name': OWN_SENDER if r[2] else plain_name(network, name), 'mine': bool(r[2]),
                                    'avatar': picture_tag((meta.get('avatars') or {}).get(r[3]))}
                         if not any(u['id'] == reactor['id'] for u in entry['reactors']):
@@ -3476,9 +3517,10 @@ class UnifiedInbox:
             if m.get('attachments'):
                 self.store_marmot(m['message_id'], identity, m.get('author', ''), m.get('direction') == 'sent', m.get('text', ''), int(stamp), m['attachments'],
                                   push_live=live and bool(prior) and int(stamp) >= watermark and m.get('direction') == 'received')
-                continue
-            self.store.add_message('messenger:' + m['message_id'], identity, m.get('author', ''), m.get('direction') == 'sent', m.get('text', ''), int(stamp),
-                                   push_live=live and bool(prior) and int(stamp) >= watermark and m.get('direction') == 'received')
+            else:
+                self.store.add_message('messenger:' + m['message_id'], identity, m.get('author', ''), m.get('direction') == 'sent', m.get('text', ''), int(stamp),
+                                       push_live=live and bool(prior) and int(stamp) >= watermark and m.get('direction') == 'received')
+            self.store.set_reactions('messenger:' + m['message_id'], marmot_reactions(m.get('reactions')))
         if live:
             self.store.put(watermark_key, str(newest))
 
@@ -4992,6 +5034,9 @@ class UnifiedInbox:
         """Issue 471: which reactions this message's chat accepts, for the view's picker."""
         message = self.store.message(message_id)
         message = self.store.message(message.get('source_event') or message_id)
+        if message['network'] == 'messenger':
+            # Issue 846: a Wizard chat takes any emoji, one per person (react_marmot takes mine back before a new one).
+            return {'reactions': True, 'allowed': None, 'custom': False, 'count': 1, 'limit': 1, 'network': self.network_label(message['network'])}
         if message['network'] not in MATRIX_NETWORKS:
             return {'reactions': False, 'allowed': [], 'custom': False, 'count': 0, 'limit': 0, 'network': self.network_label(message['network'])}
         rules = self.room_reaction_rules(message['address'])
@@ -5004,6 +5049,8 @@ class UnifiedInbox:
         key = payload.get('key')
         if not isinstance(key, str) or not key or len(key) > 32:
             fail('invalid_input', 'Choose a reaction')
+        if message['network'] == 'messenger':
+            return self.react_marmot(message, key, payload)
         if message['network'] not in MATRIX_NETWORKS:
             fail('unsupported', 'Reactions are not available on Messages yet', 409)
         room = self.room(message['address'])
@@ -5034,6 +5081,27 @@ class UnifiedInbox:
         result = self.mx(room + '/send/m.reaction/' + secrets.token_hex(12), 'PUT',
                          {'m.relates_to': {'rel_type': 'm.annotation', 'event_id': message_id, 'key': key}})
         self.store.react(result['event_id'], message_id, self.owner, key, True)
+        return {'message': self.row(message_id)}
+
+    def react_marmot(self, message, key, payload):
+        """Issue 846: react in a Wizard chat through its engine. One reaction per person, as on Telegram/WhatsApp: the
+        same emoji again (or remove) takes mine back, another one replaces it."""
+        message_id, group = message['id'], message['address']
+        target = message_id.split(':', 1)[1].split('#', 1)[0]
+        with self.store.db() as db:
+            mine = [r[0] for r in db.execute('SELECT key FROM reaction WHERE message_id=? AND outgoing=1', (message_id,))]
+        removing = payload.get('remove') is True or key in mine
+        # The engine's React adds (it never replaces) and Unreact takes back all of mine: a new emoji goes in only
+        # after mine is taken back, so the other side never sees two from me.
+        if removing or mine:
+            self.engine.react(group, {'message_id': target, 'remove': True})
+        if not removing:
+            self.engine.react(group, {'message_id': target, 'emoji': key})
+        with self.store.db() as db:
+            others = [(r[0], r[1], False) for r in db.execute('SELECT sender,key FROM reaction WHERE message_id=? AND outgoing=0', (message_id,))]
+        # Stored under the engine's own key, as the mirror will list it, so its next read changes nothing.
+        own = (self.engine.identity().get('identity') or {}).get('account_id') or self.owner
+        self.store.set_reactions(message_id, others + ([] if removing else [(own, key, True)]))
         return {'message': self.row(message_id)}
 
     def edit(self, message_id, payload):

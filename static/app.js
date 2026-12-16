@@ -758,11 +758,13 @@
     bar.append(q, close);
   }
   // Edit, delete and react publish a new encrypted event; refresh history to show what the relay accepted.
-  function messageAction(group, m, action, body, done) {
+  function messageAction(group, m, action, body, done, first) {
     if (isBusy()) return;
     act(async signal => {
       try {
-        await api('api/dms/' + encodeURIComponent(group) + '/messages/' + encodeURIComponent(m.message_id) + '/' + action, {method: 'POST', body, signal});
+        const post = b => api('api/dms/' + encodeURIComponent(group) + '/messages/' + encodeURIComponent(m.message_id) + '/' + action, {method: 'POST', body: b, signal});
+        if (first) await post(first);
+        await post(body);
         done?.(); await refreshMessages(group, signal);
       } catch (error) {
         if (error.name !== 'AbortError') { $('composer-error').textContent = friendly(error); window.MessengerUnified?.toast?.(friendly(error), 3000); }
@@ -772,9 +774,10 @@
   }
   function reactTo(group, m, key) {
     const mine = (m.reactions || []).find(r => r.mine)?.key;
-    // One reaction per person: picking your current one again removes it, a new one replaces it.
+    // One reaction per person: picking your current one again removes it, a new one replaces it. The engine's React
+    // adds (issue 846), so mine is taken back first.
     if (mine === key) messageAction(group, m, 'react', {remove: true});
-    else messageAction(group, m, 'react', {emoji: key});
+    else messageAction(group, m, 'react', {emoji: key}, null, mine ? {remove: true} : null);
   }
   async function deleteForEveryone(group, m) {
     const U = window.MessengerUnified;
