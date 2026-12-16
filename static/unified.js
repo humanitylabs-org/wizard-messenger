@@ -7815,8 +7815,11 @@
     };
     search.oninput = paint; paint(); search.focus();
   }
+  // Issue 829: drawn as the Settings sheet (ssSheet: pinned title, Back and X, one bounded body that scrolls on its own,
+  // swipe down to close), not the old overlay whose whole panel scrolled the title and X away on a phone. Back returns
+  // to Settings (back()); an open sheet hands Wizard no tabs, so no All · Unread pill lies over the last card.
   async function mergeSuggestions() {
-    const sheet = overlay('Suggested merges');
+    const sheet = ssSheet('Suggested merges', true); sheet.parentNode.classList.add('u-merges-sheet');
     sheet.append(node('p', 'helper', 'These look like the same person on different networks. Merging makes one chat; you choose where each reply goes, and you can separate them again from the chat.'));
     const list = node('div', 'u-merge-list'); sheet.append(list);
     let rows = [];
