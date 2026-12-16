@@ -6303,7 +6303,7 @@
     const attach = iconButton('plus', 'Attach photos or files', () => attachMenu(attach, file), 'u-attach'); attach.hidden = !canAttach; attach.setAttribute('aria-haspopup', 'menu');
     if (canAttach) shellMenu(); // issue 592: Wizard's attach menu is ready before the first tap
     const send = iconButton('send', reviewed ? 'Preview send' : 'Send', () => submit(), 'u-send');
-    const mic = iconButton('mic', 'Record voice message', () => record(), 'u-mic'); mic.hidden = !telegramOnly;
+    const mic = iconButton('mic', 'Record voice message', () => record(), 'u-mic'); mic.hidden = !canAttach; // issue 847: Wizard chats too
     const field = node('div', 'u-field'); field.append(draft);
     const mentionUI = mentionComposer(form, field, draft, () => composerMembers(store.threads[id]?.person || p, channel.value, store.threads[id]?.messages || []), () => draft.oninput?.());
     // One button opens Emoji / GIFs / Stickers, like Telegram (Miguel, 5 Nov 2026: "I don't know how to send emojis").
@@ -6365,7 +6365,7 @@
       if (draft.isConnected && draft.getClientRects().length) { draft.style.height = 'auto'; draft.style.height = Math.min(draft.scrollHeight, 140) + 'px'; return; }
       if (!fitFrame && tries < 60) fitFrame = requestAnimationFrame(() => { fitFrame = 0; fit(tries + 1); });
     };
-    const grow = () => { mentionUI.paint(); fit(); const has = !!draft.value.trim() || !!view.attach?.length; send.hidden = !has && telegramOnly && !view.edit; mic.hidden = !telegramOnly || !send.hidden; send.disabled = !has || sending; send.classList.toggle('busy', sending); send.setAttribute('aria-busy', String(sending)); };
+    const grow = () => { mentionUI.paint(); fit(); const has = !!draft.value.trim() || !!view.attach?.length; send.hidden = !has && canAttach && !view.edit; mic.hidden = !canAttach || !send.hidden; send.disabled = !has || sending; send.classList.toggle('busy', sending); send.setAttribute('aria-busy', String(sending)); };
     // The thread rebuilds its composer once the person loads: keep photos/reply already in the tray visible.
     if (view.attach?.length || view.reply) queueMicrotask(() => { paintBar(); grow(); });
     let typingAt = 0, idle = null;

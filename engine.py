@@ -265,7 +265,7 @@ class MarmotEngine:
     def status(self):
         ready = self.unlocked and self.daemon is not None and self.daemon.poll() is None
         state = 'ready' if ready else ('locked' if self.marker.exists() else 'setup_required')
-        return {'state': state, 'engine': 'marmot', 'mdk_version': '0.12.0', 'mdk_revision': MDK_REV, 'secret_store': 'keychain', 'vault_provider': 'gnome-secret-service', 'requires_unlock_after_restart': True, 'account_configured': self.marker.exists(), 'capabilities': ['encrypted_text', 'invites', 'dm', 'attachments'], 'unsupported': ['voice_notes', 'notifications', 'group_chats', 'key_export']}
+        return {'state': state, 'engine': 'marmot', 'mdk_version': '0.12.0', 'mdk_revision': MDK_REV, 'secret_store': 'keychain', 'vault_provider': 'gnome-secret-service', 'requires_unlock_after_restart': True, 'account_configured': self.marker.exists(), 'capabilities': ['encrypted_text', 'invites', 'dm', 'attachments', 'voice_notes'], 'unsupported': ['notifications', 'group_chats', 'key_export']}
 
     def _require_ready(self):
         if self.status()['state'] != 'ready':
