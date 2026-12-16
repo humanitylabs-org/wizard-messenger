@@ -122,12 +122,12 @@ class NewGroup(unittest.TestCase):
         self.inbox.switches = SwitchStore()
         status, data = self.go('GET', '')
         self.assertEqual(status, 200, data)
-        self.assertEqual([n['network'] for n in data['result']['networks']], ['telegram', 'whatsapp'])
+        self.assertEqual([n['network'] for n in data['result']['networks']], ['whatsapp', 'telegram'])  # popularity order
 
     def test_only_networks_whose_bridge_can_create_groups(self):
         status, data = self.go('GET', '')
         self.assertEqual(status, 200, data)
-        self.assertEqual([n['network'] for n in data['result']['networks']], ['telegram', 'whatsapp'])
+        self.assertEqual([n['network'] for n in data['result']['networks']], ['whatsapp', 'telegram'])  # popularity order
         self.bridge.connected = {'signal'}
         self.inbox._new_group['options'] = None
         self.assertEqual(self.go('GET', '')[1]['result']['networks'], [])

@@ -2262,7 +2262,7 @@
     if (!s.ready) return;
     try {
       const d = await call('connectors');
-      accountsSeen = (d.providers || []).filter(p => p.network === 'telegram' || (p.supported && p.state !== 'not_configured'));
+      accountsSeen = (d.providers || []).filter(p => p.supported && p.state !== 'not_configured');
       paintAccounts();
       paintNetDown();
       paintLocked();

@@ -107,30 +107,32 @@ async function challengeIsHumanActionNotBlankFailure() {
   assert.equal(calls.filter(p=>p.endsWith('/step')).length,0,'never bypass browser challenge');
   await ui.close();
 }
-async function telegramApplicationSetup() {
-  const root=new Element('main'), calls=[]; let fail=false;
+async function telegramConnectsWithWizardKeys() {
+  // Fresh box (Miguel, 16 Dec 2026): Connect on Telegram starts it like any network (enable applies WizardOS's own app
+  // keys server-side) and lands on its QR code choices. No my.telegram.org link, no API ID form, no red error.
+  const root=new Element('main'), calls=[]; let enabled=false;
+  const provider={network:'telegram',label:'Telegram',supported:true,state:'not_configured',flows:[]};
   const ui=window.MessengerConnectors(root,async(p,m,b)=>{
-    calls.push({p,m,b:b&&JSON.parse(JSON.stringify(b))});
-    if(p==='/api/view/telegram/application') { if(fail) throw new Error('synthetic-secret-hash'); return {configured:true}; }
-    return {providers:[{network:'telegram',label:'Telegram',supported:true,state:'not_configured',flows:[]}]};
+    calls.push({p,m});
+    if(p.endsWith('/telegram/enable')) { enabled=true; return {enabled:true,network:'telegram'}; }
+    if(p.endsWith('/telegram/status')) return enabled ? {state:'disconnected',flows:[{id:'qr',name:'QR'},{id:'phone',name:'Phone'}]} : {state:'not_configured',flows:[]};
+    return {providers:[provider]};
   });
-  // Dormant Telegram lives under Add until explicitly selected; setup is never automatic.
-  const openTelegram = async () => {
-    await all(root).find(n=>n.tag==='button' && n.dataset.network==='telegram').onclick();
-    await button(root,'Set up Telegram').onclick();
-  };
-  await ui.show(); await openTelegram();
-  assert.equal(all(root).find(n=>n.tag==='a').href,'https://my.telegram.org/apps');
-  const id=all(root).find(n=>n.name==='api_id'), hash=all(root).find(n=>n.name==='api_hash');
-  assert.equal(hash.type,'password'); id.value='12345'; hash.value='synthetic-secret-hash';
-  await submit(root); assert.equal(hash.value,'');
-  const saved=calls.find(c=>c.p==='/api/view/telegram/application');
-  assert.deepEqual(saved.b,{api_id:'12345',api_hash:'synthetic-secret-hash'});
-  assert.match(text(root),/warming up/); assert.ok(button(root,'Refresh accounts'));
-  assert.equal(calls.filter(c=>c.p.endsWith('/start')).length,0,'saving application keys never starts account login');
-  await button(root,'Refresh accounts').onclick(); await openTelegram();
-  fail=true; all(root).find(n=>n.name==='api_hash').value='synthetic-secret-hash';
-  await submit(root); assert.match(text(root),/Check the API ID and hash/); assert.doesNotMatch(text(root),/synthetic-secret-hash/);
+  await ui.show();
+  await all(root).find(n=>n.tag==='button'&&n.dataset.network==='telegram').onclick();
+  assert.equal(calls.filter(c=>c.p.endsWith('/telegram/enable')).length,1,'Connect starts Telegram');
+  assert.doesNotMatch(text(root),/my\.telegram\.org|API ID|API hash|installation settings/);
+  assert.ok(all(root).some(n=>n.tag==='button'&&/QR/.test(n.textContent||'')),'Telegram offers its QR code');
+  assert.equal(calls.filter(c=>c.p.endsWith('/start')).length,0,'starting the bridge never signs in by itself');
+  await ui.close();
+}
+async function telegramSoonWithoutKeys() {
+  // A build without WizardOS's keys lists Telegram as "Soon" (server: supported false), dimmed, with nothing to tap.
+  const root=new Element('main');
+  const ui=window.MessengerConnectors(root,async()=>({providers:[{network:'whatsapp',label:'WhatsApp',supported:true,state:'not_configured',flows:[]},{network:'telegram',label:'Telegram',supported:false,state:'unsupported',message:'Telegram is coming soon to Messages.',flows:[]}]}));
+  await ui.show();
+  const t=all(root).find(n=>n.tag==='button'&&n.dataset.network==='telegram');
+  assert.ok(t.classList.contains('c-soon') && t.disabled,'Telegram tile is Soon'); assert.match(text(root),/Soon/);
   await ui.close();
 }
 async function lineFirstRunSetup() {
@@ -237,7 +239,7 @@ async function instagramCaptchaOffersSafeBrowserFallback() {
   await ui.close();
 }
 (async()=>{
-  const tests=[instagramBrowserAndPasswordSteps,instagramCaptchaOffersSafeBrowserFallback,delayedStartClose,competingStartsAndCloseDuringCancel,waitErrorsAreNotExpiry,pendingPollsDoNotReplaySecrets,lineQRPinAndCloseErrorFence,challengeIsHumanActionNotBlankFailure,telegramApplicationSetup,lineFirstRunSetup,lineSetupFailureAndClose];
+  const tests=[instagramBrowserAndPasswordSteps,instagramCaptchaOffersSafeBrowserFallback,delayedStartClose,competingStartsAndCloseDuringCancel,waitErrorsAreNotExpiry,pendingPollsDoNotReplaySecrets,lineQRPinAndCloseErrorFence,challengeIsHumanActionNotBlankFailure,telegramConnectsWithWizardKeys,telegramSoonWithoutKeys,lineFirstRunSetup,lineSetupFailureAndClose];
   for(const test of tests) await test();
   console.log(`connector login runtime: ${tests.length} synthetic UI regressions passed`);
 })().catch(e=>{console.error(e);process.exitCode=1;});
