@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.264
+
+- Accounts (Miguel's fresh Mac, 16 Dec 2026; wizard-messenger PR 832): every network offered works on a fresh box, none
+  shows a red error. Telegram's Connect applies WizardOS's own Telegram app keys (baked into the image from the
+  WIZARD_TELEGRAM_API_ID/HASH repo secrets) and goes straight to its QR code; a build without them lists Telegram as
+  Soon (this build: no secrets yet, so Soon). A box where the owner set his own keys keeps them. The my.telegram.org
+  "Set up Telegram" form is gone. Networks are listed by popularity: WhatsApp, Facebook Messenger, Instagram, Telegram,
+  LINE, Signal, X, LinkedIn, Slack, Google Messages, ChatGPT Dots, then Soon. Images built from 9d2584c (includes .263).
+
 ## 0.2.0-unified.16.263
 
 - Suggested merges (issue 829): opens as the Settings sheet (pinned title with Back and X, one body that scrolls on its
