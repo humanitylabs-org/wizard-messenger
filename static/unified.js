@@ -630,7 +630,8 @@
       const same = x => x.id === m.id || (m.client_id && x.client_id === m.client_id);
       const i = messages.findIndex(same);
       if (i >= 0) {
-        const local = messages.filter(same).map(x => x.local).find(Boolean), poster = messages.filter(same).map(x => x.poster).find(Boolean);
+        // Issue 855: a picked GIF's still preview never becomes the sent GIF's video source (the bubble stayed blank).
+        const local = messages.filter(same).filter(x => !(x.pickPreview && m.msgtype === 'm.video')).map(x => x.local).find(Boolean), poster = messages.filter(same).map(x => x.poster).find(Boolean);
         messages[i] = m; if (local) m.local = local;
         if (local && poster) m.poster = poster; // issue 402: a sent video keeps the first frame the phone drew
         for (let j = messages.length - 1; j > i; j--) if (same(messages[j])) messages.splice(j, 1);
@@ -6783,7 +6784,8 @@
       const t = button(label, () => show(name), 'u-pick-tab' + (state.tab === name ? ' on' : '')); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(state.tab === name)); t.dataset.tab = name; return t;
     }
     function paintTabs() {
-      const tg = !reacting && o.telegram(); if (!tg && state.tab !== 'emoji') state.tab = 'emoji';
+      // Issue 855 (switch gifs-everywhere): GIFs and Stickers in every chat, whatever network the reply goes out on.
+      const tg = !reacting && (o.telegram() || switchState.on['gifs-everywhere'] === true); if (!tg && state.tab !== 'emoji') state.tab = 'emoji';
       tabs.replaceChildren(tab('emoji', 'Emoji'), ...(tg ? [tab('gifs', 'GIFs'), tab('stickers', 'Stickers')] : []));
     }
     function show(name) { state.tab = name; state.gen++; closeTones(); state.lit = null; cats.replaceChildren(); cats.hidden = true; paintTabs(); body.replaceChildren(); body.scrollTop = 0; ({emoji: emojiTab, gifs: gifTab, stickers: stickerTab})[name](state.gen); }
@@ -6937,7 +6939,11 @@
       return b;
     }
     const loading = () => { const p = node('p', 'u-pick-empty'); p.append(node('span', 'spinner'), node('span', '', ' Loading…')); return p; };
-    const failed = (box, e, retry) => { box.replaceChildren(node('p', 'u-pick-empty', e?.message && e.message.length < 90 ? e.message : 'Telegram did not answer'), button('Try again', retry, 'secondary u-pick-retry')); };
+    const failed = (box, e, retry) => {
+      // Issue 855: with no Telegram account the tabs say where GIFs and stickers come from and open its sign-in.
+      if (e?.code === 'telegram_needed') return box.replaceChildren(node('p', 'u-pick-empty', e.message), button('Connect Telegram', () => { close(); openSignIn('telegram'); }, 'secondary u-pick-retry'));
+      box.replaceChildren(node('p', 'u-pick-empty', e?.message && e.message.length < 90 ? e.message : 'Telegram did not answer'), button('Try again', retry, 'secondary u-pick-retry'));
+    };
     function gifTab(gen) {
       const search = node('input', 'u-pick-search'); search.type = 'search'; search.placeholder = 'Search GIFs'; search.setAttribute('aria-label', 'Search GIFs'); search.enterKeyHint = 'search';
       const grid = node('div', 'u-gif-grid');
@@ -7313,7 +7319,7 @@
     if (job.photos) { m.album = 'pending:' + client_id; m.photos = job.photos.map((photo, i) => ({...m, photos: undefined, id: m.id + ':' + i, original: i ? '' : m.original, local: photo.url, media: {w: photo.w, h: photo.h, mime: 'image/jpeg'}})); m.media = m.photos[0].media; }
     if (job.photo) { m.local = job.photo.url; m.media = {w: job.photo.w, h: job.photo.h, mime: 'image/jpeg'}; }
     // A picked sticker or GIF shows its preview while Telegram receives the real one.
-    if (job.pick) { m.local = job.pick.preview || null; m.media = {w: job.pick.w, h: job.pick.h, mime: job.pick.kind === 'gif' ? 'image/gif' : 'image/webp'}; }
+    if (job.pick) { m.local = job.pick.preview || null; m.pickPreview = true; m.media = {w: job.pick.w, h: job.pick.h, mime: job.pick.kind === 'gif' ? 'image/gif' : 'image/webp'}; }
     if (job.file) m.media = {filename: job.file.name, size: job.file.bytes, mime: job.file.blob.type || 'application/octet-stream'};
     if (job.video) { m.local = job.video.local; m.poster = job.video.url || null; m.media = {w: job.video.w, h: job.video.h, duration: job.video.duration, mime: job.video.blob.type || 'video/mp4'}; }
     if (job.voice) { m.saveRecording = () => saveVoiceRecording(job.voice.blob, job.voice.take); m.local = job.voice.url; m.media = {voice: true, duration: job.voice.duration, waveform: job.voice.waveform.map(v => Math.round(v / 10.24))}; }
