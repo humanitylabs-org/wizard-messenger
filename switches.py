@@ -83,6 +83,13 @@ SWITCHES = (
                     'copies the photo you held.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#812']},
+    # Issue 837: Look up's card points at the words it explains (static/unified.js lookup, .u-lookup.aim).
+    {'id': 'lookup-pointer', 'name': 'Look up points at the words',
+     'description': 'The Look up card gets a small pointer aimed at the word or phrase you selected and a soft, deeper '
+                    'shadow, so it reads as attached to those words. It opens on the side with room and never covers '
+                    'them.',
+     'default': False,
+     'issues': ['humanitylabs-org/wizard-messenger#837']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
