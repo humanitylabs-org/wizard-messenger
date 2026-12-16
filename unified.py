@@ -837,6 +837,9 @@ _GHOST_ID = re.compile(r'(?:' + '|'.join(('telegram', 'whatsapp', 'signal', 'sla
                                           'twitter', 'linkedin', 'gmessages', 'dots')) + r')_(?=\S*\d)[\w=.+-]{6,}\Z')
 # Bridges' own stand-ins for "no name known" (mautrix displayname templates end with "Unknown user").
 STAND_INS = frozenset(('messenger contact', 'direct message', 'unknown user'))
+# The Wizard mirror's chat name when neither the other side's profile nor the chat has a name.
+WIZARD_STAND_IN = 'Messages contact'
+_WIZARD_KEY = re.compile(r'[0-9a-f]{64}\Z')
 # mautrix-signal's DM topic with number_in_topic on: "Signal private chat with +44 7700 900123".
 _TOPIC_NUMBER = re.compile(r'private chat with (\+?[\d][\d\s().-]{4,})\s*\Z', re.I)
 
@@ -850,6 +853,17 @@ def weak_label(label, own=()):
     low = label.lower()
     return (label in own or low.endswith(' conversation') or low in STAND_INS or masked_number(label)
             or bool(_PHONE.fullmatch(label)) or bool(_RAW_ID.fullmatch(label)) or bool(_GHOST_ID.fullmatch(label)))
+
+
+def wizard_sender(network, sender, *names):
+    """Issue 839: the Wizard mirror stores the other side by public key (64 hex). Every sender handed out names them:
+    the first real name of `names` (the chat's Wizard profile name, then the saved contact name), else a short key."""
+    if network != 'messenger' or not isinstance(sender, str) or not _WIZARD_KEY.fullmatch(sender):
+        return sender
+    for name in names:
+        if isinstance(name, str) and name.strip() != WIZARD_STAND_IN and not weak_label(name) and not _WIZARD_KEY.fullmatch(name.strip()):
+            return name.strip()
+    return 'Wizard ' + sender[:4] + '…' + sender[-4:]
 
 
 def masked_number(label):
@@ -1453,7 +1467,7 @@ class PeopleStore:
                     unread[pid] = unread.get(pid, 0) + n
                 if at:
                     mentions[pid] = mentions.get(pid, 0) + at
-            for r in db.execute('SELECT m.id,m.original,m.outgoing,m.sender,m.timestamp,m.msgtype,m.deleted,m.media,i.person_id,m.identity_id,m.failed,m.confirm_by '
+            for r in db.execute('SELECT m.id,m.original,m.outgoing,m.sender,m.timestamp,m.msgtype,m.deleted,m.media,i.person_id,m.identity_id,m.failed,m.confirm_by,i.network,i.label '
                                 'FROM message m JOIN identity i ON i.id=m.identity_id WHERE m.rowid IN (SELECT value FROM json_each(?))',
                                 (json.dumps(newest),)):
                 have = last.get(r['person_id'])
@@ -1476,7 +1490,7 @@ class PeopleStore:
             if pid in last:
                 r = last[pid]
                 media = json.loads(r['media']) if r['media'] else {}
-                p['last'] = {'text': '' if r['deleted'] else preview_text(r['original']), 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'timestamp': r['timestamp']}
+                p['last'] = {'text': '' if r['deleted'] else preview_text(r['original']), 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else wizard_sender(r['network'], r['sender'], r['label'], persons[pid]['display_name']), 'timestamp': r['timestamp']}
                 if r['outgoing'] and not r['deleted'] and r['failed']:
                     p['last']['failed'] = r['failed']  # issue 541: never a normal sent last message
                 elif r['outgoing'] and not r['deleted'] and r['confirm_by']:
@@ -2055,8 +2069,13 @@ class PeopleStore:
                 chunk = ids[i:i + 500]
                 forwarded.update(db.execute('SELECT message_id,label FROM forwarded WHERE message_id IN (%s)' % ','.join('?' * len(chunk)), chunk).fetchall())
             status = self.status_identities(db)
+            # Issue 839: a Wizard chat's saved contact name, the fallback when its Wizard profile has no name.
+            wizard_people = list({r.get('person_id') for r in rows if r.get('network') == 'messenger' and not r.get('outgoing')})
+            contacts = dict(db.execute('SELECT id,display_name FROM person WHERE id IN (%s)' % ','.join('?' * len(wizard_people)),
+                                       wizard_people).fetchall()) if wizard_people else {}
             if replies:
-                for r in db.execute('SELECT id,sender,outgoing,original,msgtype,deleted,media,timestamp,identity_id FROM message WHERE id IN (%s)' % ','.join('?' * len(replies)), replies):
+                for r in db.execute('SELECT m.id,m.sender,m.outgoing,m.original,m.msgtype,m.deleted,m.media,m.timestamp,m.identity_id,i.network,i.label,p.display_name '
+                                    'FROM message m JOIN identity i ON i.id=m.identity_id LEFT JOIN person p ON p.id=i.person_id WHERE m.id IN (%s)' % ','.join('?' * len(replies)), replies):
                     media = json.loads(r['media']) if r['media'] else {}
                     text = '' if r['deleted'] else r['original'][:200]
                     gone = r['msgtype'] == 'm.text' and unavailable_media(r['original'], r['timestamp'], r['identity_id'] in status)
@@ -2064,7 +2083,7 @@ class PeopleStore:
                         text = unavailable_label(gone[0]) + (' · ' + gone[1][:160] if gone[1] else '')
                     elif not r['outgoing'] and (invite := group_invite.snippet(r['original'])):
                         text = invite[:200]
-                    quoted[r['id']] = {'id': r['id'], 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'outgoing': bool(r['outgoing']), 'text': text,
+                    quoted[r['id']] = {'id': r['id'], 'sender': OWN_SENDER if r['outgoing'] else wizard_sender(r['network'], r['sender'], r['label'], r['display_name']), 'outgoing': bool(r['outgoing']), 'text': text,
                                        'msgtype': r['msgtype'], 'voice': bool(media.get('voice')), 'gif': bool(media.get('gif')), 'deleted': bool(r['deleted'])}
         invites = None
         for r in rows:
@@ -2074,6 +2093,8 @@ class PeopleStore:
             if r['outgoing']:
                 # Never surface the owner's own network name/ghost as a sender.
                 r['sender'] = OWN_SENDER
+            elif r.get('network') == 'messenger':
+                r['sender'] = wizard_sender('messenger', r.get('sender'), r.get('label'), contacts.get(r.get('person_id')))
             r['edited'], r['deleted'] = bool(r.get('edited')), bool(r.get('deleted'))
             # Issue 541: sent to the bridge, its network has not taken it yet (clock, not a tick).
             if r.pop('confirm_by', None) and not r.get('failed') and r['outgoing']:
@@ -3399,7 +3420,7 @@ class UnifiedInbox:
             # The group name is chosen by whoever created the DM (often the recipient's
             # name, i.e. the owner's): it is only a fallback, and never the owner's own name.
             own_names = self.store.own_names() | {own.get('display_name')} - {None, ''}
-            label = next((n for n in (peer.get('display_name'), dm.get('name')) if not weak_label(n, own_names)), 'Messages contact')
+            label = next((n for n in (peer.get('display_name'), dm.get('name')) if not weak_label(n, own_names)), WIZARD_STAND_IN)
             identity = self.store.identity('messenger', dm['group_id'], label)
             self.import_marmot(identity, 50, live=True)
 
