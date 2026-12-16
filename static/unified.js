@@ -2165,8 +2165,18 @@
       list.sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
     }
   }
+  // Issue 858: a merged chat replies where you last talked: a message newer than the box's basis (reply_ts) and the
+  // owner's last pick (preferred_at) moves the reply to its network, unless that network is signed out here.
+  function followReply(person, rows) {
+    const ids = person?.identities || []; if (ids.length < 2) return;
+    const top = rows.reduce((a, m) => m.identity_id && (!a || (m.timestamp || 0) > (a.timestamp || 0)) ? m : a, null);
+    if (!top || (top.timestamp || 0) <= Math.max(person.reply_ts || 0, person.preferred_at || 0)) return;
+    const i = ids.find(x => x.id === top.identity_id); if (!i || i.signed_out) return;
+    person.reply_identity = i.id; person.reply_ts = top.timestamp;
+  }
   function mergeMessages(pid, rows) {
     const t = store.threads[pid]; if (!t) return;
+    followReply(t.person, rows);
     mergeRows(t.messages, rows.map(incoming => pendingReactions(pid, incoming)), t.has_more);
   }
   function apply(r) {
@@ -3631,7 +3641,7 @@
       if (!store.seq) { store.seq = r.seq || 0; feed(); }
       persist();
       if (split.on ? gen !== split.threadGen || s.person !== id : s.epoch !== epoch) return;
-      if (cached && cantPost(cached.person) === cantPost(r.person)) { paintHead(); paintThread(); } else { buildThread(id, r.person); paintThread(true); }
+      if (cached && cantPost(cached.person) === cantPost(r.person)) { view.freshReply?.(r.person); paintHead(); paintThread(); } else { buildThread(id, r.person); paintThread(true); }
       await landUnread(id);
     } catch (e) { error(e); if (view.id === id && store.threads[id]) landUnread(id); }
   }
@@ -3851,7 +3861,9 @@
   // link comes back too and goes into this chat as a normal message; without it calls stay on the owner's own
   // devices, and the Call link sheet says how to connect Cloudflare (call_cloudflare.py).
   const callsOn = () => switchState.on.calls === true;
-  const callChannel = (id, p) => (view.id === id && view.root?.querySelector('.u-channel')?.value) || p.preferred_identity || p.default_identity || p.identities?.[0]?.id || '';
+  const callChannel = (id, p) => (view.id === id && view.root?.querySelector('.u-channel')?.value) || replyChannel(p);
+  // Issues 845/858: where a merged chat's reply goes with nothing picked in the composer (the box works it out).
+  const replyChannel = p => p.reply_identity || p.preferred_identity || p.default_identity || p.identities?.[0]?.id || '';
   const nativeCall = () => { try { const n = window.WizardOSNative; return n && typeof n.openCall === 'function' ? n : null; } catch (_) { return null; } };
   const framedApp = () => { try { return window.top !== window; } catch (_) { return true; } };
   // The shell's links (wizard-ux links.js): data-wizard-browse sends the call to the owner's browser (a desktop tab,
@@ -6277,8 +6289,8 @@
     const bar = node('div', 'u-bar'); bar.hidden = true;
     const channel = node('select', 'u-channel'); channel.setAttribute('aria-label', 'Send using channel');
     for (const i of p.identities || []) { const opt = node('option', '', 'via ' + netLabel(i.network) + ' · ' + i.label); opt.value = i.id; channel.append(opt); }
-    // Issue 845: the owner's own pick, else the most secure live network you both use (the box's default_identity).
-    channel.value = p.preferred_identity || p.default_identity || p.identities?.[0]?.id || ''; channel.hidden = true;
+    // Issues 845/858: where you last talked while the chat is live, else the owner's pick, else the most secure network.
+    channel.value = replyChannel(p); channel.hidden = true;
     // Merged chats: always say where the reply goes ("Replying on WhatsApp ▾"); tap to pick another network.
     // Replying to a message switches to the network that message came from.
     const via = button('', () => {
@@ -6286,12 +6298,15 @@
     }, 'u-via-pick'); via.type = 'button';
     // Issue 845: a pick from "Replying on ▾" is the owner's choice for this person: the box keeps it (preferred_identity),
     // so the chat reopens on it here and on his other devices. Replying to a message (useNetwork) does not save.
-    const keepPick = iid => { if (p.preferred_identity === iid) return; p.preferred_identity = iid; const t = store.threads[p.id]?.person; if (t) t.preferred_identity = iid; call('people/' + p.id, {preferred_identity: iid}).catch(() => {}); }; via.hidden = (p.identities || []).length < 2;
+    // Issue 858: picked again after a newer message on another network, the same pick is saved again (its time counts).
+    const keepPick = iid => { if (p.preferred_identity === iid && p.reply_identity === iid) return; const at = {preferred_identity: iid, preferred_at: Date.now(), reply_identity: iid}; Object.assign(p, at); const t = store.threads[p.id]?.person; if (t && t !== p) Object.assign(t, at); call('people/' + p.id, {preferred_identity: iid}).catch(() => {}); }; via.hidden = (p.identities || []).length < 2;
     const paintVia = () => {
       const i = (p.identities || []).find(x => x.id === channel.value) || p.identities?.[0]; if (!i) return;
       via.replaceChildren(node('span', 'u-via-lead', 'Replying on'), netBadge(i.network, 'u-via-icon'), node('strong', '', netLabel(i.network)), node('span', 'u-via-caret', '▾'));
       via.setAttribute('aria-label', 'Replying on ' + netLabel(i.network) + '. Change');
     };
+    // Issue 858: a saved copy of the chat opened first; the box's fresh answer moves a reply nobody chose yet.
+    view.freshReply = q => { const was = replyChannel(p), now = replyChannel(q); if (now === was || channel.value !== was || view.reply || ![...channel.options].some(o => o.value === now)) return; channel.value = now; paintVia(); };
     view.useNetwork = net => { const i = (p.identities || []).find(x => x.network === net); if (i && i.id !== channel.value) { channel.value = i.id; paintVia(); view.sd?.schedule(); } };
     paintVia();
     const reviewed = reviewedOf(p), telegramOnly = (p.identities || []).some(i => bridged(i.network)), canAttach = telegramOnly || (p.identities || []).some(i => i.network === 'messenger');
@@ -7754,11 +7769,12 @@
     const nameLabel = node('label', '', 'Name'); nameLabel.append(name);
     const lang = node('select'); for (const [value, label] of [['','Off'],['th','Thai'],['en','English'],['ja','Japanese'],['zh','Chinese'],['es','Spanish'],['fr','French'],['de','German']]) { const o = node('option', '', label); o.value = value; lang.append(o); } lang.value = p.language;
     const langLabel = node('label', '', 'Auto-translate'); langLabel.append(lang);
-    const preferred = node('select'); const auto = node('option', '', 'Most secure network you share'); auto.value = ''; preferred.append(auto);
+    const preferred = node('select'); const auto = node('option', '', 'Where you last talked, else most secure'); auto.value = ''; preferred.append(auto);
     for (const i of p.identities) { const o = node('option', '', netLabel(i.network) + ' · ' + i.label); o.value = i.id; preferred.append(o); } preferred.value = p.preferred_identity || '';
     const preferredLabel = node('label', '', 'Reply on'); preferredLabel.append(preferred);
     form.append(nameLabel, langLabel); if (p.identities.length > 1) form.append(preferredLabel);
-    const save = () => action(async () => { await call('people/' + p.id, {display_name: name.value, language: lang.value, preferred_identity: preferred.value}); closeOverlay(); delete store.threads[p.id]; store.lists = {people: null, groups: null}; await openPerson(p.id); });
+    // Issue 858: only a changed Reply on counts as a new pick (it would otherwise outrank the live conversation again).
+    const save = () => action(async () => { await call('people/' + p.id, {display_name: name.value, language: lang.value, ...(preferred.value !== (p.preferred_identity || '') ? {preferred_identity: preferred.value} : {})}); closeOverlay(); delete store.threads[p.id]; store.lists = {people: null, groups: null}; await openPerson(p.id); });
     form.append(button('Save', save, 'primary wide'));
     const linkBox = contactsRow(p); if (linkBox) sheet.append(linkBox);
     if (oneToOne(p)) {
