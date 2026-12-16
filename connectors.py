@@ -55,9 +55,11 @@ PROVIDERS = {p.id: p for p in (
 # WizardOS's own Telegram application (api_id + api_hash), written into the image at build time from the repo's
 # WIZARD_TELEGRAM_API_ID / WIZARD_TELEGRAM_API_HASH secrets (image.yml). Telegram needs one per app, like every
 # Telegram client ships its own; with it the owner's Connect goes straight to the QR code, no my.telegram.org step.
-# A build without it shows Telegram as "Soon" on boxes where the owner never set keys up himself.
+# A build without it walks the owner through making his own keys (static/connectors.js setupTelegram).
 TELEGRAM_APP = Path(__file__).parent / 'plumbing' / 'telegram-app.json'
-TELEGRAM_SOON = 'Telegram is coming soon to Messages.'
+# A build without WizardOS's keys (Miguel, 16 Dec 2026): Telegram is a normal tile whose Connect walks the owner through
+# making his own app keys at my.telegram.org (about 2 minutes), then saves them and goes to Telegram's phone sign-in.
+TELEGRAM_KEYS = 'Telegram asks each app for its own key. Messages shows you how to make yours (about 2 minutes).'
 
 
 def telegram_app_keys(path=TELEGRAM_APP):
@@ -281,9 +283,9 @@ class Connectors:
         if not p.supported:
             return base
         if network == 'telegram' and not self.telegram_ready():
-            # No keys of the owner's and none in this build: Telegram can't work yet, so it is "Soon", never an error.
-            base.update(supported=False, state='unsupported', message=TELEGRAM_SOON)
-            base['capabilities'].update(transport=None, login_adapter=False)
+            # No keys of the owner's and none in this build: a normal tile whose Connect opens the guided key setup
+            # (static/connectors.js setupTelegram), never "Soon" and never an error.
+            base.update(state='not_configured', needs_keys=True, message=TELEGRAM_KEYS)
             return base
         try:
             self.config(network)
@@ -328,7 +330,8 @@ class Connectors:
             pass
         keys = telegram_app_keys(self.telegram_app)
         if keys is None:
-            fail('network_soon', TELEGRAM_SOON, 409)
+            # The owner makes his own keys in the guided setup, which saves them through /api/view/telegram/application.
+            fail('telegram_keys_needed', TELEGRAM_KEYS, 409)
         from telegram_application import configure_application
         with self._lock:
             configure_application(self.root.parent, keys)

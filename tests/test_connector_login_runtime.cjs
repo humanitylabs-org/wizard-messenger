@@ -126,13 +126,35 @@ async function telegramConnectsWithWizardKeys() {
   assert.equal(calls.filter(c=>c.p.endsWith('/start')).length,0,'starting the bridge never signs in by itself');
   await ui.close();
 }
-async function telegramSoonWithoutKeys() {
-  // A build without WizardOS's keys lists Telegram as "Soon" (server: supported false), dimmed, with nothing to tap.
-  const root=new Element('main');
-  const ui=window.MessengerConnectors(root,async()=>({providers:[{network:'whatsapp',label:'WhatsApp',supported:true,state:'not_configured',flows:[]},{network:'telegram',label:'Telegram',supported:false,state:'unsupported',message:'Telegram is coming soon to Messages.',flows:[]}]}));
+async function telegramGuidedKeysWithoutWizardKeys() {
+  // A build without WizardOS's keys (Miguel, 16 Dec 2026): Telegram is a normal tile; tapping it opens the guided
+  // my.telegram.org setup (never Soon, never enable), bad values get a friendly line, good ones save and go to sign-in.
+  const root=new Element('main'), calls=[]; let saved=null;
+  const tg={network:'telegram',label:'Telegram',supported:true,state:'not_configured',needs_keys:true,flows:[]};
+  const ui=window.MessengerConnectors(root,async(p,m,b)=>{
+    calls.push({p,m,b:b&&{...b}});
+    if(p==='/api/view/telegram/application') { saved=b; return {configured:true}; }
+    if(p.endsWith('/telegram/status')) return saved ? {state:'disconnected',flows:[{id:'qr',name:'QR'},{id:'phone',name:'Phone'}]} : tg;
+    if(p.endsWith('/telegram/start')) return {login_id:'l1',step_id:'phone',type:'user_input',user_input:{fields:[{id:'phone_number',type:'phone_number',name:'Phone number'}]}};
+    return {providers:[{network:'whatsapp',label:'WhatsApp',supported:true,state:'not_configured',flows:[]},tg]};
+  });
   await ui.show();
   const t=all(root).find(n=>n.tag==='button'&&n.dataset.network==='telegram');
-  assert.ok(t.classList.contains('c-soon') && t.disabled,'Telegram tile is Soon'); assert.match(text(root),/Soon/);
+  assert.ok(!t.classList.contains('c-soon') && !t.disabled,'Telegram is a normal tile'); assert.doesNotMatch(text(root),/Soon/);
+  await t.onclick(); await new Promise(r=>setTimeout(r,5));
+  assert.match(text(root),/about 2 minutes/); assert.match(text(root),/API development tools/); assert.match(text(root),/ERROR/);
+  assert.ok(all(root).some(n=>n.tag==='a'&&n.href==='https://my.telegram.org/auth'),'button opens my.telegram.org');
+  assert.equal(calls.filter(c=>c.p.endsWith('/enable')).length,0,'never posts enable');
+  const form=all(root).find(n=>n.tag==='form'), id=all(root).find(n=>n.name==='api_id'), hash=all(root).find(n=>n.name==='api_hash');
+  id.value='12ab'; hash.value='xyz';
+  await form.onsubmit({preventDefault(){}});
+  assert.match(text(root),/only digits/); assert.match(text(root),/32 letters and numbers/);
+  assert.equal(saved,null,'bad values are not sent');
+  id.value=' 1234567 '; hash.value='0123456789abcdef0123456789ABCDEF';
+  await form.onsubmit({preventDefault(){}}); await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(calls.find(c=>c.p==='/api/view/telegram/application').b,{api_id:'1234567',api_hash:'0123456789abcdef0123456789ABCDEF'});
+  assert.deepEqual(calls.filter(c=>c.p.endsWith('/telegram/start')).map(c=>c.b),[{flow:'phone'}],'straight to phone sign-in');
+  assert.ok(all(root).some(n=>n.name==='phone_number'),'phone number step shows');
   await ui.close();
 }
 async function lineFirstRunSetup() {
@@ -239,7 +261,7 @@ async function instagramCaptchaOffersSafeBrowserFallback() {
   await ui.close();
 }
 (async()=>{
-  const tests=[instagramBrowserAndPasswordSteps,instagramCaptchaOffersSafeBrowserFallback,delayedStartClose,competingStartsAndCloseDuringCancel,waitErrorsAreNotExpiry,pendingPollsDoNotReplaySecrets,lineQRPinAndCloseErrorFence,challengeIsHumanActionNotBlankFailure,telegramConnectsWithWizardKeys,telegramSoonWithoutKeys,lineFirstRunSetup,lineSetupFailureAndClose];
+  const tests=[instagramBrowserAndPasswordSteps,instagramCaptchaOffersSafeBrowserFallback,delayedStartClose,competingStartsAndCloseDuringCancel,waitErrorsAreNotExpiry,pendingPollsDoNotReplaySecrets,lineQRPinAndCloseErrorFence,challengeIsHumanActionNotBlankFailure,telegramConnectsWithWizardKeys,telegramGuidedKeysWithoutWizardKeys,lineFirstRunSetup,lineSetupFailureAndClose];
   for(const test of tests) await test();
   console.log(`connector login runtime: ${tests.length} synthetic UI regressions passed`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

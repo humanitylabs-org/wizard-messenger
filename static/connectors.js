@@ -628,6 +628,112 @@
         }
       }
     }
+    // Telegram on a build without WizardOS's own app keys (Miguel, 16 Dec 2026): the owner makes his own at
+    // my.telegram.org, guided step by step the way Miguel did it, then pastes the two values. Save applies them once
+    // (never over keys the box already has) and goes straight to Telegram's phone-number sign-in.
+    const TG_ID = /^[1-9][0-9]{0,9}$/, TG_HASH = /^[0-9a-fA-F]{32}$/;
+    const TG_STEPS = [
+      ['Open Telegram\u2019s site for app keys:', 'open'],
+      ['Sign in with your Telegram phone number. Telegram sends the code to your Telegram app, not by SMS. Type it in.'],
+      ['Tap ', 'API development tools', '.'],
+      ['Fill in App title ', 'WizardOS', ' and Short name ', 'wizardos', ' (any letters work). Leave URL empty. Platform: ', 'Desktop', '.'],
+      ['Tap ', 'Create application', '.'],
+      ['Copy ', 'App api_id', ' and ', 'App api_hash', ' and paste them below.'],
+    ];
+    function tgStep(parts) {
+      const li = element('li');
+      parts.forEach((part, i) => { if (part) li.append(element(i % 2 ? 'strong' : 'span', '', part)); });
+      return li;
+    }
+    async function setupTelegram(provider) {
+      const mine = generation + 1;
+      await cancel(); if (mine !== generation) return;
+      selectedProvider = provider; detailOpen = false;
+      root.replaceChildren(heading('telegram', 'Connect Telegram'));
+      root.append(element('p', 'helper c-tg-why', 'Takes about 2 minutes, once. Telegram asks each app for its own key, so you make one for your Wizard. It\u2019s free.'));
+      const ol = element('ol', 'c-howto c-tg-steps');
+      for (const parts of TG_STEPS) {
+        if (parts[1] === 'open') {
+          const li = element('li', '', parts[0]);
+          // A real link: inside Wizard the shell opens it in the owner's browser (data-wizard-browse), never in this frame.
+          const open = element('a', 'button primary c-tg-open', 'Open my.telegram.org');
+          open.href = 'https://my.telegram.org/auth'; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.setAttribute('data-wizard-browse', '');
+          li.append(open); ol.append(li);
+        } else ol.append(tgStep(parts));
+      }
+      root.append(ol);
+      root.append(element('p', 'helper c-tg-tip', 'If the site only says \u201cERROR\u201d when you tap Create application: wait a moment and tap it again, switch off any VPN, or try another network (like your phone\u2019s mobile data) or another browser.'));
+      const form = element('form', 'c-form c-tg-form'); form.autocomplete = 'off'; form.noValidate = true;
+      const field = (name, text, mode) => {
+        const wrap = element('label', '', text), input = element('input');
+        input.name = name; input.type = 'text'; input.inputMode = mode; input.autocomplete = 'off'; input.autocapitalize = 'none'; input.spellcheck = false;
+        const note = element('p', 'helper c-tg-note'); note.setAttribute('aria-live', 'polite'); note.hidden = true;
+        wrap.append(input); form.append(wrap, note); return {input, note};
+      };
+      const id = field('api_id', 'App api_id', 'numeric'), hash = field('api_hash', 'App api_hash', 'text');
+      id.input.placeholder = 'A number, like 1234567'; hash.input.placeholder = '32 letters and numbers';
+      const clean = v => String(v || '').replace(/\s+/g, '');
+      const checks = [
+        [id, v => TG_ID.test(v), 'That doesn\u2019t look like the api_id yet. It is only digits, like 1234567: copy the number next to App api_id.'],
+        [hash, v => TG_HASH.test(v), 'That doesn\u2019t look like the api_hash yet. It is 32 letters and numbers (0\u20139, a\u2013f): copy the whole line next to App api_hash.'],
+      ];
+      const check = (f, ok, words, force) => {
+        const v = clean(f.input.value), good = ok(v);
+        const say = !good && (force || v.length > 0);
+        f.note.hidden = !say; f.note.textContent = say ? words : ''; f.input.setAttribute('aria-invalid', say ? 'true' : 'false');
+        return good;
+      };
+      for (const [f, ok, words] of checks) {
+        f.input.addEventListener('blur', () => check(f, ok, words, false));
+        f.input.addEventListener('input', () => { if (!f.note.hidden) check(f, ok, words, false); });
+      }
+      const save = element('button', 'primary wide', 'Save and continue'); save.type = 'submit'; form.append(save);
+      const said = element('p', 'helper c-tg-note c-tg-said'); said.setAttribute('aria-live', 'polite'); said.hidden = true; form.append(said);
+      root.append(form);
+      button(root, 'Back to accounts', async () => show(), 'c-link c-back');
+      form.onsubmit = async e => {
+        e.preventDefault(); if (save.disabled || mine !== generation) return;
+        said.hidden = true;
+        const fine = checks.map(([f, ok, words]) => check(f, ok, words, true));
+        if (fine.includes(false)) { (fine[0] ? hash : id).input.focus?.(); return; }
+        save.disabled = true; save.textContent = 'Saving\u2026';
+        const payload = {api_id: clean(id.input.value), api_hash: clean(hash.input.value)};
+        try {
+          await api('/api/view/telegram/application', 'POST', payload);
+        } catch (err) {
+          // Keys already on this box (the owner's or WizardOS's) are kept: carry on to sign-in with them.
+          if (err?.code !== 'telegram_already_configured') {
+            if (mine !== generation) return;
+            said.textContent = 'Couldn\u2019t save the keys just now. Check both values and tap Save again.'; said.hidden = false;
+            save.disabled = false; save.textContent = 'Save and continue'; return;
+          }
+        } finally { payload.api_hash = ''; }
+        if (mine !== generation) return;
+        hash.input.value = '';
+        await telegramSignIn(provider, mine);
+      };
+      global.requestAnimationFrame?.(() => root.querySelector('.c-tg-open')?.focus?.({preventScroll: true}));
+    }
+    // After the keys are saved the dormant bridge starts; wait for it, then open the phone-number sign-in.
+    async function telegramSignIn(provider, mine) {
+      root.replaceChildren(heading('telegram', 'Connect Telegram'));
+      const wait = element('p', 'c-waiting'); wait.append(element('span', 'spinner'), element('span', '', 'Starting Telegram\u2026'));
+      root.append(wait);
+      for (let attempt = 0; attempt < 90; attempt++) {
+        let status = null;
+        try { status = await request('telegram', 'status'); } catch (_) { status = null; }
+        if (mine !== generation) return;
+        if (status && !status.needs_keys && (status.flows || []).length) {
+          Object.assign(provider, status, {needs_keys: false});
+          const flow = status.flows.some(f => f.id === 'phone') ? 'phone' : status.flows[0].id;
+          return start('telegram', flow);
+        }
+        await new Promise(resolve => global.setTimeout(resolve, 1000));
+        if (mine !== generation) return;
+      }
+      selectProvider(provider);
+      root.append(element('p', 'helper c-tg-note', 'Telegram is still starting. Give it a minute, then tap Back to accounts and Telegram again.'));
+    }
     // LINE stays under Accounts → Add. Waking its preinstalled bridge is separate from
     // owner sign-in: setup never starts a login or handles any account credentials.
     async function setupLine(provider) {
@@ -682,6 +788,11 @@
       if (provider.network === 'line' && ['not_configured', 'unavailable'].includes(provider.state)) {
         section.append(element('p', 'helper', 'Set up the private LINE connection first. Then choose a QR code or email sign-in. Only you enter your LINE sign-in details.'));
         button(section, provider.state === 'not_configured' ? 'Set up LINE' : 'Retry LINE setup', () => setupLine(provider), 'primary wide');
+        return section;
+      }
+      if (provider.network === 'telegram' && provider.needs_keys) {
+        section.append(element('p', 'helper', 'Make your own Telegram app key first (about 2 minutes). Messages shows you how.'));
+        button(section, 'Set up Telegram', () => setupTelegram(provider), 'primary wide');
         return section;
       }
       if (provider.state === 'unavailable') section.append(element('p', 'helper', 'The private bridge is not responding. Try again in a minute.'));
@@ -787,8 +898,10 @@
     // Picking a network to add: LINE and set-up networks open their steps; a dormant one starts first (issue 559: the
     // Settings list's Connect pill does the same as the Add tile). Telegram starts like the rest: `enable` applies
     // WizardOS's own Telegram app keys, so the owner goes straight to its QR code (no my.telegram.org step). A build
-    // without those keys lists Telegram as "Soon", never a red error. The list keeps the server's order (popularity).
+    // without those keys (`needs_keys`) opens the guided my.telegram.org setup instead. The list keeps the server's
+    // order (popularity).
     async function addNetwork(p, t, holder, nameSel) {
+      if (p.network === 'telegram' && p.needs_keys) { setupTelegram(p).catch(e => problem(e)); return; }
       if (p.network === 'line' || p.state !== 'not_configured') { selectProvider(p); return; }
       if (t.disabled) return; t.disabled = true; t.classList.add('busy');
       const name = t.querySelector(nameSel); if (name) name.textContent = 'Starting ' + p.label + '…';
