@@ -42,7 +42,7 @@ const html = (mode, skin, tokens) => `<!doctype html><html ${root(mode, skin, to
 <div style="position:absolute;top:0;left:0;right:0;display:flex;flex-direction:column"><span class="u-day">Today</span></div>
 <div class="sheet-layer" style="animation:none;inset:auto 0 0 0;height:120px;background:none"><section class="sheet" style="animation:none;height:100px">Marmot sheet</section></div>
 <div class="selmenu two u-selmenu on" role="menu" style="left:16px;top:60px;transition:none"><div class="sm-top"><button data-sm="copy"><span>Copy</span></button><button data-sm="share"><span>Share</span></button><button data-sm="quote"><span>Quote</span></button><button data-sm="lookup"><span>Look up</span></button></div></div>
-<div class="u-lookup" role="dialog" style="left:16px;top:150px;width:300px;transition:none"><div class="lk-term">serendipity</div><p class="lk-body">Finding something good by chance.</p><small>AI explanation</small></div>
+<div class="u-lookup" role="dialog" style="left:16px;top:150px;width:300px;transition:none"><div class="lk-scroll"><div class="lk-term">serendipity</div><p class="lk-body">Finding something good by chance.</p><small>AI explanation</small></div><span class="lk-stem" aria-hidden="true"></span></div>
 </main></body></html>`;
 const regions = ['.u-overlay > .u-sheet', '.u-toast', '.u-day', '.sheet-layer > .sheet', '.u-selmenu', '.u-lookup'];
 
