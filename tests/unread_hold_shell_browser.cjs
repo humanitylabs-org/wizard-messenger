@@ -5,7 +5,8 @@
 // Messenger's menu with Mark all read and does not select Unread; a tap still selects; picking it posts read-all once;
 // Mark all read left Settings and more (the Messages tile menu's last row). With an older Wizard: the hold is a tap and
 // Mark all read stays in Settings and more.
-// Usage: WIZARD_WEB_DIR=<wizard-ux>/web PLAYWRIGHT_MODULE=<playwright> [QA_OUT=dir] node tests/unread_hold_shell_browser.cjs
+// Issue 828: the menu opens right above Wizard's Unread pill with its stem on the pill (QA_W=320/393 for phone widths).
+// Usage: WIZARD_WEB_DIR=<wizard-ux>/web PLAYWRIGHT_MODULE=<playwright> [QA_OUT=dir] [QA_W=px] node tests/unread_hold_shell_browser.cjs
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const web = process.env.WIZARD_WEB_DIR, MSG = path.resolve(__dirname, '..', 'static');
@@ -90,6 +91,19 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
     if (want) {
       ok(JSON.stringify(mid.menu) === '["Mark all read"]', 'the hold opens Mark all read', mid);
       ok(after.on === s0.on && JSON.stringify(after.menu) === '["Mark all read"]', 'the hold did not select Unread; the menu stays after the release', { s0, after });
+      // Issue 828: the menu stands right above Wizard's Unread pill, its stem on the pill's centre, inside the window,
+      // clear of the pill (Wizard sends the held pill's rect; QA_OLD_SHELL=1: a shell without it, only reported).
+      const pill = await p.locator('.wapp-tabs button[data-tab=unread]').boundingBox(), fb = await (await frame.frameElement()).boundingBox();
+      const g = await frame.evaluate(() => { const m = document.querySelector('#u-overlay .u-tabmenu'); if (!m) return null; const r = m.getBoundingClientRect(), stem = getComputedStyle(m, '::after');
+        return { left: r.left, right: r.right, bottom: r.bottom + parseFloat(stem.height) - 1, ptr: parseFloat(m.style.getPropertyValue('--u-fm-ptr')), fill: getComputedStyle(m).backgroundImage, stemFill: stem.backgroundImage }; });
+      const at = g && { tip: fb.x + g.left + g.ptr, centre: pill.x + pill.width / 2, stemBottom: fb.y + g.bottom, pillTop: pill.y, left: fb.x + g.left, right: fb.x + g.right };
+      if (process.env.QA_OLD_SHELL) console.log('older shell (no rect): ' + JSON.stringify(at));
+      else {
+        ok(!!g && Math.abs(at.tip - at.centre) <= 1, 'the stem points at the centre of Wizard\'s Unread pill', at);
+        ok(!!g && at.stemBottom <= at.pillTop + 0.5 && at.pillTop - at.stemBottom <= 6, 'the menu stands right above the pill, clear of it', at);
+        ok(!!g && at.left >= 0 && at.right <= W, 'the menu is inside the window', at);
+        ok(!!g && g.fill === g.stemFill, 'menu and stem share one fill', g);
+      }
       if (out) { fs.mkdirSync(out, { recursive: true }); await p.screenshot({ path: path.join(out, 'shell-unread-hold-menu.png') }); }
       ok(readAll.length === 0, 'holding marks nothing');
       await frame.getByRole('menuitem', { name: 'Mark all read' }).click(); await nap(1200);

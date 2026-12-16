@@ -1339,6 +1339,11 @@ html[data-filter-bar] .u-fmenu[data-ptr]::before { left: calc(var(--u-fm-ptr, 50
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-line), var(--fm-line)), linear-gradient(var(--fm-fill), var(--fm-fill)); }
 html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%) - 6px); width: 12px; height: 7px; margin-top: -1px;
   background-color: var(--wz-base, var(--bg)); background-image: linear-gradient(var(--fm-fill), var(--fm-fill)); }
+/* Issue 828: the Unread hold menu (unified.js unreadMenu) is the same panel and stem fitted to its one row, standing
+ * right above the held tab (unified.js sets left, bottom and the stem's place). */
+html[data-filter-bar] .u-fmenu.u-tabmenu { right: auto; width: max-content; min-width: 0; max-width: calc(100% - 12px); }
+html[data-filter-bar] .u-fmenu.u-tabmenu .u-fm-body { overflow: hidden; }
+html[data-filter-bar] .u-fmenu.u-tabmenu .u-fm-row:not(#_) { padding-right: 14px; }
 /* Issue 559 (approved, always on; unified.js settingsSheet): Settings as one list in the look of Wizard's apps menu
  * (wizard-ux core/phone-sections.css .ap-panel): opaque, 18 px corners, the skin's hairline border, 44 px rows, 14 px
  * names, quiet 12.5 px section heads with a hairline between sections, a grab handle, and the title with a round X

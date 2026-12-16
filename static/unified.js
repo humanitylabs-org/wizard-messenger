@@ -1542,6 +1542,11 @@
   // Wizard puts them in its bottom bar around the orb. Wizard answers true only while it draws them; otherwise (switch
   // off, an older Wizard, a window in the main shell) the answer is false and Messenger's own tab bar stays.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset; }
+  // Issue 828: the held pill's place as Wizard reports it ({x, y, width, height}, this document's pixels), as a rect.
+  function heldRect(r) {
+    const v = r && [r.x, r.y, r.width, r.height];
+    return v && v.every(n => typeof n === 'number' && Number.isFinite(n)) && r.width > 0 && r.height > 0 ? {left: r.x, top: r.y, width: r.width, height: r.height} : null;
+  }
   const sheetOpen = () => !!document.querySelector('#u-overlay > .u-sheet');
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
@@ -1562,10 +1567,11 @@
     const key = JSON.stringify(list); if (key === frameTabs.key) return; frameTabs.key = key;
     if (!tb?.set) { root.toggleAttribute('data-frame-tabs', false); return; }
     const gen = ++frameTabs.gen;
-    let pending; try { pending = Promise.resolve(tb.set(list, ({id, hold} = {}) => {
+    let pending; try { pending = Promise.resolve(tb.set(list, ({id, hold, rect} = {}) => {
       // Issue 818: a hold is never a tap. Wizard's bar lies over Messenger's own (kept in place, unseen), so the menu
       // opens above that one's Unread, right above the pill that was held.
-      if (hold) { if (id === 'unread') unreadMenu($('u-ml-tabs')?.querySelector('.u-ml-tab[data-tab=unread]') || $('messenger')); return; }
+      // Issue 828: a Wizard that sends the held pill's rect gets the menu over that pill; an older one, over the hidden tab.
+      if (hold) { if (id === 'unread') unreadMenu($('u-ml-tabs')?.querySelector('.u-ml-tab[data-tab=unread]') || $('messenger'), heldRect(rect)); return; }
       const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
     pending.then(ok => ok === true, () => false).then(ok => { if (gen === frameTabs.gen) root.toggleAttribute('data-frame-tabs', !!list && ok); });
   }
@@ -3258,9 +3264,35 @@
   const unreadHoldReady = () => markAllCount() > 0;
   // The hold is reachable here: Messenger's own bar, or Wizard's bar when that Wizard reports holds.
   const unreadHoldHere = () => !('frameTabs' in document.documentElement.dataset) || window.WizardApp?.tabs?.hold === true;
-  function unreadMenu(anchor) {
+  // Issue 828: the menu is one compact row right above the tab that was held, in the Filter menu's look (skin fill and
+  // hairline, the same stem), its stem on the centre of that tab; shifted to stay inside the window, the stem stays on
+  // the tab. `rect` is where the tab is (Wizard's bar sends the held pill's, in this document's pixels); without it,
+  // the anchor's own box.
+  function unreadMenu(anchor, rect) {
     if (!unreadHoldReady()) return;
-    actionMenu(anchor, 'Unread', [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}], {flip: true});
+    closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Unread';
+    const host = $('messenger'), at = rect || anchor.getBoundingClientRect();
+    const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
+    const panel = node('div', 'u-fmenu u-tabmenu'); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Unread');
+    const body = node('div', 'u-fm-body');
+    const row = button('', () => { closeOverlay(); markAllRead(); }, 'u-fm-row'); row.setAttribute('role', 'menuitem');
+    const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); ic.append(icon('readall'));
+    row.append(ic, node('span', 'u-fm-nm', 'Mark all read'));
+    body.append(row); panel.append(body); layer.append(panel);
+    layer.addEventListener('pointerdown', e => { if (panel.contains(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
+    layer.addEventListener('click', e => { if (!panel.contains(e.target)) closeOverlay(); });
+    host.append(layer); host.classList.add('u-fmenu-open');
+    s.menuClosed = () => host.classList.remove('u-fmenu-open');
+    const hb = host.getBoundingClientRect(), op = panel.offsetParent || host, ob = op.getBoundingClientRect();
+    const W = op.clientWidth || hb.width, pw = Math.min(panel.offsetWidth, W - 12);
+    const cx = at.left + at.width / 2 - ob.left - (op.clientLeft || 0);
+    const left = Math.max(6, Math.min(cx - pw / 2, W - pw - 6));
+    panel.style.left = Math.round(left) + 'px';
+    panel.style.bottom = Math.round(hb.bottom - at.top + 10) + 'px'; // the stem's 7 px and a 3 px gap above the tab
+    const ptr = Math.round(Math.min(pw - 24, Math.max(24, cx - left)) * 10) / 10;
+    panel.style.setProperty('--u-fm-ptr', ptr + 'px'); panel.style.transformOrigin = ptr + 'px 100%'; panel.dataset.ptr = '';
+    requestAnimationFrame(() => { layer.classList.add('open'); panel.classList.add('open'); });
+    row.focus({preventScroll: true}); hold();
   }
   // The row leaves the list in place (no extra screen); hold it again in the other folder to move it back.
   async function setPriority(p, level) {
