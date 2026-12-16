@@ -277,10 +277,16 @@ class BoxKey:
         value = self._read()
         if not value or value.get('version') != 1:
             raise EngineError('passphrase_lock_unavailable', 'Messages has no key on this Wizard to lock', 409)
+        self.wrap_with(value['vault_password'], passphrase)
+
+    def wrap_with(self, key, passphrase):
+        """Keep the vault key `key` only wrapped with the owner's passphrase (version 2). Issue 1680 (switch
+        change-passphrase) also calls it to change the passphrase: the vault key itself never changes."""
         if not isinstance(passphrase, str) or len(passphrase) < 16:
             raise EngineError('invalid_vault_password', 'Needs at least 16 characters.', 400)
+        vault_password(key)
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
-        sealed = self._lock_cipher(passphrase, salt).encrypt(nonce, value['vault_password'].encode(), self.LOCK_AAD)
+        sealed = self._lock_cipher(passphrase, salt).encrypt(nonce, key.encode(), self.LOCK_AAD)
         self._write({'version': 2, 'salt': base64.b64encode(salt).decode(), 'nonce': base64.b64encode(nonce).decode(),
                      'ciphertext': base64.b64encode(sealed).decode()})
 

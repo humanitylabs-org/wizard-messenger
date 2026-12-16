@@ -537,10 +537,10 @@ class ViewHandler(Handler):
         self._authorize()
         box=self.service.box_key
         if method=='GET':
-            on=box_locked(self.service)
-            return 200,{'ok':True,'result':{'on':on,'available':on or (box_mode(self.service) and box.exists())}}
+            return 200,{'ok':True,'result':self._passphrase_lock_state()}
         if method!='POST': raise EngineError('not_found','No such view route',404)
         body=self._body(); action=body.get('action'); passphrase=body.get('passphrase')
+        if action=='change': return self._passphrase_change(passphrase,body.get('new_passphrase'))
         if not box_mode(self.service) or not box.exists():
             raise EngineError('passphrase_lock_unavailable','Messages already uses its own passphrase on this Wizard',409)
         with self.service.setup_lock:
@@ -553,7 +553,46 @@ class ViewHandler(Handler):
                 self.service.auth.verify_rate()
                 box.unlock_with(passphrase)
             else: raise EngineError('invalid_input','Say on or off',400)
-        return 200,{'ok':True,'result':{'on':box.locked(),'available':True}}
+        return 200,{'ok':True,'result':self._passphrase_lock_state()}
+    def _passphrase_lock_state(self):
+        box=self.service.box_key; on=box_locked(self.service)
+        result={'on':on,'available':on or (box_mode(self.service) and box.exists())}
+        change=self._passphrase_change_kind()   # issue 1680: only with the change-passphrase switch on
+        if change: result.update(on=True,available=True,change=True,kind=change)
+        return result
+    def _passphrase_change_kind(self):
+        """Issue 1680 (switch change-passphrase): which passphrase the owner can change here, or None.
+        'lock': the box-kept key wrapped with the owner's passphrase (issue 669). 'vault': a Messenger set up before
+        the box kept its key, opened with the passphrase the owner chose at setup (the vault's own key)."""
+        switches=getattr(self.service,'switches',None)
+        if not (switches and switches.is_on('change-passphrase')) or not box_mode(self.service): return None
+        if box_locked(self.service): return 'lock'
+        if not self.service.box_key.exists() and self.service.auth.credential and not self.service.auth.stranded(): return 'vault'
+        return None
+    def _passphrase_change(self,current,new):
+        """Issue 1680: change the owner's passphrase. The vault key (and with it the address and every chat) never
+        changes: the box keeps it wrapped with the new passphrase only (as Passphrase lock does), so after a restart,
+        a Lock and on a new device the new passphrase opens Messages and the old one is refused."""
+        box=self.service.box_key
+        if not isinstance(new,str) or len(new)<16:
+            raise EngineError('invalid_vault_password','Needs at least 16 characters.',400)
+        vault_password(new)
+        if not isinstance(current,str) or not current:
+            raise EngineError('vault_unlock_failed','That passphrase is not right',401)
+        with self.service.setup_lock:
+            kind=self._passphrase_change_kind()
+            if kind is None:
+                raise EngineError('passphrase_change_unavailable','Messages can\'t change its passphrase on this Wizard',409)
+            self.service.auth.verify_rate()
+            if kind=='lock': key=box.open_with(current)
+            else:
+                self.service.auth.verify_password(current); key=current
+            box.wrap_with(key,new)
+            # Fingerprint unlock keeps a copy of the old passphrase sealed on the phone: drop it, so the next
+            # fingerprint unlock asks for the new passphrase once and seals that instead.
+            keys=self.service.passkeys
+            for k in [k['id'] for k in keys.keys if k.get('wrap')]: keys.set_wrap(k,None)
+            return 200,{'ok':True,'result':self._passphrase_lock_state()}
     def _box_unlock(self):
         """Open the vault from the box-kept key (after a restart). Call under setup_lock."""
         password=self.service.box_key.password()

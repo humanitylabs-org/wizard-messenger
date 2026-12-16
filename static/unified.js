@@ -1181,7 +1181,15 @@
       return copy ? label + ' (' + url + ')' : '[' + label + '](' + url + ')';
     });
   }
-  if (typeof module !== 'undefined') module.exports = {frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Wizard-os issue 1680: what is wrong with a Change passphrase form, in plain words, or '' when it can be sent.
+  function passphraseChangeProblem(current, fresh, again) {
+    if (!current) return 'Type your current passphrase.';
+    if ([...fresh].length < 16) return 'The new passphrase needs at least 16 characters.';
+    if (fresh !== again) return "The new passphrases don't match.";
+    if (fresh === current) return 'That is your current passphrase. Choose a new one.';
+    return '';
+  }
+  if (typeof module !== 'undefined') module.exports = {passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3242,9 +3250,31 @@
     // shows the passphrase screen (app.js boot reads api/view/trusted-owner afresh).
     const lockNow = button('Lock Messages now', () => action(async () => { await api('api/setup', {method: 'POST', body: {action: 'lock'}}); location.reload(); }), 'secondary wide u-pass-lock-now');
     for (const input of [first, again]) input.oninput = () => { err.textContent = ''; };
-    form.append(first, again, submit, err); group.append(note, form, lockNow); wrap.append(head, group); wrap.hidden = true;
+    // Wizard-os issue 1680 (switch change-passphrase, the box answers change: true only with it on): Change
+    // passphrase, the current one and a new one twice. The vault key, address and chats stay; the box re-wraps it.
+    const change = node('form', 'u-pass-lock-form u-pass-change'), changeHead = node('h4', 'u-pass-change-head', 'Change passphrase');
+    const current = field('current-password'), fresh = field('new-password'), freshAgain = field('new-password');
+    current.placeholder = 'Current passphrase'; fresh.placeholder = 'New passphrase (at least 16 characters)'; freshAgain.placeholder = 'Type the new one again';
+    for (const input of [current, fresh, freshAgain]) { input.setAttribute('aria-label', input.placeholder); input.oninput = () => { changeErr.textContent = ''; }; }
+    const changeSubmit = node('button', 'secondary wide'); changeSubmit.type = 'submit'; changeSubmit.textContent = 'Change passphrase';
+    const changeErr = node('p', 'error u-pass-change-error'); changeErr.setAttribute('role', 'status');
+    change.append(changeHead, current, fresh, freshAgain, changeSubmit, changeErr); change.hidden = true;
+    change.onsubmit = event => {
+      event.preventDefault(); changeErr.textContent = '';
+      const problem = passphraseChangeProblem(current.value, fresh.value, freshAgain.value);
+      if (problem) { changeErr.textContent = problem; return; }
+      changeSubmit.disabled = true;
+      api('api/view/passphrase-lock', {method: 'POST', body: {action: 'change', passphrase: current.value, new_passphrase: fresh.value}})
+        .then(state => { paint(state); toast('Passphrase changed', 2400); })
+        .catch(e => { changeErr.textContent = e.code === 'vault_unlock_failed' ? "That isn't your current passphrase." : e.code === 'login_rate_limited' ? 'Please wait a minute before trying again.' : (e.message || "That didn't work. Try again."); })
+        .finally(() => { changeSubmit.disabled = false; });
+    };
+    form.append(first, again, submit, err); group.append(note, form, change, lockNow); wrap.append(head, group); wrap.hidden = true;
     let on = false;
     const paint = state => {
+      change.hidden = state.change !== true; form.hidden = state.kind === 'vault';   // a setup passphrase can't be taken off
+      for (const input of [current, fresh, freshAgain]) input.value = '';
+      changeErr.textContent = '';
       on = state.on === true; wrap.hidden = state.available !== true;
       note.textContent = on ? 'On. Messages asks for your passphrase after Wizard restarts, when you lock it and on a device that isn\'t signed in yet.'
         : 'Off. Messages opens without a passphrase. Choose one to have it asked after Wizard restarts, when you lock Messages and on new devices.';
