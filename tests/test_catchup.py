@@ -196,9 +196,9 @@ class Service(unittest.TestCase):
         # Issue 863: unlinked, the run is refused up front with its own code and "Just this once" is still there.
         svc = catchup.CatchUpService(self.store, fake_complete(self.calls), self.svc.fail, linked=lambda: False)
         self.fill(4); svc.grant(self.pid, 'once')
-        with self.assertRaises(EngineError) as ctx:
-            svc.start(self.pid)
-        self.assertEqual(ctx.exception.code, 'tinfoil_not_linked')
+        job = svc.start(self.pid)
+        self.assertEqual((job['state'], job['code'], job['error']), ('error', 'tinfoil_not_linked', catchup.NOT_LINKED))
+        self.assertEqual(svc.status(self.pid)['job']['code'], 'tinfoil_not_linked')
         self.assertEqual(svc.status(self.pid)['grant']['mode'], 'once')
         self.assertEqual(self.calls, [])
 

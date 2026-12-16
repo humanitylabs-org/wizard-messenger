@@ -405,8 +405,12 @@ class CatchUpService:
         messages, basis = self.select(person_id, since)
         if not messages:
             self.fail('nothing_to_summarize', 'There is nothing to summarize here yet.', 409)
-        if not self.linked():  # issue 863: say so before a "Just this once" permission is spent on a run that can't work
-            self.fail(NotLinked.code, NOT_LINKED, 409)
+        if not self.linked():  # issue 863: the run fails at once, saying why, and a "Just this once" permission stays
+            job = {'state': 'error', 'error': NOT_LINKED, 'code': NotLinked.code, 'done': 0, 'total': 1, 'count': len(messages), 'basis': basis,
+                   'model': self.model(), 'started': int(time.time())}
+            with self.lock:
+                self.jobs[person_id] = job
+            return dict(job)
         if grant['mode'] == 'once':
             with self.store.db() as db:
                 db.execute("DELETE FROM catchup_grant WHERE person_id=? AND mode='once'", (person_id,))

@@ -3811,7 +3811,11 @@
       const link = await linkTinfoil(false); // issue 863: make the Tinfoil link now if it is missing
       if (!alive()) return;
       if (!link.ok) { unlinked(link); return; }
-      try { const r = await call(cuPath(id), {since: opts.since ?? cuSince(id)}); paintRunning(r.job); }
+      try {
+        const r = await call(cuPath(id), {since: opts.since ?? cuSince(id)});
+        if (r.job?.state === 'error') { running = false; if (r.job.code === 'tinfoil_not_linked') unlinked({why: r.job.error}); else show(r.job.error); return; }
+        paintRunning(r.job);
+      }
       catch (e) {
         running = false;
         if (e.code === 'catchup_not_allowed') { ask(); return; }
