@@ -77,6 +77,14 @@ SWITCHES = (
      'description': 'GIFs and Stickers in the smiley picker of every chat, not only Telegram: WhatsApp, Signal, Instagram, Facebook, X, LINE, LinkedIn, Slack, Google Messages and Wizard chats. They are your own Telegram saved GIFs, GIF search and sticker packs; your Wizard sends the file itself in the form that network takes (a looping GIF, a sticker, or a picture). Without Telegram connected the tabs say how to get them.',
      'default': False, 'reason': 'experimental',
      'issues': ['humanitylabs-org/wizard-messenger#855']},
+    # Wizard-os issue 1680: Settings › Passphrase › Change passphrase (web.py _passphrase_change).
+    {'id': 'change-passphrase', 'name': 'Change your passphrase',
+     'description': 'Settings › Passphrase lock gets Change passphrase: type your current passphrase and a new one '
+                    'twice. Your Messages address and every chat stay as they are; from then on the new passphrase '
+                    'opens Messages after Wizard restarts, when you lock it and on a new device, and the old one no '
+                    'longer does. It also works on a Wizard where you chose your passphrase when you set Messages up.',
+     'default': False, 'reason': 'experimental',
+     'issues': ['humanitylabs-org/wizard-os#1680']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}

@@ -1252,6 +1252,10 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-pass-lock-form { display: flex; flex-direction: column; gap: .5rem; }
 .u-pass-lock-form input[hidden], .u-pass-lock-now[hidden] { display: none; }
 .u-pass-lock-form .u-pass-lock-error:empty { display: none; }
+.u-pass-lock-form[hidden] { display: none; }
+.u-pass-change { margin-top: .75rem; }
+.u-pass-change-head { margin: 0; font-size: .9rem; font-weight: 600; }
+.u-pass-change .u-pass-change-error:empty { display: none; }
 /* Issue 521 (switch forward-to-chat): the Forward picker and the Forwarded line on a copy. Opaque panel, skin tokens. */
 .u-forward-sheet .u-fw-what { margin: 0 0 8px; font-size: .8125rem; color: var(--wz-text-muted, var(--muted)); }
 .u-fw-row[aria-selected=true] { background: color-mix(in srgb, var(--wz-accent, var(--accent)) 16%, transparent); }

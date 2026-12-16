@@ -104,7 +104,13 @@ class SwitchEndpoint(unittest.TestCase):
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#812']}, {
                 'id': 'gifs-everywhere', 'name': 'GIFs and stickers in every chat',
                 'description': 'GIFs and Stickers in the smiley picker of every chat, not only Telegram: WhatsApp, Signal, Instagram, Facebook, X, LINE, LinkedIn, Slack, Google Messages and Wizard chats. They are your own Telegram saved GIFs, GIF search and sticker packs; your Wizard sends the file itself in the form that network takes (a looping GIF, a sticker, or a picture). Without Telegram connected the tabs say how to get them.',
-                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#855']}])
+                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#855']}, {
+                'id': 'change-passphrase', 'name': 'Change your passphrase',
+                'description': 'Settings › Passphrase lock gets Change passphrase: type your current passphrase and a new one '
+                               'twice. Your Messages address and every chat stay as they are; from then on the new passphrase '
+                               'opens Messages after Wizard restarts, when you lock it and on a new device, and the old one no '
+                               'longer does. It also works on a Wizard where you chose your passphrase when you set Messages up.',
+                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-os#1680']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -639,7 +645,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'filter-tabs', 'copy-image', 'gifs-everywhere'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'filter-tabs', 'copy-image', 'gifs-everywhere', 'change-passphrase'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
