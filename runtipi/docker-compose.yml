@@ -1,6 +1,6 @@
 services:
   unified-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-a60cabd9475048a474a584c81cba99f5b9bf441d@sha256:a647d3d8b3bd36035a7d29518bde021a068eb7f8d401cbb599489ce36ef8f795}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-9d2584ceff4e1b2e9b140825bf41437a1a63da43@sha256:201c9c03813d59e760e08ae328d868efd0b0e3c47bacc2a80075bb89056b0fa2}
     user: "0:0"
     entrypoint: [python3, /app/unified_setup.py]
     read_only: true
@@ -19,7 +19,7 @@ services:
     labels:
       runtipi.managed: 'false'
   messenger:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-a60cabd9475048a474a584c81cba99f5b9bf441d@sha256:a647d3d8b3bd36035a7d29518bde021a068eb7f8d401cbb599489ce36ef8f795}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-9d2584ceff4e1b2e9b140825bf41437a1a63da43@sha256:201c9c03813d59e760e08ae328d868efd0b0e3c47bacc2a80075bb89056b0fa2}
     read_only: true
     cap_drop: [ALL]
     user: "1000:1000"
@@ -45,7 +45,7 @@ services:
       MESSENGER_AGENT_INBOX_TOKEN: ${MESSENGER_AGENT_INBOX_TOKEN:-}
       MESSENGER_AGENT_SERVICE: ${MESSENGER_AGENT_SERVICE:-http://wizard-agent-service:8787}
       # Issue 234: what /healthz and MCP report. The release bumps it with config.json and wizard.md.
-      MESSENGER_VERSION: "0.2.0-unified.16.261"
+      MESSENGER_VERSION: "0.2.0-unified.16.262"
       UNIFIED_ENABLED: "1"
       CONNECTORS_ENABLED: "1"
       MESSENGER_CONNECTOR_SENDER_MODE: local-owner
@@ -156,7 +156,7 @@ services:
   call-auth:
     # Issue 445 (switch calls): LiveKit's token service for Matrix (element-hq lk-jwt-service 0.10.0, built into
     # Messenger's image from the pinned official one), as Synapse's application service. Idle like livekit above.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-a60cabd9475048a474a584c81cba99f5b9bf441d@sha256:a647d3d8b3bd36035a7d29518bde021a068eb7f8d401cbb599489ce36ef8f795}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-9d2584ceff4e1b2e9b140825bf41437a1a63da43@sha256:201c9c03813d59e760e08ae328d868efd0b0e3c47bacc2a80075bb89056b0fa2}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -196,7 +196,7 @@ services:
     # (call_cloudflare.py). cloudflared (built into Messenger's image from the pinned official one) only dials out to
     # Cloudflare: no port opens on the box. It runs only while the switch is on AND Messenger has made the tunnel
     # (calls/tunnel-token), and its one route is Messenger's call-only guest listener over tunnel-lane.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-a60cabd9475048a474a584c81cba99f5b9bf441d@sha256:a647d3d8b3bd36035a7d29518bde021a068eb7f8d401cbb599489ce36ef8f795}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-9d2584ceff4e1b2e9b140825bf41437a1a63da43@sha256:201c9c03813d59e760e08ae328d868efd0b0e3c47bacc2a80075bb89056b0fa2}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -252,7 +252,7 @@ services:
       retries: 10
     restart: unless-stopped
   translation:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-a60cabd9475048a474a584c81cba99f5b9bf441d@sha256:a647d3d8b3bd36035a7d29518bde021a068eb7f8d401cbb599489ce36ef8f795}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-9d2584ceff4e1b2e9b140825bf41437a1a63da43@sha256:201c9c03813d59e760e08ae328d868efd0b0e3c47bacc2a80075bb89056b0fa2}
     entrypoint: [python3, /app/translation.py]
     user: "1000:1000"
     init: true
@@ -277,7 +277,7 @@ services:
       retries: 3
     restart: unless-stopped
   connector-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-a60cabd9475048a474a584c81cba99f5b9bf441d@sha256:a647d3d8b3bd36035a7d29518bde021a068eb7f8d401cbb599489ce36ef8f795}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-9d2584ceff4e1b2e9b140825bf41437a1a63da43@sha256:201c9c03813d59e760e08ae328d868efd0b0e3c47bacc2a80075bb89056b0fa2}
     user: 0:0
     entrypoint:
     - python3
