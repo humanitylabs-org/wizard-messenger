@@ -59,6 +59,19 @@ MEDIA = {'m.image': 'Photo', 'm.video': 'Video', 'm.audio': 'Voice message', 'm.
 
 class SummaryError(Exception):
     """Carries a message that is safe to show the owner (never message text)."""
+    code = 'catchup_failed'
+
+
+NOT_LINKED = "Messenger isn't connected to Tinfoil yet, so it can't write a private summary."
+
+
+class NotLinked(SummaryError, ValueError):
+    """Issue 863: no link to the box's Tinfoil app (never made, or removed on the Tinfoil page). Never retried, never
+    another route: the owner's sheet says so and offers to connect."""
+    code = 'tinfoil_not_linked'
+
+    def __init__(self, message=NOT_LINKED):
+        super().__init__(message)
 
 
 def _stamp(ts, fmt):
@@ -264,8 +277,8 @@ class CatchUpService:
     """Summaries for the owner's own app session. The grant covers Tinfoil summarization only: nothing here lets any
     agent, key or machine caller read, draft or send, and none of these routes map to an agent capability."""
 
-    def __init__(self, store, complete, fail, owner_names=lambda: ()):
-        self.store, self.complete, self.fail, self.owner_names = store, complete, fail, owner_names
+    def __init__(self, store, complete, fail, owner_names=lambda: (), linked=lambda: True):
+        self.store, self.complete, self.fail, self.owner_names, self.linked = store, complete, fail, owner_names, linked
         self.jobs = {}
         self.lock = __import__('threading').Lock()
         with self.store.db() as db:
@@ -392,6 +405,8 @@ class CatchUpService:
         messages, basis = self.select(person_id, since)
         if not messages:
             self.fail('nothing_to_summarize', 'There is nothing to summarize here yet.', 409)
+        if not self.linked():  # issue 863: say so before a "Just this once" permission is spent on a run that can't work
+            self.fail(NotLinked.code, NOT_LINKED, 409)
         if grant['mode'] == 'once':
             with self.store.db() as db:
                 db.execute("DELETE FROM catchup_grant WHERE person_id=? AND mode='once'", (person_id,))
@@ -418,9 +433,9 @@ class CatchUpService:
                         job.update(state='done')
             except SummaryError as error:
                 with self.lock:
-                    job.update(state='error', error=str(error))
+                    job.update(state='error', error=str(error), code=error.code)
             except Exception:
                 with self.lock:
-                    job.update(state='error', error='The private summary did not finish. Try again in a moment.')
+                    job.update(state='error', error='The private summary did not finish. Try again in a moment.', code=SummaryError.code)
         __import__('threading').Thread(target=run, name='catchup', daemon=True).start()
         return dict(job)

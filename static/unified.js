@@ -1380,22 +1380,40 @@
   // Messenger-only token and hands it to the box (api/unified/tinfoil); the Tinfoil key never leaves the Tinfoil app.
   // A window the Wizard sandboxes can't reach Tinfoil.
   const TINFOIL = new URL('../wizard-tinfoil/', location.href).pathname;
+  // Issue 863: the link is (re)made whenever Catch me up needs it, not only once at page load, and every attempt says
+  // why it failed ({ok} or {why, open}) so the sheet can tell the owner instead of showing "No summary yet." alone.
+  // `force` also re-links after Remove on the Tinfoil page (only an owner's tap passes it). `open`: Tinfoil itself
+  // needs the owner (no key yet), so the one action opens the Tinfoil app.
   let tinfoilLinking = null;
+  const TINFOIL_SAYS = {
+    removed: 'Messenger’s link to Tinfoil was removed on the Tinfoil page. Connect to link it again.',
+    sandboxed: 'This window can’t reach the Tinfoil app, so Messenger can’t connect to it from here. Open Messages in its own browser tab once and tap Connect there; after that it works in every window.',
+    noApp: 'Catch me up needs the Tinfoil app on this Wizard. Install Tinfoil and connect it, then come back.',
+    notConnected: 'Tinfoil isn’t connected yet. Open Tinfoil, add your key, then come back and tap Catch me up.',
+    failed: 'Messenger couldn’t connect to Tinfoil just now.',
+  };
   function linkTinfoil(force) {
     if (tinfoilLinking && !force) return tinfoilLinking;
-    tinfoilLinking = (async () => {
+    const attempt = (async () => {
       const state = await call('tinfoil');
-      if (state?.linked) return true;
-      if (!state || (state.removed && !force) || sandboxedWindow()) return false;
-      const conn = await fetch(TINFOIL + 'api/connection', {credentials: 'same-origin', cache: 'no-store'}).then(r => r.ok ? r.json() : null);
-      if (!conn || !(conn.status === 'connected' || conn.credentialStored)) return false;
-      const grant = await fetch(TINFOIL + 'api/app-tokens', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: {'Content-Type': 'application/json', 'X-Wizard-Request': '1'}, body: JSON.stringify({app: 'messenger'})}).then(r => r.ok ? r.json() : null);
-      if (!grant?.token) return false;
-      return !!(await call('tinfoil', {token: grant.token, models: grant.models, recommended: grant.recommended}))?.linked;
-    })().catch(() => false);
-    return tinfoilLinking;
+      if (state?.linked) return {ok: true};
+      if (!state) return {why: TINFOIL_SAYS.failed};
+      if (state.removed && !force) return {why: TINFOIL_SAYS.removed};
+      if (sandboxedWindow()) return {why: TINFOIL_SAYS.sandboxed};
+      const conn = await fetch(TINFOIL + 'api/connection', {credentials: 'same-origin', cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (!conn) return {why: TINFOIL_SAYS.noApp, open: true};
+      if (!(conn.status === 'connected' || conn.credentialStored)) return {why: TINFOIL_SAYS.notConnected, open: true};
+      const res = await fetch(TINFOIL + 'api/app-tokens', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: {'Content-Type': 'application/json', 'X-Wizard-Request': '1'}, body: JSON.stringify({app: 'messenger'})});
+      const grant = await res.json().catch(() => null);
+      if (!res.ok || !grant?.token) return {why: TINFOIL_SAYS.failed + (grant?.error ? ' Tinfoil said: ' + grant.error : ''), open: res.status === 409};
+      return (await call('tinfoil', {token: grant.token, models: grant.models, recommended: grant.recommended}))?.linked ? {ok: true} : {why: TINFOIL_SAYS.failed};
+    })().catch(e => ({why: TINFOIL_SAYS.failed + ' ' + sayError(e, 'Try again in a moment.')}));
+    tinfoilLinking = attempt;
+    attempt.finally(() => { if (tinfoilLinking === attempt) tinfoilLinking = null; }); // only an attempt in flight is shared
+    return attempt;
   }
+  function openTinfoil() { if (WizardApp?.nav?.openApp?.('wizard-tinfoil')) return; window.open(TINFOIL, '_blank', 'noopener'); }
   // Release a "Saving" hold taken mid-action as soon as the action ends, or it would block Wizard reloads until the next hold() call.
   async function action(fn) { if (s.busy) return; s.busy = true; try { await fn(); } catch (e) { error(e); } finally { s.busy = false; hold(); } }
   // Hold off a Wizard update reload only for work a reload would really lose: a send still going out or a recording.
@@ -3742,7 +3760,21 @@
     const body = node('div', 'u-cu-body'); sheet.append(body);
     const alive = () => sheet.isConnected;
     let st = {grant: null, cached: null, job: null}, running = false;
-    const note = text => { const el = $('u-error'); if (el) el.textContent = text || ''; };
+    // The sheet's own notice line (issue 863: `$('u-error')` was the chat page's, hidden behind the sheet).
+    const note = text => { const el = errorBox(); if (el) el.textContent = text || ''; };
+    // No Tinfoil link and none could be made: say why, with one action (Connect, or Open Tinfoil when Tinfoil itself
+    // needs the owner first).
+    function unlinked(link) {
+      running = false; note('');
+      body.replaceChildren();
+      const why = node('p', 'u-cu-lead u-cu-unlinked', link.why); why.setAttribute('role', 'alert'); body.append(why);
+      body.append(link.open ? button('Open Tinfoil', openTinfoil, 'primary wide') : button('Connect', async () => {
+        paintRunning({count: 0});
+        const again = await linkTinfoil(true);
+        if (!alive()) return;
+        if (again.ok) go(); else unlinked(again);
+      }, 'primary wide'));
+    }
     function ask() {
       body.replaceChildren();
       body.append(node('p', 'u-cu-lead', 'Catch me up reads this chat’s messages with Tinfoil, a private AI service, and writes a short summary.'),
@@ -3770,24 +3802,30 @@
         try { st = await call(cuPath(id)); } catch (e) { if (restartError(e)) continue; note(e.message); return; }
         const job = st.job;
         if (!job || job.state === 'running') { if (job) paintRunning(job); continue; }
-        if (job.state === 'error') { show(); note(job.error); return; }
+        if (job.state === 'error') { if (job.code === 'tinfoil_not_linked') unlinked({why: job.error}); else show(job.error); return; }
         show(); return;
       }
     }
     async function go() { // run now (the grant is in place)
       running = true; paintRunning({count: 0}); note('');
+      const link = await linkTinfoil(false); // issue 863: make the Tinfoil link now if it is missing
+      if (!alive()) return;
+      if (!link.ok) { unlinked(link); return; }
       try { const r = await call(cuPath(id), {since: opts.since ?? cuSince(id)}); paintRunning(r.job); }
       catch (e) {
         running = false;
         if (e.code === 'catchup_not_allowed') { ask(); return; }
-        show(); note(e.message); return;
+        if (e.code === 'tinfoil_not_linked') { unlinked({why: e.message}); return; }
+        show(e.message, e.code !== 'nothing_to_summarize'); return;
       }
       running = false; poll();
     }
-    function show() {
-      body.replaceChildren();
+    // `reason`: why the last run ended without a summary (said in the sheet, never "No summary yet." alone).
+    function show(reason, retry = true) {
+      body.replaceChildren(); note('');
       const c = st.cached;
-      if (!c) { body.append(node('p', 'helper', 'No summary yet.')); body.append(button('Catch me up', () => (st.grant ? go() : ask()), 'primary wide')); return; }
+      if (reason) { const why = node('p', 'u-cu-lead u-cu-reason', reason); why.setAttribute('role', 'alert'); body.append(why); }
+      if (!c) { if (!reason) body.append(node('p', 'helper', 'No summary yet.')); if (retry) body.append(button(reason ? 'Try again' : 'Catch me up', () => (st.grant ? go() : ask()), 'primary wide')); return; }
       body.append(node('p', 'u-cu-basis', (CU_BASIS[c.basis] || '') + ' · ' + c.count + (c.count === 1 ? ' message' : ' messages')));
       const list = node('ul', 'u-cu-list'); list.setAttribute('aria-label', 'Summary');
       for (const b of c.bullets) {

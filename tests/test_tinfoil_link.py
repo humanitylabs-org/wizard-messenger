@@ -106,6 +106,26 @@ class TinfoilAppLinkTests(unittest.TestCase):
         self.assertEqual(self.inbox.dispatch('GET', '/api/unified/tinfoil', {}), {'linked': False, 'removed': True})
         self.assertNotIn(TOKEN, (self.inbox.root / tinfoil_link.LINK_FILE).read_text())
 
+    def test_unlinked_catch_me_up_raises_not_linked_without_a_call(self):
+        # Issue 863: no link is its own error (the sheet offers Connect), never "the model did not answer".
+        import catchup
+        with self.assertRaises(catchup.NotLinked):
+            self.inbox.catchup_complete('glm-5-3', 'sys', 'user')
+        self.assertEqual(self.app.calls, [])
+        self.link()
+        self.app.tokens.clear()  # Remove on the Tinfoil page mid-use
+        with self.assertRaises(catchup.NotLinked):
+            self.inbox.catchup_complete('glm-5-3', 'sys', 'user')
+
+    def test_a_model_tinfoil_renamed_with_a_date_still_resolves(self):
+        # Issue 863: Tinfoil offers deepseek-v4-1-flash-1214 now; the saved choice deepseek-v4-1-flash must run on it.
+        self.app.models = ['kimi-k3-1-pro', 'glm-5-3', 'deepseek-v4-1-flash-1001', 'deepseek-v4-1-flash-1214']
+        self.link(models=())
+        self.inbox.catchup_complete('deepseek-v4-1-flash', 'sys', 'user')
+        self.assertEqual(self.app.calls[-1]['model'], 'deepseek-v4-1-flash-1214')
+        self.assertEqual(tinfoil_link.pick(['glm-5-3', 'deepseek-v4-1-flash-x'], 'deepseek-v4-1-flash'), 'glm-5-3')  # only a dated name matches
+        self.assertEqual(tinfoil_link.pick(['glm-5-3', 'deepseek-v4-1-flash'], 'deepseek-v4-1-flash'), 'deepseek-v4-1-flash')
+
     def test_a_token_tinfoil_does_not_accept_is_never_kept(self):
         with self.assertRaises(Exception):
             self.inbox.dispatch('POST', '/api/unified/tinfoil', {'token': 'w' * 40})

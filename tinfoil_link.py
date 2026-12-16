@@ -40,10 +40,16 @@ _OPENER = build_opener(ProxyHandler({}), _NoRedirect)
 
 
 def pick(models, *want):
-    """The first wanted model the linked Tinfoil app offers, else its first model, else the first wanted."""
+    """The first wanted model the linked Tinfoil app offers, else its first model, else the first wanted.
+    Issue 863: Tinfoil renames a model with a release suffix (`deepseek-v4-1-flash` -> `deepseek-v4-1-flash-1214`);
+    a wanted name matches its newest suffixed name before anything falls back to another model."""
     for m in want:
         if m and m in models:
             return m
+        dated = sorted((x for x in models if m and isinstance(x, str) and x.startswith(m + '-') and x[len(m) + 1:].isdigit()),
+                       key=lambda x: int(x[len(m) + 1:]), reverse=True)
+        if dated:
+            return dated[0]
     return models[0] if models else next((m for m in want if m), '')
 
 

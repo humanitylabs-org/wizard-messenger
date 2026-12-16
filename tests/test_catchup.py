@@ -192,6 +192,28 @@ class Service(unittest.TestCase):
         self.fill(4); self.svc.grant(self.pid, 'always'); self.svc.start(self.pid); self.wait()
         self.assertEqual(self.calls[-1][0], 'deepseek-v4-1-flash')
 
+    def test_no_tinfoil_link_says_so_before_spending_a_once_grant(self):
+        # Issue 863: unlinked, the run is refused up front with its own code and "Just this once" is still there.
+        svc = catchup.CatchUpService(self.store, fake_complete(self.calls), self.svc.fail, linked=lambda: False)
+        self.fill(4); svc.grant(self.pid, 'once')
+        with self.assertRaises(EngineError) as ctx:
+            svc.start(self.pid)
+        self.assertEqual(ctx.exception.code, 'tinfoil_not_linked')
+        self.assertEqual(svc.status(self.pid)['grant']['mode'], 'once')
+        self.assertEqual(self.calls, [])
+
+    def test_link_lost_mid_run_is_reported_as_such_not_as_no_answer(self):
+        def gone(*a):
+            raise catchup.NotLinked()
+        svc = catchup.CatchUpService(self.store, gone, self.svc.fail)
+        self.fill(4); svc.grant(self.pid, 'always'); svc.start(self.pid)
+        for _ in range(200):
+            job = svc.status(self.pid)['job']
+            if job['state'] != 'running': break
+            time.sleep(0.02)
+        self.assertEqual((job['state'], job['code']), ('error', 'tinfoil_not_linked'))
+        self.assertEqual(job['error'], catchup.NOT_LINKED)
+
     def test_failed_run_reports_a_plain_error_without_message_text(self):
         def boom(*a):
             raise RuntimeError('upstream said: message number 3')

@@ -50,7 +50,65 @@ def _fake(model, system, user):
                                    {'kind': 'said', 'text': 'Ferry is at nine, be there by half past eight; the restaurant closes at ten.', 'refs': [nums[0], nums[-1]]}]})
 
 
-inbox.catchup.complete = _fake
+if os.environ.get('CATCHUP_TINFOIL'):
+    # Issue 863: the REAL Tinfoil link path (tinfoil_link.TinfoilLink, unified.catchup_complete) against a stand-in
+    # Tinfoil app on port+1 that speaks the app's own routes: /api/connection and /api/app-tokens (the owner page's
+    # link step; browser tests route /wizard-tinfoil/api/* to it) and the box gateway /v1/models, /v1/chat/completions.
+    # Messenger starts unlinked, like James's box. POST /mode {"connected": false} disconnects it.
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import tinfoil_link
+    OFFERED = ['kimi-k3-1-pro', 'glm-5-3', 'deepseek-v4-1-flash-1214']  # what Tinfoil offers on 16 Dec 2026
+    fake = {'connected': True, 'tokens': set(), 'models': []}
+
+    class FakeTinfoil(BaseHTTPRequestHandler):
+        def log_message(self, format, *args): pass
+
+        def reply(self, code, body):
+            data = json.dumps(body).encode()
+            self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
+
+        def authed(self):
+            return self.headers.get('Authorization', '')[7:] in fake['tokens']
+
+        def do_GET(self):
+            if self.path.endswith('/api/connection'):
+                return self.reply(200, {'status': 'connected', 'credentialStored': True, 'credentialVerified': True, 'privateModels': OFFERED} if fake['connected'] else {'status': 'not_connected', 'credentialStored': False})
+            if self.path == '/v1/models':
+                return self.reply(200, {'data': [{'id': m} for m in OFFERED]}) if self.authed() else self.reply(401, {'error': 'no'})
+            self.reply(404, {'error': 'Not found.'})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
+            if self.path == '/mode':
+                fake['connected'] = bool(body.get('connected'))
+                if not fake['connected']:
+                    fake['tokens'].clear()
+                return self.reply(200, {'connected': fake['connected']})
+            if self.path.endswith('/api/app-tokens'):
+                if not fake['connected']:
+                    return self.reply(409, {'error': 'Connect Tinfoil first.'})
+                token = 'tok-%d-%s' % (len(fake['tokens']), 'x' * 40)
+                fake['tokens'].add(token)
+                return self.reply(200, {'app': body.get('app'), 'token': token, 'models': OFFERED, 'recommended': OFFERED[:1]})
+            if self.path == '/v1/chat/completions':
+                if not self.authed():
+                    return self.reply(401, {'error': 'no'})
+                fake['models'].append(body.get('model'))
+                msgs = body.get('messages') or [{}, {}]
+                text = _fake(body.get('model'), msgs[0].get('content', ''), msgs[-1].get('content', ''))
+                return self.reply(200, {'choices': [{'message': {'content': text}}]})
+            self.reply(404, {'error': 'Not found.'})
+
+    tf_port = port + 1
+    tf = ThreadingHTTPServer(('127.0.0.1', tf_port), FakeTinfoil)
+    threading.Thread(target=tf.serve_forever, daemon=True).start()
+    inbox.tinfoil = tinfoil_link.TinfoilLink(tmp, app='http://127.0.0.1:%d' % tf_port)
+    TF_STATE = {'tinfoil': 'http://127.0.0.1:%d' % tf_port, 'link_file': str(inbox.tinfoil.path)}
+else:
+    inbox.catchup.complete = _fake
+    inbox.tinfoil.state = lambda: {'linked': True, 'removed': False}  # the fake summarizer stands in for a linked Tinfoil app
+    TF_STATE = {}
 
 now = int(time.time() * 1000)
 LINES = ['Are you around later?', 'I found the photos from the weekend', 'The ferry leaves at nine, so we should be there by half past eight',
@@ -146,8 +204,14 @@ big = chat('big', 'whatsapp', '!big', 'Big', 'group', {BIG: 'Ann'})
 FILL = ' Long voice-note style message about the trip plans, the booking and who is bringing what.' * 4  # ~350 chars each: 1000 of them exceed one pass
 run(big, '!big', 1100, [(BIG, line(i) + FILL) for i in range(1000)])
 
+ZED = '@whatsapp_zed:messenger.internal'
+zed = chat('zed', 'whatsapp', '!zed', 'Zed', names={ZED: 'Zed'})
+run(zed, '!zed', 20, [(ZED, 'This message was deleted')])
+with inbox.store.db() as db:
+    db.execute("UPDATE message SET original='' WHERE identity_id=?", (zed['id'],))  # nothing a summary could read
+
 token, session = server.auth.create()
-state.update({'port': port, 'origin': origin, 'cookie': token, 'data': tmp})
+state.update({'port': port, 'origin': origin, 'cookie': token, 'data': tmp, **TF_STATE})
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(state))
 print('ready', flush=True)
 server.serve_forever()

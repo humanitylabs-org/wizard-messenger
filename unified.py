@@ -2576,7 +2576,8 @@ class UnifiedInbox:
         self.engine = engine
         self.tinfoil = tinfoil_link.TinfoilLink(self.root)
         self.translator = Translator(self.store, self.root)
-        self.catchup = catchup.CatchUpService(self.store, self.catchup_complete, fail, self.store.own_names)
+        self.catchup = catchup.CatchUpService(self.store, self.catchup_complete, fail, self.store.own_names,
+                                              lambda: self.tinfoil_state()['linked'])
         self.lock = threading.RLock()
         self._draft_sends, self._draft_sends_lock = {}, threading.Lock()  # issue 757: client_id -> closed draft
         self._resynced = {}  # issue 757: room -> when its bridge re-sync was last asked
@@ -3646,10 +3647,17 @@ class UnifiedInbox:
                 'history_warning': next((g for g in gaps if g), None)}
 
     def catchup_complete(self, model, system, user):
-        """One Catch me up model call. Nothing else is reachable."""
-        return self.tinfoil_complete(model, system, user, 185)
+        """One Catch me up model call. Nothing else is reachable. No link (issue 863): catchup.NotLinked, which the
+        run reports as such (code tinfoil_not_linked) instead of retrying and saying the model did not answer."""
+        link = getattr(self, 'tinfoil', None)
+        if not link or not link.state()['linked']:
+            raise catchup.NotLinked()
+        try:
+            return self.tinfoil_complete(model, system, user, 185, strict=True)
+        except tinfoil_link.NotLinked:  # removed on the Tinfoil page mid-run (a 401 dropped the link)
+            raise catchup.NotLinked() from None
 
-    def tinfoil_complete(self, model, system, user, timeout):
+    def tinfoil_complete(self, model, system, user, timeout, strict=False):
         """One model call through the Wizard Tinfoil app link (issue 251, tinfoil_link.py), the only way Messenger reaches
         Tinfoil: the app's SDK verifies Tinfoil's enclave before anything is sent (wizard-os issue 1623). No link, or no
         answer: ValueError, never another route."""
@@ -3657,6 +3665,8 @@ class UnifiedInbox:
         try:
             out = link.chat(catchup.tinfoil_payload(model, system, user), timeout, *catchup.MODELS) if link else None
         except tinfoil_link.NotLinked:
+            if strict:
+                raise
             out = None
         if not isinstance(out, str) or not out.strip():
             raise ValueError('empty')
