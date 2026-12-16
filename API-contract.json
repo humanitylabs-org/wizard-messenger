@@ -652,7 +652,7 @@
       "body": {
         "display_name": "optional name",
         "language": "optional: empty|en|th|ja|zh|es|fr|de",
-        "preferred_identity": "optional identity ID or empty for last-used"
+        "preferred_identity": "optional identity ID, or empty for the most secure live network you share (issue 845)"
       }
     },
     {

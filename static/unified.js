@@ -3850,7 +3850,7 @@
   // link comes back too and goes into this chat as a normal message; without it calls stay on the owner's own
   // devices, and the Call link sheet says how to connect Cloudflare (call_cloudflare.py).
   const callsOn = () => switchState.on.calls === true;
-  const callChannel = (id, p) => (view.id === id && view.root?.querySelector('.u-channel')?.value) || p.preferred_identity || p.identities?.[0]?.id || '';
+  const callChannel = (id, p) => (view.id === id && view.root?.querySelector('.u-channel')?.value) || p.preferred_identity || p.default_identity || p.identities?.[0]?.id || '';
   const nativeCall = () => { try { const n = window.WizardOSNative; return n && typeof n.openCall === 'function' ? n : null; } catch (_) { return null; } };
   const framedApp = () => { try { return window.top !== window; } catch (_) { return true; } };
   // The shell's links (wizard-ux links.js): data-wizard-browse sends the call to the owner's browser (a desktop tab,
@@ -6284,12 +6284,16 @@
     const bar = node('div', 'u-bar'); bar.hidden = true;
     const channel = node('select', 'u-channel'); channel.setAttribute('aria-label', 'Send using channel');
     for (const i of p.identities || []) { const opt = node('option', '', 'via ' + netLabel(i.network) + ' · ' + i.label); opt.value = i.id; channel.append(opt); }
-    channel.value = p.preferred_identity || p.identities?.[0]?.id || ''; channel.hidden = true;
+    // Issue 845: the owner's own pick, else the most secure live network you both use (the box's default_identity).
+    channel.value = p.preferred_identity || p.default_identity || p.identities?.[0]?.id || ''; channel.hidden = true;
     // Merged chats: always say where the reply goes ("Replying on WhatsApp ▾"); tap to pick another network.
     // Replying to a message switches to the network that message came from.
     const via = button('', () => {
-      actionMenu(via, 'Reply on', (p.identities || []).map(i => ({label: netLabel(i.network) + ' · ' + i.label + (i.id === channel.value ? '  ✓' : ''), icon: 'send', run: () => { channel.value = i.id; paintVia(); view.sd?.schedule(); }})));
-    }, 'u-via-pick'); via.type = 'button'; via.hidden = (p.identities || []).length < 2;
+      actionMenu(via, 'Reply on', (p.identities || []).map(i => ({label: netLabel(i.network) + ' · ' + i.label + (i.id === channel.value ? '  ✓' : ''), icon: 'send', run: () => { channel.value = i.id; paintVia(); view.sd?.schedule(); keepPick(i.id); }})));
+    }, 'u-via-pick'); via.type = 'button';
+    // Issue 845: a pick from "Replying on ▾" is the owner's choice for this person: the box keeps it (preferred_identity),
+    // so the chat reopens on it here and on his other devices. Replying to a message (useNetwork) does not save.
+    const keepPick = iid => { if (p.preferred_identity === iid) return; p.preferred_identity = iid; const t = store.threads[p.id]?.person; if (t) t.preferred_identity = iid; call('people/' + p.id, {preferred_identity: iid}).catch(() => {}); }; via.hidden = (p.identities || []).length < 2;
     const paintVia = () => {
       const i = (p.identities || []).find(x => x.id === channel.value) || p.identities?.[0]; if (!i) return;
       via.replaceChildren(node('span', 'u-via-lead', 'Replying on'), netBadge(i.network, 'u-via-icon'), node('strong', '', netLabel(i.network)), node('span', 'u-via-caret', '▾'));
@@ -7752,7 +7756,7 @@
     const nameLabel = node('label', '', 'Name'); nameLabel.append(name);
     const lang = node('select'); for (const [value, label] of [['','Off'],['th','Thai'],['en','English'],['ja','Japanese'],['zh','Chinese'],['es','Spanish'],['fr','French'],['de','German']]) { const o = node('option', '', label); o.value = value; lang.append(o); } lang.value = p.language;
     const langLabel = node('label', '', 'Auto-translate'); langLabel.append(lang);
-    const preferred = node('select'); const auto = node('option', '', 'Their last-used channel'); auto.value = ''; preferred.append(auto);
+    const preferred = node('select'); const auto = node('option', '', 'Most secure network you share'); auto.value = ''; preferred.append(auto);
     for (const i of p.identities) { const o = node('option', '', netLabel(i.network) + ' · ' + i.label); o.value = i.id; preferred.append(o); } preferred.value = p.preferred_identity || '';
     const preferredLabel = node('label', '', 'Reply on'); preferredLabel.append(preferred);
     form.append(nameLabel, langLabel); if (p.identities.length > 1) form.append(preferredLabel);
