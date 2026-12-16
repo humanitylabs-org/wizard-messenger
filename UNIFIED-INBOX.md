@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.273
+
+- Catch me up works when Messenger was never linked to the Tinfoil app (issue 863): tapping it makes the link then
+  (Tinfoil only, through the Tinfoil app), and when it can't (Tinfoil not connected, link removed on the Tinfoil page,
+  a window that can't reach Tinfoil) the sheet says why with one button, Connect or Open Tinfoil. Every Catch me up
+  message, including "There is nothing to summarize here yet.", now shows inside the sheet instead of behind it. A
+  saved model name follows Tinfoil's dated name (deepseek-v4-1-flash -> deepseek-v4-1-flash-1214). Images built from 0ef15fc.
+
 ## 0.2.0-unified.16.272
 
 - Transcribe tidies voice notes into paragraphs again, for everyone (issue 861): the `tidy-transcripts` switch is
