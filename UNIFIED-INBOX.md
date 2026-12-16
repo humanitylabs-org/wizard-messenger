@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.269
+
+- Wizard-to-Wizard chats take emoji reactions (issue 846): the message menu (phone hold or tap, right-click on a
+  computer) offers the same reaction row and full emoji panel as other chats; picking another emoji changes yours,
+  picking it again (or tapping your chip on a computer) takes it back, and the other person's reactions show with their
+  name. Same on the Wizard chat screen. Images built from ccc2715 (includes #847 voice notes and #845).
+
 ## 0.2.0-unified.16.268
 
 - Voice notes in Wizard-to-Wizard chats (issue 847): the mic shows in Wizard chats, a recorded note goes through the
