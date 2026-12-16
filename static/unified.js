@@ -5089,8 +5089,9 @@
       const parts = [t, b, node('small', '', 'AI explanation')], aim = lookupAimOn();
       p.classList.toggle('aim', aim);
       if (aim) { // issue 837: the words scroll inside, so the stem outside the scroll box is never clipped
+        const was = p.querySelector('.lk-scroll')?.scrollTop || 0; // a streaming answer keeps where the reader scrolled
         const scroll = node('div', 'lk-scroll'), stem = node('span', 'lk-stem'); stem.setAttribute('aria-hidden', 'true');
-        scroll.append(...parts); p.replaceChildren(scroll, stem);
+        scroll.append(...parts); p.replaceChildren(scroll, stem); scroll.scrollTop = was;
       } else { p.style.maxHeight = ''; delete p.dataset.side; p.replaceChildren(...parts); }
       p.hidden = false; place();
     }
@@ -5171,7 +5172,7 @@
     function close(opts) {
       if (status === 'closed' && (!el || el.hidden)) return false;
       serial++; ctl?.abort(); ctl = null; status = 'closed'; req = null; range = null;
-      if (el) { el.hidden = true; el.replaceChildren(); }
+      if (el) { el.hidden = true; el.replaceChildren(); el.classList.remove('aim'); }
       if (opts?.menu) selMenu.show(); // Back leaves the words selected, so their menu comes back
       return true;
     }

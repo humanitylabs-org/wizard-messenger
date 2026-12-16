@@ -140,6 +140,7 @@ async function run(browser, {width, height, mobile, light, tag}) {
     // Back brings the selection menu again; an outside tap closes it all.
     await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))); await page.waitForTimeout(300);
     assert.equal(await pop.count(), 0, 'Back closes the card');
+    assert.deepEqual(await page.evaluate(() => { const el = document.querySelector('.u-lookup'), r = el.getBoundingClientRect(); return [getComputedStyle(el).display, r.width, r.height]; }), ['none', 0, 0], 'a closed card leaves nothing on screen');
     await page.evaluate(() => getSelection().removeAllRanges()); await page.waitForTimeout(300);
     results.push(r);
   }

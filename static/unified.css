@@ -1517,7 +1517,8 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
  * the card's own fill and outline, cut to its outer half, whose base lies just inside the card's border: no seam.
  * One drop-shadow chain on the frame replaces the box-shadow and its hard 1 px ring, so card and stem cast a single
  * soft, neutral shadow that starts at the outline and falls deeper below the card. */
-.u-lookup.aim { display: flex; flex-direction: column; padding: 0; overflow: visible; box-shadow: none;
+.u-lookup.aim:not([hidden]) { display: flex; }
+.u-lookup.aim { flex-direction: column; padding: 0; overflow: visible; box-shadow: none;
   filter: drop-shadow(0 1px 2px color-mix(in srgb, black 30%, transparent)) drop-shadow(0 6px 10px color-mix(in srgb, black 34%, transparent)) drop-shadow(0 18px 30px color-mix(in srgb, black 36%, transparent)); }
 .u-lookup.aim .lk-scroll { min-height: 0; flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; border-radius: inherit; }
 .u-lookup.aim .lk-stem { position: absolute; left: calc(var(--lk-x, 50%) - 7px); width: 14px; height: 14px; box-sizing: border-box; pointer-events: none;
