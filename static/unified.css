@@ -1698,6 +1698,6 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .c-tg-open { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin: 8px 0 4px; border-radius: 22px; text-decoration: none; font-weight: 600; }
 .c-tg-tip { margin: 10px 0 2px; padding: 10px 12px; border-radius: 12px; background: var(--raised); color: var(--ink-2); }
 .c-tg-form label { display: block; margin-top: 12px; }
-.c-tg-form input { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.c-tg-form input { width: 100%; }
 .c-tg-note { margin: 6px 2px 0; color: var(--ink-2); }
 .c-tg-form .primary.wide { margin-top: 14px; }
