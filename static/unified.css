@@ -1343,6 +1343,7 @@ html[data-filter-bar] .u-fmenu[data-ptr]::after { left: calc(var(--u-fm-ptr, 50%
  * right above the held tab (unified.js sets left, bottom and the stem's place). */
 html[data-filter-bar] .u-fmenu.u-tabmenu { right: auto; width: max-content; min-width: 0; max-width: calc(100% - 12px); }
 html[data-filter-bar] .u-fmenu.u-tabmenu .u-fm-body { overflow: hidden; }
+/* (the Filter rows' own rule carries :not(#_), so this one does too to win) */
 html[data-filter-bar] .u-fmenu.u-tabmenu .u-fm-row:not(#_) { padding-right: 14px; }
 /* Issue 559 (approved, always on; unified.js settingsSheet): Settings as one list in the look of Wizard's apps menu
  * (wizard-ux core/phone-sections.css .ap-panel): opaque, 18 px corners, the skin's hairline border, 44 px rows, 14 px

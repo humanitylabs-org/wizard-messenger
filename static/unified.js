@@ -1570,7 +1570,8 @@
     let pending; try { pending = Promise.resolve(tb.set(list, ({id, hold, rect} = {}) => {
       // Issue 818: a hold is never a tap. Wizard's bar lies over Messenger's own (kept in place, unseen), so the menu
       // opens above that one's Unread, right above the pill that was held.
-      // Issue 828: a Wizard that sends the held pill's rect gets the menu over that pill; an older one, over the hidden tab.
+      // Issue 828: Wizard sends the held pill's rect with the hold (wizard-ux#3026, on main since 16 Dec 2026), so the
+      // menu stands over that pill; only a Wizard from before that falls back to Messenger's hidden tab.
       if (hold) { if (id === 'unread') unreadMenu($('u-ml-tabs')?.querySelector('.u-ml-tab[data-tab=unread]') || $('messenger'), heldRect(rect)); return; }
       const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
     pending.then(ok => ok === true, () => false).then(ok => { if (gen === frameTabs.gen) root.toggleAttribute('data-frame-tabs', !!list && ok); });
@@ -2651,6 +2652,17 @@
   const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
   // Issue 807 (switch filter-tabs): opts.build opens the same choices from the + to build a tab: a pick saves the view as
   // a tab at once; networks toggle as here, and "Save as a tab" on top saves them.
+  // The Filter-look panel's layer: a tap outside closes it (the tap is eaten, never landing on the list beneath).
+  function fmLayer(layer, panel) {
+    layer.append(panel);
+    layer.addEventListener('pointerdown', e => { if (panel.contains(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
+    layer.addEventListener('click', e => { if (!panel.contains(e.target)) closeOverlay(); });
+  }
+  // Its stem (wizard-ux core/phone-bar.js point()): `x` px from the panel's left edge, kept off its round corners.
+  function fmStem(panel, x, pw) {
+    const at = Math.round(Math.min(pw - 24, Math.max(24, x)) * 10) / 10;
+    panel.style.setProperty('--u-fm-ptr', at + 'px'); panel.dataset.ptr = ''; return at;
+  }
   function filterBarMenu(pill, opts = {}) {
     const all = inboxRows(), lists = barLists(all), bar = pill.closest('.u-ml-tabs'), build = !!opts.build;
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Filter';
@@ -2730,9 +2742,7 @@
       if (broken.length) { const dot = node('span', 'u-filter-dot'); dot.setAttribute('aria-hidden', 'true'); more.append(dot); more.classList.add('warn'); }
       body.append(list('More', [more]));
     }
-    panel.append(body); layer.append(panel);
-    layer.addEventListener('pointerdown', e => { if (panel.contains(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
-    layer.addEventListener('click', e => { if (!panel.contains(e.target)) closeOverlay(); });
+    panel.append(body); fmLayer(layer, panel);
     const host = $('messenger'); host.append(layer); host.classList.add('u-fmenu-open');
     pill.setAttribute('aria-expanded', 'true');
     s.menuClosed = () => { host.classList.remove('u-fmenu-open'); pill.setAttribute('aria-expanded', 'false'); };
@@ -2751,7 +2761,7 @@
     // (offsetLeft: the panel's resting place, not the scaled box it opens from)
     const op = panel.offsetParent, ob = op ? op.getBoundingClientRect() : {left: 0}, pw = panel.clientWidth;
     const x = pb.left + pb.width / 2 - ob.left - (op?.clientLeft || 0) - panel.offsetLeft - (panel.clientLeft || 0);
-    if (pw && x >= 0 && x <= pw) { panel.style.setProperty('--u-fm-ptr', Math.round(Math.min(pw - 24, Math.max(24, x)) * 10) / 10 + 'px'); panel.dataset.ptr = ''; }
+    if (pw && x >= 0 && x <= pw) fmStem(panel, x, pw);
     const chosen = body.querySelector('.u-fm-row.on, .u-fm-micon.on'); chosen?.scrollIntoView?.({block: 'nearest'});
     requestAnimationFrame(() => { layer.classList.add('open'); panel.classList.add('open'); });
     // Focus goes to the panel itself (no ring on a row the finger never touched, as the app menu); Tab reaches the rows.
@@ -3278,9 +3288,7 @@
     const row = button('', () => { closeOverlay(); markAllRead(); }, 'u-fm-row'); row.setAttribute('role', 'menuitem');
     const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); ic.append(icon('readall'));
     row.append(ic, node('span', 'u-fm-nm', 'Mark all read'));
-    body.append(row); panel.append(body); layer.append(panel);
-    layer.addEventListener('pointerdown', e => { if (panel.contains(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
-    layer.addEventListener('click', e => { if (!panel.contains(e.target)) closeOverlay(); });
+    body.append(row); panel.append(body); fmLayer(layer, panel);
     host.append(layer); host.classList.add('u-fmenu-open');
     s.menuClosed = () => host.classList.remove('u-fmenu-open');
     const hb = host.getBoundingClientRect(), op = panel.offsetParent || host, ob = op.getBoundingClientRect();
@@ -3289,8 +3297,7 @@
     const left = Math.max(6, Math.min(cx - pw / 2, W - pw - 6));
     panel.style.left = Math.round(left) + 'px';
     panel.style.bottom = Math.round(hb.bottom - at.top + 10) + 'px'; // the stem's 7 px and a 3 px gap above the tab
-    const ptr = Math.round(Math.min(pw - 24, Math.max(24, cx - left)) * 10) / 10;
-    panel.style.setProperty('--u-fm-ptr', ptr + 'px'); panel.style.transformOrigin = ptr + 'px 100%'; panel.dataset.ptr = '';
+    panel.style.transformOrigin = fmStem(panel, cx - left, pw) + 'px 100%';
     requestAnimationFrame(() => { layer.classList.add('open'); panel.classList.add('open'); });
     row.focus({preventScroll: true}); hold();
   }
