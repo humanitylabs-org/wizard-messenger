@@ -452,6 +452,60 @@ def file_limit(state, msgtype, network):
     return min(best or NETWORK_FILE_MAX.get(network, UPLOAD_MAX), BIG_UPLOAD_MAX)
 
 
+# Issue 855 (switch gifs-everywhere): a GIF or sticker picked from the owner's Telegram goes to any chat. Outside
+# Telegram it is sent as the file itself, in the form the chat's bridge says it takes (com.beeper.room_features `file`,
+# keyed like bridgev2's GetCapMsgType: fi.mau.gif, m.video, m.sticker, m.image). In a Wizard chat it is an attachment
+# named gif.* / sticker.*, which both Wizards read as a GIF / sticker (the way voice-message.* marks a voice note).
+GIF_FILE = re.compile(r'gif\.(?:mp4|webm|gif)', re.I)
+STICKER_FILE = re.compile(r'sticker\.(?:webp|png|gif|webm|jpg)', re.I)
+PICK_EXT = {'video/mp4': 'mp4', 'video/webm': 'webm', 'image/gif': 'gif', 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg'}
+# What mautrix bridges take when a room does not say: WhatsApp turns any picture into a WebP sticker, Signal takes
+# WebP/PNG stickers (a GIF one as APNG); every bridge takes an image and a looping video flagged fi.mau.gif.
+STICKER_NETWORKS = frozenset(('telegram', 'whatsapp', 'signal'))
+
+
+def room_files(state):
+    """The chat's file capabilities from its room features, or None when its bridge publishes none."""
+    for event in state or []:
+        content = event.get('content') if isinstance(event, dict) and event.get('type') == ROOM_FEATURES else None
+        files = content.get('file') if isinstance(content, dict) else None
+        if isinstance(files, dict):
+            return files
+    return None
+
+
+def file_takes(files, cap, mime):
+    """Whether the room takes mime as cap (bridgev2 FileFeatures.GetMimeSupport; partial support counts)."""
+    rule = files.get(cap)
+    types = rule.get('mime_types') if isinstance(rule, dict) else None
+    if not isinstance(types, dict) or not mime:
+        return False
+    for key in (mime, mime.split('/')[0] + '/*', '*/*'):
+        if key in types:
+            level = types[key]
+            return isinstance(level, int) and not isinstance(level, bool) and level >= 1
+    return False
+
+
+def pick_form(files, network, kind, mime, still=None):
+    """(form, use_still) for a picked GIF or sticker outside Telegram: form is gif (looping m.video, fi.mau.gif),
+    video (looping m.video), sticker (m.sticker) or image (m.image); use_still sends the item's still picture instead
+    of the file. None when the chat takes neither."""
+    if files is None:
+        if kind == 'gif':
+            return ('image', False) if mime == 'image/gif' else ('gif', False)
+        if mime.startswith('video/'):
+            return ('sticker' if network in STICKER_NETWORKS else 'image', True) if still else ('gif', False)
+        return ('sticker' if network in STICKER_NETWORKS else 'image', False)
+    order = ((('gif', 'fi.mau.gif', False), ('video', 'm.video', False), ('image', 'm.image', False)) if kind == 'gif' else
+             (('sticker', 'm.sticker', False), ('sticker', 'm.sticker', True), ('image', 'm.image', False),
+              ('image', 'm.image', True), ('gif', 'fi.mau.gif', False)))
+    for form, cap, use_still in order:
+        if (not use_still or still) and file_takes(files, cap, still if use_still else mime):
+            return form, use_still
+    return None
+
+
 def size_words(size):
     """A size the way a person reads it: 2 GB, 100 MB, 1.5 GB."""
     for unit, step in (('GB', 1024 ** 3), ('MB', 1024 ** 2), ('KB', 1024)):
@@ -3878,8 +3932,11 @@ class UnifiedInbox:
             if any(u['kind'] != 'image' or u['mime'] not in ('image/jpeg', 'image/png', 'image/webp') for u in gallery):
                 fail('invalid_album', 'Albums contain still photos only')
         if payload.get('pick') is not None:
-            if identity['network'] != 'telegram' or upload_ids is not None or payload.get('upload_id') or payload.get('text'):
+            elsewhere = identity['network'] != 'telegram' and self.switch_on('gifs-everywhere')  # issue 855
+            if (identity['network'] != 'telegram' and not elsewhere) or upload_ids is not None or payload.get('upload_id') or payload.get('text'):
                 fail('pick_unsupported', 'Stickers and GIFs from Telegram can be sent in Telegram chats', 409)
+            if identity['network'] not in MATRIX_NETWORKS:
+                return self.send_marmot_pick(identity, payload.get('pick'), client_id)
             return self.send_pick(identity, payload.get('pick'), client_id, self.reply_target(identity, payload.get('reply_to')))
         upload = gallery[0] if gallery else self.uploads.get(payload.get('upload_id')) if payload.get('upload_id') else None
         if payload.get('upload_id') and (not upload or upload['person_id'] != person_id or upload['expires'] <= time.time()):
@@ -4104,7 +4161,7 @@ class UnifiedInbox:
         return {'state': 'sent', 'event_id': sent[0][0], 'message': rows[0], 'messages': rows}
 
     def send_pick(self, identity, key, client_id, reply_to):
-        kind, content = self.pick_content(key)
+        kind, content = self.pick_content(key, identity)
         if reply_to:
             content['m.relates_to'] = {'m.in_reply_to': {'event_id': reply_to}}
         started = time.time()
@@ -4336,21 +4393,24 @@ class UnifiedInbox:
         network = identity['network']
         msgtype = 'm.video' if kind == 'video' else 'm.file'
         if network in MATRIX_NETWORKS:
-            cache = self.__dict__.setdefault('_file_limits', {})
-            hit = cache.get(identity['address'])
-            if hit and hit[0] > time.monotonic():
-                state = hit[1]
-            else:
-                try:
-                    state = self.mx(self.room(identity['address']) + '/state')
-                except EngineError:
-                    state = []
-                cache[identity['address']] = (time.monotonic() + REACTION_RULES_TTL, state)
-            limit = file_limit(state, msgtype, network)
+            limit = file_limit(self.room_state(identity['address']), msgtype, network)
         else:
             limit = NETWORK_FILE_MAX.get(network, UPLOAD_MAX)
         return {'network': network, 'label': self.network_label(network), 'kind': 'video' if kind == 'video' else 'file',
                 'max': limit, 'max_words': size_words(limit), 'part': UPLOAD_PART}
+
+    def room_state(self, address):
+        """A bridged chat's room state (its features: file limits and types), cached per room for a few minutes."""
+        cache = self.__dict__.setdefault('_file_limits', {})
+        hit = cache.get(address)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        try:
+            state = self.mx(self.room(address) + '/state')
+        except EngineError:
+            state = []
+        cache[address] = (time.monotonic() + REACTION_RULES_TTL, state)
+        return state
 
     def check_upload_size(self, person_id, kind, size, identity_id=None, disk=True):
         """Refuse, in plain words, a file over the chat's network limit or one the box has no room for (issue 524)."""
@@ -4503,9 +4563,15 @@ class UnifiedInbox:
                     media['voice'] = True
                     if isinstance(item.get('waveform'), list) and item['waveform']:
                         media['waveform'] = item['waveform']
+                # Issue 855: a GIF or sticker picked in a Wizard chat is an attachment named like one.
+                sticker = (photo or video) and bool(STICKER_FILE.fullmatch(item.get('filename') or ''))
+                if sticker:
+                    media['sticker'] = True
+                elif (photo or video) and GIF_FILE.fullmatch(item.get('filename') or ''):
+                    media['gif'] = True
                 message_id = event if i == 0 else event + '#photo:%02d' % i
                 self.store.add_message(message_id, identity, sender, outgoing, body if i == 0 else '', stamp,
-                                       msgtype='m.image' if photo else 'm.video' if video else 'm.audio' if voice else 'm.file', media=media,
+                                       msgtype=('m.sticker' if sticker else 'm.image') if photo else 'm.video' if video else 'm.audio' if voice else 'm.file', media=media,
                                        client_id=client_id if i == 0 else None, album=album, source_event=event if album else None, push_live=push_live and i == 0)
                 if voice and not outgoing and not media.get('duration'):
                     self.warm_marmot_voice(message_id, stamp)
@@ -4583,6 +4649,15 @@ class UnifiedInbox:
         return out
 
     def picker(self, suffix, q):
+        try:
+            return self.picker_route(suffix, q)
+        except EngineError as error:
+            # Issue 855: GIFs and stickers come from the owner's Telegram; without it the tabs say how to get them.
+            if (error.code == 'telegram_not_configured' or 'M_FORBIDDEN' in error.message) and self.switch_on('gifs-everywhere'):
+                fail('telegram_needed', 'GIFs and stickers come from your Telegram account. Connect Telegram to use them in every chat.', 409)
+            raise
+
+    def picker_route(self, suffix, q):
         if suffix == ['stickers']:
             r = self.provision('/wizard/stickers', timeout=55)
             packs = [{'id': self.short(p.get('short_name'), 80), 'title': self.short(p.get('title') or p.get('short_name'), 80), 'count': p.get('count') if isinstance(p.get('count'), int) else 0}
@@ -4627,13 +4702,15 @@ class UnifiedInbox:
             pick['ready'] = {'url': r['url'], 'info': info, 'emoji': self.short(r.get('emoji') or pick.get('emoji') or '', 40)}
         return pick['ready']
 
-    def pick_content(self, key):
+    def pick_content(self, key, identity=None):
         """(event type, content) for a picked sticker or GIF."""
         pick = self.__dict__.get('picks', {}).get(key) if isinstance(key, str) else None
         if not pick:
             fail('pick_expired', 'Pick it again', 409)
         ready = self.picker_prepare(key)
         info = dict(ready['info'])
+        if identity and identity['network'] != 'telegram':
+            return self.pick_elsewhere(pick, ready, info, identity)
         if pick['kind'] == 'sticker':
             # fi.mau.bridged_sticker lets the bridge forward the original Telegram sticker (no reupload).
             return 'm.sticker', {'body': ready['emoji'] or 'Sticker', 'url': ready['url'], 'info': info}
@@ -4641,6 +4718,58 @@ class UnifiedInbox:
         name = 'gif.' + {'video/mp4': 'mp4', 'video/webm': 'webm', 'image/gif': 'gif'}.get(info.get('mimetype'), 'mp4')
         msgtype = 'm.image' if info.get('mimetype') == 'image/gif' else 'm.video'
         return 'm.room.message', {'msgtype': msgtype, 'body': name, 'filename': name, 'url': ready['url'], 'info': info}
+
+    def pick_elsewhere(self, pick, ready, info, identity):
+        """Issue 855: a Telegram GIF or sticker for a chat on another network. The prepared file is on this box's own
+        homeserver; it goes without the Telegram reference, as the chat's bridge takes it."""
+        for k in ('fi.mau.bridged_sticker', 'fi.mau.gif'):
+            info.pop(k, None)
+        mime = info.get('mimetype') or ''
+        thumb, thumb_info = info.get('thumbnail_url'), info.get('thumbnail_info') if isinstance(info.get('thumbnail_info'), dict) else {}
+        still = (thumb_info.get('mimetype') or 'image/jpeg') if thumb else None
+        form = pick_form(room_files(self.room_state(identity['address'])), identity['network'], pick['kind'], mime, still)
+        what = 'GIF' if pick['kind'] == 'gif' else 'sticker'
+        if not form:
+            fail('pick_unsupported', '%s does not take this %s. Try another one.' % (self.network_label(identity['network']), what), 409)
+        form, use_still = form
+        url = ready['url']
+        if use_still:
+            url, mime = thumb, still
+            info = {k: v for k, v in thumb_info.items() if k in ('w', 'h', 'size')}
+            info['mimetype'] = mime
+        name = ('gif.' if pick['kind'] == 'gif' else 'sticker.') + PICK_EXT.get(mime, 'bin')
+        if form == 'sticker':
+            return 'm.sticker', {'body': ready['emoji'] or 'Sticker', 'url': url, 'info': info}
+        if form == 'image':
+            return 'm.room.message', {'msgtype': 'm.image', 'body': name, 'filename': name, 'url': url, 'info': info}
+        info.update({'fi.mau.loop': True, 'fi.mau.autoplay': True, 'fi.mau.hide_controls': True, 'fi.mau.no_audio': True})
+        if form == 'gif':
+            info['fi.mau.gif'] = True
+        return 'm.room.message', {'msgtype': 'm.video', 'body': name, 'filename': name, 'url': url, 'info': info}
+
+    def send_marmot_pick(self, identity, key, client_id):
+        """Issue 855: a Telegram GIF or sticker in a Wizard chat: the file itself as one attachment named gif.* or
+        sticker.*, so both Wizards show it as a GIF or sticker."""
+        pick = self.__dict__.get('picks', {}).get(key) if isinstance(key, str) else None
+        if not pick:
+            fail('pick_expired', 'Pick it again', 409)
+        ready = self.picker_prepare(key)
+        mime = ready['info'].get('mimetype') or ''
+        if mime not in PICK_EXT:
+            fail('pick_unsupported', 'This %s cannot be sent here. Try another one.' % ('GIF' if pick['kind'] == 'gif' else 'sticker'), 409)
+        blob = self.media_blob(ready['url'], mime, pick['kind'])
+        folder = self.outbox() / ('pick-' + secrets.token_hex(8))
+        folder.mkdir(mode=0o700)
+        try:
+            path = folder / (('gif.' if pick['kind'] == 'gif' else 'sticker.') + PICK_EXT[mime])
+            shutil.copyfile(blob.path, path)
+            upload = {'path': str(path), 'mime': mime, 'filename': path.name, 'size': path.stat().st_size,
+                      'kind': 'video' if mime.startswith('video/') else 'image'}
+            meta = {k: ready['info'][k] for k in ('w', 'h', 'duration') if isinstance(ready['info'].get(k), int)}
+            event, state = self.send_marmot_media(identity, [upload], '', client_id, [meta])
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        return {'state': state, 'event_id': event, 'message': self.row(event)}
 
     def matrix_upload(self, data, filename, mime):
         headers = {'Authorization': 'Bearer ' + self.matrix_token(), 'Content-Type': mime}

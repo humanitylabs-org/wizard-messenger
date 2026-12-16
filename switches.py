@@ -83,6 +83,11 @@ SWITCHES = (
                     'copies the photo you held.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#812']},
+    # Issue 855: Telegram GIFs and stickers in every chat (unified.py pick_form / pick_elsewhere / send_marmot_pick).
+    {'id': 'gifs-everywhere', 'name': 'GIFs and stickers in every chat',
+     'description': 'GIFs and Stickers in the smiley picker of every chat, not only Telegram: WhatsApp, Signal, Instagram, Facebook, X, LINE, LinkedIn, Slack, Google Messages and Wizard chats. They are your own Telegram saved GIFs, GIF search and sticker packs; your Wizard sends the file itself in the form that network takes (a looping GIF, a sticker, or a picture). Without Telegram connected the tabs say how to get them.',
+     'default': False, 'reason': 'experimental',
+     'issues': ['humanitylabs-org/wizard-messenger#855']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
