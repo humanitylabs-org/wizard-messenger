@@ -819,9 +819,11 @@
       return false;
     }
     // Picking a network to add: LINE and set-up networks open their steps; a dormant one starts first (issue 559: the
-    // Settings list's Connect pill does the same as the Add tile).
+    // Settings list's Connect pill does the same as the Add tile). Telegram is never started: it has no dormant bridge to
+    // wake, only its own app-keys step (card → Set up Telegram), and `enable` refuses it, which showed a fresh box's
+    // owner a red “This network uses installation settings”.
     async function addNetwork(p, t, holder, nameSel) {
-      if (p.network === 'line' || p.state !== 'not_configured') { selectProvider(p); return; }
+      if (p.network === 'line' || p.network === 'telegram' || p.state !== 'not_configured') { selectProvider(p); return; }
       if (t.disabled) return; t.disabled = true; t.classList.add('busy');
       const name = t.querySelector(nameSel); if (name) name.textContent = 'Starting ' + p.label + '…';
       const mine = generation;
