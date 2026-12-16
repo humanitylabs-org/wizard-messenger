@@ -112,6 +112,58 @@ class ConnectorTests(unittest.TestCase):
             {'id': 'ct0', 'required': True, 'sources': [{'type': 'cookie', 'name': 'ct0'}]}, {'id': 'h', 'required': True, 'sources': []}]})
         self.assertEqual(cookie_step({'url': 'javascript:alert(1)'})['url'], '')
 
+    def test_networks_listed_by_popularity_soon_last(self):
+        # Miguel, 16 Dec 2026: WhatsApp first, Google Messages near the end, never alphabetical; Soon after the rest.
+        setup_connectors(self.root)
+        order = [s['network'] for s in Connectors(self.root / 'unified', reader=self.reader).dispatch('GET', [], {})['providers']]
+        self.assertEqual(order[0], 'whatsapp')
+        self.assertEqual(order[-1], 'kakaotalk')
+        self.assertGreater(order.index('gmessages'), order.index('slack'))
+        self.assertLess(order.index('telegram'), order.index('signal'))
+
+    def test_fresh_box_telegram_without_wizard_keys_is_soon_not_an_error(self):
+        setup_connectors(self.root)
+        c = Connectors(self.root / 'unified', reader=self.reader, writer=Mock())
+        c.telegram_app = self.root / 'no-keys.json'
+        status = c.status('telegram')
+        self.assertEqual((status['state'], status['supported']), ('unsupported', False))
+        self.assertNotIn('installation', status['message'])
+        with self.assertRaises(EngineError) as e:
+            c.dispatch('POST', ['telegram', 'enable'], {})
+        self.assertEqual(e.exception.code, 'network_soon')
+        self.assertFalse((self.root / 'telegram' / 'configured').exists())
+
+    def test_fresh_box_telegram_connect_applies_wizard_keys_once(self):
+        setup_connectors(self.root)
+        keys = self.root / 'wizard-telegram.json'
+        keys.write_text(json.dumps({'api_id': '123456', 'api_hash': 'b' * 32}))  # synthetic, never used against Telegram
+        c = Connectors(self.root / 'unified', reader=self.reader, writer=Mock())
+        c.telegram_app = keys
+        self.assertEqual(c.status('telegram')['state'], 'not_configured')
+        self.assertTrue(c.status('telegram')['supported'])
+        before = (self.root / 'unified' / 'connector-secrets.json').read_bytes()
+        self.assertEqual(c.dispatch('POST', ['telegram', 'enable'], {}), {'enabled': True, 'network': 'telegram'})
+        self.assertTrue((self.root / 'telegram' / 'configured').exists())
+        self.assertEqual(json.loads((self.root / 'telegram' / 'config.yaml').read_text())['network']['api_id'], 123456)
+        self.assertTrue(json.loads((self.root / 'unified' / 'connectors.json').read_text())['telegram']['enabled'])
+        self.assertFalse((self.root / 'whatsapp' / 'configured').exists())
+        self.assertEqual(before, (self.root / 'unified' / 'connector-secrets.json').read_bytes())
+        # A second Connect (or a box whose owner set his own keys) never replaces the keys it has.
+        keys.write_text(json.dumps({'api_id': '654321', 'api_hash': 'c' * 32}))
+        self.assertEqual(c.dispatch('POST', ['telegram', 'enable'], {}), {'enabled': True, 'network': 'telegram'})
+        self.assertEqual(json.loads((self.root / 'telegram' / 'config.yaml').read_text())['network']['api_id'], 123456)
+        # Read-only callers can't start it.
+        with self.assertRaises(EngineError):
+            Connectors(self.root / 'unified').dispatch('POST', ['telegram', 'enable'], {})
+
+    def test_owner_keys_keep_telegram_offered_without_wizard_keys(self):
+        from telegram_application import configure_application
+        setup_connectors(self.root)
+        configure_application(self.root, {'api_id': '777', 'api_hash': 'd' * 32})
+        c = Connectors(self.root / 'unified', reader=Mock(return_value={'logins': [], 'login_flows': [{'id': 'qr'}]}), writer=Mock())
+        c.telegram_app = self.root / 'no-keys.json'
+        self.assertEqual(c.status('telegram')['state'], 'disconnected')
+
     def test_invalid_network_rejected(self):
         with self.assertRaises(ValueError): setup_connectors(self.root, ('unknown',))
 

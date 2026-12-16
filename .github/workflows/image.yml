@@ -34,6 +34,22 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: WizardOS's Telegram app keys (Connect goes straight to Telegram's QR code)
+        # Telegram requires every client app to carry its own api_id/api_hash (like Telegram's own apps do). The image
+        # carries WizardOS's from these secrets; without them Telegram shows as "Soon" on a fresh box, never an error.
+        env:
+          TG_ID: ${{ secrets.WIZARD_TELEGRAM_API_ID }}
+          TG_HASH: ${{ secrets.WIZARD_TELEGRAM_API_HASH }}
+        run: |
+          set -eu
+          umask 022
+          if [ -n "$TG_ID" ] && [ -n "$TG_HASH" ]; then
+            python3 -c 'import json,os;json.dump({"api_id":os.environ["TG_ID"],"api_hash":os.environ["TG_HASH"]},open("plumbing/telegram-app.json","w"))'
+            python3 -c 'import sys;sys.path.insert(0,".");from connectors import telegram_app_keys;assert telegram_app_keys()' || { echo "::error::WIZARD_TELEGRAM_API_ID/HASH are not a valid Telegram app id and 32-hex hash"; exit 1; }
+            echo "Telegram app keys: included"
+          else
+            echo "::warning::No WIZARD_TELEGRAM_API_ID/HASH secrets: Telegram shows as Soon on fresh boxes"
+          fi
       - name: Build Messenger
         run: |
           set -eu

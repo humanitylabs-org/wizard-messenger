@@ -628,36 +628,6 @@
         }
       }
     }
-    async function setupTelegram() {
-      const mine = generation + 1;
-      await cancel(); if (mine !== generation) return;
-      root.replaceChildren(heading('telegram', 'Set up Telegram'));
-      root.append(element('p', 'helper', 'Add your Telegram application keys once. Then connect your account by scanning a QR code with Telegram on your phone. These are app keys, not your Telegram login code.'));
-      const link = element('a', '', 'Get application keys at my.telegram.org/apps');
-      link.href = 'https://my.telegram.org/apps'; link.target = '_blank'; link.rel = 'noopener noreferrer'; root.append(link);
-      const form = element('form', 'c-form'); form.autocomplete = 'off';
-      const idLabel = element('label', '', 'API ID'), id = element('input');
-      id.name = 'api_id'; id.type = 'text'; id.inputMode = 'numeric'; id.required = true; id.autocomplete = 'off'; idLabel.append(id);
-      const hashLabel = element('label', '', 'API hash'), hash = element('input');
-      hash.name = 'api_hash'; hash.type = 'password'; hash.required = true; hash.autocomplete = 'off'; hashLabel.append(hash);
-      const save = element('button', 'primary wide', 'Save application keys'); save.type = 'submit'; form.append(idLabel, hashLabel, save); root.append(form);
-      button(root, 'Back to accounts', async () => show());
-      form.onsubmit = async e => {
-        e.preventDefault(); if (save.disabled || mine !== generation) return;
-        save.disabled = true;
-        const payload = {api_id: id.value, api_hash: hash.value}; hash.value = '';
-        try {
-          const result = await api('/api/view/telegram/application', 'POST', payload);
-          if (mine !== generation) return;
-          if (result.configured !== true) throw new Error('Telegram application setup did not complete. Try again.');
-          root.replaceChildren(heading('telegram', 'Telegram application configured'), element('p', 'helper', 'Telegram is warming up. Wait a moment, then refresh accounts. When the QR option appears, click it to connect your phone.'));
-          button(root, 'Refresh accounts', async () => show(), 'primary wide');
-        } catch (_) {
-          // Setup errors must not reflect the submitted hash or other server text.
-          if (mine === generation) problem(new Error('Could not save Telegram application keys. Check the API ID and hash from my.telegram.org/apps, then try again.'), form);
-        } finally { payload.api_hash = ''; save.disabled = false; }
-      };
-    }
     // LINE stays under Accounts → Add. Waking its preinstalled bridge is separate from
     // owner sign-in: setup never starts a login or handles any account credentials.
     async function setupLine(provider) {
@@ -714,11 +684,7 @@
         button(section, provider.state === 'not_configured' ? 'Set up LINE' : 'Retry LINE setup', () => setupLine(provider), 'primary wide');
         return section;
       }
-      if (provider.state === 'not_configured' && provider.network === 'telegram') {
-        section.append(element('p', 'helper', 'Add Telegram application keys once, then scan a QR code with your phone.'));
-        button(section, 'Set up Telegram', setupTelegram, 'primary wide');
-      }
-      else if (provider.state === 'unavailable') section.append(element('p', 'helper', 'The private bridge is not responding. Try again in a minute.'));
+      if (provider.state === 'unavailable') section.append(element('p', 'helper', 'The private bridge is not responding. Try again in a minute.'));
       // Browser sign-in replaces every copy-from-developer-tools step (Beeper-style).
       const BROWSER_FLOW = {instagram: 'instagram', twitter: 'cookies', linkedin: 'cookies', dots: 'cookies', facebook: 'facebook', gmessages: 'google'};
       const web = {id: 'browser', name: 'Sign in with your browser'};
@@ -819,11 +785,11 @@
       return false;
     }
     // Picking a network to add: LINE and set-up networks open their steps; a dormant one starts first (issue 559: the
-    // Settings list's Connect pill does the same as the Add tile). Telegram is never started: it has no dormant bridge to
-    // wake, only its own app-keys step (card → Set up Telegram), and `enable` refuses it, which showed a fresh box's
-    // owner a red “This network uses installation settings”.
+    // Settings list's Connect pill does the same as the Add tile). Telegram starts like the rest: `enable` applies
+    // WizardOS's own Telegram app keys, so the owner goes straight to its QR code (no my.telegram.org step). A build
+    // without those keys lists Telegram as "Soon", never a red error. The list keeps the server's order (popularity).
     async function addNetwork(p, t, holder, nameSel) {
-      if (p.network === 'line' || p.network === 'telegram' || p.state !== 'not_configured') { selectProvider(p); return; }
+      if (p.network === 'line' || p.state !== 'not_configured') { selectProvider(p); return; }
       if (t.disabled) return; t.disabled = true; t.classList.add('busy');
       const name = t.querySelector(nameSel); if (name) name.textContent = 'Starting ' + p.label + '…';
       const mine = generation;
@@ -884,10 +850,10 @@
       if (options.rows) {
         const list = element('div', 'c-rows'), order = p => p.state === 'connected' ? 0 : 1;
         for (const p of [...usable].sort((a, b) => order(a) - order(b))) list.append(accountRow(p, 'on'));
-        for (const p of later.filter(p => p.supported).sort((a, b) => a.label.localeCompare(b.label))) {
+        for (const p of later.filter(p => p.supported)) {
           const r = accountRow(p, 'add'); r.onclick = () => addNetwork(p, r, list, '.c-row-name'); list.append(r);
         }
-        for (const p of later.filter(p => !p.supported).sort((a, b) => a.label.localeCompare(b.label))) list.append(accountRow(p, 'soon'));
+        for (const p of later.filter(p => !p.supported)) list.append(accountRow(p, 'soon'));
         root.append(list);
         const resumed = providers.find(p => p.pending_login);
         if (resumed) { selectedProvider = resumed; detailOpen = true; step(resumed.network, 'phone', resumed.pending_login, mine); }
@@ -905,12 +871,12 @@
       if (addable.length || gone.length) {
         panel.append(element('h3', 'c-add-title', 'Add an account'));
         const grid = element('div', 'c-add-grid');
-        for (const p of addable.sort((a, b) => a.label.localeCompare(b.label))) {
+        for (const p of addable) {
           const t = tile(p, 'add');
           t.onclick = () => addNetwork(p, t, grid, '.c-tile-name');
           grid.append(t);
         }
-        for (const p of gone.sort((a, b) => a.label.localeCompare(b.label))) grid.append(tile(p, 'soon'));
+        for (const p of gone) grid.append(tile(p, 'soon'));
         panel.append(grid);
       }
       // Connected accounts: flat tiles ending in a plus that opens Add an account. With nothing connected yet the

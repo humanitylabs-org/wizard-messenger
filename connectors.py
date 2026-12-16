@@ -32,24 +32,43 @@ class Provider:
         return bool(self.port)
 
 
+# Listed in real-world popularity order (Miguel, 16 Dec 2026), not alphabetically: the Accounts sheet shows them in this
+# order. Networks that can't work yet ("Soon") always come after the ones you can add.
 PROVIDERS = {p.id: p for p in (
-    Provider('telegram', 'Telegram', 29317, ('qr', 'phone')),
     Provider('whatsapp', 'WhatsApp', 29318, ('qr', 'phone')),
+    # Browser sign-in networks (bridgev2 'cookies' step): the owner signs in on the real site in Messages' own browser.
+    Provider('facebook', 'Facebook Messenger', 29319, ('messenger', 'facebook')),
+    Provider('instagram', 'Instagram DMs', 29330, ('instagram', 'android', 'instagram-password')),
+    Provider('telegram', 'Telegram', 29317, ('qr', 'phone')),
+    Provider('line', 'LINE', 29322, ('dev.highest.matrix.line.qr_login', 'dev.highest.matrix.line.email_login')),
     Provider('signal', 'Signal', 29328, ('qr',)),
+    Provider('twitter', 'X', 29327, ('cookies',)),
+    Provider('linkedin', 'LinkedIn', 29341, ('cookies',)),
     # Personal email/code flow, plus the browser token & cookie login (what Beeper uses; works with
     # Google/SSO workspaces where the emailed code never comes). 'app' is bot-only and stays off.
     Provider('slack', 'Slack', 29335, ('token', 'email')),
-    Provider('line', 'LINE', 29322, ('dev.highest.matrix.line.qr_login', 'dev.highest.matrix.line.email_login')),
-    Provider('instagram', 'Instagram DMs', 29330, ('instagram', 'android', 'instagram-password')),
-    # Browser sign-in networks (bridgev2 'cookies' step): the owner pastes his signed-in browser request.
-    Provider('facebook', 'Facebook Messenger', 29319, ('messenger', 'facebook')),
-    Provider('twitter', 'X', 29327, ('cookies',)),
-    Provider('linkedin', 'LinkedIn', 29341, ('cookies',)),
     # Google account pairing (QR was retired by Google): browser sign-in, then tap the matching emoji on the phone.
     Provider('gmessages', 'Google Messages', 29336, ('qr', 'google')),
     Provider('dots', 'ChatGPT Dots', 29349, ('cookies',)),
     Provider('kakaotalk', 'KakaoTalk', reason='No maintained compatible bridge selected; personal-account bridge support is unverified.'),
 )}
+# WizardOS's own Telegram application (api_id + api_hash), written into the image at build time from the repo's
+# WIZARD_TELEGRAM_API_ID / WIZARD_TELEGRAM_API_HASH secrets (image.yml). Telegram needs one per app, like every
+# Telegram client ships its own; with it the owner's Connect goes straight to the QR code, no my.telegram.org step.
+# A build without it shows Telegram as "Soon" on boxes where the owner never set keys up himself.
+TELEGRAM_APP = Path(__file__).parent / 'plumbing' / 'telegram-app.json'
+TELEGRAM_SOON = 'Telegram is coming soon to Messages.'
+
+
+def telegram_app_keys(path=TELEGRAM_APP):
+    """The image's own Telegram application keys, or None when this build has none."""
+    from telegram_application import application_values
+    try:
+        return application_values(json.loads(Path(path).read_text()))
+    except (OSError, ValueError, TypeError, EngineError):
+        return None
+
+
 MATRIX_NETWORKS = frozenset(k for k, p in PROVIDERS.items() if p.supported)
 TOKEN = re.compile(r'[A-Za-z0-9_.-]{1,160}\Z')
 
@@ -203,6 +222,7 @@ class Connectors:
         self._starting = set()
         self.account_health = None  # bridge_health.BridgeHealth, set by ConnectorInbox (issue 540)
         self.after_sign_in = None  # set by ConnectorInbox: a finished sign-in re-asks which logins are signed out (issue 773)
+        self.telegram_app = TELEGRAM_APP
 
     def provider(self, network):
         if network not in PROVIDERS:
@@ -260,6 +280,11 @@ class Connectors:
                                  'external_sender_required_for_strong_mode': True}}
         if not p.supported:
             return base
+        if network == 'telegram' and not self.telegram_ready():
+            # No keys of the owner's and none in this build: Telegram can't work yet, so it is "Soon", never an error.
+            base.update(supported=False, state='unsupported', message=TELEGRAM_SOON)
+            base['capabilities'].update(transport=None, login_adapter=False)
+            return base
         try:
             self.config(network)
             result = self.request(network, '/whoami')
@@ -283,6 +308,31 @@ class Connectors:
             if e.code != 'connector_not_configured':
                 base.update(state='unavailable', message='Private bridge unavailable')
         return base
+
+    def telegram_ready(self):
+        """Telegram can connect: already set up on this box (the owner's or WizardOS's keys), or this build carries
+        WizardOS's keys for Connect to apply."""
+        try:
+            self.config('telegram')
+            return True
+        except EngineError:
+            return telegram_app_keys(self.telegram_app) is not None
+
+    def enable_telegram(self):
+        """Connect on a fresh box: apply WizardOS's own Telegram application keys (the same first-time, retry-safe
+        write as the owner's own keys), which starts the dormant bridge. Never replaces keys a box already has."""
+        try:
+            self.config('telegram')
+            return {'enabled': True, 'network': 'telegram'}
+        except EngineError:
+            pass
+        keys = telegram_app_keys(self.telegram_app)
+        if keys is None:
+            fail('network_soon', TELEGRAM_SOON, 409)
+        from telegram_application import configure_application
+        with self._lock:
+            configure_application(self.root.parent, keys)
+        return {'enabled': True, 'network': 'telegram'}
 
     def health(self):
         """Local/dormant status only: does not start workers or contact a bridge."""
@@ -399,8 +449,10 @@ class Connectors:
             return raw, self.remember(network, raw)
 
     def enable(self, network):
-        if network == 'telegram' or not self.provider(network).supported:
-            fail('invalid_network', 'Telegram is set up with its own app keys: choose Telegram, then Set up Telegram' if network == 'telegram' else 'This network is not available yet', 409)
+        if network == 'telegram':
+            return self.enable_telegram()
+        if not self.provider(network).supported:
+            fail('invalid_network', 'This network is not available yet', 409)
         from unified_setup import write
         with self._lock:
             try:

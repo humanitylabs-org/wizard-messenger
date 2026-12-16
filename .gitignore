@@ -12,3 +12,5 @@ qa/artifacts/
 *.tar.gz
 evidence/
 voicefix/
+# WizardOS's Telegram app keys: written by image.yml from repo secrets at build time, never committed.
+plumbing/telegram-app.json
