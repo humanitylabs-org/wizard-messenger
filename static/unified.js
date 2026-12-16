@@ -5051,8 +5051,7 @@
   // Look up (issue 591): the shell's lookup-pop.js in Messenger's page. The selected words and at most 800 characters of
   // the same message either side go to the Agent Service's fast route (POST /wizard/v1/lookup/stream, the one Chats
   // uses); nothing else of the chat. A newer lookup, Back, an outside tap or a new selection aborts it.
-  // ---------- Issue 837 (Messenger's switch lookup-pointer, off by default): Look up points at its words ----------
-  const lookupAimOn = () => switchState.on['lookup-pointer'] === true;
+  // ---------- Issue 837 (approved, always on): Look up points at its words ----------
   // The selection's lines as one box per line, only the part still in view (inside the box and every scrolling parent).
   function lookupLines(r, box) {
     let rects = [];
@@ -5086,28 +5085,20 @@
       const p = mount(); status = kind; p.dataset.state = kind;
       const t = node('div', 'lk-term', term), b = node('p', 'lk-body', body);
       if (kind === 'error' && req) { const r = button('Retry', () => { void run(); }, 'lk-retry'); r.type = 'button'; b.append(' ', r); }
-      const parts = [t, b, node('small', '', 'AI explanation')], aim = lookupAimOn();
-      p.classList.toggle('aim', aim);
-      if (aim) { // issue 837: the words scroll inside, so the stem outside the scroll box is never clipped
-        const was = p.querySelector('.lk-scroll')?.scrollTop || 0; // a streaming answer keeps where the reader scrolled
-        const scroll = node('div', 'lk-scroll'), stem = node('span', 'lk-stem'); stem.setAttribute('aria-hidden', 'true');
-        scroll.append(...parts); p.replaceChildren(scroll, stem); scroll.scrollTop = was;
-      } else { p.style.maxHeight = ''; delete p.dataset.side; p.replaceChildren(...parts); }
+      const parts = [t, b, node('small', '', 'AI explanation')];
+      // issue 837: the words scroll inside, so the stem outside the scroll box is never clipped
+      const was = p.querySelector('.lk-scroll')?.scrollTop || 0; // a streaming answer keeps where the reader scrolled
+      const scroll = node('div', 'lk-scroll'), stem = node('span', 'lk-stem'); stem.setAttribute('aria-hidden', 'true');
+      scroll.append(...parts); p.replaceChildren(scroll, stem); scroll.scrollTop = was;
       p.hidden = false; place();
     }
+    // Issue 837: the card sits by the line of the words nearest to it (the last line when it opens below them, the
+    // first when above), on the side with room, never over them; its stem points at that line and stays inside the
+    // card's rounded corners when the card is pushed in from an edge.
     function place() {
       if (!el || el.hidden) return;
-      if (el.classList.contains('aim')) { placeAimed(); return; }
-      let q = {top: 80, bottom: 100, left: 12, right: 40};
-      try { if (range?.commonAncestorContainer?.isConnected) { const rs = [...range.getClientRects()].filter(r => r.width || r.height); if (rs.length) q = rs.reduce((a, b) => ({top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left), right: Math.max(a.right, b.right)})); } } catch { /* gone */ }
-      const W = innerWidth, H = innerHeight, w = Math.min(340, W - 24); el.style.width = w + 'px';
-      const h = el.offsetHeight; let top = q.bottom + 10; if (top + h > H - 12) top = q.top - 10 - h;
-      const o = $('messenger').getBoundingClientRect(); // its containing block (a size container)
-      el.style.left = Math.round(Math.min(W - 12 - w, Math.max(12, (q.left + q.right) / 2 - w / 2)) - o.left) + 'px'; el.style.top = Math.round(Math.max(12, Math.min(top, H - 12 - h)) - o.top) + 'px';
+      placeAimed();
     }
-    // Issue 837 (switch lookup-pointer): the card sits by the line of the words nearest to it (the last line when it
-    // opens below them, the first when above), on the side with room, never over them; its stem points at that line
-    // and stays inside the card's rounded corners when the card is pushed in from an edge.
     function placeAimed() {
       const M = 12, GAP = 3, STEM = 10, o = $('messenger').getBoundingClientRect(), W = innerWidth, H = innerHeight;
       const B = {l: Math.max(0, o.left), r: Math.min(W, o.right), t: Math.max(0, o.top), b: Math.min(H, o.bottom)};
@@ -5172,7 +5163,7 @@
     function close(opts) {
       if (status === 'closed' && (!el || el.hidden)) return false;
       serial++; ctl?.abort(); ctl = null; status = 'closed'; req = null; range = null;
-      if (el) { el.hidden = true; el.replaceChildren(); el.classList.remove('aim'); }
+      if (el) { el.hidden = true; el.replaceChildren(); }
       if (opts?.menu) selMenu.show(); // Back leaves the words selected, so their menu comes back
       return true;
     }
