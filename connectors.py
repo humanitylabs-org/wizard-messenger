@@ -400,7 +400,7 @@ class Connectors:
 
     def enable(self, network):
         if network == 'telegram' or not self.provider(network).supported:
-            fail('invalid_network', 'This network uses installation settings', 409)
+            fail('invalid_network', 'Telegram is set up with its own app keys: choose Telegram, then Set up Telegram' if network == 'telegram' else 'This network is not available yet', 409)
         from unified_setup import write
         with self._lock:
             try:
