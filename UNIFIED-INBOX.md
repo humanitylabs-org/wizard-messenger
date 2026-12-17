@@ -116,6 +116,35 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   plain "Cloud agent". Proof: tests/test_agent_disclosure.py, tests/test_agent_read.cjs, tests/agent_read_stage.py +
   tests/agent_read_browser.cjs (phone, wide and narrow desktop).
 
+## 0.2.0-unified.16.286
+
+- Wizard-chat media goes to the AI Wizards media server (issue 886, feature, no switch: privacy default). Photos,
+  voice notes and files in Wizard-to-Wizard chats are uploaded (already encrypted) to `https://blossom.aiwizards.com`
+  (`MESSENGER_MEDIA_SERVERS` for test rigs), which deletes blobs after 30 days, instead of MDK's three public
+  defaults: every `Media.Upload` names the server, and a chat this Wizard starts names it in its group record
+  (`Media.SetEndpoints`) so the other member's app uploads there too. Settings › Wizard chats › Media server shows
+  the server, tests the owner's own Blossom server (an encrypted-style upload from a throwaway key, read back,
+  deleted), uses it only once it passed, resets to AI Wizards, and "Use for existing chats" names it in every chat
+  this account may change. A blob the server deleted shows "No longer available (over 30 days old)" (HTTP 410,
+  remembered in the media cache). `media_servers.py`, docs/wizard-chat-media.md. Guards: `tests/test_media_servers.py`.
+  wn reports a failed command as its JSON error with exit code 1; `engine._rpc` now hands that to the caller's
+  failure handler (before, every one of them was skipped: an expired blob said "Marmot could not complete this
+  operation" and a failed upload left its send pending). Server side: humanitylabs-org/zapstore-pilot (encrypted
+  chat media class, R2, 30 days). Two-account run: `MEDIA=... EXPIRE=<lifetime> python3 tools/media_canary.py`.
+
+## 0.2.0-unified.16.285
+
+- Safety numbers for Wizard chats (issue 887, no switch: a new sheet, nothing changes for owners who never open it).
+  Contact info › **Verify safety number** shows a 60-digit number (12 groups of 5) and a QR code that both people
+  see the same, derived from both Nostr public keys and both current MLS leaf signature keys
+  (`docs/safety-numbers.md`). Scan their code (the device camera takes a photo of it; BarcodeDetector or the bundled jsQR 1.4.0, Apache-2.0, reads it), pick
+  a photo of it, type or paste their number, or mark it verified after comparing by eye. A verified chat shows a
+  check next to the name in the header and the list; when a verified member's keys change the check goes and the
+  chat says "<name>'s safety number changed. Verify again". Engine patch 0005 makes `wn groups members` answer each
+  member's leaf `signature_key` (read-only). Owner only: `GET/POST /api/unified/people/<id>/safety`. Tests:
+  `tests/test_safety_numbers.py`, `tests/safety_numbers_stage.py` + `safety_numbers_browser.cjs`, real engine:
+  `tools/safety_canary.py`.
+
 ## 0.2.0-unified.16.284
 
 - Wizard-to-Wizard chats: your name stays inside the encrypted chat (issue 885, switch `private-profiles`, off by

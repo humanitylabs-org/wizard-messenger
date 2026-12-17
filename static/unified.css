@@ -1730,3 +1730,15 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 /* Issue 895: which kind of AI reads each side of a Wizard chat, full width under the chat header. */
 .u-agent-strip { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 0 .75rem; width: 100%; min-height: 0; height: auto; margin: 0; padding: .25rem 1rem; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); background: transparent; box-shadow: none; line-height: 1.35; color: var(--ink-3); font-size: .75rem; text-align: left; cursor: pointer; }
 .u-agent-strip.cloud .u-agent-theirs { color: var(--ink); font-weight: 600; }
+
+/* Issue 887: safety numbers for Wizard chats (Contact info › Verify safety number). */
+.u-verified-mark { width: .875rem; height: .875rem; margin-left: .25rem; vertical-align: -1px; fill: none; stroke: var(--ok, var(--accent)); stroke-width: 3; }
+.u-safety-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
+.u-safety-row > span { font-size: .875rem; color: var(--ink-3); }
+.u-safety-card { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; padding: .5rem 0 1rem; border-bottom: 1px solid var(--line); }
+.u-safety-card:last-child { border-bottom: 0; }
+.u-safety-card h3 { margin: 0; }
+.u-safety-number { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: .375rem 1rem; font-family: var(--wz-font-mono, monospace); font-variant-numeric: tabular-nums; font-size: 1.125rem; letter-spacing: .04em; }
+.u-safety-qr { display: block; width: min(12rem, 60vw); height: auto; margin: .25rem auto; image-rendering: pixelated; border-radius: .5rem; }
+.u-safety-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
+.u-safety-tools > button { flex: 1 1 10rem; }

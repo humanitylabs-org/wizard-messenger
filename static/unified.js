@@ -1641,6 +1641,7 @@
     if (s.overlay === 'Edit QR codes') { const from = view.qrFromSettings; myCodes(); if (from) view.ssReturn = 'My QR codes'; return true; }
     if (view.ssReturn && view.ssReturn === s.overlay) { accounts(); return true; } // issue 559: pages opened from Settings return to it
     if (s.overlay === 'Manage labels' && view.manageFrom) { const p = view.manageFrom; view.manageFrom = null; labelsSheet(p); return true; } // opened from a chat's Labels: Back returns to it
+    if (s.overlay === 'Safety number' && view.safetyFrom) { const p = view.safetyFrom; view.safetyFrom = null; editPerson(p); return true; } // issue 887
     if (s.overlay === 'Suggested merges') { accounts(); return true; } // nested: Back returns to the codes, not the list
     if (s.overlay === 'Advanced' || s.overlay === 'Agent drafts') { accounts(); return true; } // pages opened from Settings return to it
     if (!s.overlay && !s.person && detailOpen()) { closePane(); return true; } // New message beside the list
@@ -2949,6 +2950,7 @@
       const info = node('span', 'u-person-info');
       const top = node('span', 'u-chat-top'); const name = node('strong', '', p.display_name);
       if (p.muted) { const m = icon('belloff'); m.classList.add('u-muted-mark'); m.setAttribute('aria-label', 'Muted'); m.removeAttribute('aria-hidden'); name.append(m); }
+      if (p.verified) name.append(verifiedMark()); // issue 887
       top.append(name);
       const typing = (store.typing[p.id] || []).length;
       const dr = s.person !== p.id && !p.native ? (s.draftIndex?.[p.id] || ((s.drafts[p.id] || '').trim() ? {text: s.drafts[p.id]} : null)) : null;
@@ -3681,6 +3683,7 @@
       if (!store.seq) { store.seq = r.seq || 0; feed(); }
       persist();
       if (split.on ? gen !== split.threadGen || s.person !== id : s.epoch !== epoch) return;
+      if (r.person) safetyRepaint(r.person); // issue 887: a kept (cached) header follows the box's verified state
       if (cached && cantPost(cached.person) === cantPost(r.person)) { view.freshReply?.(r.person); paintHead(); paintThread(); } else { buildThread(id, r.person); paintThread(true); }
       await landUnread(id);
     } catch (e) { error(e); if (view.id === id && store.threads[id]) landUnread(id); }
@@ -4024,6 +4027,7 @@
       // Issue 445 (switch calls): a call from this chat, left of Catch me up.
       if (!p.native) { const cb = iconButton('video', 'Call', () => startCall(store.threads[id]?.person || p, id), 'u-call-btn'); cb.hidden = !callsOn(); head?.insertBefore(cb, cu); }
     }
+    if ((store.threads[id]?.person || p).verified) root.querySelector('.u-who-text strong')?.append(verifiedMark()); // issue 887
     view.sub = root.querySelector('.u-who-text span') || node('span'); if (!view.sub.parentNode) root.querySelector('.u-who-text').append(view.sub);
     view.root = root; paintAgentStrip(p);
     const t = store.threads[id];
@@ -4602,6 +4606,12 @@
         box.querySelector('.u-broken')?.remove();
         const said = node('span', 'u-broken'); said.append(node('span', '', '📷 Photo not available'), node('small', '', 'Tap to try again'));
         box.append(said);
+        // Issue 886: a Wizard-chat photo the media server deleted (after 30 days) says so for good, no retry.
+        if (m.network === 'messenger') fetch(mediaURL(m.id, 'thumb'), {credentials: 'same-origin'}).then(r => {
+          if (r.status !== 410 || !said.isConnected) return;
+          box.classList.add('gone'); delete box.retryPhoto; box.setAttribute('aria-label', 'Photo no longer available (over 30 days old)');
+          said.replaceChildren(node('span', '', '📷 No longer available'), node('small', '', '(over 30 days old)'));
+        }).catch(() => {});
       };
       box.retryPhoto = () => {
         box.classList.remove('broken'); box.querySelector('.u-broken')?.remove(); box.setAttribute('aria-label', 'Open photo');
@@ -7879,6 +7889,81 @@
     box.append(mine, node('p', 'helper', 'This is what your Wizard tells them. It changes with Agent access and Catch me up.'));
     return box;
   }
+  // ---------- Safety numbers (issue 887) ----------
+  // Contact info › Verify safety number: the 60-digit number and QR code both people compare (safety_numbers.py,
+  // docs/safety-numbers.md). Scan their code (the device camera, or a photo of it), type/paste their number, or mark it
+  // verified after comparing by eye. Groups list every member with their own pairwise number.
+  const wizardChats = p => (p?.identities || []).filter(i => i.network === 'messenger');
+  function verifiedMark() { const m = icon('check'); m.classList.add('u-verified-mark'); m.setAttribute('aria-label', 'Verified'); m.removeAttribute('aria-hidden'); m.setAttribute('role', 'img'); return m; }
+  function safetyQR(data) { // the shared QR renderer (connectors.js), as My QR codes uses it
+    const canvas = window.MessengerConnectors.qrCanvas(data); canvas.classList.add('u-safety-qr');
+    canvas.setAttribute('aria-label', 'Your safety number as a QR code. Let them scan it.'); canvas.dataset.code = data;
+    return canvas;
+  }
+  let jsqrLoad = null;
+  const loadJsQR = () => jsqrLoad ||= new Promise((ok, no) => { if (window.jsQR) return ok(window.jsQR); const sc = document.createElement('script'); sc.src = 'jsqr.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => { jsqrLoad = null; no(new Error('QR reader unavailable')); }; document.head.append(sc); });
+  async function readQR(source, w, h) { // a video frame, image or bitmap -> its QR text (or null)
+    if ('BarcodeDetector' in window) { try { const found = await new window.BarcodeDetector({formats: ['qr_code']}).detect(source); if (found[0]?.rawValue) return found[0].rawValue; } catch {} }
+    const jsQR = await loadJsQR(), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(source, 0, 0, w, h);
+    return jsQR(ctx.getImageData(0, 0, w, h).data, w, h)?.data || null;
+  }
+  async function scanImage(file) {
+    const bmp = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    return readQR(bmp, Math.round(bmp.width * scale), Math.round(bmp.height * scale));
+  }
+  function safetyRepaint(p) { // the open chat's header and the list follow a new verified state at once
+    p.verified = !!p.verified;
+    if (store.threads[p.id]?.person) store.threads[p.id].person.verified = p.verified;
+    for (const x of [...(store.lists?.people || []), ...(store.lists?.groups || [])]) if (x?.id === p.id) x.verified = p.verified;
+    if (s.person === p.id) { const name = document.querySelector('.u-thread-head .u-who-text strong'); name?.querySelector('.u-verified-mark')?.remove(); if (p.verified) name?.append(verifiedMark()); }
+    const row = document.querySelector('.u-person[data-pid="' + CSS.escape(p.id) + '"] .u-chat-top strong');
+    row?.querySelector('.u-verified-mark')?.remove(); if (p.verified) row?.append(verifiedMark());
+  }
+  async function safetySheet(p) {
+    const sheet = overlay('Safety number'); view.safetyFrom = p;
+    const body = node('div', 'u-safety'); sheet.append(body); body.append(node('p', 'helper', 'Loading…'));
+    const paint = r => {
+      if (!sheet.isConnected) return;
+      p.verified = !!r.verified; safetyRepaint(p); body.replaceChildren();
+      const chats = (r.chats || []).filter(c => (c.members || []).length || c.error);
+      if (!chats.length) { body.append(node('p', 'helper', 'No one to verify in this chat yet.')); return; }
+      for (const chat of chats) {
+        if (chat.error) body.append(node('p', 'helper', chat.error));
+        const many = chat.members.length > 1;
+        for (const m of chat.members) {
+          const card = node('section', 'u-safety-card'); card.dataset.member = m.member_id;
+          const title = node('h3', '', (many ? (m.name || (m.npub || '').slice(0, 16) + '…') : (m.name || p.display_name)));
+          if (m.verified) title.append(verifiedMark());
+          card.append(title);
+          if (!m.number) { card.append(node('p', 'helper', m.error || 'Their keys are not here yet.')); body.append(card); continue; }
+          card.append(node('p', 'helper', m.verified ? 'Verified. You compared this number with them; if their keys change you will see it in the chat.'
+            : 'Compare this number with ' + (m.name || 'them') + ' in person or on a call, or scan their code. If it matches, no one swapped their key.'));
+          const digits = node('div', 'u-safety-number'); digits.setAttribute('aria-label', 'Safety number ' + m.number);
+          for (const g of m.number.split(' ')) digits.append(node('span', '', g));
+          card.append(digits, safetyQR(m.qr));
+          const mark = async (extra, done) => { try { paint(await call('people/' + p.id + '/safety', {group_id: chat.group_id, member_id: m.member_id, ...extra})); safetyRepaint(p); if (done) toast(done, 2200); } catch (e) { error(e); } };
+          const scanned = code => mark({scanned: code}, 'Verified');
+          if (m.verified) card.append(button('Clear verification', () => mark({verified: false}, 'Verification cleared'), 'secondary wide'));
+          else {
+            // Scan = the device's own camera (a photo, read here); desktop and the photo button pick a picture of it.
+            const tools = node('div', 'u-safety-tools');
+            const picker = camera => { const file = node('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true; if (camera) file.setAttribute('capture', 'environment');
+              file.onchange = async () => { const f = file.files?.[0]; file.value = ''; if (!f) return; try { const code = await scanImage(f); if (code) scanned(code); else toast('No QR code found in that picture', 2500); } catch (e) { error(e); } };
+              return file; };
+            const cam = picker(true), photo = picker(false);
+            tools.append(button('Scan their code', () => cam.click(), 'primary'), button('Choose a photo of their code', () => photo.click(), 'secondary'), cam, photo);
+            const form = node('form', 'u-label-new'), input = node('input'); input.inputMode = 'numeric'; input.autocomplete = 'off'; input.placeholder = 'Or type or paste their number'; input.setAttribute('aria-label', 'Their safety number');
+            const go = node('button', 'secondary', 'Check'); go.type = 'submit'; form.append(input, go);
+            form.onsubmit = e => { e.preventDefault(); if (input.value.trim()) scanned(input.value.trim()); };
+            card.append(tools, form, button('Mark as verified', () => mark({compared: true}, 'Verified'), 'secondary wide'));
+          }
+          body.append(card);
+        }
+      }
+    };
+    try { paint(await call('people/' + p.id + '/safety')); } catch (e) { body.replaceChildren(); error(e); }
+  }
   function editPerson(p) {
     const sheet = overlay(p.identities.every(i => i.kind === 'person') ? 'Contact' : 'Group'); const form = node('form');
     const hero = node('div', 'u-hero'); hero.append(withPicture(avatar(p.display_name, 'large'), pictureURL(p.id, p.avatar), 'contact:' + p.id), node('strong', '', p.display_name), node('span', '', networksOf(p).map(netLabel).join(' · '))); sheet.append(hero);
@@ -7900,6 +7985,11 @@
       loadNetContact(p).then(paintNet);
     }
     form.onsubmit = e => { e.preventDefault(); save(); }; sheet.append(form);
+    if (wizardChats(p).length) { // issue 887: Wizard chats only
+      const row = node('div', 'u-safety-row'); row.append(node('span', '', p.verified ? 'Safety number verified' : 'Make sure no one swapped their key'));
+      if (p.verified) row.firstChild.prepend(verifiedMark());
+      row.append(button('Verify safety number', () => safetySheet(p), 'secondary')); sheet.append(row);
+    }
     if (!p.native) sheet.append(node('h3', '', 'Labels'), labelPicker(p));
     if (p.id && !p.native) sheet.append(catchUpInfo(p));
     if (p.agent_read) sheet.append(agentReadInfo(p));
@@ -8500,10 +8590,16 @@
     // Issue 884: Wizard chats › Relays, the relays Wizard-to-Wizard chats travel through (hidden where there is no engine).
     const wizardChats = ssSection(body, 'Wizard chats', 'u-ss-wizard-chats'); wizardChats.hidden = true;
     const relayRow = ssRow('Relays', {sub: '', chevron: true, cls: 'u-ss-relays', run: () => relaysPage()});
-    wizardChats.append(relayRow);
+    // Issue 886: Wizard chats › Media server, where photos, voice notes and files are uploaded (encrypted).
+    const mediaRow = ssRow('Media server', {sub: '', chevron: true, cls: 'u-ss-media-server', run: () => mediaServerPage()}); mediaRow.hidden = true;
+    wizardChats.append(relayRow, mediaRow);
     api('api/view/relays').then(st => {
       if (!relayRow.isConnected || !Array.isArray(st.relays) || !st.relays.length) return;
       relayRow.querySelector('.u-ss-text').append(node('span', 'u-ss-sub', relaysSummary(st))); wizardChats.hidden = false;
+    }).catch(() => {});
+    api('api/view/media-server').then(st => {
+      if (!mediaRow.isConnected || !st?.server) return;
+      mediaRow.querySelector('.u-ss-text').append(node('span', 'u-ss-sub', mediaServerName(st))); mediaRow.hidden = false;
     }).catch(() => {});
     // More: My QR codes, Suggested merges, Notifications, then what the list's ⋯ and the header held.
     const more = ssSection(body, 'More', 'u-ss-more');
@@ -8528,6 +8624,57 @@
       new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
     }).catch(() => {});
     body.append(passphraseLockSettings(), blockedSettings(), kitTryFeatures());
+  }
+  // Issue 886: "AI Wizards · deleted after 30 days", or the owner's own server's host.
+  function mediaServerName(st) {
+    if (!st.customized && st.server === st.default && /\/\/blossom\.aiwizards\.com$/.test(st.server)) return 'AI Wizards · deleted after 30 days';
+    try { return new URL(st.server).host; } catch { return st.server; }
+  }
+  // Issue 886: where Wizard-chat photos, voice notes and files go (encrypted). Test a Blossom server, use it (only once
+  // it passed), go back to AI Wizards, or name it in the existing chats too (each chat keeps its own list otherwise).
+  async function mediaServerPage() {
+    const body = ssSheet('Media server', true); view.ssReturn = 'Media server'; body.parentNode.classList.add('u-media-server-sheet');
+    const sec = ssSection(body, 'Media server for Wizard chats', 'u-ss-media-server-page');
+    const note = node('p', 'u-ss-note u-media-server-note', 'Photos, voice notes and files in Wizard-to-Wizard chats are encrypted on this Wizard, then uploaded here. The server sees only scrambled bytes.');
+    const current = node('div', 'u-ss-list u-media-server-current');
+    const form = node('form', 'u-label-new u-media-server-form'), input = node('input');
+    input.placeholder = 'https://blossom.example.com'; input.maxLength = 200; input.setAttribute('aria-label', 'Your own media server');
+    input.autocapitalize = 'off'; input.autocomplete = 'off'; input.spellcheck = false; input.inputMode = 'url';
+    const test = node('button', 'secondary u-media-server-test', 'Test'); test.type = 'button';
+    const use = node('button', 'primary u-media-server-use', 'Use'); use.type = 'submit'; use.disabled = true;
+    form.append(input, test, use);
+    const said = node('p', 'u-ss-note u-media-server-said'); said.setAttribute('role', 'status');
+    const err = node('p', 'error u-media-server-error'); err.setAttribute('role', 'status');
+    const reset = button('Use AI Wizards again', () => send({action: 'reset'}), 'secondary u-labels-manage u-media-server-reset');
+    const existing = button('Use for existing chats', () => send({action: 'existing'}), 'secondary u-labels-manage u-media-server-existing');
+    const existingNote = node('p', 'u-ss-note', 'New chats use this server. Existing chats keep the server they started with until you tap Use for existing chats (only chats you manage can change).');
+    sec.append(note, current, node('p', 'u-ss-note', 'Your own Blossom server (it must pass the test first):'), form, said, err, reset, existing, existingNote);
+    let passed = '';
+    const paint = st => {
+      if (!current.isConnected) return;
+      const sub = !st.customized && st.server === st.default ? 'AI Wizards media server · deleted after 30 days' : 'Your own server';
+      const row = ssRow(st.server, {sub, cls: 'u-media-server-row'}); row.dataset.server = st.server;
+      current.replaceChildren(row); reset.hidden = !st.customized;
+      if (typeof st.moved === 'number') said.textContent = st.moved + (st.moved === 1 ? ' chat' : ' chats') + ' now use it' + (st.kept ? ' · ' + st.kept + ' kept theirs (managed by the other person)' : '') + '.';
+    };
+    const send = req => action(async () => {
+      err.textContent = ''; said.textContent = req.action === 'test' ? 'Testing…' : '';
+      try {
+        const st = await api('api/view/media-server', {method: 'POST', body: req});
+        if (req.action === 'test') {
+          passed = st.test?.ok ? st.test.server : ''; use.disabled = !passed;
+          said.textContent = st.test?.ok ? 'Test passed: it took an encrypted upload and gave it back.' : '';
+          if (!st.test?.ok) err.textContent = 'Test failed: ' + (st.test?.error || 'no answer');
+          return;
+        }
+        paint(st); if (req.action === 'set') { input.value = ''; passed = ''; use.disabled = true; said.textContent = 'New uploads go to your server.'; }
+        if (req.action === 'reset') said.textContent = 'New uploads go to AI Wizards again.';
+      } catch (e) { said.textContent = ''; err.textContent = e.message || "That didn't work. Try again."; }
+    });
+    test.onclick = () => { if (input.value.trim()) send({action: 'test', url: input.value.trim()}); };
+    form.onsubmit = event => { event.preventDefault(); if (passed && input.value.trim()) send({action: 'set', url: input.value.trim()}); };
+    input.oninput = () => { err.textContent = ''; said.textContent = ''; passed = ''; use.disabled = true; };
+    try { paint(await api('api/view/media-server')); } catch (e) { err.textContent = e.message || 'Could not load the media server.'; }
   }
   // Issue 884: "2 relays, all reachable" under Settings › Wizard chats › Relays.
   function relaysSummary(st) {

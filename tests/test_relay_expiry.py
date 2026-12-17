@@ -134,6 +134,8 @@ class FakeWnd(MarmotEngine):
             return {'accounts': [{'account_id': ME, 'npub': 'npub1' + 'q' * 58}]}
         if name == 'Messages':
             return {'account_id': ME, 'messages': self.timeline}
+        if name == 'Media':  # issue 886: a new chat names the media server (SetEndpoints)
+            return {}
         sub = command['Groups']['command']
         sub_name = sub if isinstance(sub, str) else next(iter(sub))
         if sub_name == 'List':

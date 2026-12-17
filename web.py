@@ -19,6 +19,7 @@ from typing import cast
 from engine import EngineError, MarmotEngine, vault_password
 from server import Handler, MessengerServer
 import messenger_addresses
+import media_servers
 import relays
 from unified import UnifiedInbox, Blob, UPLOAD_MAX
 from telegram_originals import Stream
@@ -175,7 +176,7 @@ def gateway_origins(origins):
 # them for a year (immutable) and a release (new bytes, new key) is picked up on the next open; index.html itself is
 # revalidated every open (no-cache + ETag). Text is sent gzip-encoded when the browser accepts it, compressed once
 # per file version. A module-level cache: the owner Unix hop copies the ViewServer's attributes, not its methods.
-STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
+STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/jsqr.js':'jsqr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
 IMMUTABLE='public, max-age=31536000, immutable'
 _STATIC_CACHE={}
 _STATIC_LOCK=threading.Lock()
@@ -561,6 +562,23 @@ class ViewHandler(Handler):
         else: raise EngineError('not_found','No such view route',404)
         result['status']=relays.probe_all(result['relays'])
         return 200,{'ok':True,'result':result}
+    def _media_server(self,method):
+        """Issue 886: Settings › Wizard chats › Media server. GET says where Wizard-chat media is uploaded; POST
+        {action: test|set|reset|existing, url} tests a Blossom server, uses it (only after it passes), goes back to
+        AI Wizards, or names the current one in every existing chat this account administers. Owner browser only."""
+        if self.headers.get('Authorization'):
+            raise EngineError('owner_only','Owner browser access is required',403)
+        self._authorize()
+        engine=self.service.engine
+        if not hasattr(engine,'media_settings'): raise EngineError('not_found','No such view route',404)
+        if method=='GET': return 200,{'ok':True,'result':engine.media_settings()}
+        if method!='POST': raise EngineError('not_found','No such view route',404)
+        body=self._body(); action=body.get('action')
+        if action=='test':
+            try: return 200,{'ok':True,'result':{**engine.media_settings(),'test':media_servers.check(body.get('url'))}}
+            except media_servers.MediaServerError as error: raise EngineError(error.code,error.message,400) from None
+        if action=='existing': return 200,{'ok':True,'result':engine.media_server_for_existing()}
+        return 200,{'ok':True,'result':engine.change_media_server(action,body.get('url'))}
     def _passphrase_lock(self,method):
         """Issue 669: the owner's optional passphrase on a box-kept Messenger.
         GET says whether it can be offered and is on; POST {action: on|off, passphrase} sets or removes it. Owner
@@ -1116,6 +1134,8 @@ class ViewHandler(Handler):
             return self._passphrase_lock(method)
         if path=='/api/view/relays':
             return self._relays(method)
+        if path=='/api/view/media-server':
+            return self._media_server(method)
         if path=='/api/view/trusted-owner' and method=='GET':
             if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now() and not box_locked(self.service):
                 # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box made and keeps the key.

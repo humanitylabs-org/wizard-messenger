@@ -19,6 +19,7 @@ import threading
 import time
 import agent_label
 import agent_disclosure
+import media_servers
 import chat_profile
 import relays as relay_list
 from switches import SwitchStore
@@ -28,10 +29,18 @@ MDK_REV = '122bd90ffac60bb6311346e228d0f609a18521ee'
 PUBLIC = re.compile(r'(?:[0-9a-f]{64}|npub1[023456789acdefghjklmnpqrstuvwxyz]{58})\Z')
 GROUP = re.compile(r'(?:[0-9a-f]{2}){16,64}\Z')
 
+EXPIRED_MEDIA='No longer available (over 30 days old)'
+
 class EngineError(Exception):
     def __init__(self, code, message, status=409):
         super().__init__(message)
         self.code, self.message, self.status = code, message, status
+
+def _json_failure(stdout):
+    """True when wn's stdout is its own JSON error ({"ok": false, "error": {...}})."""
+    try: body = json.loads(stdout or '')
+    except (TypeError, ValueError): return False
+    return isinstance(body, dict) and body.get('ok') is False and isinstance(body.get('error'), dict)
 
 def text(value, field, maximum=160):
     if not isinstance(value, str) or not value.strip() or len(value.encode('utf-8')) > maximum or '\x00' in value:
@@ -315,6 +324,53 @@ class MarmotEngine:
         threading.Thread(target=self._sync_quietly, name='wnd-relay-sync', daemon=True).start()
         return self.relay_settings()
 
+    def media_settings(self):
+        """Issue 886: the Blossom server Wizard-chat photos, voice notes and files are uploaded to (encrypted)."""
+        servers = media_servers.load(self.data)
+        return {'server': servers[0], 'servers': servers, 'default': media_servers.defaults()[0],
+                'customized': media_servers.customized(self.data)}
+
+    def change_media_server(self, action, url=None):
+        """Issue 886: set (after a passing check) or reset the owner's media server. New uploads go there at once."""
+        try:
+            if action == 'reset':
+                media_servers.reset(self.data)
+            elif action == 'set':
+                server = media_servers.normalize(url)
+                checked = media_servers.check(server)
+                if not checked['ok']:
+                    raise EngineError('media_server_failed', 'That server did not pass the test: ' + checked['error'], 400)
+                media_servers.save(self.data, server)
+            else:
+                raise EngineError('invalid_media_server_action', 'Use set or reset', 400)
+        except media_servers.MediaServerError as error:
+            raise EngineError(error.code, error.message, 400) from None
+        return self.media_settings()
+
+    def _set_media_endpoints(self, group, servers):
+        self._execute({'Media':{'command':{'SetEndpoints':{'group':group,'urls':list(servers),'locator_kind':'blossom-v1'}}}})
+
+    def media_server_for_existing(self):
+        """Issue 886: "Use for existing chats": every Wizard chat where this account may change it (an admin) names the
+        owner's media server in its group record, so other members' apps upload there too. The rest keep theirs."""
+        with self._writing():
+            self._require_ready()
+            servers = media_servers.load(self.data)
+            try: records = {g.get('group_id'): g for g in self._groups('List').get('groups') or []}
+            except (EngineError, AttributeError, TypeError): records = {}
+            def named(group):  # the chat's record already names exactly these servers: no new commit needed
+                endpoints = ((records.get(group) or {}).get('encrypted_media') or {}).get('default_blob_endpoints')
+                return isinstance(endpoints, list) and [str((e or {}).get('base_url') or '').rstrip('/') for e in endpoints] == list(servers)
+            moved, kept = 0, 0
+            for dm in self.dms()['dms']:
+                if dm.get('pending_confirmation') or dm.get('unrecoverable'): continue
+                if named(dm['group_id']): moved += 1; continue
+                try:
+                    self._set_media_endpoints(dm['group_id'], servers); moved += 1
+                except EngineError:
+                    kept += 1
+            return {**self.media_settings(), 'moved': moved, 'kept': kept}
+
     def _sync_quietly(self):
         try: self.sync_account_relays()
         except Exception: pass
@@ -399,6 +455,9 @@ class MarmotEngine:
                 raise EngineError('invalid_engine_response', 'Marmot response exceeded the safe frame limit', 502)
             outer = json.loads(frame)
             if outer['code'] != 0:
+                # wn prints its JSON error and exits 1: hand it to _execute so a failure() handler can read it
+                # (issue 886: an expired blob is "download returned HTTP 404"). Anything else stays an error here.
+                if _json_failure(outer.get('stdout')): return outer['stdout']
                 raise EngineError('marmot_operation_failed', 'Marmot could not complete this operation', 502)
             return outer['stdout']
         except (OSError, ValueError, KeyError, TypeError):
@@ -679,8 +738,9 @@ class MarmotEngine:
             with self._cache_lock:
                 self._members[group] = (time.monotonic() + MEMBERS_TTL, None)
             raise EngineError('not_a_dm', 'Only two-member direct messages are supported', 409)
-        # Only public identity fields; discard MLS cryptographic metadata.
-        result=[{k:v for k,v in member.items() if k in ['account_id','member_id','npub','display_name','profile']} for member in members]
+        # Only public identity fields; discard MLS cryptographic metadata. The leaf signature key is public too
+        # (issue 887: safety numbers compare it).
+        result=[{k:v for k,v in member.items() if k in ['account_id','member_id','npub','display_name','profile','signature_key']} for member in members]
         own=self._own_ids()
         for member in result:
             ids=[member.get(k) for k in ('account_id','member_id','npub') if member.get(k)]
@@ -777,6 +837,20 @@ class MarmotEngine:
         return {'theirs': [dict(found, member=member) for member, found in theirs.items()],
                 'strictest': agent_disclosure.strictest(theirs.values()) if theirs else None,
                 'yours': yours or agent_disclosure.state()}
+    def group_roster(self, group):
+        """Issue 887: every member of a Wizard chat (any size), read fresh, with its current leaf signature key and
+        public name, plus this account's own public key. Public fields only."""
+        group_id(group)
+        with self._reading():
+            self._require_ready()
+            own=(self.identity().get('identity') or {}).get('account_id')
+            members=self._groups({'Members':{'group_id':group}})['members']
+        roster=[]
+        for member in members:
+            row={k:member.get(k) for k in ['member_id','npub','signature_key'] if isinstance(member.get(k),str)}
+            row['display_name']=self._public_name(member.get('npub') or member.get('member_id')) if member.get('member_id')!=own else ''
+            roster.append(row)
+        return {'own':own,'members':roster}
 
     def _public_name(self, key):
         """Best-effort public profile name from upstream's local user directory (cached)."""
@@ -856,6 +930,10 @@ class MarmotEngine:
         about=chat_profile.description(self.profiles.own()) if self.private_profiles() else None
         group=self._groups({'Create':{'name':name,'members':[key],'description':about,'retention':None,'image':None,'image_media_type':None}})
         self.relay_gap.invite_sent(group['group_id'])
+        # Issue 886: the new chat's record names the owner's media server instead of MDK's public defaults, so every
+        # member's app uploads there. Our own uploads name it on each send anyway, so a failure here changes nothing.
+        try: self._set_media_endpoints(group['group_id'], media_servers.load(self.data))
+        except EngineError: pass
         if about: self.profiles.made(group['group_id'])
         # DM creation sends an encrypted welcome. Receiving peer must accept.
         return {'dm':self._group(group,self._dm_members(group['group_id'])), 'invite_sent':True}
@@ -994,7 +1072,7 @@ class MarmotEngine:
 
     def send_media(self, group, payload):
         """Encrypt each file with the group's MIP-04 media key, upload the ciphertext to the group's
-        Blossom endpoints (engine defaults) and publish one kind-9 message carrying every imeta tag."""
+        media server (issue 886) and publish one kind-9 message carrying every imeta tag."""
         with self._writing():
             self._require_ready()
             self._dm_members(group)
@@ -1023,7 +1101,10 @@ class MarmotEngine:
                 if code in self.MEDIA_PRE_PUBLISH or (code=='command_failed' and message.startswith('blob store request failed')):
                     with self._db() as db: db.execute('DELETE FROM sends WHERE request_id=? AND state=\'pending\'',(request_id,))
                     raise EngineError('media_upload_failed','The attachment could not be uploaded. Try again.',502)
-            result=self._execute({'Media':{'command':{'Upload':{'group':group,'file_paths':paths,'send':True,'message':caption,'media_type':None,'server':None}}}},
+            # Issue 886: always the owner's media server (default AI Wizards, 30-day lifetime), never the chat's
+            # public defaults: an explicit server overrides the group's list for this upload.
+            server=media_servers.load(self.data)[0]
+            result=self._execute({'Media':{'command':{'Upload':{'group':group,'file_paths':paths,'send':True,'message':caption,'media_type':None,'server':server}}}},
                                  timeout=300,failure=release)
             sent=result.get('sent') or {}
             if not sent.get('message_ids'):
@@ -1044,6 +1125,8 @@ class MarmotEngine:
                 raise EngineError('not_found','No media on that message',404)
             def missing(code, message):
                 if code=='media_attachment_not_found': raise EngineError('not_found','No media on that message',404)
+                # Issue 886: the media server deleted it (AI Wizards keeps blobs 30 days): say so, never retry forever.
+                if re.search(r'returned HTTP (404|410)\b',message): raise EngineError('media_expired',EXPIRED_MEDIA,410)
                 raise EngineError('upstream_unavailable','Could not load that media. Try again.',503)
             result=self._execute({'Media':{'command':{'Download':{'group':group,'file_hash':sha256,'output':str(output)}}}},timeout=300,failure=missing)
             return {'size':result.get('size_bytes'),'mime':(result.get('media') or {}).get('media_type')}
