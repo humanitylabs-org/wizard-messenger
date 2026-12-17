@@ -2196,6 +2196,13 @@ class PeopleStore:
             self.bump(target, ",deleted=1,original='',translated=NULL,media=?,transcript=NULL", (json.dumps(ordinal) if ordinal else None,))
         return bool(targets)
 
+    def marmot_expired(self, ref):
+        """Issue 886: the media server already said it deleted this Wizard-chat attachment (after 30 days), so the
+        chat draws it as "No longer available" at once instead of a playable note or a broken photo."""
+        if not isinstance(ref, dict) or not re.fullmatch(r'[0-9a-f]{64}', ref.get('sha256') or ''):
+            return False
+        return (self.path.parent / 'media-cache' / (marmot_cache_key(ref.get('group'), ref['sha256']) + '.gone')).exists()
+
     def decorate(self, rows):
         """Public message rows: media without mxc URIs, aggregated reactions, reply excerpts."""
         rows = [dict(r) for r in rows]
@@ -2288,6 +2295,8 @@ class PeopleStore:
             elif media and (r.get('msgtype') != 'm.text' or media.get('mxc') or media.get('marmot')):
                 r['media'] = {k: v for k, v in media.items() if k in ('mime', 'size', 'w', 'h', 'duration', 'filename', 'source_name', 'waveform', 'voice', 'gif', 'sticker', 'album_index', 'album_count')}
                 r['media']['thumb'] = bool(media.get('thumb')) or is_picture(r.get('msgtype'), media)
+                if r.get('network') == 'messenger' and self.marmot_expired(media.get('marmot')):
+                    r['media']['expired'] = True
             else:
                 r['media'] = None
             telegram_originals.view_row(r)  # issue 525: an old "Too large file" line shows as the file
@@ -2509,6 +2518,11 @@ def unavailable_media(original, stamp=None, status=False):
     if not match:
         return None
     return UNAVAILABLE_KIND[match.group(1)], (match.group(2) or '').strip()
+
+
+def marmot_cache_key(group, digest):
+    """The media-cache file name of a Wizard-chat attachment (its .gone twin marks one the server deleted)."""
+    return hashlib.sha256(('marmot|%s|%s' % (group, digest)).encode()).hexdigest()
 
 
 def unavailable_label(kind):
@@ -4821,7 +4835,7 @@ class UnifiedInbox:
             fail('not_found', 'No preview for that message', 404)
         cache = self.root / 'media-cache'
         cache.mkdir(mode=0o700, exist_ok=True)
-        key = hashlib.sha256(('marmot|%s|%s' % (group, digest)).encode()).hexdigest()
+        key = marmot_cache_key(group, digest)
         path, meta_path = cache / key, cache / (key + '.type')
         gone = cache / (key + '.gone')
         if not path.exists() and gone.exists():
