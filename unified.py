@@ -27,11 +27,12 @@ import unicodedata
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
-from engine import EngineError
+from engine import EngineError, peer_member
 from switches import SwitchStore
 from readiness.search import SearchStore
 import catchup
 import history_cursor
+from relay_gap import RelayGap
 import tinfoil_link
 import spam_block
 import group_invite
@@ -3586,9 +3587,10 @@ class UnifiedInbox:
         if self.engine.status().get('state') != 'ready':
             return
         own = self.engine.identity().get('identity') or {}
-        mine = {own.get(k) for k in ('account_id', 'member_id', 'npub')} - {None}
         for dm in self.engine.dms()['dms']:
-            peer = next((m for m in dm.get('members', []) if not mine.intersection(m.get(k) for k in ('account_id', 'member_id', 'npub'))), {})
+            if dm.get('unrecoverable'):
+                continue  # issue 883: nothing left to read; its line and Ask button live in the Wizard chat view
+            peer = peer_member(dm.get('members', []), own)
             # The group name is chosen by whoever created the DM (often the recipient's
             # name, i.e. the owner's): it is only a fallback, and never the owner's own name.
             own_names = self.store.own_names() | {own.get('display_name')} - {None, ''}
@@ -3690,12 +3692,18 @@ class UnifiedInbox:
             if message['msgtype'] == 'm.text' and re.match(r'\[(Photo|Video|Voice message|File|Sticker)\]', message['original']):
                 self.backfill_media(next(i for i in person['identities'] if i['id'] == message['identity_id']))
         gaps = [self.store.get('history_gap:' + i['address']) for i in person['identities']]
+        # Issue 883: where this Wizard was away longer than the relays keep Wizard-to-Wizard messages, one plain line.
+        relay_gap = getattr(self.engine, 'relay_gap', None)
+        relay_gap = relay_gap if isinstance(relay_gap, RelayGap) else None
+        wizard = {i['id'] for i in person['identities'] if i['network'] == 'messenger'}
+        notices = [dict(n, timestamp=n['created_at'] * 1000) for n in relay_gap.notices(
+            [{'created_at': m['timestamp']} for m in messages if m['identity_id'] in wizard])] if relay_gap and wizard else []
         typing = self.typing.get(person_id)
         return {'person': person, 'messages': messages, 'has_more': has_more,
                 'next_cursor': history_cursor.encode(person_id, messages[0]['timestamp'], messages[0]['id']) if has_more else None,
                 'translating': pending, 'seq': self.store.seq,
                 'typing': typing['names'] if typing and typing['until'] > time.time() else [],
-                'history_warning': next((g for g in gaps if g), None)}
+                'history_warning': next((g for g in gaps if g), None), 'notices': notices}
 
     def catchup_complete(self, model, system, user):
         """One Catch me up model call. Nothing else is reachable. No link (issue 863): catchup.NotLinked, which the

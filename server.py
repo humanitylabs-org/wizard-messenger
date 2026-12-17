@@ -234,6 +234,10 @@ class Handler(BaseHTTPRequestHandler):
                 parts=path.split('/')
                 payload={**payload,'message_id':parts[5]}
                 result={'edit':engine.edit,'delete':engine.delete,'react':engine.react}[parts[6]](parts[3],payload)
+            elif path.startswith('/api/dms/') and path.endswith('/invite-again'):
+                parts=path.split('/')
+                if len(parts)!=5: raise EngineError('not_found','No such API route',404)
+                result=engine.invite_again(parts[3])
             elif path.startswith('/api/dms/') and path.endswith('/retry'):
                 parts=path.split('/')
                 if len(parts)!=5: raise EngineError('not_found','No such API route',404)

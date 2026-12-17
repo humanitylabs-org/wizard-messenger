@@ -100,6 +100,24 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.281
+
+- Wizard-to-Wizard messages expire from relays after 30 days (issue 883, on for everyone, no switch). Engine patch
+  `engine/patches/0003-relay-expiry.patch` (MDK transport peeler only, recorded in `engine/provenance.json` and the
+  image label `mdk-patches`): every application message (kind 445) carries NIP-40 `expiration` = `created_at` +
+  2592000 (or the group's shorter retention), every invitation gift wrap (kind 1059) carries one anchored to its
+  randomized `created_at`; commits/proposals and key packages carry none. Transport only: local history is never
+  pruned and chats are still created with `retention: None`. `relay_gap.py` keeps `/data/relay-expiry.json`: a box
+  that ran with its chats unlocked more than 30 days ago records the gap, and each chat that had messages before it
+  shows one plain line ("Messages from the time this Wizard was off for more than 30 days could not be fetched") in
+  the Wizard chat view and the inbox thread. A chat it can no longer read stays listed with "You were away too long.
+  Ask <name> to add you again" and an Ask button (only within 30 days of coming back). An incoming invitation first
+  listed more than 30 days ago shows as expired (Accept refused); one I sent with no answer for 30 days says it may
+  have expired (joining sends nothing, so that is all this side can know), with Invite again. Both buttons start a
+  fresh chat with that person (`POST /api/dms/<group>/invite-again`): an unreadable chat leaves the list, an
+  unanswered one stays.
+  Guards: `tests/test_relay_expiry.py`, `tests/relay_expiry_browser.cjs` (with `tests/relay_expiry_stage.py`).
+
 ## 0.2.0-unified.16.280
 
 - Edit and Delete for everyone in Wizard-to-Wizard chats (issue 879, bug fix, no switch). My own text messages in a

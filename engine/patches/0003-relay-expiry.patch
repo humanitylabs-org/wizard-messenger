@@ -1,0 +1,127 @@
+From 9a7007f046118ea21afb493db0a99b918806b6fc Mon Sep 17 00:00:00 2001
+From: WizardOS Builder <builder@localhost>
+Date: Thu, 17 Dec 2026 10:17:15 +0000
+Subject: [PATCH] Stamp a fixed 30-day NIP-40 relay expiry on kind-445
+ application messages and welcome gift wraps (0.12.0)
+
+Transport only: local history and the group's disappearing-message retention are unchanged.
+Commits and proposals keep no expiry. wizard-messenger#883.
+---
+ crates/transport-nostr-peeler/src/peeler.rs | 58 ++++++++++++++++++---
+ 1 file changed, 51 insertions(+), 7 deletions(-)
+
+diff --git a/crates/transport-nostr-peeler/src/peeler.rs b/crates/transport-nostr-peeler/src/peeler.rs
+index 3aa89b7de..fc167821e 100644
+--- a/crates/transport-nostr-peeler/src/peeler.rs
++++ b/crates/transport-nostr-peeler/src/peeler.rs
+@@ -25,8 +25,34 @@ use nostr::prelude::{
+ };
+ use rand::RngCore;
+ use std::sync::Arc;
++use std::time::Duration;
+ 
+ const NONCE_LEN: usize = 12;
++
++/// Transport-only relay expiry (wizard-messenger#883): one fixed NIP-40 window
++/// for every application message (kind 445) and every welcome gift wrap
++/// (kind 1059), so encrypted copies do not stay on relays forever. It is the
++/// same value for everyone (a varying tag would mark conversations apart) and
++/// never touches local history or the group's disappearing-message retention.
++pub const RELAY_EXPIRY_SECONDS: u64 = 30 * 24 * 60 * 60;
++
++/// The NIP-40 `expiration` for an outgoing kind-445 event. Commits and
++/// proposals never carry one (MLS group-state history must stay fetchable).
++/// Application messages expire at `created_at + RELAY_EXPIRY_SECONDS`, or
++/// earlier when the group's own retention ends sooner.
++fn relay_expiration(metadata: &GroupMessageMetadata) -> Option<u64> {
++    let GroupMessageMetadata::Application {
++        inner_created_at, ..
++    } = metadata
++    else {
++        return None;
++    };
++    let relay = inner_created_at.checked_add(RELAY_EXPIRY_SECONDS);
++    match (metadata.expiration_timestamp(), relay) {
++        (Some(retention), Some(relay)) => Some(retention.min(relay)),
++        (retention, relay) => retention.or(relay),
++    }
++}
+ const WELCOME_SIGNER_CONTEXT: &str = "nostr_welcome_signer";
+ const KEY_PACKAGE_EVENT_TAG: &str = "e";
+ const WELCOME_RELAYS_TAG: &str = "relays";
+@@ -163,7 +189,7 @@ impl NostrMlsPeeler {
+         // than re-signing it with the account signer.
+         let ephemeral = Keys::generate();
+         let mut tags = vec![Tag::custom(GROUP_TAG, [hex::encode(group_id)])];
+-        if let Some(expiration) = metadata.and_then(GroupMessageMetadata::expiration_timestamp) {
++        if let Some(expiration) = metadata.and_then(relay_expiration) {
+             tags.push(Tag::custom(EXPIRATION_TAG, [expiration.to_string()]));
+         }
+         // Package E (#630 cross-client): bind the outer kind-445 `created_at` to
+@@ -400,7 +426,10 @@ impl TransportPeeler for NostrMlsPeeler {
+             ),
+         ])
+         .finalize_unsigned(sender_pubkey);
++        // NIP-40 expiry anchored to the gift wrap's randomized `created_at`, so
++        // the tag never leaks the real send time (wizard-messenger#883).
+         let gift_wrap = GiftWrapBuilder::new(recipient_pubkey, rumor)
++            .expiration(Duration::from_secs(RELAY_EXPIRY_SECONDS))
+             .finalize_async(&SdkSigner(signer.clone()))
+             .await
+             .map_err(|e| PeelerError::WrapFailed(format!("NIP-59 gift wrap: {e}")))?;
+@@ -845,16 +874,26 @@ mod tests {
+     }
+ 
+     #[tokio::test]
+-    async fn group_wrap_metadata_omits_expiration_for_control_or_disabled_retention() {
++    async fn group_wrap_metadata_sets_relay_expiry_only_on_application_messages() {
+         let ctx = GroupContextSnapshot::new(
+             EpochId(9),
+             HashMap::from([(DEFAULT_EXPORTER_LABEL.to_string(), vec![0x7a; 32])]),
+             Some(vec![0x99; 32]),
+         );
+-        for metadata in [
+-            GroupMessageMetadata::commit_or_proposal(),
+-            GroupMessageMetadata::application(1_700_000_000, None),
+-            GroupMessageMetadata::application(1_700_000_000, Some(0)),
++        for (metadata, expected) in [
++            (GroupMessageMetadata::commit_or_proposal(), None),
++            (
++                GroupMessageMetadata::application(1_700_000_000, None),
++                Some("1702592000"),
++            ),
++            (
++                GroupMessageMetadata::application(1_700_000_000, Some(0)),
++                Some("1702592000"),
++            ),
++            (
++                GroupMessageMetadata::application(1_700_000_000, Some(60 * 24 * 60 * 60)),
++                Some("1702592000"),
++            ),
+         ] {
+             let wrapped = NostrMlsPeeler::default()
+                 .wrap_group_message_with_metadata(
+@@ -869,7 +908,7 @@ mod tests {
+                 .expect("wrap succeeds");
+             let event =
+                 NostrTransportEvent::from_transport_message(&wrapped).expect("payload parses");
+-            assert_eq!(event.tag_value(EXPIRATION_TAG), None);
++            assert_eq!(event.tag_value(EXPIRATION_TAG), expected);
+         }
+     }
+ 
+@@ -1063,6 +1102,11 @@ mod tests {
+             event.tag_value("p"),
+             Some(receiver.public_key().to_hex().as_str())
+         );
++        let expected_expiration = (event.created_at + RELAY_EXPIRY_SECONDS).to_string();
++        assert_eq!(
++            event.tag_value(EXPIRATION_TAG),
++            Some(expected_expiration.as_str())
++        );
+ 
+         let peeled = receiver_peeler
+             .peel_welcome(&wrapped)
+-- 
+2.43.0
+

@@ -3005,7 +3005,7 @@
     for (const n of nativeRows) {
       const m = mirror.get(n.group_id);
       if (!m) visible.push(n);
-      else if (n.invite) { visible.push(n); hideMirror.add(m.id); }
+      else if (n.invite || n.stale) { visible.push(n); hideMirror.add(m.id); } // issue 883: its Ask / Invite again lives there
       else twinOf.set(m.id, n);
     }
     return {mirror, visible, twinOf, hideMirror};
@@ -3652,7 +3652,7 @@
       // A browser with a built-in translator reads the switches first, so the box hears ?translate=device on the very first open.
       if (!switchState.shown && typeof globalThis.Translator?.create === 'function') await syncSwitches();
       const r = await call('people/' + id + '?limit=60' + deviceQuery());
-      store.threads[id] = {person: r.person, messages: r.messages.map(m => pendingReactions(id, m)), has_more: r.has_more, next_cursor: r.next_cursor, warning: r.history_warning};
+      store.threads[id] = {person: r.person, messages: r.messages.map(m => pendingReactions(id, m)), has_more: r.has_more, next_cursor: r.next_cursor, warning: r.history_warning, notices: r.notices || []};
       store.typing[id] = r.typing || [];
       if (!store.seq) { store.seq = r.seq || 0; feed(); }
       persist();
@@ -4065,8 +4065,12 @@
     const [wa, wb] = threadWindow(keys, view.win || {}, focus), topMoved = wasTop != null && keys[wa] !== wasTop;
     view.win = keys.length ? {start: keys[wa], end: wb >= keys.length - 1 ? null : keys[wb], whole: !!view.win?.whole} : null; view.focus = null;
     if (wa > 0 && !t.has_more) kids.splice(1, 0, node('p', 'u-older', 'Loading earlier messages…'));
+    // Issue 883: plain system lines (a stretch this Wizard was away longer than the relays keep messages), in time order.
+    const notices = (t.notices || []).filter(n => typeof n?.text === 'string').sort((a, b) => a.timestamp - b.timestamp);
+    const noticeLine = n => { const key = 'notice:' + n.id; if (!els.has(key)) els.set(key, node('p', 'u-sysline', n.text)); return els.get(key); };
     posts.forEach((m, i) => {
       if (i < wa || i > wb) return;
+      while (notices.length && notices[0].timestamp <= m.timestamp) { const n = notices.shift(); if (i > wa || !wa) kids.push(noticeLine(n)); }
       const label = dayLabel(m.timestamp);
       if (label !== day) { day = label; kids.push(node('p', 'u-day', label)); }
       if (from && !divider && (m.id === from || m.photos?.some(x => x.id === from))) { kids.push(divider = unreadDivider()); kids.push(catchUpRow()); }
@@ -4081,7 +4085,8 @@
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
     });
-    const drawn = new Set(keys.slice(wa, wb + 1));
+    if (wb >= keys.length - 1) for (const n of notices) kids.push(noticeLine(n));
+    const drawn = new Set([...keys.slice(wa, wb + 1), ...(t.notices || []).map(n => 'notice:' + n.id)]);
     const gone = [];
     for (const [k, el] of els) if (!drawn.has(k)) { els.delete(k); gone.push(el); } // bubbles outside the window are let go
     if (!t.messages.length) kids.push(node('p', 'u-empty', 'No messages yet. Say hi 👋'));
@@ -8815,7 +8820,7 @@
   function openNative(group, card) {
     if (!s.ready) return;
     // A Wizard chat that already has its mirrored chat opens there (attachments, drafts); Back returns to the Inbox.
-    const twin = nativeRows.find(n => n.group_id === group), m = twin?.invite ? null : mirrorOf(group);
+    const twin = nativeRows.find(n => n.group_id === group), m = twin?.invite || twin?.stale ? null : mirrorOf(group);
     if (m) { if (s.native) returnNative(); return openPerson(m.id, m); }
     if (!native) return;
     nativeFocus = card; s.nativeGroup = group; showNative(); native.open(group); nativeAgentDrafts(group);
