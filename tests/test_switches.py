@@ -92,11 +92,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'tap shows it again; hold it (or right-click) to rename, move or remove it. Your tabs are '
                                'kept on your Wizard, so every device shows them.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#807']}, {
-                'id': 'copy-image', 'name': 'Copy image',
-                'description': 'Hold a photo (or right-click it) and the menu offers Copy image next to Save: the picture '
-                               'goes to your clipboard, ready to paste into another chat, a document or Wizard\'s Chats. '
-                               'In an album it copies the photo you held.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#812']}, {
                 'id': 'change-passphrase', 'name': 'Change your passphrase',
                 'description': 'Settings › Passphrase lock gets Change passphrase: type your current passphrase and a new one '
                                'twice. Your Messages address and every chat stay as they are; from then on the new passphrase '
@@ -667,7 +662,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'filter-tabs', 'copy-image', 'change-passphrase'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'filter-tabs', 'change-passphrase'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
@@ -698,7 +693,8 @@ class SwitchStorage(unittest.TestCase):
                 'draft-a-reply',  # issue 566: Draft a reply
                 'passphrase-lock',  # issue 669: Passphrase lock is on for everyone
                 'unread-hold',  # issue 818: hold Unread for Mark all read is on for everyone
-                'lookup-pointer')  # issue 837: Look up points at the words is on for everyone
+                'lookup-pointer',  # issue 837: Look up points at the words is on for everyone
+                'copy-image')  # issue 812: Copy image on photo messages is on for everyone
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},
