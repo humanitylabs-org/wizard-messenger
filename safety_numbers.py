@@ -124,10 +124,12 @@ class SafetyNumbers:
         return bool(self.state['verified'].get(group, {}).get(peer))
 
     def any_verified(self, group):
-        return bool(self.state['verified'].get(group))
+        with self.lock:
+            return bool(self.state['verified'].get(group))
 
     def verified_groups(self):
-        return set(self.state['verified'])
+        with self.lock:
+            return set(self.state['verified'])
 
     def check(self, group, own, members, names=None):
         """Compare current keys with what was verified; a change drops the check and adds the chat line.

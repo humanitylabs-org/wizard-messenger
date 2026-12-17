@@ -99,6 +99,12 @@ class VerifiedState(unittest.TestCase):
         self.assertEqual([n['text'] for n in notices], ["Bob's safety number changed. Verify again"])
         self.assertEqual(notices[0]['created_at'], 2000)
         self.assertEqual(self.safety.check('g1', A, rotated), [])  # no second line
+        # A person read while still verified loses the check once the change is seen (the sheet path).
+        import types
+        import unified
+        person = {'verified': True, 'identities': [{'network': 'messenger', 'address': 'g1'}]}
+        unified.PeopleStore.mark_verified(types.SimpleNamespace(verified_groups=self.safety.verified_groups), person)
+        self.assertNotIn('verified', person)
         self.safety.mark('g1', A, rotated, B, scanned=sn.number(sn.digest((A, KA), (B, KB2))))
         self.assertTrue(self.safety.verified('g1', B))
 

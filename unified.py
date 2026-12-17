@@ -1557,6 +1557,8 @@ class PeopleStore:
         groups = groups if groups is not None else (self.verified_groups() if self.verified_groups else set())
         if groups and any(i.get('network') == 'messenger' and i.get('address') in groups for i in person.get('identities') or []):
             person['verified'] = True
+        else:
+            person.pop('verified', None)  # a key change seen since the person was read drops the check
         return person
 
     def people(self, kind='person', chats=True, ids=None):
