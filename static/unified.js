@@ -7819,7 +7819,7 @@
   }
   // ---------- Safety numbers (issue 887) ----------
   // Contact info › Verify safety number: the 60-digit number and QR code both people compare (safety_numbers.py,
-  // docs/safety-numbers.md). Scan their code (camera, or a photo of it), type/paste their number, or mark it
+  // docs/safety-numbers.md). Scan their code (the device camera, or a photo of it), type/paste their number, or mark it
   // verified after comparing by eye. Groups list every member with their own pairwise number.
   const wizardChats = p => (p?.identities || []).filter(i => i.network === 'messenger');
   function verifiedMark() { const m = icon('check'); m.classList.add('u-verified-mark'); m.setAttribute('aria-label', 'Verified'); m.removeAttribute('aria-hidden'); m.setAttribute('role', 'img'); return m; }
@@ -7839,21 +7839,6 @@
     const jsQR = await loadJsQR(), c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(source, 0, 0, w, h);
     return jsQR(ctx.getImageData(0, 0, w, h).data, w, h)?.data || null;
-  }
-  function scanCamera(onCode) { // the camera on a phone (or a desktop with one); stops on a code or on Cancel
-    const box = node('div', 'u-safety-scan'), video = node('video'); video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
-    const stop = () => { video.srcObject?.getTracks().forEach(t => t.stop()); box.remove(); };
-    box.append(video, button('Cancel', stop, 'secondary wide'));
-    navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}).then(stream => {
-      video.srcObject = stream; video.play().catch(() => {});
-      const tick = async () => {
-        if (!box.isConnected) return stop();
-        if (video.videoWidth) { const code = await readQR(video, video.videoWidth, video.videoHeight).catch(() => null); if (code) { stop(); onCode(code); return; } }
-        setTimeout(tick, 250);
-      };
-      tick();
-    }).catch(() => { stop(); toast('No camera here. Choose a photo of their code, or type their number.', 3000); });
-    return box;
   }
   async function scanImage(file) {
     const bmp = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -7893,11 +7878,13 @@
           const scanned = code => mark({scanned: code}, 'Verified');
           if (m.verified) card.append(button('Clear verification', () => mark({verified: false}, 'Verification cleared'), 'secondary wide'));
           else {
+            // Scan = the device's own camera (a photo, read here); desktop and the photo button pick a picture of it.
             const tools = node('div', 'u-safety-tools');
-            if (navigator.mediaDevices?.getUserMedia) tools.append(button('Scan their code', () => { card.querySelector('.u-safety-scan')?.remove(); tools.after(scanCamera(scanned)); }, 'primary'));
-            const file = node('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
-            file.onchange = async () => { const f = file.files?.[0]; file.value = ''; if (!f) return; try { const code = await scanImage(f); if (code) scanned(code); else toast('No QR code found in that picture', 2500); } catch (e) { error(e); } };
-            tools.append(button('Choose a photo of their code', () => file.click(), 'secondary'), file);
+            const picker = camera => { const file = node('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true; if (camera) file.setAttribute('capture', 'environment');
+              file.onchange = async () => { const f = file.files?.[0]; file.value = ''; if (!f) return; try { const code = await scanImage(f); if (code) scanned(code); else toast('No QR code found in that picture', 2500); } catch (e) { error(e); } };
+              return file; };
+            const cam = picker(true), photo = picker(false);
+            tools.append(button('Scan their code', () => cam.click(), 'primary'), button('Choose a photo of their code', () => photo.click(), 'secondary'), cam, photo);
             const form = node('form', 'u-label-new'), input = node('input'); input.inputMode = 'numeric'; input.autocomplete = 'off'; input.placeholder = 'Or type or paste their number'; input.setAttribute('aria-label', 'Their safety number');
             const go = node('button', 'secondary', 'Check'); go.type = 'submit'; form.append(input, go);
             form.onsubmit = e => { e.preventDefault(); if (input.value.trim()) scanned(input.value.trim()); };

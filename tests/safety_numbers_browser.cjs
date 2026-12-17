@@ -51,7 +51,7 @@ const CHANGED = "Bob Stone's safety number changed. Verify again";
     // Ana scans Bob's code (a photo of it, as on a desktop; the camera path uses the same reader).
     const qrFile = path.join(dir, 'bob-qr.png');
     await b.locator('canvas.u-safety-qr').screenshot({path: qrFile});
-    await a.locator('.u-safety-card input[type=file]').setInputFiles(qrFile);
+    await a.locator('.u-safety-card input[type=file]:not([capture])').setInputFiles(qrFile);
     await a.locator('.u-safety-card h3 .u-verified-mark').waitFor({timeout: 10000});
     assert.equal(await a.getByRole('button', {name: 'Clear verification'}).count(), 1);
     await shot(a, 'verified-sheet');

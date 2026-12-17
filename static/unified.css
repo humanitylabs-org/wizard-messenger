@@ -1738,5 +1738,3 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .u-safety-qr { display: block; width: min(12rem, 60vw); height: auto; margin: .25rem auto; image-rendering: pixelated; border-radius: .5rem; }
 .u-safety-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
 .u-safety-tools > button { flex: 1 1 10rem; }
-.u-safety-scan { display: flex; flex-direction: column; gap: .5rem; }
-.u-safety-scan video { width: 100%; max-height: 50vh; border-radius: .5rem; background: var(--ink); object-fit: cover; }
