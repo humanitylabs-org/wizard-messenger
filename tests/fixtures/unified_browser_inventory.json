@@ -87,7 +87,10 @@
         "parent",
         "top",
         "WizardOSNative",
-      "WosContextMenu"
+        "WosContextMenu",
+        "BarcodeDetector",
+        "jsQR",
+        "qrcode"
       ]
     },
     "document": {

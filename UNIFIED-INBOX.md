@@ -100,6 +100,19 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.286
+
+- Safety numbers for Wizard chats (issue 887, no switch: a new sheet, nothing changes for owners who never open it).
+  Contact info › **Verify safety number** shows a 60-digit number (12 groups of 5) and a QR code that both people
+  see the same, derived from both Nostr public keys and both current MLS leaf signature keys
+  (`docs/safety-numbers.md`). Scan their code (camera; BarcodeDetector or the bundled jsQR 1.4.0, Apache-2.0), pick
+  a photo of it, type or paste their number, or mark it verified after comparing by eye. A verified chat shows a
+  check next to the name in the header and the list; when a verified member's keys change the check goes and the
+  chat says "<name>'s safety number changed. Verify again". Engine patch 0005 makes `wn groups members` answer each
+  member's leaf `signature_key` (read-only). Owner only: `GET/POST /api/unified/people/<id>/safety`. Tests:
+  `tests/test_safety_numbers.py`, `tests/safety_numbers_stage.py` + `safety_numbers_browser.cjs`, real engine:
+  `tools/safety_canary.py`.
+
 ## 0.2.0-unified.16.283
 
 - Share-and-send preview answers per channel (issue 889, bug fix, no switch). `POST /api/agent-send` with

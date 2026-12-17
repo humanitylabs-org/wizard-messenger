@@ -1,0 +1,177 @@
+From 5f6a10d6c1ada5f527c37e7d3f10d2a4f26398e6 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Thu, 17 Dec 2026 14:03:46 +0000
+Subject: [PATCH] Expose each group member's MLS leaf signature key in groups
+ members (0.12.0)
+
+---
+ crates/cgka-engine/src/engine.rs     | 16 ++++++++++++++++
+ crates/cgka-session/src/lib.rs       |  7 +++++++
+ crates/cli/src/commands/groups.rs    |  8 ++++++--
+ crates/marmot-account/src/runtime.rs |  7 +++++++
+ crates/marmot-app/src/client/mod.rs  | 11 +++++++++++
+ crates/marmot-app/src/groups.rs      |  4 ++++
+ crates/traits/src/engine.rs          | 11 +++++++++++
+ 7 files changed, 62 insertions(+), 2 deletions(-)
+
+diff --git a/crates/cgka-engine/src/engine.rs b/crates/cgka-engine/src/engine.rs
+index 4780c3c7..964b9194 100644
+--- a/crates/cgka-engine/src/engine.rs
++++ b/crates/cgka-engine/src/engine.rs
+@@ -3692,6 +3692,22 @@ impl<S: StorageProvider + 'static> CgkaEngine for Engine<S> {
+         self.do_members(group_id)
+     }
+ 
++    fn member_signature_keys(
++        &self,
++        group_id: &GroupId,
++    ) -> Result<Vec<(MemberId, Vec<u8>)>, EngineError> {
++        self.ensure_group_live(group_id)?;
++        self.with_mls_group(group_id, |mls_group| {
++            Ok(mls_group
++                .members()
++                .filter_map(|member| {
++                    crate::identity::member_id_at_leaf(mls_group, member.index)
++                        .map(|id| (id, member.signature_key.clone()))
++                })
++                .collect())
++        })
++    }
++
+     fn epoch(&self, group_id: &GroupId) -> Result<EpochId, EngineError> {
+         // Gate explicitly: a seeded-but-unhydrated group HOLDS a provisional
+         // epoch entry (mdk#1161), so the entry-presence check below no longer
+diff --git a/crates/cgka-session/src/lib.rs b/crates/cgka-session/src/lib.rs
+index 2d87fbbb..a347a80a 100644
+--- a/crates/cgka-session/src/lib.rs
++++ b/crates/cgka-session/src/lib.rs
+@@ -1389,6 +1389,13 @@ impl AccountDeviceSession {
+         self.engine.members(group_id)
+     }
+ 
++    pub fn member_signature_keys(
++        &self,
++        group_id: &GroupId,
++    ) -> Result<Vec<(cgka_traits::types::MemberId, Vec<u8>)>, EngineError> {
++        self.engine.member_signature_keys(group_id)
++    }
++
+     pub fn own_leaf_index(&self, group_id: &GroupId) -> Result<u32, EngineError> {
+         self.engine.own_leaf_index(group_id)
+     }
+diff --git a/crates/cli/src/commands/groups.rs b/crates/cli/src/commands/groups.rs
+index 193df100..3ed76ad2 100644
+--- a/crates/cli/src/commands/groups.rs
++++ b/crates/cli/src/commands/groups.rs
+@@ -1727,11 +1727,15 @@ fn group_members_json(members: Vec<AppGroupMemberRecord>) -> Result<Vec<Value>,
+     members
+         .into_iter()
+         .map(|member| {
+-            Ok(json!({
++            let mut value = json!({
+                 "member_id": member.member_id_hex,
+                 "npub": npub_for_account_id(&member.member_id_hex)?,
+                 "local": member.local,
+-            }))
++            });
++            if let Some(key) = member.signature_key_hex {
++                value["signature_key"] = json!(key);
++            }
++            Ok(value)
+         })
+         .collect()
+ }
+diff --git a/crates/marmot-account/src/runtime.rs b/crates/marmot-account/src/runtime.rs
+index a5cf2b23..7ac5f4ae 100644
+--- a/crates/marmot-account/src/runtime.rs
++++ b/crates/marmot-account/src/runtime.rs
+@@ -2593,6 +2593,13 @@ where
+         Ok(self.session.members(group_id)?)
+     }
+ 
++    pub fn member_signature_keys(
++        &self,
++        group_id: &GroupId,
++    ) -> AccountResult<Vec<(cgka_traits::types::MemberId, Vec<u8>)>> {
++        Ok(self.session.member_signature_keys(group_id)?)
++    }
++
+     pub fn own_leaf_index(&self, group_id: &GroupId) -> AccountResult<u32> {
+         Ok(self.session.own_leaf_index(group_id)?)
+     }
+diff --git a/crates/marmot-app/src/client/mod.rs b/crates/marmot-app/src/client/mod.rs
+index b5c20df6..3d140335 100644
+--- a/crates/marmot-app/src/client/mod.rs
++++ b/crates/marmot-app/src/client/mod.rs
+@@ -2158,6 +2158,16 @@ impl AppClient {
+         group_id: &GroupId,
+         profiles: &HashMap<String, String>,
+     ) -> Result<Vec<AppGroupMemberRecord>, AppError> {
++        // Best effort: a group whose MLS tree can't be read still lists its members.
++        let signature_keys: HashMap<Vec<u8>, String> = self
++            .runtime
++            .member_signature_keys(group_id)
++            .map(|keys| {
++                keys.into_iter()
++                    .map(|(id, key)| (id.as_slice().to_vec(), hex::encode(key)))
++                    .collect()
++            })
++            .unwrap_or_default();
+         Ok(self
+             .runtime
+             .members(group_id)?
+@@ -2166,6 +2176,7 @@ impl AppClient {
+                 let member_id_hex = hex::encode(member.id.as_slice());
+                 let account = profiles.get(&member_id_hex).cloned();
+                 AppGroupMemberRecord {
++                    signature_key_hex: signature_keys.get(member.id.as_slice()).cloned(),
+                     member_id_hex,
+                     local: account.is_some(),
+                     account,
+diff --git a/crates/marmot-app/src/groups.rs b/crates/marmot-app/src/groups.rs
+index 0d5f5230..6eaf90f4 100644
+--- a/crates/marmot-app/src/groups.rs
++++ b/crates/marmot-app/src/groups.rs
+@@ -246,6 +246,9 @@ pub struct AppGroupMemberRecord {
+     pub member_id_hex: String,
+     pub account: Option<String>,
+     pub local: bool,
++    /// Current MLS leaf signature public key (hex), for safety numbers.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub signature_key_hex: Option<String>,
+ }
+ 
+ /// Lightweight local roster projection for one group.
+@@ -2958,6 +2961,7 @@ mod group_roster_api_tests {
+             member_id_hex: self_id.to_owned(),
+             account: Some("alice".to_owned()),
+             local: true,
++            signature_key_hex: None,
+         }];
+         let mls_state = AppGroupMlsState {
+             group_id_hex: record.group_id_hex.clone(),
+diff --git a/crates/traits/src/engine.rs b/crates/traits/src/engine.rs
+index dd642741..8895cb15 100644
+--- a/crates/traits/src/engine.rs
++++ b/crates/traits/src/engine.rs
+@@ -1104,6 +1104,17 @@ pub trait CgkaEngine: Send + Sync {
+ 
+     fn members(&self, group_id: &GroupId) -> Result<Vec<Member>, EngineError>;
+ 
++    /// Each member's current MLS leaf signature public key, read from the
++    /// live MLS tree (one entry per leaf). Read-only; used for out-of-band
++    /// key verification (safety numbers). Engines that cannot answer return
++    /// an empty list.
++    fn member_signature_keys(
++        &self,
++        _group_id: &GroupId,
++    ) -> Result<Vec<(MemberId, Vec<u8>)>, EngineError> {
++        Ok(Vec::new())
++    }
++
+     fn epoch(&self, group_id: &GroupId) -> Result<EpochId, EngineError>;
+ 
+     /// Stable identity of the local client across every group.
+-- 
+2.43.0
+

@@ -15,7 +15,7 @@ class Logged(MarmotEngine):
 
 engine = Logged('/data')
 ALLOWED = {'setup', 'identity', 'create_dm', 'invites', 'invite_action', 'send', 'messages', 'dms', 'status',
-           'relay_settings', 'change_relays', 'daemon_args', 'sync_account_relays'}
+           'relay_settings', 'change_relays', 'daemon_args', 'sync_account_relays', 'group_roster'}
 
 
 class Handler(BaseHTTPRequestHandler):
