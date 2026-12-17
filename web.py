@@ -175,7 +175,7 @@ def gateway_origins(origins):
 # them for a year (immutable) and a release (new bytes, new key) is picked up on the next open; index.html itself is
 # revalidated every open (no-cache + ETag). Text is sent gzip-encoded when the browser accepts it, compressed once
 # per file version. A module-level cache: the owner Unix hop copies the ViewServer's attributes, not its methods.
-STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
+STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/jsqr.js':'jsqr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
 IMMUTABLE='public, max-age=31536000, immutable'
 _STATIC_CACHE={}
 _STATIC_LOCK=threading.Lock()

@@ -15,7 +15,7 @@ class Logged(MarmotEngine):
 
 engine = Logged('/data')
 ALLOWED = {'setup', 'identity', 'create_dm', 'invites', 'invite_action', 'send', 'messages', 'dms', 'status',
-           'relay_settings', 'change_relays', 'daemon_args', 'sync_account_relays', 'sync_private_profiles', 'switch'}
+           'relay_settings', 'change_relays', 'daemon_args', 'sync_account_relays', 'sync_private_profiles', 'switch', 'group_roster'}
 # Issue 885: flip a Messenger switch as the Tracker's Try it does (switches.json on /data).
 engine.switch = lambda switch_id, on: engine.switches.set(switch_id, on)['switches']
 

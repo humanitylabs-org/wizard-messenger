@@ -33,6 +33,7 @@ from readiness.search import SearchStore
 import catchup
 import history_cursor
 from relay_gap import RelayGap
+from safety_numbers import SafetyError, SafetyNumbers
 from chat_profile import ChatProfiles
 import tinfoil_link
 import spam_block
@@ -1547,7 +1548,18 @@ class PeopleStore:
                 fail('not_found', 'Person not found', 404)
             result = dict(row)
             result['identities'] = [dict(r) for r in db.execute('SELECT * FROM identity WHERE person_id=? ORDER BY last_used DESC,id', (person_id,))]
+            self.mark_verified(result)
             return result
+
+    verified_groups = None  # issue 887: UnifiedInbox sets it (the Wizard chats with a verified safety number)
+
+    def mark_verified(self, person, groups=None):
+        groups = groups if groups is not None else (self.verified_groups() if self.verified_groups else set())
+        if groups and any(i.get('network') == 'messenger' and i.get('address') in groups for i in person.get('identities') or []):
+            person['verified'] = True
+        else:
+            person.pop('verified', None)  # a key change seen since the person was read drops the check
+        return person
 
     def people(self, kind='person', chats=True, ids=None):
         # Chats: only conversations with messages, newest first, each with its latest line and unread count.
@@ -1604,12 +1616,14 @@ class PeopleStore:
             status = self.status_identities(db, scope)
             remote = self.room_accounts(db, scope) if kind == 'person' else {}
         result = []
+        verified = self.verified_groups() if self.verified_groups else set()  # issue 887
         for pid, ident in idents.items():
             if pid not in persons or (ids is not None and pid not in ids):
                 continue
             if chats and pid not in last and not (pid in started and (kind == 'group' or pid in waiting)):
                 continue
             p = dict(persons[pid], identities=ident, labels=labels.get(pid, []))
+            self.mark_verified(p, verified)
             pic = next((pictures[i['address']] for i in ident if pictures.get(i['address'])), None)
             p['avatar'] = picture_tag(pic)
             if kind == 'person':  # issue 483: always there (also on a live update that read only some rooms)
@@ -2612,6 +2626,9 @@ class UnifiedInbox:
         drop_agent_chat_files(self.root)
         self.store.confirming = confirming_networks(data) if data else frozenset()
         self.engine = engine
+        # Issue 887: safety numbers for Wizard chats (verified state per chat, with the keys it covered).
+        self.safety = SafetyNumbers(self.root / 'safety-numbers.json')
+        self.store.verified_groups = self.safety.verified_groups
         self.tinfoil = tinfoil_link.TinfoilLink(self.root)
         self.translator = Translator(self.store, self.root)
         self.catchup = catchup.CatchUpService(self.store, self.catchup_complete, fail, self.store.own_names,
@@ -3597,7 +3614,61 @@ class UnifiedInbox:
             own_names = self.store.own_names() | {own.get('display_name')} - {None, ''}
             label = next((n for n in (peer.get('display_name'), dm.get('name')) if not weak_label(n, own_names)), WIZARD_STAND_IN)
             identity = self.store.identity('messenger', dm['group_id'], label)
+            # Issue 887: a verified chat whose keys changed loses its check and gets one system line (read fresh,
+            # only for the few verified chats, so a key change shows within one mirror pass).
+            if self.safety.any_verified(dm['group_id']) and hasattr(self.engine, 'group_roster'):
+                try:
+                    roster = self.engine.group_roster(dm['group_id'])
+                    if self.safety.check(dm['group_id'], roster['own'], roster['members'], {peer.get('member_id'): label}):
+                        self.store.touch_identity(identity['id'])  # the list and open chat drop the check
+                except EngineError:
+                    pass
             self.import_marmot(identity, 50, live=True)
+
+    # ---------- Safety numbers (issue 887) ----------
+    def _safety_chats(self, person_id):
+        person = self.store.person(person_id)
+        chats = [i for i in person['identities'] if i['network'] == 'messenger']
+        if not chats:
+            fail('not_wizard_chat', 'Safety numbers are for Wizard chats', 409)
+        if not hasattr(self.engine, 'group_roster'):
+            fail('engine_unavailable', 'Wizard chats are not ready', 409)
+        return person, chats
+
+    def safety_sheet(self, person_id):
+        """The Verify safety number sheet: per Wizard chat of this person, every other member's number and QR."""
+        person, chats = self._safety_chats(person_id)
+        result = []
+        for i in chats:
+            try:
+                roster = self.engine.group_roster(i['address'])
+            except EngineError as e:
+                result.append({'group_id': i['address'], 'members': [], 'error': e.message}); continue
+            names = {m.get('member_id'): m.get('display_name') or (person['display_name'] if len(roster['members']) == 2 else '')
+                     for m in roster['members']}
+            if self.safety.check(i['address'], roster['own'], roster['members'], names):
+                self.store.touch_identity(i['id'])
+            result.append(self.safety.sheet(i['address'], roster['own'], roster['members'], names))
+        return {'person_id': person_id, 'verified': bool(self.store.mark_verified(dict(person)).get('verified')), 'chats': result}
+
+    def safety_mark(self, person_id, payload):
+        """POST {group_id, member_id, scanned?|compared: true, verified: true|false}."""
+        person, chats = self._safety_chats(person_id)
+        group = payload.get('group_id')
+        if group not in {i['address'] for i in chats}:
+            fail('not_found', 'Chat not found', 404)
+        roster = self.engine.group_roster(group)
+        scanned = payload.get('scanned')
+        if scanned is not None and (not isinstance(scanned, str) or len(scanned) > 400):
+            fail('invalid_input', 'Invalid code')
+        try:
+            self.safety.mark(group, roster['own'], roster['members'], payload.get('member_id'), scanned=scanned,
+                             compared=payload.get('compared') is True, verified=payload.get('verified', True) is not False,
+                             name=person['display_name'] if len(roster['members']) == 2 else '')
+        except SafetyError as e:
+            fail(e.code, e.message, e.status)
+        self.store.touch_identity(next(i['id'] for i in chats if i['address'] == group))
+        return self.safety_sheet(person_id)
 
     def import_marmot(self, identity, limit=200, *, live=False):
         watermark_key = 'push_marmot_watermark:' + identity['id']
@@ -3704,6 +3775,9 @@ class UnifiedInbox:
         if isinstance(profiles, ChatProfiles):
             notices += [dict(n, timestamp=n['created_at'] * 1000) for i in person['identities']
                         if i['network'] == 'messenger' for n in profiles.notices(i['address'])]
+        # Issue 887: "<name>'s safety number changed. Verify again" in a verified Wizard chat whose keys changed.
+        notices += [dict(n, timestamp=n['created_at'] * 1000) for i in person['identities'] if i['network'] == 'messenger'
+                    for n in self.safety.notices(i['address'])]
         typing = self.typing.get(person_id)
         return {'person': person, 'messages': messages, 'has_more': has_more,
                 'next_cursor': history_cursor.encode(person_id, messages[0]['timestamp'], messages[0]['id']) if has_more else None,
@@ -5716,6 +5790,9 @@ class UnifiedInbox:
                 if action == 'unread': return self.store.mark_unread(person_id)
                 if action == 'labels': return self.store.person_labels(person_id, payload.get('labels'))
                 if action == 'typing': return self.set_typing(person_id, payload)
+                if action == 'safety': return self.safety_mark(person_id, payload)  # issue 887, owner only
+            if len(suffix) == 3 and method == 'GET' and suffix[2] == 'safety':
+                return self.safety_sheet(person_id)  # issue 887, owner only (no agent capability maps here)
         # Issue 471, owner session only: no agent capability maps here (permissions.capability_for -> None).
         if len(suffix) == 3 and suffix[0] == 'messages' and suffix[2] == 'reactions' and method == 'GET':
             return self.reaction_choices(text(suffix[1], 300))
