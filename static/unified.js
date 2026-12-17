@@ -1562,8 +1562,9 @@
   // says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list Messenger
   // then gives Wizard its Search and New message (WizardApp.titlebar) and hides its own top bar once Wizard shows it
   // (html[data-frame-head], unified.css). Off, or an older Wizard: nothing changes. Issue 807 (approved, always on):
-  // Messenger keeps its own tab bar either way (up to six tabs, hold for Rename / Move / Remove, 44 px under a
-  // finger); Wizard's tab bar takes five taps only, so it never gets Messenger's tabs any more.
+  // Messenger keeps its own tab bar either way (All, Unread, up to OWN_TABS_MAX saved tabs, Filter and +; hold a
+  // saved tab for Rename / Move / Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so it never
+  // gets Messenger's tabs any more.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset; }
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
@@ -3295,14 +3296,11 @@
   }
   // ---------- Issue 818 (approved, always on): hold Unread for Mark all read ----------
   // Hold the Unread tab (a finger, a right-click, or the Menu key / Shift+F10 on it) and a small menu offers Mark all
-  // read, the same markAllRead() as before (every unread chat, whatever filter is on). Only picking it marks anything;
-  // a hold with nothing unread is a plain tap. Where Wizard draws the tabs (WizardApp.tabs), a Wizard that reports
-  // holds (WizardApp.tabs.hold) carries it; with an older one Mark all read stays in Settings and more.
+  // read, the same markAllRead() as before (every unread chat, whatever filter is on). Only picking it marks
+  // anything; a hold with nothing unread is a plain tap. Messenger's own bar always carries the hold (issue 807,
+  // approved: Wizard's frame bar never gets tabs, so there is no other place for it).
   const markAllCount = () => markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count;
   const unreadHoldReady = () => markAllCount() > 0;
-  // The hold is reachable here: Messenger's own bar always carries it (issue 807, approved: Wizard's frame bar never
-  // gets tabs any more).
-  const unreadHoldHere = () => true;
   // Issue 828: the menu is one compact row right above the tab that was held, in the Filter menu's look (skin fill and
   // hairline, the same stem), its stem on the centre of that tab; shifted to stay inside the window, the stem stays on
   // the anchor's own box.
@@ -8237,12 +8235,9 @@
     // (issue 640: the Messages list has no ⋯ of its own, so Settings and My QR codes are here)
     const top = [{label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
       {label: 'My QR codes', icon: 'qr', run: () => myCodes()}];
-    // Issue 585: only while something is unread.
-    // Issue 818 (approved, always on): it moves to a hold on Unread wherever that hold is reachable.
-    const clear = markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count && !unreadHoldHere()
-      ? [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}] : [];
+    // Issue 585/818: Mark all read is reached through the hold on Unread now (Messenger's own bar always carries it,
+    // issue 807, approved), not from this menu.
     actionMenu(anchor, 'Inbox options', [
-      ...clear,
       ...top,
       ...(merges ? [{label: 'Suggested merges (' + merges + ')', icon: 'merge', run: () => mergeSuggestions()}] : []),
       ...(push ? [{label: 'Notifications', icon: 'bell', run: () => { const sheet = overlay('Notifications'); sheet.classList.add('u-settings'); notificationSettings(sheet, api); }}] : []),
