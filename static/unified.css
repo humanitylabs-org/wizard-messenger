@@ -1723,3 +1723,6 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .c-tg-form input { width: 100%; }
 .c-tg-note { margin: 6px 2px 0; color: var(--ink-2); }
 .c-tg-form .primary.wide { margin-top: 14px; }
+
+/* Issue 883: one plain system line in a Wizard chat (this Wizard was away longer than the relays keep messages). */
+.u-sysline { align-self: center; max-width: min(92%, 520px); margin: 10px auto; padding: 6px 14px; border-radius: 14px; text-align: center; font-size: .8125rem; line-height: 1.4; color: var(--ink-2); background: var(--surface); }
