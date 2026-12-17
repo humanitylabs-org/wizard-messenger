@@ -1,13 +1,11 @@
-// Issue 769 (switch file-previews): a file bubble shows a small picture of what it is, the first page of a PDF or the
+// Issue 769: a file bubble shows a small picture of what it is, the first page of a PDF or the
 // picture itself for an image sent as a file, above its name and size. Real box: tests/file_previews_stage.py (real
 // ViewServer + UnifiedInbox, real ingest, pdftoppm in the image). At phone size (412 px):
-//  - switch off: every file bubble is the paperclip card and no thumbnail is asked for;
-//  - switch flipped on through api/view/switches (as the Tracker's Try it does): the PDF bubble shows its first page
-//    (a JPEG drawn by the box), the image file shows its picture, a zip stays the paperclip; name and size stay;
+//  - the PDF bubble shows its first page (a JPEG drawn by the box), the image file shows its picture, a zip stays
+//    the paperclip; name and size stay;
 //  - tapping the PDF still opens it (the file itself is fetched, as before).
 // AGENT_STAGE_DIR=<dir> python3 tests/file_previews_stage.py <port>   then
 // AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/file_previews_browser.cjs [outdir]
-// SHOTS_ONLY=off|on: just the shot for that state (Before/After pictures).
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const dir = process.env.AGENT_STAGE_DIR || 'file-previews-stage';
@@ -30,14 +28,8 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (r.url().includes('/api/unified/media/')) media.push({url: r.url(), status: r.status(), type: r.headers()['content-type']}); });
   const shot = name => page.screenshot({path: path.join(out, name + '.png')});
-  const switchTo = on => page.evaluate(async on => {
-    const s = await (await fetch('api/view/session', {credentials: 'same-origin'})).json();
-    const r = await fetch('api/view/switches', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': s.result?.csrf_token || ''}, body: JSON.stringify({id: 'file-previews', on})});
-    return r.status;
-  }, on);
   const openChat = async () => {
     await page.goto(st.origin + '/');
-    // A reload can come back in the chat that was open; otherwise open it from the list.
     const row = page.locator('.u-person', {hasText: 'Ana Souza'}).first(), file = page.locator('.u-file').first();
     await row.or(file).first().waitFor({timeout: 20000});
     if (!(await file.isVisible())) await row.tap();
@@ -51,31 +43,13 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
   }));
   const only = process.env.SHOTS_ONLY;
 
-  // Switch off: nothing changes.
-  if (!only || only === 'off') {
-    assert.equal(await (async () => { await page.goto(st.origin + '/'); return switchTo(false); })(), 200);
-    await openChat();
-    const off = await files();
-    await shot('before-switch-off');
-    if (!only) {
-      assert.equal(off.length, 3);
-      assert.ok(off.every(f => f.clip && !f.preview), 'switch off: paperclip cards only ' + JSON.stringify(off));
-      assert.equal(media.filter(m => m.url.includes('kind=thumb')).length, 0, 'switch off: no thumbnail asked for');
-      console.log('off', JSON.stringify(off));
-    }
-  }
-  if (only === 'off') { await browser.close(); return; }
-
-  // Switch on (as the Tracker's Try it does): the box draws previews.
-  assert.equal(await switchTo(true), 200);
-  media.length = 0;
   const t0 = Date.now();
   await openChat();
   await page.waitForFunction(() => [...document.querySelectorAll('img.u-file-preview')].every(i => i.complete), null, {timeout: 30000});
   const ms = Date.now() - t0;
   await page.waitForTimeout(300);
   const on = await files();
-  await shot('after-switch-on');
+  await shot('file-bubbles-previews-on');
   if (only === 'on') { await browser.close(); return; }
   console.log('on', JSON.stringify(on), 'previews ready in', ms, 'ms');
   const pdf = on.find(f => f.name === 'Invoice-769.pdf'), png = on.find(f => f.name === 'floor-plan.png'), zip = on.find(f => f.name === 'photos.zip');
@@ -97,10 +71,6 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'te
   await page.locator('.u-file', {hasText: 'Invoice-769.pdf'}).tap();
   await page.waitForTimeout(1500);
   assert.ok(media.some(m => !m.url.includes('kind=') && m.status === 200), 'tap opens the file ' + JSON.stringify(media));
-  // Off again: back to the paperclip at once.
-  assert.equal(await switchTo(false), 200);
-  await openChat();
-  assert.ok((await files()).every(f => !f.preview), 'switched off again: paperclips');
   assert.deepEqual(errors, []);
   console.log('PASS file previews');
   await browser.close();
