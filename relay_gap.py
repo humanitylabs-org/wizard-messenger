@@ -7,8 +7,9 @@ State lives in one JSON file beside the engine's data (`relay-expiry.json`):
   last_alive     when this Wizard last ran with its messaging unlocked (seconds)
   gaps           [{from, to}] each stretch longer than RELAY_EXPIRY_SECONDS it was not running
   invites_seen   {group: first time this box listed that incoming invitation}
-  invites_sent   {group: when this box sent that invitation, until the other side answers}
-  replaced       {old group: the group of the fresh invitation that replaced it}
+  invites_sent   {group: {at}} when this box sent that invitation, until the other side writes (joining sends
+                 nothing, so an invitation with no answer for 30 days is all this side can know)
+  replaced       {old unreadable group: the group of the fresh invitation that replaced it in the list}
 """
 import json
 import os
@@ -74,6 +75,12 @@ class RelayGap:
         with self.lock:
             return [dict(g) for g in self.state['gaps']]
 
+    def recently_back(self, now=None):
+        """Back from a long absence within the last 30 days: a chat that turns unreadable now is put down to it.
+        Long after that, an unreadable chat has some other cause and stays hidden as before."""
+        now = self.clock() if now is None else now
+        return any(now - g['to'] <= RELAY_EXPIRY_SECONDS for g in self.gaps())
+
     def notices(self, rows):
         """System lines for one page of a chat: a gap shows in a chat that already had messages before it. What was
         lost is what was sent between going away and 30 days before coming back (the relays still had the rest), so
@@ -108,7 +115,7 @@ class RelayGap:
     def invite_sent(self, group, now=None):
         now = int(self.clock() if now is None else now)
         with self.lock:
-            self.state['invites_sent'][group] = now
+            self.state['invites_sent'][group] = {'at': now}
             self._save()
 
     def answered(self, group):
@@ -121,11 +128,14 @@ class RelayGap:
         now = self.clock() if now is None else now
         with self.lock:
             sent = self.state['invites_sent'].get(group)
-        return isinstance(sent, (int, float)) and now - sent > RELAY_EXPIRY_SECONDS
+        at = sent.get('at') if isinstance(sent, dict) else None
+        return isinstance(at, (int, float)) and now - at > RELAY_EXPIRY_SECONDS
 
-    def replace(self, old, new):
+    def replace(self, old, new, hide):
+        """A fresh invitation went out for `old`: it stops asking to be sent again, and leaves the list if `hide`."""
         with self.lock:
-            self.state['replaced'][old] = new
+            if hide:
+                self.state['replaced'][old] = new
             self.state['invites_sent'].pop(old, None)
             self._save()
 

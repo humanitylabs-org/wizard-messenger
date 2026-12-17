@@ -500,7 +500,7 @@
       "result": {
         "dm": "the fresh chat (a new encrypted invitation to the same person)",
         "invite_sent": true,
-        "replaces": "the group_id it replaces in the list"
+        "replaces": "the group_id it was sent for (an unrecoverable one leaves the list; an unanswered one stays)"
       },
       "notes": "Issue 883: only for a chat whose invitation expired (invite_expired) or that this Wizard can no longer read after more than 30 days away (unrecoverable); otherwise HTTP 409 not_expired."
     },

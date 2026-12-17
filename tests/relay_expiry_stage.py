@@ -3,7 +3,7 @@ Issue 883: a real ViewServer + real UnifiedInbox store over the REAL MarmotEngin
 Invite again, relay_gap) with only the wnd daemon replaced by a stand-in. This Wizard last ran 40 days ago:
 - Bob Stone: a Wizard chat with messages from before and after the absence (the gap line shows between them);
 - Carol Diaz: a chat this Wizard can no longer read (wnd says unrecoverable): listed, "You were away too long", Ask;
-- Dan Moss: my invitation from 31 days ago that was never answered: "Invitation expired", Invite again;
+- Dan Moss: my invitation from 31 days ago that was never answered: "Invitation may have expired", Invite again;
 - Eve Hart: her invitation to me, first listed here 31 days ago: shown as expired, no Accept.
 Every daemon Create (a fresh invitation) is written to <dir>/sent.json."""
 import json, os, sys, tempfile, threading, time
@@ -87,7 +87,7 @@ class Wnd(MarmotEngine):
 tmp = tempfile.mkdtemp(dir=OUT)
 # This Wizard last ran 40 days ago; Dan's invitation went out 31 days ago, Eve's was first listed 31 days ago.
 os.makedirs(tmp + '/data', exist_ok=True)
-json.dump({'last_alive': now - 40 * DAY, 'gaps': [], 'invites_sent': {DAN_CHAT: now - 31 * DAY},
+json.dump({'last_alive': now - 40 * DAY, 'gaps': [], 'invites_sent': {DAN_CHAT: {'at': now - 31 * DAY}},
            'invites_seen': {INVITE: now - 31 * DAY}, 'replaced': {}}, open(tmp + '/data/relay-expiry.json', 'w'))
 engine = Wnd(tmp)
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 18883

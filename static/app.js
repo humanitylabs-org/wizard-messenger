@@ -511,7 +511,7 @@
   }
   function timeLabel(value) { const ms = stamp(value); return ms ? new Date(ms).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''; }
   // Issue 883: what the list says for a chat that needs a fresh invitation, or '' when it doesn't.
-  function staleText(dm) { return dm?.unrecoverable ? 'You were away too long' : dm?.invite_expired || dm?.expired ? 'Invitation expired' : ''; }
+  function staleText(dm) { return dm?.unrecoverable ? 'You were away too long' : dm?.expired ? 'Invitation expired' : dm?.invite_expired ? 'Invitation may have expired' : ''; }
   function inviteAgain(group) {
     if (isBusy()) return;
     act(async signal => {
@@ -519,7 +519,8 @@
         const result = await api('api/dms/' + encodeURIComponent(group) + '/invite-again', {method: 'POST', body: {}, signal});
         if (!result.dm?.group_id) throw new APIError('request_failed', 500);
         readRecord(result.dm.group_id).invite_sent = true; persist(result.dm.group_id);
-        state.dms = state.dms.filter(dm => dm.group_id !== group && dm.group_id !== result.dm.group_id).concat(result.dm);
+        const gone = dmById(group)?.unrecoverable; // an unreadable chat leaves the list; an unanswered one stays
+        state.dms = state.dms.filter(dm => (!gone || dm.group_id !== group) && dm.group_id !== result.dm.group_id).concat(result.dm);
         state.lastActivity = 'Invitation sent.'; openChat(result.dm.group_id);
       } catch (error) { if (error.name !== 'AbortError') $('chat-error').textContent = friendly(error); }
     });
@@ -701,7 +702,7 @@
     const dm = dmById(group), stale = !isIncoming(dm) && (dm?.unrecoverable || dm?.invite_expired);
     if (stale) {
       const key = 'renew:' + group, line = state.nodes.get(key) || element('div', 'system-line renew');
-      line.replaceChildren(element('span', '', dm.unrecoverable ? dm.notice : 'Invitation expired. ' + peerName(dm) + ' did not join within 30 days.'),
+      line.replaceChildren(element('span', '', dm.unrecoverable ? dm.notice : peerName(dm) + ' has not answered in 30 days, so the invitation may have expired.'),
         button(dm.unrecoverable ? 'Ask' : 'Invite again', 'primary renew-action', () => inviteAgain(group)));
       state.nodes.set(key, line); live.add(key); list.append(line);
     }

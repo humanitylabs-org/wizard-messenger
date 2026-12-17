@@ -34,6 +34,12 @@ def text(value, field, maximum=160):
         raise EngineError('invalid_input', f'Invalid {field}', 400)
     return value
 
+def peer_member(members, own):
+    """The other person in a DM's member list: the member that is not this account (by any of its ids)."""
+    own=own or {}
+    mine={own.get(k) for k in ('account_id','member_id','npub')}-{None}
+    return next((m for m in members if not mine.intersection(m.get(k) for k in ('account_id','member_id','npub'))),{})
+
 def public_key(value):
     if not isinstance(value, str) or not PUBLIC.fullmatch(value):
         raise EngineError('invalid_public_key', 'Use a lowercase npub or 64-character hex public key', 400)
@@ -543,9 +549,7 @@ class MarmotEngine:
         return {'group_id':group['group_id'], 'name':group.get('name') or group.get('profile',{}).get('name',''), 'pending_confirmation':group.get('pending_confirmation',False), 'welcomer_account_id':group.get('welcomer_account_id'), 'members':members or []}
 
     def _peer(self, members):
-        own=self.identity()['identity'] or {}
-        mine={own.get('account_id'),own.get('npub')}-{None}
-        return next((m for m in members if not mine.intersection(m.get(k) for k in ('account_id','member_id','npub'))),{})
+        return peer_member(members, self.identity()['identity'])
 
     def _dm_members(self, group):
         """The DM's two members (public fields only). Issue 356: asked once per chat and kept (MEMBERS_TTL, then
@@ -609,7 +613,7 @@ class MarmotEngine:
         with self._reading():
             self._require_ready()
             self.relay_gap.alive()
-            away=bool(self.relay_gap.gaps())
+            away=self.relay_gap.recently_back()
             result=[]
             for group in self._groups('List')['groups']:
                 if any(group.get(k) for k in ['archived','disbanded','pending_confirmation']): continue
@@ -626,6 +630,7 @@ class MarmotEngine:
                     peer=self._peer(members)
                     dm.update(unrecoverable=True, notice=away_line(peer.get('display_name') or 'them'))
                 elif self.relay_gap.invite_expired(group['group_id']):
+                    # Joining a chat sends nothing, so "no answer in 30 days" is all this side can know.
                     dm['invite_expired']=True
                 result.append(dm)
             return {'dms':result}
@@ -637,15 +642,18 @@ class MarmotEngine:
             own=self.identity()['identity']
             if own is None: raise EngineError('identity_required','Create a dedicated messaging identity first',409)
             if key in [own['account_id'],own['npub']]: raise EngineError('cannot_invite_self','Choose another Marmot identity',400)
-            stale=None
+            stale=[]
             for existing in self.dms()['dms']:
                 if any(key in [member.get('member_id'),member.get('npub')] for member in existing['members']):
-                    # Issue 883: an expired invitation or an unreadable chat is replaced by a fresh one, never reused.
-                    if existing.get('unrecoverable') or existing.get('invite_expired'): stale=existing['group_id']; continue
+                    # Issue 883: an expired invitation or an unreadable chat gets a fresh one, never reused.
+                    if existing.get('unrecoverable') or existing.get('invite_expired'): stale.append(existing); continue
                     return {'dm':existing, 'invite_sent':False, 'reused':True}
             name=text(payload.get('name','Direct message'),'conversation name')
             result=self._invite(key,name)
-            if stale: self.relay_gap.replace(stale,result['dm']['group_id'])
+            for old in stale:
+                # An unreadable chat leaves the list. An unanswered invitation's chat stays (the person may have joined
+                # without writing; nothing in it is ever hidden), it just stops asking to be sent again.
+                self.relay_gap.replace(old['group_id'],result['dm']['group_id'],hide=bool(old.get('unrecoverable')))
             return result
 
     def _invite(self, key, name):

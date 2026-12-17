@@ -27,7 +27,7 @@ import unicodedata
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
-from engine import EngineError
+from engine import EngineError, peer_member
 from switches import SwitchStore
 from readiness.search import SearchStore
 import catchup
@@ -3587,11 +3587,10 @@ class UnifiedInbox:
         if self.engine.status().get('state') != 'ready':
             return
         own = self.engine.identity().get('identity') or {}
-        mine = {own.get(k) for k in ('account_id', 'member_id', 'npub')} - {None}
         for dm in self.engine.dms()['dms']:
             if dm.get('unrecoverable'):
                 continue  # issue 883: nothing left to read; its line and Ask button live in the Wizard chat view
-            peer = next((m for m in dm.get('members', []) if not mine.intersection(m.get(k) for k in ('account_id', 'member_id', 'npub'))), {})
+            peer = peer_member(dm.get('members', []), own)
             # The group name is chosen by whoever created the DM (often the recipient's
             # name, i.e. the owner's): it is only a fallback, and never the owner's own name.
             own_names = self.store.own_names() | {own.get('display_name')} - {None, ''}

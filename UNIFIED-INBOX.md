@@ -111,9 +111,11 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   that ran with its chats unlocked more than 30 days ago records the gap, and each chat that had messages before it
   shows one plain line ("Messages from the time this Wizard was off for more than 30 days could not be fetched") in
   the Wizard chat view and the inbox thread. A chat it can no longer read stays listed with "You were away too long.
-  Ask <name> to add you again" and an Ask button; an invitation older than 30 days shows as expired on both sides
-  (Accept refused), and the inviter gets Invite again. Both buttons start a fresh chat with that person
-  (`POST /api/dms/<group>/invite-again`), which sends a new invitation and replaces the old chat in the list.
+  Ask <name> to add you again" and an Ask button (only within 30 days of coming back). An incoming invitation first
+  listed more than 30 days ago shows as expired (Accept refused); one I sent with no answer for 30 days says it may
+  have expired (joining sends nothing, so that is all this side can know), with Invite again. Both buttons start a
+  fresh chat with that person (`POST /api/dms/<group>/invite-again`): an unreadable chat leaves the list, an
+  unanswered one stays.
   Guards: `tests/test_relay_expiry.py`, `tests/relay_expiry_browser.cjs` (with `tests/relay_expiry_stage.py`).
 
 ## 0.2.0-unified.16.280

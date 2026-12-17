@@ -3,8 +3,8 @@
 //   RELAY_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web [QA_W=412 QA_H=860] [SHOTS=<dir>] node tests/relay_expiry_browser.cjs
 // This Wizard was off for 40 days. Bob's chat shows one plain gap line between the old and the new messages; Carol's
 // chat (no longer readable) is listed with "You were away too long. Ask Carol Diaz to add you again" and Ask, which
-// sends a fresh invitation (no local retention) and replaces the old chat; Dan's unanswered invitation shows as
-// expired with Invite again; Eve's invitation to me shows as expired with no Accept. No page errors.
+// sends a fresh invitation (no local retention) and replaces the old chat; Dan's unanswered invitation says it may
+// have expired, with Invite again (his old chat stays); Eve's invitation to me shows as expired, no Accept.
 const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const dir = process.env.RELAY_STAGE_DIR;
@@ -34,7 +34,7 @@ const GAP = 'Messages from the time this Wizard was off for more than 30 days co
     await person('Carol Diaz').waitFor({timeout: 20000});
     await page.waitForTimeout(800);
     assert.match(await person('Carol Diaz').innerText(), /You were away too long/);
-    assert.match(await person('Dan Moss').innerText(), /Invitation expired/);
+    assert.match(await person('Dan Moss').innerText(), /Invitation may have expired/);
     assert.match(await person('Eve Hart').innerText(), /Invitation expired/);
     await shot(page, 'list');
     // Bob: the old and the new messages, one plain line between them.
@@ -66,7 +66,7 @@ const GAP = 'Messages from the time this Wizard was off for more than 30 days co
     await person('Dan Moss').click();
     const expired = page.locator('#messages .system-line.renew');
     await expired.waitFor({timeout: 20000});
-    assert.match(await expired.innerText(), /Invitation expired\. Dan Moss did not join within 30 days\./);
+    assert.match(await expired.innerText(), /Dan Moss has not answered in 30 days, so the invitation may have expired\./);
     await shot(page, 'invite-expired');
     await expired.getByRole('button', {name: 'Invite again'}).click();
     await page.waitForFunction(() => document.querySelector('#chat-subline')?.textContent === 'Invite sent', null, {timeout: 10000});

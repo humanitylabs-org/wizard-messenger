@@ -124,6 +124,7 @@ class FakeWnd(MarmotEngine):
         self.timeline = []
         self.created = []
 
+
     def status(self):
         return {'state': 'ready'}
 
@@ -211,8 +212,20 @@ class EngineFlow(unittest.TestCase):
         self.assertEqual(flags, {sent: True})
         # Starting a chat with the same person again replaces the expired one instead of reusing it.
         again = self.engine.invite_again(sent)
-        self.assertNotIn(sent, [d['group_id'] for d in self.engine.dms()['dms']])
-        self.assertIn(again['dm']['group_id'], [d['group_id'] for d in self.engine.dms()['dms']])
+        # Joining sends nothing, so Ana may be in the old chat already: it stays listed (never hidden), it just
+        # stops asking to be sent again; the fresh invitation is a chat of its own.
+        flags = {d['group_id']: d.get('invite_expired', False) for d in self.engine.dms()['dms']}
+        self.assertEqual(flags, {sent: False, again['dm']['group_id']: False})
+
+    def test_an_unreadable_chat_long_after_the_absence_stays_hidden(self):
+        self.engine.dms()
+        self.clock.now += 31 * DAY
+        self.engine.dms()  # the gap
+        for _ in range(31):  # back and running for more than 30 days; then something else broke the chat
+            self.clock.now += DAY
+            self.engine.relay_gap.alive()
+        self.engine.groups[self.group] = {'unrecoverable': True}
+        self.assertEqual(self.engine.dms()['dms'], [])
 
     def test_an_answered_invitation_never_expires(self):
         self.engine.groups = {}
