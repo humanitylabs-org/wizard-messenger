@@ -100,6 +100,16 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.282
+
+- Share-and-send preview answers per channel (issue 889, bug fix, no switch). `POST /api/agent-send` with
+  `preview: true` now sends nothing and answers `{state: preview, text, network, network_label, channel_id}`: the exact
+  words for the channel the send will use (`channel_id`, else the chat's "Replying on"). A Wizard chat previews the
+  plain words (the agent label rides in the signed field), a bridged chat `From <agent>`, a blank line, the words.
+  Before, the preview was refused for its missing request id, so the shell guessed a From line for any merged contact
+  that is not only on Wizard and sent it as the owner's plain text. A send without a request id is still refused
+  (`invalid`). Guards: `tests/test_agent_label.py` (`MergedShareSend`).
+
 ## 0.2.0-unified.16.281
 
 - Wizard-to-Wizard messages expire from relays after 30 days (issue 883, on for everyone, no switch). Engine patch
