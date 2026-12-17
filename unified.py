@@ -27,7 +27,7 @@ import unicodedata
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
-from engine import EngineError, peer_member
+from engine import EXPIRED_MEDIA, EngineError, peer_member
 from switches import SwitchStore
 from readiness.search import SearchStore
 import catchup
@@ -4718,11 +4718,19 @@ class UnifiedInbox:
         cache.mkdir(mode=0o700, exist_ok=True)
         key = hashlib.sha256(('marmot|%s|%s' % (group, digest)).encode()).hexdigest()
         path, meta_path = cache / key, cache / (key + '.type')
+        gone = cache / (key + '.gone')
+        if not path.exists() and gone.exists():
+            # Issue 886: the media server already said it deleted this one; never ask it again.
+            fail('media_expired', EXPIRED_MEDIA, 410)
         if not path.exists():
             started = time.time()
             tmp = cache / (key + '.part-' + secrets.token_hex(4))
             try:
-                self.engine.media_download(group, digest, str(tmp))
+                try:
+                    self.engine.media_download(group, digest, str(tmp))
+                except EngineError as error:
+                    if error.code == 'media_expired': gone.touch()
+                    raise
                 with tmp.open('rb') as f:
                     if hashlib.sha256(f.read()).hexdigest() != digest:
                         fail('upstream_unavailable', 'Could not load that media. Try again.', 503)

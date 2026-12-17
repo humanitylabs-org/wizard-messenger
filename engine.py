@@ -18,12 +18,15 @@ import subprocess
 import threading
 import time
 import agent_label
+import media_servers
 import relays as relay_list
 from relay_gap import RelayGap, away_line
 
 MDK_REV = '122bd90ffac60bb6311346e228d0f609a18521ee'
 PUBLIC = re.compile(r'(?:[0-9a-f]{64}|npub1[023456789acdefghjklmnpqrstuvwxyz]{58})\Z')
 GROUP = re.compile(r'(?:[0-9a-f]{2}){16,64}\Z')
+
+EXPIRED_MEDIA='No longer available (over 30 days old)'
 
 class EngineError(Exception):
     def __init__(self, code, message, status=409):
@@ -300,6 +303,47 @@ class MarmotEngine:
                     self._restart_daemon()
         threading.Thread(target=self._sync_quietly, name='wnd-relay-sync', daemon=True).start()
         return self.relay_settings()
+
+    def media_settings(self):
+        """Issue 886: the Blossom server Wizard-chat photos, voice notes and files are uploaded to (encrypted)."""
+        servers = media_servers.load(self.data)
+        return {'server': servers[0], 'servers': servers, 'default': media_servers.defaults()[0],
+                'customized': media_servers.customized(self.data)}
+
+    def change_media_server(self, action, url=None):
+        """Issue 886: set (after a passing check) or reset the owner's media server. New uploads go there at once."""
+        try:
+            if action == 'reset':
+                media_servers.reset(self.data)
+            elif action == 'set':
+                server = media_servers.normalize(url)
+                checked = media_servers.check(server)
+                if not checked['ok']:
+                    raise EngineError('media_server_failed', 'That server did not pass the test: ' + checked['error'], 400)
+                media_servers.save(self.data, server)
+            else:
+                raise EngineError('invalid_media_server_action', 'Use set or reset', 400)
+        except media_servers.MediaServerError as error:
+            raise EngineError(error.code, error.message, 400) from None
+        return self.media_settings()
+
+    def _set_media_endpoints(self, group, servers):
+        self._execute({'Media':{'command':{'SetEndpoints':{'group':group,'urls':list(servers),'locator_kind':'blossom-v1'}}}})
+
+    def media_server_for_existing(self):
+        """Issue 886: "Use for existing chats": every Wizard chat where this account may change it (an admin) names the
+        owner's media server in its group record, so other members' apps upload there too. The rest keep theirs."""
+        with self._writing():
+            self._require_ready()
+            servers = media_servers.load(self.data)
+            moved, kept = 0, 0
+            for dm in self.dms()['dms']:
+                if dm.get('pending_confirmation') or dm.get('unrecoverable'): continue
+                try:
+                    self._set_media_endpoints(dm['group_id'], servers); moved += 1
+                except EngineError:
+                    kept += 1
+            return {**self.media_settings(), 'moved': moved, 'kept': kept}
 
     def _sync_quietly(self):
         try: self.sync_account_relays()
@@ -744,6 +788,10 @@ class MarmotEngine:
         # Retention stays off: relay expiry is the engine's fixed transport-only window (issue 883), never local pruning.
         group=self._groups({'Create':{'name':name,'members':[key],'description':None,'retention':None,'image':None,'image_media_type':None}})
         self.relay_gap.invite_sent(group['group_id'])
+        # Issue 886: the new chat's record names the owner's media server instead of MDK's public defaults, so every
+        # member's app uploads there. Our own uploads name it on each send anyway, so a failure here changes nothing.
+        try: self._set_media_endpoints(group['group_id'], media_servers.load(self.data))
+        except EngineError: pass
         # DM creation sends an encrypted welcome. Receiving peer must accept.
         return {'dm':self._group(group,self._dm_members(group['group_id'])), 'invite_sent':True}
 
@@ -864,7 +912,7 @@ class MarmotEngine:
 
     def send_media(self, group, payload):
         """Encrypt each file with the group's MIP-04 media key, upload the ciphertext to the group's
-        Blossom endpoints (engine defaults) and publish one kind-9 message carrying every imeta tag."""
+        media server (issue 886) and publish one kind-9 message carrying every imeta tag."""
         with self._writing():
             self._require_ready()
             self._dm_members(group)
@@ -893,7 +941,10 @@ class MarmotEngine:
                 if code in self.MEDIA_PRE_PUBLISH or (code=='command_failed' and message.startswith('blob store request failed')):
                     with self._db() as db: db.execute('DELETE FROM sends WHERE request_id=? AND state=\'pending\'',(request_id,))
                     raise EngineError('media_upload_failed','The attachment could not be uploaded. Try again.',502)
-            result=self._execute({'Media':{'command':{'Upload':{'group':group,'file_paths':paths,'send':True,'message':caption,'media_type':None,'server':None}}}},
+            # Issue 886: always the owner's media server (default AI Wizards, 30-day lifetime), never the chat's
+            # public defaults: an explicit server overrides the group's list for this upload.
+            server=media_servers.load(self.data)[0]
+            result=self._execute({'Media':{'command':{'Upload':{'group':group,'file_paths':paths,'send':True,'message':caption,'media_type':None,'server':server}}}},
                                  timeout=300,failure=release)
             sent=result.get('sent') or {}
             if not sent.get('message_ids'):
@@ -914,6 +965,8 @@ class MarmotEngine:
                 raise EngineError('not_found','No media on that message',404)
             def missing(code, message):
                 if code=='media_attachment_not_found': raise EngineError('not_found','No media on that message',404)
+                # Issue 886: the media server deleted it (AI Wizards keeps blobs 30 days): say so, never retry forever.
+                if re.search(r'returned HTTP (404|410)\b',message): raise EngineError('media_expired',EXPIRED_MEDIA,410)
                 raise EngineError('upstream_unavailable','Could not load that media. Try again.',503)
             result=self._execute({'Media':{'command':{'Download':{'group':group,'file_hash':sha256,'output':str(output)}}}},timeout=300,failure=missing)
             return {'size':result.get('size_bytes'),'mime':(result.get('media') or {}).get('media_type')}

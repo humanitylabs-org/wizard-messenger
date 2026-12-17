@@ -100,6 +100,18 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.284
+
+- Wizard-chat media goes to the AI Wizards media server (issue 886, feature, no switch: privacy default). Photos,
+  voice notes and files in Wizard-to-Wizard chats are uploaded (already encrypted) to `https://blossom.aiwizards.com`
+  (`MESSENGER_MEDIA_SERVERS` for test rigs), which deletes blobs after 30 days, instead of MDK's three public
+  defaults: every `Media.Upload` names the server, and a chat this Wizard starts names it in its group record
+  (`Media.SetEndpoints`) so the other member's app uploads there too. Settings › Wizard chats › Media server shows
+  the server, tests the owner's own Blossom server (an encrypted-style upload from a throwaway key, read back,
+  deleted), uses it only once it passed, resets to AI Wizards, and "Use for existing chats" names it in every chat
+  this account may change. A blob the server deleted shows "No longer available (over 30 days old)" (HTTP 410,
+  remembered in the media cache). `media_servers.py`, docs/wizard-chat-media.md. Guards: `tests/test_media_servers.py`.
+
 ## 0.2.0-unified.16.283
 
 - Share-and-send preview answers per channel (issue 889, bug fix, no switch). `POST /api/agent-send` with

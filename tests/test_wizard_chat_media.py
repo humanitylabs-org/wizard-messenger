@@ -71,10 +71,12 @@ class EngineSendMedia(unittest.TestCase):
 
     def test_one_upload_command_with_send_and_default_server(self):
         self.rpc(self.ok())
-        out = self.engine.send_media(GROUP, {'paths': [str(self.file)], 'text': 'look', 'request_id': 'r' * 20})
+        with patch.dict('os.environ', {'MESSENGER_MEDIA_SERVERS': ''}):
+            out = self.engine.send_media(GROUP, {'paths': [str(self.file)], 'text': 'look', 'request_id': 'r' * 20})
         (request, timeout), = self.calls
         upload = request['Execute']['cli']['command']['Media']['command']['Upload']
-        self.assertEqual(upload, {'group': GROUP, 'file_paths': [str(self.file)], 'send': True, 'message': 'look', 'media_type': None, 'server': None})
+        # Issue 886: the AI Wizards media server, never the chat's public defaults (server: None).
+        self.assertEqual(upload, {'group': GROUP, 'file_paths': [str(self.file)], 'send': True, 'message': 'look', 'media_type': None, 'server': 'https://blossom.aiwizards.com'})
         self.assertGreaterEqual(timeout, 300)
         self.assertEqual(out['message_ids'], [MID])
         self.assertEqual(out['attachments'][0]['filename'], 'photo.png')
@@ -194,6 +196,18 @@ class InboxWizardMedia(unittest.TestCase):
         # Declared image/png but the bytes are HTML: served as a download, never inline.
         blob = self.inbox.media('messenger:' + 'e' * 64, 'full')
         self.assertEqual((blob.mime, blob.inline), ('application/octet-stream', False))
+
+    def test_media_the_server_deleted_says_so_and_is_never_asked_for_again(self):
+        """Issue 886: the media server keeps blobs 30 days; afterwards a 410 with the plain sentence, cached."""
+        from engine import EXPIRED_MEDIA, EngineError as E
+        self.inbox.store_marmot(MID, self.peer, 'peer', False, '', int(time.time() * 1000),
+                                [{'sha256': hashlib.sha256(PNG).hexdigest(), 'mime': 'image/png', 'filename': 'p.png'}])
+        self.engine.media_download.side_effect = E('media_expired', EXPIRED_MEDIA, 410)
+        for _ in range(2):
+            with self.assertRaises(E) as err:
+                self.inbox.media('messenger:' + MID, 'thumb')
+            self.assertEqual((err.exception.code, err.exception.status, str(err.exception)), ('media_expired', 410, EXPIRED_MEDIA))
+        self.assertEqual(self.engine.media_download.call_count, 1)
 
     def test_download_hash_mismatch_is_refused(self):
         self.inbox.store_marmot(MID, self.peer, 'peer', False, '', int(time.time() * 1000),
