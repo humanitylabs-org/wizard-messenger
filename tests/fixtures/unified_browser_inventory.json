@@ -89,8 +89,7 @@
         "WizardOSNative",
         "WosContextMenu",
         "BarcodeDetector",
-        "jsQR",
-        "qrcode"
+        "jsQR"
       ]
     },
     "document": {
