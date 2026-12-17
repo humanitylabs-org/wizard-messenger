@@ -633,7 +633,7 @@ def photo_as_jpeg(source, target):
 
 
 
-# Issue 769 (switch file-previews): a PDF's first page as a small JPEG for its file bubble, drawn on the box by poppler's
+# Issue 769: a PDF's first page as a small JPEG for its file bubble, drawn on the box by poppler's
 # pdftoppm. Bounded: PDFs up to PDF_PREVIEW_MAX, one page, PDF_PREVIEW_SECONDS at most.
 PDF_PREVIEW_SIDE = 480
 PDF_PREVIEW_MAX = 40 * 1024 * 1024
@@ -4839,7 +4839,7 @@ class UnifiedInbox:
             fail('not_found', 'No media on that message', 404)
         thumb = kind == 'thumb'
         mime = media.get('mime') or 'application/octet-stream'
-        if thumb and not media.get('thumb') and is_pdf(message.get('msgtype'), media) and self.switch_on('file-previews'):
+        if thumb and not media.get('thumb') and is_pdf(message.get('msgtype'), media):
             return self.pdf_preview(media)
         if thumb and not (media.get('thumb') or is_picture(message.get('msgtype'), media)):
             fail('not_found', 'No preview for that message', 404)

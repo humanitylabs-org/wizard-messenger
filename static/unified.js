@@ -1125,11 +1125,11 @@
     const stamp = Math.max(Number(now) || 0, ...rows.map(p => Number(p.last?.timestamp) || 0));
     return {rows, natives: own, count: ids.size + own.length, stamp};
   }
-  // Issue 769 (switch file-previews): a sent file's bubble shows a small picture of what it is. The box draws a PDF's
+  // Issue 769: a sent file's bubble shows a small picture of what it is. The box draws a PDF's
   // first page; an image sent as a file has its own thumbnail. A file still sending has no address yet.
-  function filePreview(m, on) {
+  function filePreview(m) {
     const media = m?.media || {}, mime = String(media.mime || '').toLowerCase();
-    if (!on || m?.msgtype !== 'm.file' || m.pending || m.failed || m.deleted) return false;
+    if (m?.msgtype !== 'm.file' || m.pending || m.failed || m.deleted) return false;
     return !!media.thumb || mime.startsWith('image/') || mime === 'application/pdf' || /\.pdf$/i.test(media.filename || '');
   }
   const markAllWords = n => n === 1 ? '1 chat marked read' : n + ' chats marked read';
@@ -4096,7 +4096,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = peerRead(p, m), delivered = !read && switchState.on['delivered-ticks'] === true && peerDelivered(p, m);
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.msgtype === 'm.file' && switchState.on['file-previews'] === true]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -5585,7 +5585,7 @@
     a.firstChild.nextSibling.append(node('span', 'u-file-name', name), node('span', 'u-file-size', fmtSize(m.media?.size)));
     if (!m.pending && !m.failed) { a.href = mediaURL(m.id); a.download = m.media?.filename || 'file'; a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openFile(m); }); }
     a.querySelector('.u-file-size').setAttribute('aria-live', 'polite');
-    if (filePreview(m, switchState.on['file-previews'] === true)) {
+    if (filePreview(m)) {
       // No preview to be had (an old box, a PDF it can't draw): the paperclip card stays as it was.
       const img = node('img', 'u-file-preview' + (String(m.media?.mime || '').startsWith('image/') ? '' : ' page')); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
       img.addEventListener('error', () => { img.remove(); a.classList.remove('previewed'); }, {once: true});
@@ -8105,7 +8105,6 @@
   const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList', ML_TIDY_KEY = 'messenger.messagesPhoneList';
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
-  switchState.paints['file-previews'] = () => paintThread();
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
