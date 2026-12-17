@@ -71,6 +71,8 @@ class FakeWnd(engine.MarmotEngine):
                 return ok({'message_ids': ['x'], 'published': True})
             if 'Timeline' in sub:
                 return ok({'account_id': ME['account_id'], 'messages': list(self.timeline)})
+        if name == 'Media':  # issue 886: a new chat names the media server (SetEndpoints)
+            return ok({})
         raise AssertionError(name)
 
     def receive(self, text, at):
