@@ -35,6 +35,7 @@ import history_cursor
 from relay_gap import RelayGap
 from safety_numbers import SafetyError, SafetyNumbers
 from chat_profile import ChatProfiles
+from agent_disclosure import AgentDisclosure
 import tinfoil_link
 import spam_block
 import group_invite
@@ -2656,6 +2657,7 @@ class UnifiedInbox:
         self.typing = {}
         self.rooms = {}
         self.uploads = {}
+        self.disclosure_revs = {}  # issue 895: per Wizard chat, the declaration revision the mirror last saw
         self.backfilled = set()
         self.tq = queue.Queue()
         self.tq_seen = set()
@@ -3624,6 +3626,21 @@ class UnifiedInbox:
                 except EngineError:
                     pass
             self.import_marmot(identity, 50, live=True)
+            # Issue 895: a new declaration of which AI reads either side touches the chat, so an open view refreshes.
+            disclosure = getattr(self.engine, 'disclosure', None)
+            if isinstance(disclosure, AgentDisclosure):
+                rev = disclosure.rev(dm['group_id'])
+                if self.disclosure_revs.setdefault(dm['group_id'], rev) != rev:
+                    self.disclosure_revs[dm['group_id']] = rev
+                    self.store.touch_identity(identity['id'])
+
+    def tinfoil_chat(self, group):
+        """Issue 895: Messenger's own Tinfoil feature reads this Wizard chat: its Catch me up grant ({'until'}) or None.
+        (Translation runs on the box's own model, never Tinfoil, so auto-translate does not count.)"""
+        with self.store.db() as db:
+            row = db.execute("SELECT person_id FROM identity WHERE network='messenger' AND address=?", (group,)).fetchone()
+        grant = self.catchup._grant(row[0]) if row else None
+        return {'until': grant['until']} if grant else None
 
     # ---------- Safety numbers (issue 887) ----------
     def _safety_chats(self, person_id):
@@ -3775,6 +3792,14 @@ class UnifiedInbox:
         if isinstance(profiles, ChatProfiles):
             notices += [dict(n, timestamp=n['created_at'] * 1000) for i in person['identities']
                         if i['network'] == 'messenger' for n in profiles.notices(i['address'])]
+        # Issue 895: which kind of AI reads each side of a Wizard chat, and a line whenever the other side's changes.
+        disclosure = getattr(self.engine, 'disclosure', None)
+        if isinstance(disclosure, AgentDisclosure):
+            for i in person['identities']:
+                if i['network'] != 'messenger':
+                    continue
+                notices += [dict(n, timestamp=n['created_at'] * 1000) for n in disclosure.notices(i['address'], lambda member: person['display_name'])]
+                person['agent_read'] = self.engine.agent_read_view(i['address'])
         # Issue 887: "<name>'s safety number changed. Verify again" in a verified Wizard chat whose keys changed.
         notices += [dict(n, timestamp=n['created_at'] * 1000) for i in person['identities'] if i['network'] == 'messenger'
                     for n in self.safety.notices(i['address'])]

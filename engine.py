@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import agent_label
+import agent_disclosure
 import media_servers
 import chat_profile
 import relays as relay_list
@@ -161,6 +162,10 @@ class MarmotEngine:
         # Issue 885: names travel inside Wizard chats (switch private-profiles), not in a public profile.
         self.profiles = chat_profile.ChatProfiles(self.data / 'chat-profiles.json')
         self.switches = SwitchStore(self.data / 'switches.json')
+        # Issue 895: which kind of AI reads each side of a Wizard chat. agent_read(group) -> this box's declaration
+        # for that chat, set by the view server (it holds the agent levels and Catch me up grants); None = not yet.
+        self.disclosure = agent_disclosure.AgentDisclosure(self.data / 'agent-disclosure.json')
+        self.agent_read = None
         self.env = os.environ.copy()
         self.env.update(WN_HOME=str(self.home), WN_SOCKET=str(self.socket), WN_SECRET_STORE='keychain', WN_KEYCHAIN_SERVICE=self.service, XDG_DATA_HOME=str(self.data), XDG_RUNTIME_DIR=str(self.runtime), GNOME_KEYRING_CONTROL=str(self.runtime / 'keyring'), RUST_LOG='off')
         # Never inherit a development file-store switch or inject one.
@@ -274,6 +279,8 @@ class MarmotEngine:
             try: self.sync_account_relays()
             except Exception: pass
             try: self.sync_private_profiles()
+            except Exception: pass
+            try: self.sync_agent_disclosure()
             except Exception: pass
 
     def publish_pending_keys(self, now=None):
@@ -806,6 +813,30 @@ class MarmotEngine:
                 sent = True
             return sent
 
+    def sync_agent_disclosure(self):
+        """Issue 895, run by the guard thread: tell every Wizard chat which kind of AI reads this side of it, when the
+        chat is new here, when that changes, and once a day as a refresh. Encrypted inside the chat only."""
+        if not callable(self.agent_read) or self.status()['state'] != 'ready': return False
+        sent = False
+        for dm in self.dms()['dms']:
+            group = dm['group_id']
+            if dm.get('unrecoverable'): continue
+            current = self.agent_read(group)
+            if not current or not self.disclosure.needs_send(group, current): continue
+            with self._writing():
+                self._execute({'Messages':{'command':{'Send':{'group_flag':group,'reply_to':None,'args':[agent_disclosure.message_text(current)]}}}})
+            self.disclosure.sent(group, current)
+            sent = True
+        return sent
+
+    def agent_read_view(self, group):
+        """Issue 895: what a Wizard chat shows. theirs: each other member's declaration (ended grants read as none);
+        strictest: the class the header shows; yours: what this box tells the chat."""
+        theirs = self.disclosure.theirs(group, self._own_ids())
+        yours = self.agent_read(group) if callable(self.agent_read) else self.disclosure.last_sent(group)
+        return {'theirs': [dict(found, member=member) for member, found in theirs.items()],
+                'strictest': agent_disclosure.strictest(theirs.values()) if theirs else None,
+                'yours': yours or agent_disclosure.state()}
     def group_roster(self, group):
         """Issue 887: every member of a Wizard chat (any size), read fresh, with its current leaf signature key and
         public name, plus this account's own public key. Public fields only."""
@@ -966,6 +997,12 @@ class MarmotEngine:
             shown=[]
             for m in result['messages']:
                 if m.get('kind',9)!=9 or m.get('group_system'): continue
+                declared=None if m.get('deleted') else agent_disclosure.read(m.get('plaintext'))
+                if declared is not None:
+                    # Issue 895: a declaration of which AI reads that side is never a bubble; the newest is kept.
+                    if m.get('from') and m.get('direction')!='sent' and m['from'] not in self._own_ids():
+                        self.disclosure.learn(group, m['from'], declared, m.get('timeline_at') or m.get('received_at') or 0)
+                    continue
                 profile=None if m.get('deleted') else chat_profile.read(m.get('plaintext'))
                 if profile is None: shown.append(m); continue
                 # Issue 885: a profile message is never a bubble; its name is kept for the member who signed it.
@@ -978,7 +1015,8 @@ class MarmotEngine:
             if any(r['direction']=='received' for r in rows): self.relay_gap.answered(group)
             self.relay_gap.alive()
             # Issue 883: one plain line where this Wizard was away longer than the relays keep messages.
-            return {'messages':rows,'next_cursor':cursor,'notices':self.relay_gap.notices(rows)+self.profiles.notices(group)}
+            agent_lines=self.disclosure.notices(group, lambda member: names.get(member) or self.profiles.name(group, [member]))
+            return {'messages':rows,'next_cursor':cursor,'notices':self.relay_gap.notices(rows)+self.profiles.notices(group)+agent_lines}
 
     def _message_target(self, group, payload):
         message_id=payload.get('message_id')

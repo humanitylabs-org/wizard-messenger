@@ -100,6 +100,22 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.287
+
+- Wizard-to-Wizard chats show which kind of AI reads each side (issue 895, no switch: transparency). A line under the
+  chat header says "Their agent: No agent" / "Private · Tinfoil" / "Cloud agent · ChatGPT, until 4:09 PM" and "Your
+  agent: ..." (what the other side sees); a tap opens the contact sheet, which repeats it with "Reported by their
+  Wizard" and one sentence on what it means. When the other side's class changes the thread gets one line ("Bob's agent
+  now reads this chat via ChatGPT" / "... stopped reading this chat" / "... is now private (Tinfoil)"). Each box sends
+  its own class into each Wizard chat as an ordinary encrypted chat message (the issue-885 carrier: a plain first line
+  `Wizard agent: <words>` plus a hidden field), when a chat is first seen, when the class changes and once a day
+  (engine guard tick, every 15 s); nothing goes into a public profile or a relay-visible tag. Messenger hides these
+  messages and keeps the newest per chat and member (`agent-disclosure.json`); an ended grant reads as no agent. How a
+  box works out its class: docs/agent-disclosure.md (`agent_disclosure.py`). The gateway may declare each agent's
+  provider in `X-Wizard-Agent-Provider` on /mcp (trusted only with its grant key); without it a reading agent shows as
+  plain "Cloud agent". Proof: tests/test_agent_disclosure.py, tests/test_agent_read.cjs, tests/agent_read_stage.py +
+  tests/agent_read_browser.cjs (phone, wide and narrow desktop).
+
 ## 0.2.0-unified.16.286
 
 - Wizard-chat media goes to the AI Wizards media server (issue 886, feature, no switch: privacy default). Photos,

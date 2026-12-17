@@ -105,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
             # beside an owner cookie, so the gateway's credential can never ride along an owner action.
             if urlsplit(self.path).path != '/mcp':
                 raise EngineError('unauthorized', 'A Messenger API capability is required', 401)
-            row = self.service.wizard_agents.caller(self.headers.get('X-Wizard-Agent'), self.headers.get('X-Wizard-Agent-Label'))
+            row = self.service.wizard_agents.caller(self.headers.get('X-Wizard-Agent'), self.headers.get('X-Wizard-Agent-Label'), self.headers.get('X-Wizard-Agent-Provider'))
             if row is None:
                 return ('agent', {'id': 'wizard-gateway', 'name': 'Wizard gateway', 'level': 'no_access', 'kind': 'gateway'})
             return ('agent', {'id': 'wizard-' + row['id'], 'name': row['label'], 'level': row['level'], 'kind': 'wizard'})
