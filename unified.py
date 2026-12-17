@@ -452,7 +452,7 @@ def file_limit(state, msgtype, network):
     return min(best or NETWORK_FILE_MAX.get(network, UPLOAD_MAX), BIG_UPLOAD_MAX)
 
 
-# Issue 855 (switch gifs-everywhere): a GIF or sticker picked from the owner's Telegram goes to any chat. Outside
+# Issue 855: a GIF or sticker picked from the owner's Telegram goes to any chat. Outside
 # Telegram it is sent as the file itself, in the form the chat's bridge says it takes (com.beeper.room_features `file`,
 # keyed like bridgev2's GetCapMsgType: fi.mau.gif, m.video, m.sticker, m.image). In a Wizard chat it is an attachment
 # named gif.* / sticker.*, which both Wizards read as a GIF / sticker (the way voice-message.* marks a voice note).
@@ -3949,9 +3949,8 @@ class UnifiedInbox:
             if any(u['kind'] != 'image' or u['mime'] not in ('image/jpeg', 'image/png', 'image/webp') for u in gallery):
                 fail('invalid_album', 'Albums contain still photos only')
         if payload.get('pick') is not None:
-            elsewhere = identity['network'] != 'telegram' and self.switch_on('gifs-everywhere')  # issue 855
-            if (identity['network'] != 'telegram' and not elsewhere) or upload_ids is not None or payload.get('upload_id') or payload.get('text'):
-                fail('pick_unsupported', 'Stickers and GIFs from Telegram can be sent in Telegram chats', 409)
+            if upload_ids is not None or payload.get('upload_id') or payload.get('text'):
+                fail('pick_unsupported', 'A GIF or sticker cannot be sent together with text or another file', 409)
             if identity['network'] not in MATRIX_NETWORKS:
                 return self.send_marmot_pick(identity, payload.get('pick'), client_id)
             return self.send_pick(identity, payload.get('pick'), client_id, self.reply_target(identity, payload.get('reply_to')))
@@ -4670,7 +4669,7 @@ class UnifiedInbox:
             return self.picker_route(suffix, q)
         except EngineError as error:
             # Issue 855: GIFs and stickers come from the owner's Telegram; without it the tabs say how to get them.
-            if (error.code == 'telegram_not_configured' or 'M_FORBIDDEN' in error.message) and self.switch_on('gifs-everywhere'):
+            if error.code == 'telegram_not_configured' or 'M_FORBIDDEN' in error.message:
                 fail('telegram_needed', 'GIFs and stickers come from your Telegram account. Connect Telegram to use them in every chat.', 409)
             raise
 
