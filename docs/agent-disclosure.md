@@ -8,7 +8,7 @@ it changes. Declared, not enforced: nothing is blocked and nobody is asked to co
 | Class | Header words | When |
 |---|---|---|
 | `none` | No agent | No agent may read Messenger, and no Tinfoil feature reads this chat |
-| `private` | Private · Tinfoil | Every agent that may read Messenger runs on Tinfoil, or (no such agent) Catch me up or auto-translate reads this chat |
+| `private` | Private · Tinfoil | Every agent that may read Messenger runs on Tinfoil, or (no such agent) Catch me up reads this chat |
 | `cloud` | Cloud agent · <provider> | Any other agent may read Messenger. Without a known provider: plain "Cloud agent" (fail honest) |
 
 Only these words, never a model name. An expiry (the app key's Agent access with minutes) adds ", until <time>".
@@ -20,11 +20,14 @@ Only these words, never a model name. An expiry (the app key's Agent access with
   and the Wizard app key (`permissions.AgentAccess`, with its optional `until`).
 - **Provider**: the Agent Service gateway may name the agent's AI provider (its `model.provider`, e.g. `anthropic`,
   `openai`, `tinfoil`) in `X-Wizard-Agent-Provider` on its /mcp calls. Messenger keeps it on that agent's row, and only
-  from a call that carries the gateway's grant key. Agent keys and the app key never name one. Messenger cannot read
-  the Connection Router's registry, so when any reading agent has no declared provider the class is `cloud` with no
-  name.
-- **Messenger's own Tinfoil features for that chat**: a standing Catch me up grant for the chat, or auto-translate on
-  for it. Drafts are written by agents, so they count under the agents above.
+  from a call that carries the gateway's grant key (wizard-agent-service sends it with its grant headers: the main
+  agent's current Hermes provider from `/api/model/options`, mapped to `claude` / `chatgpt` / `tinfoil`; any other
+  agent's own `model.provider`). Agent keys and the app key never name one, so when any reading agent has no declared
+  provider the class is `cloud` with no name. An agent seen before this header existed keeps no provider until its next
+  call.
+- **Messenger's own Tinfoil feature for that chat**: a Catch me up grant for the chat (Catch me up runs on Tinfoil through
+  the attested app link). Translation runs on the box's own model, so it does not count. Drafts are written by agents,
+  so they count under the agents above.
 
 ## How it travels
 

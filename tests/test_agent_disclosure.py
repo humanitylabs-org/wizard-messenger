@@ -47,6 +47,30 @@ class Format(unittest.TestCase):
             self.assertEqual(agents.list()[0]['provider'], 'anthropic')
 
 
+class OwnSide(unittest.TestCase):
+    """web.ViewServer.agent_read: every agent above No access, else a Catch me up grant for that chat."""
+    def box(self, levels=(), app_mode='no_access', until=None, catchup=False):
+        from types import SimpleNamespace
+        import web
+        tmp = tempfile.mkdtemp()
+        agents = WizardAgents(tmp)
+        for ident, level, provider in levels:
+            agents.caller(ident, None, provider)
+            agents.set_level(ident, level)
+        fake = SimpleNamespace(wizard_agents=agents, agent_keys=SimpleNamespace(list=lambda: []),
+                               agent_access=SimpleNamespace(effective_mode=lambda: app_mode, until=until),
+                               unified=SimpleNamespace(tinfoil_chat=lambda group: catchup))
+        return web.ViewServer.agent_read(fake, GROUP)
+
+    def test_classes(self):
+        self.assertEqual(self.box(), ad.state())
+        self.assertEqual(self.box(catchup=True), ad.state('private', 'Tinfoil'))
+        self.assertEqual(self.box([('hermes', 'read_only', 'claude')], catchup=True), ad.state('cloud', 'Claude'))
+        self.assertEqual(self.box([('hermes', 'read_only', 'tinfoil')]), ad.state('private', 'Tinfoil'))
+        self.assertEqual(self.box([('hermes', 'draft_only', None)]), ad.state('cloud'))
+        self.assertEqual(self.box(app_mode='read_only', until=2000000000), ad.state('cloud', '', 2000000000))
+
+
 class Chat(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

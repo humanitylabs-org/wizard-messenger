@@ -368,7 +368,7 @@ class ViewServer(MessengerServer):
     def agent_read(self, group):
         """Issue 895: this box's declaration for one Wizard chat (docs/agent-disclosure.md): every agent the owner
         let read Messenger (Wizard agents with the provider their gateway declared, agent keys, the app key and its
-        expiry), else Messenger's own Tinfoil features for that chat (a Catch me up grant, auto-translate)."""
+        expiry), else Messenger's own Tinfoil feature for that chat (a Catch me up grant)."""
         import agent_disclosure
         agents = [{'level': r['level'], 'provider': r.get('provider')} for r in self.wizard_agents.list()]
         agents += [{'level': r['level']} for r in self.agent_keys.list()]

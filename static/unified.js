@@ -7851,7 +7851,11 @@
     sheet.append(list, form); paint();
     loadLabelCatalog(true).then(() => { if (s.overlay === 'Manage labels') paint(); });
   }
+  const agentAsked = {};
   async function refreshAgentRead(id) {
+    // A touch can also be a read mark or typing: ask at most every 20 s per chat (the mirror's pass is 30 s).
+    if (Date.now() - (agentAsked[id] || 0) < 20000) return;
+    agentAsked[id] = Date.now();
     try {
       const r = await call('people/' + id + '?limit=1' + deviceQuery()), t = store.threads[id];
       if (!t || !r.person?.agent_read) return;

@@ -111,7 +111,7 @@ def own_state(agents, tinfoil_chat=False):
     as {level, provider?, until?} (Wizard agents with the provider the gateway declared for them, agent keys, the app
     key). Any agent above No access reads the chats: private only when every such agent is known to run on Tinfoil,
     else cloud, named only when they all declared the same provider (fail honest: plain "Cloud agent"). With no such
-    agent, Messenger's own Tinfoil features for that chat (Catch me up, auto-translate) make it private."""
+    agent, a Catch me up grant for that chat (Messenger's own Tinfoil feature) makes it private."""
     active = [a for a in agents if isinstance(a, dict) and a.get('level') not in (None, 'no_access')]
     if active:
         labels = {provider_label(a.get('provider')) for a in active}
