@@ -353,6 +353,9 @@ class ViewServer(MessengerServer):
             # Issue 566: Draft a reply's box wake (app_wake.py) reads the owner's current agent levels at every wake.
             self.unified.wake_levels = self.wake_levels
             self.unified.start()
+        # Issue 895: the engine tells each Wizard chat which kind of AI reads this side (agent_disclosure.py).
+        if hasattr(engine, 'disclosure'):
+            engine.agent_read = self.agent_read
 
     def wake_levels(self):
         """Agent id (as the MCP caller sees it) -> the level the owner picked for it now."""
@@ -361,6 +364,21 @@ class ViewServer(MessengerServer):
         # Issue 706: the Wizard app key is the box's own agent calling through the gateway without a per-agent header.
         levels['app-key'] = self.agent_access.effective_mode()
         return levels
+
+    def agent_read(self, group):
+        """Issue 895: this box's declaration for one Wizard chat (docs/agent-disclosure.md): every agent the owner
+        let read Messenger (Wizard agents with the provider their gateway declared, agent keys, the app key and its
+        expiry), else Messenger's own Tinfoil features for that chat (a Catch me up grant, auto-translate)."""
+        import agent_disclosure
+        agents = [{'level': r['level'], 'provider': r.get('provider')} for r in self.wizard_agents.list()]
+        agents += [{'level': r['level']} for r in self.agent_keys.list()]
+        agents.append({'level': self.agent_access.effective_mode(), 'until': self.agent_access.until})
+        tinfoil = False
+        inbox = getattr(self, 'unified', None)
+        if inbox is not None and hasattr(inbox, 'tinfoil_chat'):
+            try: tinfoil = inbox.tinfoil_chat(group)
+            except Exception: tinfoil = False
+        return agent_disclosure.own_state(agents, tinfoil)
 
     def server_close(self):
         if getattr(self, 'push', None):

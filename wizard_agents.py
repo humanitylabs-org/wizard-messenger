@@ -34,6 +34,8 @@ MAIN = 'hermes'
 AGENT_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
 KEY_RE = re.compile(r'[A-Za-z0-9_-]{32,256}')
 MAX_AGENTS = 32
+# Issue 895: the AI provider the gateway declares for an agent (X-Wizard-Agent-Provider, the agent's model provider).
+PROVIDER_ID = re.compile(r'[a-z][a-z0-9_-]{0,31}')
 
 
 class WizardAgentError(ValueError):
@@ -192,6 +194,8 @@ class WizardAgents:
                     if AGENT_ID.fullmatch(ident) and isinstance(row, dict) and row.get('level') in LEVELS:
                         self.agents[ident] = {'id': ident, 'label': clean_label(row.get('label'), ident), 'level': row['level'],
                                               'last_used': row.get('last_used') if isinstance(row.get('last_used'), int) else None}
+                        if isinstance(row.get('provider'), str) and PROVIDER_ID.fullmatch(row['provider']):
+                            self.agents[ident]['provider'] = row['provider']
             except (OSError, ValueError, TypeError, AttributeError):
                 self.agents = {}  # Corrupt store fails closed: every agent is No access until the owner picks again.
 
@@ -206,11 +210,14 @@ class WizardAgents:
             f.flush(); os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
-    def caller(self, agent_id, label=None):
-        """The row a gateway call speaks for. Unknown agents are remembered at No access so the owner sees them."""
+    def caller(self, agent_id, label=None, provider=None):
+        """The row a gateway call speaks for. Unknown agents are remembered at No access so the owner sees them.
+        `provider`: the AI provider the gateway declares for that agent (issue 895), kept for the Wizard-chat notice."""
         ident = (agent_id or '').strip()
         if not AGENT_ID.fullmatch(ident):
             return None
+        provider = (provider or '').strip().lower()
+        provider = provider if PROVIDER_ID.fullmatch(provider) else None
         with self.lock:
             row = self.agents.get(ident)
             fresh = clean_label(label, 'Your Wizard agent' if ident == MAIN else ident)
@@ -219,9 +226,13 @@ class WizardAgents:
                 if len(self.agents) >= MAX_AGENTS:
                     return {'id': ident, 'label': fresh, 'level': 'no_access', 'last_used': now}
                 row = self.agents[ident] = {'id': ident, 'label': fresh, 'level': 'no_access', 'last_used': now}
+                if provider:
+                    row['provider'] = provider
                 self._save()
             else:
                 changed = (label and row['label'] != fresh) or not row.get('last_used') or now - row['last_used'] > 60000
+                if provider and row.get('provider') != provider:
+                    row['provider'], changed = provider, True
                 if label:
                     row['label'] = fresh
                 row['last_used'] = now

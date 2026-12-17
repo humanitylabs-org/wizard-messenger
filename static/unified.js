@@ -1190,7 +1190,29 @@
     if (fresh === current) return 'That is your current passphrase. Choose a new one.';
     return '';
   }
-  if (typeof module !== 'undefined') module.exports = {passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 895: which kind of AI reads each side of a Wizard chat (agent_disclosure.py). Only these words, never a model.
+  const agentUntil = (until, now = Date.now()) => {
+    if (!until) return '';
+    const d = new Date(until * 1000), sameDay = new Date(now).toDateString() === d.toDateString();
+    const time = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    return ', until ' + (sameDay ? time : d.toLocaleDateString([], {weekday: 'short'}) + ' ' + time);
+  };
+  const agentWords = (st, now) => {
+    if (!st || st.class === 'none' || !st.class) return 'No agent';
+    if (st.class === 'private') return 'Private · ' + (st.provider || 'Tinfoil') + agentUntil(st.until, now);
+    return (st.provider ? 'Cloud agent · ' + st.provider : 'Cloud agent') + agentUntil(st.until, now);
+  };
+  // The header line: the strictest class the other side(s) declared, naming who in a group; null before any arrived.
+  const agentTheirs = (ar, names = {}, now) => {
+    if (!ar?.strictest) return null;
+    const many = (ar.theirs || []).length > 1, who = many ? (ar.theirs || []).filter(t => t.class === ar.strictest.class).map(t => names[t.member] || '').filter(Boolean) : [];
+    if (many && ar.strictest.class !== 'none') return (ar.strictest.class === 'cloud' ? 'Cloud agent reads this chat' : 'Private agent reads this chat') + (who.length ? ' (' + who.join(', ') + ')' : '');
+    return 'Their agent: ' + agentWords(ar.strictest, now);
+  };
+  const agentMeaning = st => !st || st.class === 'none' ? 'No AI reads their side of this chat.'
+    : st.class === 'private' ? 'An AI reads their side of this chat inside Tinfoil, where its operator cannot see your words.'
+    : 'An AI on a cloud service (' + (st.provider || 'provider not named') + ') may read your words in this chat on their side.';
+  if (typeof module !== 'undefined') module.exports = {agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2195,6 +2217,8 @@
     for (const [pid, rows] of Object.entries(r.messages || {})) mergeMessages(pid, rows);
     if (r.messages) prefetchLive(r.messages);
     if (s.person && store.threads[s.person]) { paintHead(); paintThread(); }
+    // Issue 895: the open Wizard chat was touched with no new message (the other side's agent changed): ask again.
+    if (s.person && store.threads[s.person]?.person?.agent_read && (r.people || []).some(p => p.id === s.person) && !(r.messages || {})[s.person]) refreshAgentRead(s.person);
     // Issue 773: the open chat's account was signed in again (the box sends its chats in the feed): its box comes back.
     if (s.person && cantPost(store.threads[s.person]?.person) && (r.people || []).some(p => p.id === s.person)) freshComposer(s.person);
     if ((!s.person || split.on) && s.tab !== 'messenger') drawList();
@@ -3892,9 +3916,22 @@
     const group = (p.identities || []).some(i => i.kind === 'group');
     return reviewedOf(p) ? 'Auto-translate · ' + langName : (group ? 'Group · ' : '') + networksOf(p).map(netLabel).join(' · ');
   }
+  const memberNames = p => Object.fromEntries((p.members || []).map(m => [m.id, m.name || m.display_name || '']));
+  // Issue 895: a Wizard chat's agents, full width under the header (the phone header has no room for it): theirs, then
+  // your own side, so you see what the other person sees. A tap opens the contact sheet, which explains it.
+  function paintAgentStrip(p) {
+    const head = view.root?.querySelector('.u-thread-head'); if (!head) return;
+    let strip = view.root.querySelector('.u-agent-strip');
+    if (!p?.agent_read) { strip?.remove(); return; }
+    if (!strip) { strip = button('', () => editPerson(store.threads[view.id]?.person || p), 'u-agent-strip'); head.after(strip); }
+    const theirs = agentTheirs(p.agent_read, memberNames(p));
+    strip.replaceChildren(...(theirs ? [node('span', 'u-agent-theirs', theirs)] : []), node('span', 'u-agent-yours', 'Your agent: ' + agentWords(p.agent_read.yours)));
+    strip.classList.toggle('cloud', p.agent_read.strictest?.class === 'cloud');
+  }
   function paintHead() {
     const t = store.threads[s.person]; if (!t || !view.sub) return;
     view.sub.textContent = subtitle(t.person); view.sub.classList.toggle('typing', (store.typing[s.person] || []).length > 0);
+    paintAgentStrip(t.person);
   }
   // Issue 445 (switch calls): the box starts the call (its own LiveKit and Element Call, call_door.py) and the
   // call opens in a window of its own, which may use the camera. When the owner's Cloudflare door is up the join
@@ -3988,6 +4025,7 @@
       if (!p.native) { const cb = iconButton('video', 'Call', () => startCall(store.threads[id]?.person || p, id), 'u-call-btn'); cb.hidden = !callsOn(); head?.insertBefore(cb, cu); }
     }
     view.sub = root.querySelector('.u-who-text span') || node('span'); if (!view.sub.parentNode) root.querySelector('.u-who-text').append(view.sub);
+    view.root = root; paintAgentStrip(p);
     const t = store.threads[id];
     const scroll = node('div', 'u-timeline'); scroll.setAttribute('role', 'log'); scroll.tabIndex = 0;
     scroll.oncontextmenu = e => { if (!view.selection?.active && e.target.closest('.u-message') && !e.target.closest('.u-textsel') && !e.target.closest('.u-text')) e.preventDefault(); }; // issue 591: a hold on words selects them
@@ -7813,6 +7851,28 @@
     sheet.append(list, form); paint();
     loadLabelCatalog(true).then(() => { if (s.overlay === 'Manage labels') paint(); });
   }
+  async function refreshAgentRead(id) {
+    try {
+      const r = await call('people/' + id + '?limit=1' + deviceQuery()), t = store.threads[id];
+      if (!t || !r.person?.agent_read) return;
+      t.person = {...t.person, agent_read: r.person.agent_read}; t.notices = r.notices || t.notices;
+      if (s.person === id) { paintHead(); paintThread(); }
+    } catch (e) { error(e, true); }
+  }
+  // Issue 895: the contact sheet repeats what each side declared, with what it means.
+  function agentReadInfo(p) {
+    const ar = p.agent_read, box = node('div', 'u-agent-read'), names = memberNames(p);
+    box.append(node('h3', '', 'Agents in this chat'));
+    const theirs = ar.theirs || [];
+    if (!theirs.length) box.append(node('p', 'helper', 'Their Wizard has not said yet whether an agent reads this chat.'));
+    for (const t of theirs) {
+      const row = node('p', 'u-agent-row'); row.append(node('strong', '', (theirs.length > 1 ? (names[t.member] || 'Member') : 'Their agent') + ': ' + agentWords(t)));
+      box.append(row, node('p', 'helper', 'Reported by their Wizard. ' + agentMeaning(t)));
+    }
+    const mine = node('p', 'u-agent-row'); mine.append(node('strong', '', 'Your agent: ' + agentWords(ar.yours)));
+    box.append(mine, node('p', 'helper', 'This is what your Wizard tells them. It changes with Agent access and Catch me up.'));
+    return box;
+  }
   function editPerson(p) {
     const sheet = overlay(p.identities.every(i => i.kind === 'person') ? 'Contact' : 'Group'); const form = node('form');
     const hero = node('div', 'u-hero'); hero.append(withPicture(avatar(p.display_name, 'large'), pictureURL(p.id, p.avatar), 'contact:' + p.id), node('strong', '', p.display_name), node('span', '', networksOf(p).map(netLabel).join(' · '))); sheet.append(hero);
@@ -7836,6 +7896,7 @@
     form.onsubmit = e => { e.preventDefault(); save(); }; sheet.append(form);
     if (!p.native) sheet.append(node('h3', '', 'Labels'), labelPicker(p));
     if (p.id && !p.native) sheet.append(catchUpInfo(p));
+    if (p.agent_read) sheet.append(agentReadInfo(p));
     if (p.identities.every(i => i.kind === 'person')) {
       const others = s.people.filter(x => x.id !== p.id);
       if (others.length) {

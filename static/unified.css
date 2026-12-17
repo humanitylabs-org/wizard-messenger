@@ -1726,3 +1726,7 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 
 /* Issue 883: one plain system line in a Wizard chat (this Wizard was away longer than the relays keep messages). */
 .u-sysline { align-self: center; max-width: min(92%, 520px); margin: 10px auto; padding: 6px 14px; border-radius: 14px; text-align: center; font-size: .8125rem; line-height: 1.4; color: var(--ink-2); background: var(--surface); }
+
+/* Issue 895: which kind of AI reads each side of a Wizard chat, full width under the chat header. */
+.u-agent-strip { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 0 .75rem; width: 100%; min-height: 0; height: auto; margin: 0; padding: .25rem 1rem; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); background: transparent; box-shadow: none; line-height: 1.35; color: var(--ink-3); font-size: .75rem; text-align: left; cursor: pointer; }
+.u-agent-strip.cloud .u-agent-theirs { color: var(--ink); font-weight: 600; }
