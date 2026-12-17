@@ -105,7 +105,7 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 - Safety numbers for Wizard chats (issue 887, no switch: a new sheet, nothing changes for owners who never open it).
   Contact info › **Verify safety number** shows a 60-digit number (12 groups of 5) and a QR code that both people
   see the same, derived from both Nostr public keys and both current MLS leaf signature keys
-  (`docs/safety-numbers.md`). Scan their code (camera; BarcodeDetector or the bundled jsQR 1.4.0, Apache-2.0), pick
+  (`docs/safety-numbers.md`). Scan their code (the device camera takes a photo of it; BarcodeDetector or the bundled jsQR 1.4.0, Apache-2.0, reads it), pick
   a photo of it, type or paste their number, or mark it verified after comparing by eye. A verified chat shows a
   check next to the name in the header and the list; when a verified member's keys change the check goes and the
   chat says "<name>'s safety number changed. Verify again". Engine patch 0005 makes `wn groups members` answer each
