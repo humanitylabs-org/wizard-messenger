@@ -17,6 +17,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+import agent_label
 
 MDK_REV = '122bd90ffac60bb6311346e228d0f609a18521ee'
 PUBLIC = re.compile(r'(?:[0-9a-f]{64}|npub1[023456789acdefghjklmnpqrstuvwxyz]{58})\Z')
@@ -50,12 +51,16 @@ def timeline_row(m, me, names=None):
     preview=m.get('reply_preview') or None
     reply=None
     if m.get('reply_to_message_id'):
-        reply={'message_id':m['reply_to_message_id'],'text':(preview or {}).get('plaintext') or '','deleted':bool((preview or {}).get('deleted')),
+        reply={'message_id':m['reply_to_message_id'],'text':agent_label.read((preview or {}).get('plaintext') or '','')[0],'deleted':bool((preview or {}).get('deleted')),
                'outgoing':bool(preview) and preview.get('sender')==me,'missing':preview is None}
-    return {'message_id':m['message_id'],'group_id':m['group_id'],'author':m['from'],'author_name':m.get('from_display_name',''),
-            'text':'' if m.get('deleted') else m.get('plaintext',''),'direction':m['direction'],'created_at':m.get('timeline_at') or m.get('received_at'),
+    # Issue 877: a message the signer's agent wrote carries a checked agent field; its first line is for older clients.
+    shown,agent=agent_label.read(m.get('plaintext',''),m.get('from') or '',(me,) if me and m.get('direction')=='sent' else ())
+    row={'message_id':m['message_id'],'group_id':m['group_id'],'author':m['from'],'author_name':m.get('from_display_name',''),
+            'text':'' if m.get('deleted') else shown,'direction':m['direction'],'created_at':m.get('timeline_at') or m.get('received_at'),
             'edited':bool(m.get('edit')),'deleted':bool(m.get('deleted')),'reactions':reactions,'reply':reply,
             'attachments':[] if m.get('deleted') else timeline_attachments(m)}
+    if agent and not m.get('deleted'): row['agent']=dict(agent,label=agent_label.label(agent))
+    return row
 
 HEX64 = re.compile(r'[0-9a-f]{64}\Z')
 

@@ -171,6 +171,11 @@ button.pending::before { content: ''; display: inline-block; width: 12px; height
 /* Message actions: reply quote, tombstone, reactions and the reply/edit bar above the composer. */
 .bubble .u-quote { cursor: pointer; }
 .bubble.deleted { font-style: italic; opacity: .7; }
+/* Issue 877: a message the signer's agent wrote (label checked on the box), as in the inbox's own thread. */
+.bubble.agent-said { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
+.sent .bubble.agent-said { outline-color: var(--bubble-out); }
+.bubble .u-agent-said { margin: 0 0 2px; font-size: .75rem; font-weight: 600; color: var(--accent); white-space: normal; }
+.sent .bubble .u-agent-said { color: inherit; opacity: .9; }
 .message .u-reactions { margin: -4px 6px 2px; }
 .message.sent .u-reactions { justify-content: flex-end; }
 .compose-bar { padding: 6px 12px 0; }

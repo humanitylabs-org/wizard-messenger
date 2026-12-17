@@ -82,6 +82,11 @@ class Drafts:
             self.closed(unified, row, 'sent', row.get('text'), client_id)
             self.changed(unified, row)
             return True
+    def agent_of(self, ident):
+        """Issue 877: {'name'} of the agent a waiting draft is to be sent as, or None."""
+        with self.lock:
+            row = self.rows.get(ident) if isinstance(ident, str) else None
+            return copy.deepcopy(row.get('as_agent')) if row and row.get('state') == 'draft' and row.get('as_agent') else None
     @staticmethod
     def changed(unified, row):
         # A chat started for a new contact (issue 176) is listed only while its draft waits: tell the inbox.
@@ -162,6 +167,8 @@ class Drafts:
         if row['state'] != 'draft' or row.get('export') or row.get('preview'):
             raise EngineError('draft_closed', 'This draft is already submitted', 409)
         if not owner: self.mine(row, actor, edit=True)
+        if method == 'PUT' and row.get('as_agent'):
+            raise EngineError('agent_text_only', 'A draft sent as the agent is words only: no attachments', 409)
         if method == 'PUT' and not rest:
             # Issue 463: the composer names each upload once (key). When its answer was lost on the way back (a
             # gateway 502, a dropped connection) the retry carries the same key: the file is already here, so the
@@ -258,8 +265,19 @@ class Drafts:
                     wrote = {k: row[k] for k in ('agent_text', 'agent_name') if k in row}
                     if not owner and fields['text'].strip():
                         wrote = {'agent_text': fields['text'], 'agent_name': str(actor['name'])[:60]}
+                    # Issue 877: an agent's draft may be one it wants sent as itself (as_agent). The owner's own edit
+                    # makes the words his (Edit), so his save drops it; an agent's update keeps it unless it says false.
+                    speaks = {}
+                    if not owner:
+                        flag = payload.get('as_agent')
+                        if flag is not None and not isinstance(flag, bool):
+                            raise EngineError('invalid_draft', 'as_agent is true or false', 400)
+                        if flag or (flag is None and row.get('as_agent')):
+                            speaks = {'as_agent': {'name': str(actor['name'])[:60]}}
+                            if files or row.get('attachments'):
+                                raise EngineError('agent_text_only', 'A draft sent as the agent is words only: no attachments', 400)
                     row = {**fields, 'id': ident, 'revision': row['revision'], 'state': 'draft', 'created_by': created_by,
-                           'attachments': row.get('attachments', []) + added, **wrote}
+                           'attachments': row.get('attachments', []) + added, **wrote, **speaks}
                     self.stamp(row, owner, actor)
                     previous = self.rows.get(ident); self.rows[ident] = row
                     try: self.commit(ident, added)
@@ -306,6 +324,19 @@ class Drafts:
                     return {'draft': copy.deepcopy(row)}
                 if suffix[1] == 'send':
                     if row['state'] in ('sent', 'queued'): return {'draft': copy.deepcopy(row), 'delivery': row['delivery']}
+                    if row.get('as_agent') and row['state'] == 'draft':
+                        if not owner: raise EngineError('owner_only', 'Only the owner sends a message as the agent', 403)
+                        # Issue 877: the agent's own words go out as they are, as the agent's (no translation review).
+                        row['state'] = 'sending'; self.save()
+                        try:
+                            result = unified.send(row['person_id'], {'client_id': ident, 'text': row['text'], 'identity_id': row['identity_id'],
+                                                                     'as_agent': row['as_agent']}, review=False)
+                        except BaseException:
+                            row['state'] = 'draft'; self.save(); raise
+                        row['state'] = 'queued' if result.get('state') == 'queued' else 'sent'
+                        row['delivery'] = result; self.save()
+                        if owner: self.closed(unified, row, 'sent', row.get('text'))
+                        return {'draft': copy.deepcopy(row), 'delivery': result}
                     if not row.get('preview'): raise EngineError('draft_review_required', 'Review this revision before clicking Send', 409)
                     if row['state'] == 'draft' and row.get('preview_until', 0) < time.time():
                         raise EngineError('preview_expired', 'Review this draft again before sending', 409)
