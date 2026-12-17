@@ -110,6 +110,18 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   side sees them. Guards: `tests/test_wizard_edit.py`, `tests/wizard_edit_browser.cjs` (with
   `tests/wizard_edit_stage.py`).
 
+## 0.2.0-unified.16.281
+
+- Wizard-to-Wizard chats use relays from two operators, and the list is a setting (issue 884, no switch). Defaults:
+  `wss://relay.eu.whitenoise.chat` (Internet Privacy Foundation) and `wss://relay.nostr.wirednet.jp` (an independent
+  operator in Japan); the second IPF relay (US) is no longer a default. Messenger › Settings › Wizard chats › Relays
+  adds, removes (never the last) and resets them, at most 4, each with a live reachable / unreachable (NIP-11). A
+  change restarts `wnd` with the new list and moves the account's kind 10002 / 10050 lists and key package onto it;
+  an address made before is moved onto the list once. `wnd --relay` is the first relay that answers, so a name or
+  relay-list change works with the first relay down. Evidence and the relays that did not work: `docs/relays.md`.
+  Guards: `tests/test_relays.py`, `tests/test_relays_view.py`, `tests/relays_settings_browser.cjs`, the
+  two-account canary `tools/relay_canary.py` (EU relay blocked).
+
 ## 0.2.0-unified.16.279
 
 - Agent messages labelled as the agent's (issue 877, on for everyone, no switch). A message the owner approves for his

@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import agent_label
+import relays as relay_list
 
 MDK_REV = '122bd90ffac60bb6311346e228d0f609a18521ee'
 PUBLIC = re.compile(r'(?:[0-9a-f]{64}|npub1[023456789acdefghjklmnpqrstuvwxyz]{58})\Z')
@@ -109,7 +110,12 @@ class MarmotEngine:
         self.runtime = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/messenger'))
         self.socket = self.runtime / 'wnd.sock'
         self.service = 'org.wizardos.messenger.marmot.v1'
-        self.relays = relays or os.environ.get('MESSENGER_RELAYS', 'wss://relay.eu.whitenoise.chat,wss://relay.us.whitenoise.chat').split(',')
+        # Issue 884: the list is the owner's (Settings › Wizard chats › Relays), read again at every wnd start.
+        self.fixed_relays = list(relays) if relays else None
+        self.relays = self.fixed_relays or relay_list.load(self.data)
+        self.relays_synced = self.data / 'relays-synced.json'
+        self.relays_retry_at = 0.0
+        self.relays_retry_wait = 30.0
         self.data.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.runtime.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.home.mkdir(exist_ok=True, mode=0o700)
@@ -228,18 +234,8 @@ class MarmotEngine:
         with self._writing():
             if not self.unlocked or self.daemon_memory_mb() < limit:
                 return False
-            daemon = self.daemon
-            try: self._rpc('Shutdown', timeout=5)
-            except EngineError: daemon.terminate()
-            try: daemon.wait(timeout=10)
-            except subprocess.TimeoutExpired: daemon.kill(); daemon.wait()
-            self.daemon = None
-            try:
-                self._launch()
-            except EngineError:
-                if self.daemon is not None and self.daemon.poll() is None: self.daemon.kill()
-                self.daemon, self.unlocked = None, False
-                self._stop_keyring()
+            try: self._restart_daemon()
+            except EngineError: pass
             return True
 
     def _guard_memory(self):
@@ -248,6 +244,8 @@ class MarmotEngine:
             try: self.recycle_if_bloated()
             except Exception: pass
             try: self.publish_pending_keys()
+            except Exception: pass
+            try: self.sync_account_relays()
             except Exception: pass
 
     def publish_pending_keys(self, now=None):
@@ -266,6 +264,92 @@ class MarmotEngine:
             self.keys_pending.unlink(missing_ok=True)
             self.keys_retry_at, self.keys_retry_wait = 0.0, 30.0
             return True
+
+    def relay_settings(self):
+        """Issue 884: the relays Wizard chats use and whether the account's published lists already name them."""
+        current = self.relays if self.fixed_relays else relay_list.load(self.data)
+        return {'relays': current, 'defaults': self.fixed_relays or relay_list.defaults(), 'max': relay_list.MAX_RELAYS,
+                'customized': relay_list.customized(self.data), 'published': self._synced_relays() == current}
+
+    def change_relays(self, action, url=None):
+        """Issue 884: add / remove / reset. wnd starts again at once with the new list; the account's relay lists and
+        key package follow on the new set (sync_account_relays, retried by the guard while a relay does not answer)."""
+        if self.fixed_relays:
+            raise EngineError('relays_fixed', 'This Messenger runs with a fixed relay list', 409)
+        try:
+            new = relay_list.change(self.data, action, url)
+        except relay_list.RelayError as error:
+            raise EngineError(error.code, error.message, 400) from None
+        with self._writing():
+            if new != self.relays:
+                self.relays = new
+                self.relays_retry_at, self.relays_retry_wait = 0.0, 30.0
+                if self.unlocked and self.daemon is not None and self.daemon.poll() is None:
+                    self._restart_daemon()
+        threading.Thread(target=self._sync_quietly, name='wnd-relay-sync', daemon=True).start()
+        return self.relay_settings()
+
+    def _sync_quietly(self):
+        try: self.sync_account_relays()
+        except Exception: pass
+
+    def _synced_relays(self):
+        try: return json.loads(self.relays_synced.read_text())['relays']
+        except (OSError, ValueError, KeyError, TypeError): return None
+
+    def daemon_args(self, source=None):
+        """wnd's relay arguments. wnd reads the current profile and relay lists (before it replaces them) from ONE
+        relay, the first discovery relay unless --relay names one; with that relay down a name or relay-list change
+        fails though the others work, so `source` is a relay that answered just now (relays.first_reachable)."""
+        return [*(['--relay', source] if source else []), '--discovery-relays', ','.join(self.relays),
+                '--default-account-relays', ','.join(self.relays)]
+
+    def sync_account_relays(self, now=None):
+        """Issue 884: make the account's nip65 (kind 10002) and inbox (kind 10050) lists name exactly the relays wnd runs
+        with, then publish a fresh key package there, so a new chat (both sides) uses the same set. Also brings an
+        account made before this list existed onto it once. Retries with a growing wait while relays don't answer."""
+        now = time.time() if now is None else now
+        if now < self.relays_retry_at or self.status()['state'] != 'ready':
+            return False
+        with self._writing():
+            wanted = list(self.relays)
+            if self._synced_relays() == wanted:
+                return False
+            try:
+                if not self._execute('Whoami')['accounts']:
+                    return False
+                changed = False
+                for kind in ('nip65', 'inbox'):
+                    have = self._execute({'Relays':{'command':{'List':{'relay_type':kind}}}}).get('relays') or []
+                    for url in [r for r in wanted if r not in have]:
+                        self._execute({'Relays':{'command':{'Add':{'url':url,'relay_type':kind}}}}); changed = True
+                    for url in [r for r in have if r not in wanted]:
+                        self._execute({'Relays':{'command':{'Remove':{'url':url,'relay_type':kind}}}}); changed = True
+                if changed:
+                    self._execute({'Keys':{'command':'Publish'}})
+            except EngineError:
+                self.relays_retry_at = now + self.relays_retry_wait
+                self.relays_retry_wait = min(self.relays_retry_wait * 2, 600.0)
+                return False
+            self.relays_synced.write_text(json.dumps({'relays': wanted, 'at': int(now)}))
+            self.relays_retry_at, self.relays_retry_wait = 0.0, 30.0
+            return True
+
+    def _restart_daemon(self):
+        """Stop wnd between operations and start it again with the current relays (caller holds _writing)."""
+        daemon = self.daemon
+        try: self._rpc('Shutdown', timeout=5)
+        except EngineError: daemon.terminate()
+        try: daemon.wait(timeout=10)
+        except subprocess.TimeoutExpired: daemon.kill(); daemon.wait()
+        self.daemon = None
+        try:
+            self._launch()
+        except EngineError:
+            if self.daemon is not None and self.daemon.poll() is None: self.daemon.kill()
+            self.daemon, self.unlocked = None, False
+            self._stop_keyring()
+            raise
 
     def status(self):
         ready = self.unlocked and self.daemon is not None and self.daemon.poll() is None
@@ -311,7 +395,7 @@ class MarmotEngine:
 
     def _launch(self):
         self.socket.unlink(missing_ok=True)
-        args = ['wnd','--home',str(self.home),'--socket',str(self.socket),'--secret-store','keychain','--keychain-service',self.service,'--discovery-relays',','.join(self.relays),'--default-account-relays',','.join(self.relays)]
+        args = ['wnd','--home',str(self.home),'--socket',str(self.socket),'--secret-store','keychain','--keychain-service',self.service,*self.daemon_args(relay_list.first_reachable(self.relays))]
         self.daemon = subprocess.Popen(args, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(60):
             if self.daemon.poll() is not None:

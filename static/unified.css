@@ -1435,6 +1435,16 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-ss .u-label-new button:not(#_), .u-ss .u-label-act:not(#_) { min-height: 2.75rem; border-radius: .625rem; font-size: .875rem; }
 .u-ss .u-label-act:not(#_):not(.danger) { background: var(--ss-hover); color: var(--ss-ink); }
 .u-ss .u-labels-manage:not(#_) { display: block; width: calc(100% - 1rem); min-height: 2.75rem; margin: .25rem .5rem .5rem; border-radius: .625rem; font-size: .875rem; }
+/* Issue 884: Settings › Wizard chats › Relays. Relay rows are Settings rows; the address may be long, so it wraps
+ * instead of being cut. Unreachable says so in the warning colour; the add box and Reset reuse the Labels sheet's. */
+.u-ss .u-relay-row .u-ss-nm:not(#_) { white-space: normal; overflow-wrap: anywhere; }
+.u-ss .u-relay-down .u-ss-sub:not(#_) { color: var(--wz-danger, #c0392b); }
+.u-ss .u-relay-row .u-relay-remove:not(#_) { flex: none; }
+.u-ss .u-relay-row .u-relay-remove:disabled { opacity: .35; }
+.u-ss .u-ss-sec > .u-label-new.u-relay-add:not(#_) { margin: .25rem 0 .5rem; padding: 0 .5rem; }
+.u-ss .u-relay-add[hidden], .u-ss .u-relay-reset[hidden] { display: none; }
+.u-ss .u-ss-sec > .error.u-relay-error:empty { display: none; }
+.u-ss .u-ss-sec > .error.u-relay-error { margin: .25rem .5rem; }
 /* Issue 829: Suggested merges is a Settings sheet too (unified.js mergeSuggestions): its cards sit in the bounded body
  * with the Settings side inset, a quiet tint instead of the old raised card, and 44 px Merge / Not the same buttons. */
 .u-ss .u-merge-list:not(#_) { display: grid; gap: .5rem; padding: 0 .5rem .5rem; }
