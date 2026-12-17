@@ -7,7 +7,20 @@ from engine import EngineError, MarmotEngine
 
 class Logged(MarmotEngine):
     def _rpc(self, request, timeout=90):
-        out = super()._rpc(request, timeout)
+        try:
+            out = super()._rpc(request, timeout)
+        except EngineError as error:
+            if error.code == 'marmot_operation_failed':
+                # wnd exited non-zero: ask once more only for read-only commands, to log what it said.
+                command = json.dumps(request.get('Execute', {}).get('cli', {}).get('command'))
+                if '"Download"' in command or '"List"' in command:
+                    import socket
+                    with socket.socket(socket.AF_UNIX) as stream:
+                        stream.settimeout(timeout); stream.connect(str(self.socket))
+                        stream.sendall(json.dumps(request).encode() + b'\n')
+                        with stream.makefile('rb') as reader: frame = reader.readline(1 << 20)
+                    print('wnd exit:', command[:200], frame[:800].decode('utf-8', 'replace'), file=sys.stderr, flush=True)
+            raise
         if isinstance(request, dict) and '"ok":false' in out.replace(' ', ''):
             print('wnd:', json.dumps(request.get('Execute', {}).get('cli', {}).get('command'))[:200], out[:400], file=sys.stderr, flush=True)
         return out

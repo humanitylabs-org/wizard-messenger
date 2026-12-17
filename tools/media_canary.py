@@ -4,10 +4,11 @@
 Starts two Messenger containers (tools/relay_canary.py helpers) with MESSENGER_MEDIA_SERVERS=MEDIA, makes a chat,
 then: the new chat's group record names MEDIA (not MDK's public defaults); a sends a photo and a voice note; every
 locator wnd published points at MEDIA; the blob there is ciphertext (not the photo's bytes or hash); b downloads,
-decrypts and gets the same bytes. With OTHER set, also Use/Reset of the owner's own server on a.
+decrypts and gets the same bytes. With OTHER set, also Use/Reset of the owner's own server on a. With EXPIRE=<seconds>
+(the server's blob lifetime in a test deployment), a photo b opens only after it expired says "No longer available".
 Run: MEDIA=https://blossom.example python3 tools/media_canary.py   (TAG/PORT/IMAGE as in relay_canary.py)
 """
-import base64, hashlib, json, os, secrets, sys, urllib.request
+import base64, hashlib, json, os, secrets, sys, time, urllib.request
 os.environ.setdefault('TAG', '886'); os.environ.setdefault('PORT', '18886'); os.environ.setdefault('IMAGE', 'wizard-messenger:i886')
 os.environ.setdefault('BLOCK', '')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +16,7 @@ import relay_canary as rc  # noqa: E402
 
 MEDIA = os.environ.get('MEDIA', 'https://blossom.aiwizards.com').rstrip('/')
 OTHER = os.environ.get('OTHER', '')
+EXPIRE = int(os.environ.get('EXPIRE', '0') or 0)
 PUBLIC = ('blossom.divine.video', 'blossom.ditto.pub', 'cdn.hzrd149.com')
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==') + secrets.token_bytes(64)
 OGG = (b'OggS\x00\x02' + bytes(20) + b'OpusHead\x01\x01' + (312).to_bytes(2, 'little') + bytes(10)
@@ -76,6 +78,20 @@ def main():
             got = rc.sh('docker', 'exec', f'canary-b-{rc.TAG}', 'sha256sum', out).split()[0]
             assert got == hashlib.sha256(data).hexdigest(), f'{name} decrypted to the same bytes'
             step(f'b decrypted {name}', got)
+        if EXPIRE:
+            # Server run with a short blob lifetime (zapstore-pilot MEDIA_LIFETIME_SECONDS=EXPIRE): a photo b never
+            # opened in time comes back as "No longer available", not an error or a spinner.
+            path = call('a', 'put_file', 'late.png', base64.b64encode(PNG + b'late').decode())
+            late = call('a', 'send_media', group_a, {'paths': [path], 'request_id': secrets.token_hex(16)}, timeout=320)['attachments'][0]['sha256']
+            until('b has late.png', lambda: any(a.get('sha256') == late for m in call('b', 'messages', group_b, 50)['messages']
+                                                for a in m.get('attachments') or []), 150)
+            time.sleep(EXPIRE + 5)
+            try:
+                call('b', 'media_download', group_b, late, '/tmp/got-late.png', timeout=320)
+                raise AssertionError('an expired blob still downloaded')
+            except RuntimeError as error:
+                assert 'media_expired' in str(error) and 'No longer available' in str(error), str(error)
+                step('b opens late.png after the server deleted it', str(error))
         if OTHER:
             step('a set its own server', call('a', 'change_media_server', 'set', OTHER, timeout=60))
             step('a reset', call('a', 'change_media_server', 'reset'))

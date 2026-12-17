@@ -33,6 +33,12 @@ class EngineError(Exception):
         super().__init__(message)
         self.code, self.message, self.status = code, message, status
 
+def _json_failure(stdout):
+    """True when wn's stdout is its own JSON error ({"ok": false, "error": {...}})."""
+    try: body = json.loads(stdout or '')
+    except (TypeError, ValueError): return False
+    return isinstance(body, dict) and body.get('ok') is False and isinstance(body.get('error'), dict)
+
 def text(value, field, maximum=160):
     if not isinstance(value, str) or not value.strip() or len(value.encode('utf-8')) > maximum or '\x00' in value:
         raise EngineError('invalid_input', f'Invalid {field}', 400)
@@ -429,6 +435,9 @@ class MarmotEngine:
                 raise EngineError('invalid_engine_response', 'Marmot response exceeded the safe frame limit', 502)
             outer = json.loads(frame)
             if outer['code'] != 0:
+                # wn prints its JSON error and exits 1: hand it to _execute so a failure() handler can read it
+                # (issue 886: an expired blob is "download returned HTTP 404"). Anything else stays an error here.
+                if _json_failure(outer.get('stdout')): return outer['stdout']
                 raise EngineError('marmot_operation_failed', 'Marmot could not complete this operation', 502)
             return outer['stdout']
         except (OSError, ValueError, KeyError, TypeError):
