@@ -81,11 +81,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'chats on networks that report delivery (WhatsApp, Signal, Google Messages); elsewhere '
                                'it stays ✓ until read.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#721']}, {
-                'id': 'file-previews', 'name': 'File previews',
-                'description': 'A file in a chat shows a small picture of what it is above its name: the first page '
-                               'of a PDF, or the picture itself for an image sent as a file. Your Wizard draws it once '
-                               'and keeps it; tapping the file opens it as before.',
-                'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#769']}, {
                 'id': 'signin-link', 'name': 'Sign in from a signed-out chat',
                 'description': 'When a chat\'s account is signed out, "Sign in to LINE again" (or WhatsApp, Telegram...) '
                                'in the line in place of the message box becomes a link: tap it and that network\'s '
@@ -305,6 +300,21 @@ class SwitchStorage(unittest.TestCase):
             self.assertNotIn('tidy-transcripts', saved['switches'])
             self.assertNotIn('owner_flips', saved)
             self.assertTrue(store.is_on('forward-to-chat'))
+
+    def test_file_previews_is_no_longer_a_switch(self):
+        # Issue 769: file previews were approved (switch-default), so they are always on; a box that stored the
+        # switch on or off before keeps working and the stale value is ignored.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'switches.json'
+            path.write_text(json.dumps({'switches': {'file-previews': True, 'forward-to-chat': True}}))
+            store = SwitchStore(path)
+            self.assertNotIn('file-previews', [s['id'] for s in store.listing()['switches']])
+            self.assertTrue(store.is_on('forward-to-chat'))
+            with self.assertRaises(UnknownSwitch):
+                store.set('file-previews', True)
+            store.set('photo-timings', True)
+            saved = json.loads(path.read_text())
+            self.assertNotIn('file-previews', saved['switches'])
 
     @with_cloud_switch
     def test_a_cloud_switch_only_the_owner_turns_on(self):
@@ -640,7 +650,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'file-previews', 'signin-link', 'filter-tabs', 'gifs-everywhere', 'change-passphrase'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'filter-tabs', 'gifs-everywhere', 'change-passphrase'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from

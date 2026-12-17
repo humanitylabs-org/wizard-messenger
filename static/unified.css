@@ -292,7 +292,7 @@ button { touch-action: manipulation; }
 .u-file.loading.known .u-file-bar::after { width: var(--dl, 0%); animation: none; transition: width .2s linear; }
 .u-file[aria-disabled="true"] { cursor: progress; }
 .u-file.done .u-file-size { opacity: 1; }
-/* Issue 769 (switch file-previews): the first page of a PDF, or an image file's own picture, above its name. */
+/* Issue 769: the first page of a PDF, or an image file's own picture, above its name. */
 .u-file.previewed { flex-wrap: wrap; width: 15rem; max-width: 100%; }
 .u-file-preview { flex: 0 0 100%; width: 100%; height: 8.5rem; object-fit: cover; border-radius: 10px; background: color-mix(in srgb, currentColor 10%, transparent); }
 .u-file-preview.page { object-position: top; }
