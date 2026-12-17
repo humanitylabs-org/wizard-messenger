@@ -59,6 +59,8 @@ class Wnd(MarmotEngine):
         if name == 'Messages':
             g = command['Messages']['command']['Timeline']['command']['List']['group_id']
             return {'account_id': ME, 'messages': [dict(m, group_id=g, kind=9) for m in timeline.get(g, [])]}
+        if name == 'Media':  # issue 886: a new chat names the media server (SetEndpoints)
+            return {}
         sub = command['Groups']['command']
         op = sub if isinstance(sub, str) else next(iter(sub))
         if op == 'List':
