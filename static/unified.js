@@ -7859,7 +7859,9 @@
     try {
       const r = await call('people/' + id + '?limit=1' + deviceQuery()), t = store.threads[id];
       if (!t || !r.person?.agent_read) return;
-      t.person = {...t.person, agent_read: r.person.agent_read}; t.notices = r.notices || t.notices;
+      t.person = {...t.person, agent_read: r.person.agent_read};
+      // Only the agent lines come from this one-message page (issue 883's away line needs the whole page: keep it).
+      t.notices = [...(t.notices || []).filter(n => n.kind !== 'agent_read'), ...(r.notices || []).filter(n => n.kind === 'agent_read')];
       if (s.person === id) { paintHead(); paintThread(); }
     } catch (e) { error(e, true); }
   }

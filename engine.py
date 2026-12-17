@@ -769,7 +769,7 @@ class MarmotEngine:
             sent = True
         return sent
 
-    def agent_read_view(self, group, name=''):
+    def agent_read_view(self, group):
         """Issue 895: what a Wizard chat shows. theirs: each other member's declaration (ended grants read as none);
         strictest: the class the header shows; yours: what this box tells the chat."""
         theirs = self.disclosure.theirs(group, self._own_ids())
