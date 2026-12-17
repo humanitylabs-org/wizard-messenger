@@ -33,6 +33,7 @@ from readiness.search import SearchStore
 import catchup
 import history_cursor
 from relay_gap import RelayGap
+from chat_profile import ChatProfiles
 import tinfoil_link
 import spam_block
 import group_invite
@@ -3698,6 +3699,11 @@ class UnifiedInbox:
         wizard = {i['id'] for i in person['identities'] if i['network'] == 'messenger'}
         notices = [dict(n, timestamp=n['created_at'] * 1000) for n in relay_gap.notices(
             [{'created_at': m['timestamp']} for m in messages if m['identity_id'] in wizard])] if relay_gap and wizard else []
+        # Issue 885: the one line in a Wizard chat once names travel inside it.
+        profiles = getattr(self.engine, 'profiles', None)
+        if isinstance(profiles, ChatProfiles):
+            notices += [dict(n, timestamp=n['created_at'] * 1000) for i in person['identities']
+                        if i['network'] == 'messenger' for n in profiles.notices(i['address'])]
         typing = self.typing.get(person_id)
         return {'person': person, 'messages': messages, 'has_more': has_more,
                 'next_cursor': history_cursor.encode(person_id, messages[0]['timestamp'], messages[0]['id']) if has_more else None,

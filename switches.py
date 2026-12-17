@@ -59,6 +59,14 @@ SWITCHES = (
                     'longer does. It also works on a Wizard where you chose your passphrase when you set Messages up.',
      'default': False, 'reason': 'experimental',
      'issues': ['humanitylabs-org/wizard-os#1680']},
+    # Issue 885: chat_profile.py, engine.py sync_private_profiles.
+    {'id': 'private-profiles', 'name': 'Your name stays inside Wizard chats',
+     'description': 'Your name is no longer published where anyone watching the relays can read it next to your '
+                    'Wizard chats address. It goes inside each Wizard-to-Wizard chat, encrypted, to the people in it '
+                    'and is sent again when you change it. Each chat shows one line: "Names and pictures now stay '
+                    'inside this chat". People using other Marmot apps (White Noise) see no name for you.',
+     'default': False, 'reason': 'experimental',
+     'issues': ['humanitylabs-org/wizard-messenger#885']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
