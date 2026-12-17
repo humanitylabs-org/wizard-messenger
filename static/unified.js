@@ -6359,7 +6359,7 @@
     // One button opens Emoji / GIFs / Stickers, like Telegram (Miguel, 5 Nov 2026: "I don't know how to send emojis").
     const pickerBtn = iconButton('smile', 'Emoji, GIFs and stickers', () => mediaPicker.toggle(), 'u-pick-btn'); pickerBtn.setAttribute('aria-expanded', 'false');
     field.append(pickerBtn);
-    const mediaPicker = picker({id, draft, button: pickerBtn, form, telegram: () => ((p.identities || []).find(i => i.id === channel.value) || p.identities?.[0])?.network === 'telegram',
+    const mediaPicker = picker({id, draft, button: pickerBtn, form,
       send: pick => { if (s.person !== id) return; const reply = view.reply; view.reply = null; paintBar(); queueSend(id, {pick, reply, identity_id: channel.value}); }});
     const row = node('div', 'u-compose-row'); row.append(attach, field, send, mic, file);
     const paintBar = () => {
@@ -6837,9 +6837,9 @@
       const t = button(label, () => show(name), 'u-pick-tab' + (state.tab === name ? ' on' : '')); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(state.tab === name)); t.dataset.tab = name; return t;
     }
     function paintTabs() {
-      // Issue 855 (switch gifs-everywhere): GIFs and Stickers in every chat, whatever network the reply goes out on.
-      const tg = !reacting && (o.telegram() || switchState.on['gifs-everywhere'] === true); if (!tg && state.tab !== 'emoji') state.tab = 'emoji';
-      tabs.replaceChildren(tab('emoji', 'Emoji'), ...(tg ? [tab('gifs', 'GIFs'), tab('stickers', 'Stickers')] : []));
+      // Issue 855: GIFs and Stickers in every chat, whatever network the reply goes out on.
+      const media = !reacting; if (!media && state.tab !== 'emoji') state.tab = 'emoji';
+      tabs.replaceChildren(tab('emoji', 'Emoji'), ...(media ? [tab('gifs', 'GIFs'), tab('stickers', 'Stickers')] : []));
     }
     function show(name) { state.tab = name; state.gen++; closeTones(); state.lit = null; cats.replaceChildren(); cats.hidden = true; paintTabs(); body.replaceChildren(); body.scrollTop = 0; ({emoji: emojiTab, gifs: gifTab, stickers: stickerTab})[name](state.gen); }
     function section(title, cls) { const h = node('h3', 'u-pick-head', title); const g = node('div', cls); body.append(h, g); return g; }

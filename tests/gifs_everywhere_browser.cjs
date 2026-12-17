@@ -1,7 +1,6 @@
-// Issue 855 (switch gifs-everywhere): Telegram GIFs and stickers in every chat. Staged by tests/gifs_everywhere_stage.py
+// Issue 855: Telegram GIFs and stickers in every chat. Staged by tests/gifs_everywhere_stage.py
 // (real ViewServer + UnifiedInbox send path and Marmot mirror; Telegram bridge picker routes, Matrix and wnd stand-ins).
-//  - switch off: a WhatsApp chat's picker has Emoji only and a pick there is refused (nothing changes);
-//  - switch on, phone 390 and desktop 1440 / 900: WhatsApp, Signal, Slack and Wizard chats show Emoji / GIFs / Stickers;
+//  - phone 390 and desktop 1440 / 900: WhatsApp, Signal, Slack and Wizard chats show Emoji / GIFs / Stickers;
 //    WhatsApp GIF = one m.video with fi.mau.gif and no Telegram reference, WhatsApp/Signal sticker = one m.sticker without
 //    fi.mau.bridged_sticker, Slack (room takes no stickers) sticker = m.image; a Wizard chat sends gif.* / sticker.webp
 //    through the engine and both show as GIF / sticker (also the ones Ana sent); Telegram keeps its sticker reference;
@@ -73,11 +72,6 @@ async function sendMatrix(t, tab, cls, tag) {
   const got = sends().slice(n0); assert.equal(got.length, 1, tag + ' exactly one send');
   return got[0];
 }
-async function setSwitch(on) {
-  const r = await fetch(st.origin + '/api/view/switches', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': st.csrf, Origin: st.origin, Cookie: 'wizard_messenger_session=' + st.cookie},
-    body: JSON.stringify({id: 'gifs-everywhere', on})});
-  assert.equal(r.status, 200, 'switch flip ' + r.status + ' ' + await r.text());
-}
 // The sent GIF plays its own file, never the picker's still preview (that left the bubble blank).
 async function gifPlays(page, tag) {
   await page.waitForFunction(() => { const v = [...document.querySelectorAll('.u-row.outgoing .u-media.gif video')].at(-1); return v && !/picker\/media/.test(v.currentSrc || v.src) && !v.error && v.readyState >= 1; }, null, {timeout: 8000})
@@ -88,7 +82,6 @@ const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeo
 (async () => {
   const browser = await chromium.launch();
   if (NO_TG) {
-    await setSwitch(true);
     for (const viewport of [{width: 412, height: 860}, {width: 1440, height: 900}]) {
       const t = await setup(browser, viewport), tag = 'no-telegram-' + viewport.width;
       await open(t, 'Bram'); await openPanel(t);
@@ -108,20 +101,7 @@ const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeo
     await browser.close(); console.log('PASS gifs_everywhere_browser (no Telegram): tabs show and say to connect Telegram; its button opens the sign-in');
     return;
   }
-  // Switch off: nothing changes.
-  await setSwitch(false);
-  {
-    const t = await setup(browser, {width: 412, height: 860});
-    await open(t, 'Bram'); await openPanel(t);
-    assert.deepEqual(await tabs(t.page), ['Emoji'], 'off: WhatsApp has Emoji only');
-    await shot(t.page, 'before-412.png');
-    await open(t, 'Ana Wizard'); await openPanel(t);
-    assert.deepEqual(await tabs(t.page), ['Emoji'], 'off: Wizard chat has Emoji only');
-    const refused = await t.page.evaluate(async ([pid, csrf]) => (await fetch('api/unified/people/' + pid + '/send', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Messenger-CSRF': csrf}, body: JSON.stringify({pick: 'gif-n2000', client_id: 'offpick0001'})})).status, [st.bram, st.csrf]);
-    assert.equal(refused, 409, 'off: a pick in WhatsApp is refused');
-    assert.deepEqual(t.errors, []); await t.ctx.close(); console.log('ok switch off');
-  }
-  await setSwitch(true);
+  // Every chat shows Emoji / GIFs / Stickers.
   for (const viewport of [{width: 412, height: 860}, {width: 1440, height: 900}, {width: 900, height: 800}]) {
     const t = await setup(browser, viewport), tag = 'on-' + viewport.width, {page} = t;
     // WhatsApp
@@ -178,5 +158,5 @@ const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeo
     await t.ctx.close(); console.log('ok', tag);
   }
   await browser.close();
-  console.log('PASS gifs_everywhere_browser: off = Emoji only outside Telegram; on = GIFs/Stickers in WhatsApp, Signal, Slack and Wizard chats at 412/1440/900, sent as the network takes them, Telegram unchanged');
+  console.log('PASS gifs_everywhere_browser: GIFs/Stickers show in WhatsApp, Signal, Slack and Wizard chats at 412/1440/900, sent as the network takes them, Telegram unchanged');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

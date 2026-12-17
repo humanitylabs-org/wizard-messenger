@@ -1,6 +1,6 @@
 """Usage: AGENT_STAGE_DIR=<dir> [NO_TELEGRAM=1] python tests/gifs_everywhere_stage.py <port>, then
 node tests/gifs_everywhere_browser.cjs.
-Issue 855 staging (switch gifs-everywhere): Telegram GIFs and stickers in every chat. Real ViewServer + real
+Issue 855 staging: Telegram GIFs and stickers in every chat. Real ViewServer + real
 UnifiedInbox send path and Marmot mirror, with a Telegram chat (Zoe), a WhatsApp chat (Bram), a Signal chat (Sid), a
 Slack chat whose bridge publishes room features that take no stickers (Sam) and a Wizard-to-Wizard chat (Ana Wizard).
 The Telegram bridge's picker routes (provision) and Matrix (mx) are stand-ins; every Matrix send is appended to
