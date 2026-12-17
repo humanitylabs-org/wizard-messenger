@@ -1734,7 +1734,7 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .u-safety-card { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; padding: .5rem 0 1rem; border-bottom: 1px solid var(--line); }
 .u-safety-card:last-child { border-bottom: 0; }
 .u-safety-card h3 { margin: 0; }
-.u-safety-number { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: .375rem 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.125rem; letter-spacing: .04em; }
+.u-safety-number { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: .375rem 1rem; font-family: var(--wz-font-mono, monospace); font-variant-numeric: tabular-nums; font-size: 1.125rem; letter-spacing: .04em; }
 .u-safety-qr { display: block; width: min(12rem, 60vw); height: auto; margin: .25rem auto; image-rendering: pixelated; border-radius: .5rem; }
 .u-safety-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
 .u-safety-tools > button { flex: 1 1 10rem; }
