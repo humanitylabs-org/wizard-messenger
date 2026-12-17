@@ -4568,6 +4568,12 @@
         box.querySelector('.u-broken')?.remove();
         const said = node('span', 'u-broken'); said.append(node('span', '', '📷 Photo not available'), node('small', '', 'Tap to try again'));
         box.append(said);
+        // Issue 886: a Wizard-chat photo the media server deleted (after 30 days) says so for good, no retry.
+        if (m.network === 'messenger') fetch(mediaURL(m.id, 'thumb'), {credentials: 'same-origin'}).then(r => {
+          if (r.status !== 410 || !said.isConnected) return;
+          box.classList.add('gone'); delete box.retryPhoto; box.setAttribute('aria-label', 'Photo no longer available (over 30 days old)');
+          said.replaceChildren(node('span', '', '📷 No longer available'), node('small', '', '(over 30 days old)'));
+        }).catch(() => {});
       };
       box.retryPhoto = () => {
         box.classList.remove('broken'); box.querySelector('.u-broken')?.remove(); box.setAttribute('aria-label', 'Open photo');
@@ -8517,10 +8523,16 @@
     // Issue 884: Wizard chats › Relays, the relays Wizard-to-Wizard chats travel through (hidden where there is no engine).
     const wizardChats = ssSection(body, 'Wizard chats', 'u-ss-wizard-chats'); wizardChats.hidden = true;
     const relayRow = ssRow('Relays', {sub: '', chevron: true, cls: 'u-ss-relays', run: () => relaysPage()});
-    wizardChats.append(relayRow);
+    // Issue 886: Wizard chats › Media server, where photos, voice notes and files are uploaded (encrypted).
+    const mediaRow = ssRow('Media server', {sub: '', chevron: true, cls: 'u-ss-media-server', run: () => mediaServerPage()}); mediaRow.hidden = true;
+    wizardChats.append(relayRow, mediaRow);
     api('api/view/relays').then(st => {
       if (!relayRow.isConnected || !Array.isArray(st.relays) || !st.relays.length) return;
       relayRow.querySelector('.u-ss-text').append(node('span', 'u-ss-sub', relaysSummary(st))); wizardChats.hidden = false;
+    }).catch(() => {});
+    api('api/view/media-server').then(st => {
+      if (!mediaRow.isConnected || !st?.server) return;
+      mediaRow.querySelector('.u-ss-text').append(node('span', 'u-ss-sub', mediaServerName(st))); mediaRow.hidden = false;
     }).catch(() => {});
     // More: My QR codes, Suggested merges, Notifications, then what the list's ⋯ and the header held.
     const more = ssSection(body, 'More', 'u-ss-more');
@@ -8545,6 +8557,57 @@
       new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
     }).catch(() => {});
     body.append(passphraseLockSettings(), blockedSettings(), kitTryFeatures());
+  }
+  // Issue 886: "AI Wizards · deleted after 30 days", or the owner's own server's host.
+  function mediaServerName(st) {
+    if (!st.customized && st.server === st.default && /\/\/blossom\.aiwizards\.com$/.test(st.server)) return 'AI Wizards · deleted after 30 days';
+    try { return new URL(st.server).host; } catch { return st.server; }
+  }
+  // Issue 886: where Wizard-chat photos, voice notes and files go (encrypted). Test a Blossom server, use it (only once
+  // it passed), go back to AI Wizards, or name it in the existing chats too (each chat keeps its own list otherwise).
+  async function mediaServerPage() {
+    const body = ssSheet('Media server', true); view.ssReturn = 'Media server'; body.parentNode.classList.add('u-media-server-sheet');
+    const sec = ssSection(body, 'Media server for Wizard chats', 'u-ss-media-server-page');
+    const note = node('p', 'u-ss-note u-media-server-note', 'Photos, voice notes and files in Wizard-to-Wizard chats are encrypted on this Wizard, then uploaded here. The server sees only scrambled bytes.');
+    const current = node('div', 'u-ss-list u-media-server-current');
+    const form = node('form', 'u-label-new u-media-server-form'), input = node('input');
+    input.placeholder = 'https://blossom.example.com'; input.maxLength = 200; input.setAttribute('aria-label', 'Your own media server');
+    input.autocapitalize = 'off'; input.autocomplete = 'off'; input.spellcheck = false; input.inputMode = 'url';
+    const test = node('button', 'secondary u-media-server-test', 'Test'); test.type = 'button';
+    const use = node('button', 'primary u-media-server-use', 'Use'); use.type = 'submit'; use.disabled = true;
+    form.append(input, test, use);
+    const said = node('p', 'u-ss-note u-media-server-said'); said.setAttribute('role', 'status');
+    const err = node('p', 'error u-media-server-error'); err.setAttribute('role', 'status');
+    const reset = button('Use AI Wizards again', () => send({action: 'reset'}), 'secondary u-labels-manage u-media-server-reset');
+    const existing = button('Use for existing chats', () => send({action: 'existing'}), 'secondary u-labels-manage u-media-server-existing');
+    const existingNote = node('p', 'u-ss-note', 'New chats use this server. Existing chats keep the server they started with until you tap Use for existing chats (only chats you manage can change).');
+    sec.append(note, current, node('p', 'u-ss-note', 'Your own Blossom server (it must pass the test first):'), form, said, err, reset, existing, existingNote);
+    let passed = '';
+    const paint = st => {
+      if (!current.isConnected) return;
+      const sub = !st.customized && st.server === st.default ? 'AI Wizards media server · deleted after 30 days' : 'Your own server';
+      const row = ssRow(st.server, {sub, cls: 'u-media-server-row'}); row.dataset.server = st.server;
+      current.replaceChildren(row); reset.hidden = !st.customized;
+      if (typeof st.moved === 'number') said.textContent = st.moved + (st.moved === 1 ? ' chat' : ' chats') + ' now use it' + (st.kept ? ' · ' + st.kept + ' kept theirs (managed by the other person)' : '') + '.';
+    };
+    const send = req => action(async () => {
+      err.textContent = ''; said.textContent = req.action === 'test' ? 'Testing…' : '';
+      try {
+        const st = await api('api/view/media-server', {method: 'POST', body: req});
+        if (req.action === 'test') {
+          passed = st.test?.ok ? st.test.server : ''; use.disabled = !passed;
+          said.textContent = st.test?.ok ? 'Test passed: it took an encrypted upload and gave it back.' : '';
+          if (!st.test?.ok) err.textContent = 'Test failed: ' + (st.test?.error || 'no answer');
+          return;
+        }
+        paint(st); if (req.action === 'set') { input.value = ''; passed = ''; use.disabled = true; said.textContent = 'New uploads go to your server.'; }
+        if (req.action === 'reset') said.textContent = 'New uploads go to AI Wizards again.';
+      } catch (e) { said.textContent = ''; err.textContent = e.message || "That didn't work. Try again."; }
+    });
+    test.onclick = () => { if (input.value.trim()) send({action: 'test', url: input.value.trim()}); };
+    form.onsubmit = event => { event.preventDefault(); if (passed && input.value.trim()) send({action: 'set', url: input.value.trim()}); };
+    input.oninput = () => { err.textContent = ''; said.textContent = ''; passed = ''; use.disabled = true; };
+    try { paint(await api('api/view/media-server')); } catch (e) { err.textContent = e.message || 'Could not load the media server.'; }
   }
   // Issue 884: "2 relays, all reachable" under Settings › Wizard chats › Relays.
   function relaysSummary(st) {

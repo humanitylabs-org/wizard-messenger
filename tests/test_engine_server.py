@@ -116,6 +116,23 @@ class InputAndStorageTests(unittest.TestCase):
                 self.assertEqual(error.exception.code,'send_outcome_unknown')
                 self.assertEqual(execute.call_count,1)
 
+    def test_wn_json_error_with_exit_1_reaches_failure_handler(self):
+        # Issue 886: wn prints {"ok":false,...} and exits 1 when a blob is gone; that must become media_expired.
+        from engine import EXPIRED_MEDIA
+        frame=json.dumps({'code':1,'stdout':json.dumps({'error':{'code':'command_failed','message':'encrypted media download failed: download returned HTTP 404'},'ok':False})+'\n','stderr':''}).encode()+b'\n'
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
+            with patch.dict(os.environ,{'XDG_RUNTIME_DIR':directory+'/runtime'}): engine=MarmotEngine(directory+'/data',['wss://relay.invalid'])
+            with patch('engine.socket.socket') as socket_mock, patch.object(engine,'_require_ready'), patch.object(engine,'_dm_members'):
+                socket_mock.return_value.__enter__.return_value.makefile.return_value.__enter__.return_value.readline.return_value=frame
+                with self.assertRaises(EngineError) as error: engine.media_download('b'*32,'c'*64,directory+'/out')
+                self.assertEqual((error.exception.code,error.exception.status,error.exception.message),('media_expired',410,EXPIRED_MEDIA))
+                # Without a failure handler, and for exits that are not wn's JSON error, nothing changes.
+                with self.assertRaises(EngineError) as error: engine._execute({'Groups':{'command':'List'}})
+                self.assertEqual(error.exception.code,'marmot_operation_failed')
+                socket_mock.return_value.__enter__.return_value.makefile.return_value.__enter__.return_value.readline.return_value=json.dumps({'code':1,'stdout':'','stderr':'boom'}).encode()+b'\n'
+                with self.assertRaises(EngineError) as error: engine._rpc({'Execute':{}})
+                self.assertEqual(error.exception.code,'marmot_operation_failed')
+
     def test_rpc_never_retries_uncertain_write(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             with patch.dict(os.environ,{'XDG_RUNTIME_DIR':directory+'/runtime'}): engine=MarmotEngine(directory+'/data',['wss://relay.invalid'])
