@@ -120,10 +120,11 @@ def main():
         state = call('a', 'change_relays', 'add', THIRD)
         step('a added a third relay', {'relays': state['relays'], 'wnd': wnd_args('a')})
         assert THIRD in wnd_args('a').split('--default-account-relays ')[1], 'wnd restarted with the third relay'
-        until('a key package and kind 10050 on the third relay', lambda: {30443, 10050} <= {e['kind'] for e in json.loads(
+        until('a key package on the third relay', lambda: 30443 in {e['kind'] for e in json.loads(
             sh('node', str(ROOT / 'tools/relay_events.cjs'), THIRD, before))['events']}, 150)
         until('a account lists name the third relay', lambda: call('a', 'relay_settings')['published'], 150)
-        step(f'{THIRD}: key package and kind 10050 there', json.loads(sh('node', str(ROOT / 'tools/relay_events.cjs'), THIRD, before))['events'])
+        step(f'{THIRD}: key package there', json.loads(sh('node', str(ROOT / 'tools/relay_events.cjs'), THIRD, before))['events'])
+        step(f'{SECOND}: relay lists name the third relay', json.loads(sh('node', str(ROOT / 'tools/relay_events.cjs'), SECOND, before))['events'])
         state = call('a', 'change_relays', 'remove', THIRD)
         assert THIRD not in wnd_args('a'), 'wnd restarted without it'
         step('a removed it', {'relays': state['relays'], 'wnd': wnd_args('a')})

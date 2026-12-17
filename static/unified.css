@@ -1438,7 +1438,7 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 /* Issue 884: Settings › Wizard chats › Relays. Relay rows are Settings rows; the address may be long, so it wraps
  * instead of being cut. Unreachable says so in the warning colour; the add box and Reset reuse the Labels sheet's. */
 .u-ss .u-relay-row .u-ss-nm:not(#_) { white-space: normal; overflow-wrap: anywhere; }
-.u-ss .u-relay-down .u-ss-sub:not(#_) { color: var(--wz-danger, #c0392b); }
+.u-ss .u-relay-down .u-ss-sub:not(#_) { color: var(--err); }
 .u-ss .u-relay-row .u-relay-remove:not(#_) { flex: none; }
 .u-ss .u-relay-row .u-relay-remove:disabled { opacity: .35; }
 .u-ss .u-ss-sec > .u-label-new.u-relay-add:not(#_) { margin: .25rem 0 .5rem; padding: 0 .5rem; }

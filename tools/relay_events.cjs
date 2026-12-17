@@ -5,7 +5,7 @@ const ws = new WebSocket(relay), events = [];
 const done = (error) => { console.log(JSON.stringify({relay, error, events})); try { ws.close(); } catch {} process.exit(0); };
 setTimeout(() => done('timeout'), 15000);
 ws.onerror = () => done('unreachable');
-ws.onopen = () => ws.send(JSON.stringify(['REQ', 'q884', {authors: [author], kinds: [0, 10002, 10050, 30443, 443], limit: 50}]));
+ws.onopen = () => ws.send(JSON.stringify(['REQ', 'q884', {authors: [author], kinds: [0, 10002, 10050, 30443], limit: 50}]));
 ws.onmessage = (m) => {
   const msg = JSON.parse(m.data);
   if (msg[0] === 'EVENT') {
