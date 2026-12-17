@@ -373,11 +373,11 @@ class ViewServer(MessengerServer):
         agents = [{'level': r['level'], 'provider': r.get('provider')} for r in self.wizard_agents.list()]
         agents += [{'level': r['level']} for r in self.agent_keys.list()]
         agents.append({'level': self.agent_access.effective_mode(), 'until': self.agent_access.until})
-        tinfoil = False
+        tinfoil = None
         inbox = getattr(self, 'unified', None)
         if inbox is not None and hasattr(inbox, 'tinfoil_chat'):
             try: tinfoil = inbox.tinfoil_chat(group)
-            except Exception: tinfoil = False
+            except Exception: tinfoil = None
         return agent_disclosure.own_state(agents, tinfoil)
 
     def server_close(self):

@@ -3609,11 +3609,12 @@ class UnifiedInbox:
                     self.store.touch_identity(identity['id'])
 
     def tinfoil_chat(self, group):
-        """Issue 895: Messenger's own Tinfoil feature reads this Wizard chat: a Catch me up grant for it. (Translation
-        runs on the box's own model, never Tinfoil, so auto-translate does not count.)"""
+        """Issue 895: Messenger's own Tinfoil feature reads this Wizard chat: its Catch me up grant ({'until'}) or None.
+        (Translation runs on the box's own model, never Tinfoil, so auto-translate does not count.)"""
         with self.store.db() as db:
             row = db.execute("SELECT person_id FROM identity WHERE network='messenger' AND address=?", (group,)).fetchone()
-        return bool(row and self.catchup._grant(row[0]))
+        grant = self.catchup._grant(row[0]) if row else None
+        return {'until': grant['until']} if grant else None
 
     def import_marmot(self, identity, limit=200, *, live=False):
         watermark_key = 'push_marmot_watermark:' + identity['id']

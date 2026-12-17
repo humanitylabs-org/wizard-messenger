@@ -11,7 +11,7 @@ it changes. Declared, not enforced: nothing is blocked and nobody is asked to co
 | `private` | Private · Tinfoil | Every agent that may read Messenger runs on Tinfoil, or (no such agent) Catch me up reads this chat |
 | `cloud` | Cloud agent · <provider> | Any other agent may read Messenger. Without a known provider: plain "Cloud agent" (fail honest) |
 
-Only these words, never a model name. An expiry (the app key's Agent access with minutes) adds ", until <time>".
+Only these words, never a model name. An expiry (the app key's Agent access with minutes, or a 24 hour Catch me up grant) adds ", until <time>".
 
 ## Where a box's own class comes from (`web.ViewServer.agent_read`, `agent_disclosure.own_state`)
 
@@ -26,7 +26,7 @@ Only these words, never a model name. An expiry (the app key's Agent access with
   provider the class is `cloud` with no name. An agent seen before this header existed keeps no provider until its next
   call.
 - **Messenger's own Tinfoil feature for that chat**: a Catch me up grant for the chat (Catch me up runs on Tinfoil through
-  the attested app link). Translation runs on the box's own model, so it does not count. Drafts are written by agents,
+  the attested app link); a 24 hour grant sends its expiry as `until`. Translation runs on the box's own model, so it does not count. Drafts are written by agents,
   so they count under the agents above.
 
 ## How it travels

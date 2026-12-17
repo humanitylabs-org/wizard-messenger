@@ -30,6 +30,9 @@ class Format(unittest.TestCase):
     def test_own_state(self):
         self.assertEqual(ad.own_state([{'level': 'no_access'}]), ad.state())
         self.assertEqual(ad.own_state([{'level': 'no_access'}], tinfoil_chat=True), ad.state('private', 'Tinfoil'))
+        # A 24 h Catch me up grant's expiry travels as until; an 'always' grant has none.
+        self.assertEqual(ad.own_state([], tinfoil_chat={'until': 2000000000}), ad.state('private', 'Tinfoil', 2000000000))
+        self.assertEqual(ad.own_state([], tinfoil_chat={'until': None}), ad.state('private', 'Tinfoil'))
         self.assertEqual(ad.own_state([{'level': 'read_only', 'provider': 'tinfoil'}]), ad.state('private', 'Tinfoil'))
         self.assertEqual(ad.own_state([{'level': 'draft_only', 'provider': 'anthropic'}]), ad.state('cloud', 'Claude'))
         # Fail honest: an agent whose provider is unknown makes it plain "Cloud agent", even beside a known one.
@@ -49,7 +52,7 @@ class Format(unittest.TestCase):
 
 class OwnSide(unittest.TestCase):
     """web.ViewServer.agent_read: every agent above No access, else a Catch me up grant for that chat."""
-    def box(self, levels=(), app_mode='no_access', until=None, catchup=False):
+    def box(self, levels=(), app_mode="no_access", until=None, catchup=None):
         from types import SimpleNamespace
         import web
         tmp = tempfile.mkdtemp()
@@ -64,8 +67,9 @@ class OwnSide(unittest.TestCase):
 
     def test_classes(self):
         self.assertEqual(self.box(), ad.state())
-        self.assertEqual(self.box(catchup=True), ad.state('private', 'Tinfoil'))
-        self.assertEqual(self.box([('hermes', 'read_only', 'claude')], catchup=True), ad.state('cloud', 'Claude'))
+        self.assertEqual(self.box(catchup={"until": None}), ad.state("private", "Tinfoil"))
+        self.assertEqual(self.box(catchup={"until": 2000000000}), ad.state("private", "Tinfoil", 2000000000))
+        self.assertEqual(self.box([('hermes', 'read_only', 'claude')], catchup={"until": None}), ad.state("cloud", "Claude"))
         self.assertEqual(self.box([('hermes', 'read_only', 'tinfoil')]), ad.state('private', 'Tinfoil'))
         self.assertEqual(self.box([('hermes', 'draft_only', None)]), ad.state('cloud'))
         self.assertEqual(self.box(app_mode='read_only', until=2000000000), ad.state('cloud', '', 2000000000))
@@ -132,3 +136,24 @@ class Chat(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TinfoilChat(unittest.TestCase):
+    """unified.UnifiedInbox.tinfoil_chat: only a Catch me up grant for that Wizard chat counts, with its expiry."""
+    def test_grant(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        import catchup
+        import unified
+        tmp = tempfile.mkdtemp()
+        store = unified.PeopleStore(Path(tmp) / 'people.db')
+        ident = store.identity('messenger', GROUP, 'Alex')
+        svc = catchup.CatchUpService(store, lambda *a: '', lambda *a: None, lambda: [])
+        inbox = SimpleNamespace(store=store, catchup=svc)
+        self.assertIsNone(unified.UnifiedInbox.tinfoil_chat(inbox, GROUP))
+        svc.grant(ident['person_id'], 'day')
+        until = unified.UnifiedInbox.tinfoil_chat(inbox, GROUP)['until']
+        self.assertTrue(until and until > time.time() + 23 * 3600)
+        svc.grant(ident['person_id'], 'always')
+        self.assertEqual(unified.UnifiedInbox.tinfoil_chat(inbox, GROUP), {'until': None})
+        self.assertIsNone(unified.UnifiedInbox.tinfoil_chat(inbox, 'f' * 64))

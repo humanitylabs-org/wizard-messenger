@@ -111,7 +111,8 @@ def own_state(agents, tinfoil_chat=False):
     as {level, provider?, until?} (Wizard agents with the provider the gateway declared for them, agent keys, the app
     key). Any agent above No access reads the chats: private only when every such agent is known to run on Tinfoil,
     else cloud, named only when they all declared the same provider (fail honest: plain "Cloud agent"). With no such
-    agent, a Catch me up grant for that chat (Messenger's own Tinfoil feature) makes it private."""
+    agent, a Catch me up grant for that chat (Messenger's own Tinfoil feature) makes it private; tinfoil_chat is that
+    grant ({'until': seconds or None}, or True), and its expiry travels as until."""
     active = [a for a in agents if isinstance(a, dict) and a.get('level') not in (None, 'no_access')]
     if active:
         labels = {provider_label(a.get('provider')) for a in active}
@@ -121,7 +122,9 @@ def own_state(agents, tinfoil_chat=False):
             return state('private', 'Tinfoil', until)
         named = labels - {'Tinfoil'}
         return state('cloud', named.pop() if len(named) == 1 and '' not in labels else '', until)
-    return state('private', 'Tinfoil') if tinfoil_chat else state()
+    if not tinfoil_chat:
+        return state()
+    return state('private', 'Tinfoil', tinfoil_chat.get('until') if isinstance(tinfoil_chat, dict) else None)
 
 
 def change_text(name, new):
