@@ -203,11 +203,17 @@ class InboxWizardMedia(unittest.TestCase):
         self.inbox.store_marmot(MID, self.peer, 'peer', False, '', int(time.time() * 1000),
                                 [{'sha256': hashlib.sha256(PNG).hexdigest(), 'mime': 'image/png', 'filename': 'p.png'}])
         self.engine.media_download.side_effect = E('media_expired', EXPIRED_MEDIA, 410)
+        row = lambda: {m['id']: m for m in self.inbox.timeline(self.pid)['messages']}['messenger:' + MID]
+        self.assertNotIn('expired', row()['media'])  # not known yet: drawn as usual
         for _ in range(2):
             with self.assertRaises(E) as err:
                 self.inbox.media('messenger:' + MID, 'thumb')
             self.assertEqual((err.exception.code, err.exception.status, str(err.exception)), ('media_expired', 410, EXPIRED_MEDIA))
         self.assertEqual(self.engine.media_download.call_count, 1)
+        # Once the server said so, the chat draws it as "No longer available" at once (voice notes and files too).
+        self.assertIs(row()['media']['expired'], True)
+        self.assertFalse(self.inbox.store.marmot_expired({'group': 'x', 'sha256': 'not-a-hash'}))
+        self.assertFalse(self.inbox.store.marmot_expired(None))
 
     def test_download_hash_mismatch_is_refused(self):
         self.inbox.store_marmot(MID, self.peer, 'peer', False, '', int(time.time() * 1000),

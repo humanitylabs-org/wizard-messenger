@@ -1212,7 +1212,7 @@
   const agentMeaning = st => !st || st.class === 'none' ? 'No AI reads their side of this chat.'
     : st.class === 'private' ? 'An AI reads their side of this chat inside Tinfoil, where its operator cannot see your words.'
     : 'An AI on a cloud service (' + (st.provider || 'provider not named') + ') may read your words in this chat on their side.';
-  if (typeof module !== 'undefined') module.exports = {agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2162,6 +2162,15 @@
   function siteOf(url) { try { return new URL(url).hostname.replace(/^www\./, '') + (new URL(url).pathname.length > 1 ? '/…' : ''); } catch { return url; } }
   // Media a bridge could not deliver (WhatsApp keeps old media only on the sender's phone for a while) and
   // messages it is still decrypting: a quiet placeholder instead of the bridge's own sentence. Same words as unified.unavailable_label.
+  // Issue 886: a Wizard-chat photo, voice note or file the media server deleted (after 30 days), said in place.
+  function expiredLabel(m) {
+    const kind = m?.media?.voice || m?.msgtype === 'm.audio' ? '🎤' : m?.msgtype === 'm.video' ? '🎬' : ['m.image', 'm.sticker'].includes(m?.msgtype) ? '📷' : '📎';
+    return kind + ' No longer available';
+  }
+  function expiredNote(m) {
+    const gone = node('p', 'u-unavailable u-expired'); gone.append(node('span', '', expiredLabel(m)), node('small', '', '(over 30 days old)'));
+    return gone;
+  }
   function unavailableLabel(kind) {
     if (kind === 'waiting') return '⏳ Waiting for this message';
     if (kind === 'undecryptable') return "🔒 Message couldn't be decrypted";
@@ -3440,7 +3449,7 @@
   const player = (() => {
     const newContext = () => new (window.AudioContext || window.webkitAudioContext)();
     // ctx plays; decoding goes through its own offline context, so a stuck live context can be thrown away mid-decode.
-    let ctx = null, decoder = null, box = null, key = null, url = '', buf = null, whole = false, hint = 0, mime = '';
+    let ctx = null, decoder = null, box = null, key = null, url = '', buf = null, whole = false, hint = 0, mime = '', lapsed = null;
     let offset = 0, attempt = 0, waiting = false, timer = 0, watch = 0, el = null, elURL = '', wa = null;
     // Speed, like Telegram's 1x / 1.5x / 2x: one choice for every note, remembered on this device.
     const RATES = [1, 1.5, 2]; let rate = RATES.includes(+localStorage.getItem('messenger.voice.rate')) ? +localStorage.getItem('messenger.voice.rate') : 1;
@@ -3579,7 +3588,7 @@
       });
     }
     // Issue 567: a note that could not be fetched because Messenger stayed away (an update) says so in plain words.
-    const gaveUp = (mine, why) => { if (mine !== attempt) return; halt(); waiting = false; show(''); box = key = null; error(new Error(why?.said ? why.message : restartError(why) ? UPDATING : 'Could not play this voice message')); };
+    const gaveUp = (mine, why) => { if (mine !== attempt) return; halt(); waiting = false; show(''); box = key = null; if (why?.status === 410 && lapsed) return lapsed(); error(new Error(why?.said ? why.message : restartError(why) ? UPDATING : 'Could not play this voice message')); };
     // Web Audio didn't make sound after all: carry on from the same spot through the element.
     async function rescue(mine) {
       offset = pos(); halt(); const old = ctx; ctx = null; old?.close?.().catch(() => {});
@@ -3618,7 +3627,7 @@
       busy: () => !!wa || !!el || !!view.recording,
       // A re-rendered bubble (older page loaded, server copy replaced the saved one) picks the playback back up.
       adopt(b, k) { if (k !== key || b === box) return; box = b; show(waiting ? 'loading' : wa || el ? 'playing' : ''); paint(); },
-      async toggle(b, u, k, durationMs, type) {
+      async toggle(b, u, k, durationMs, type, gone) {
         session('playback'); // inside the tap, before anything awaits (iOS)
         // The same note again while it plays or loads: pause there.
         if (b === box && (wa || el || waiting)) { offset = pos(); attempt++; halt(); waiting = false; show(''); paint(); return; }
@@ -3626,7 +3635,7 @@
         halt();
         if (b !== box) {
           if (box) { show(''); const old = box; box = null; for (const i of old.querySelectorAll('.u-wave i')) i.classList.remove('on'); }
-          box = b; key = k; url = u; buf = null; whole = false; offset = 0; hint = (+durationMs || 0) / 1000; mime = type || '';
+          box = b; key = k; url = u; buf = null; whole = false; offset = 0; hint = (+durationMs || 0) / 1000; mime = type || ''; lapsed = gone || null;
         }
         waiting = true; show('loading');
         if (voiceOnElement(navigator.userAgent, typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) && playable(noteTypes.get(u) || mime)) {
@@ -4332,6 +4341,7 @@
       gone.append(node('small', '', m.unavailable === 'status' ? '(view it in WhatsApp on your phone)' : m.unavailable === 'waiting' ? '(' + netLabel(m.network) + ' is still sending it)' : m.unavailable === 'undecryptable' ? '(on ' + netLabel(m.network) + ')' : '(expired on ' + netLabel(m.network) + ')'));
       b.append(gone);
     }
+    else if (m.network === 'messenger' && m.media?.expired) { b.classList.remove('bare', 'sticker-only'); b.append(expiredNote(m)); }
     else if (m.invite) b.append(inviteCard(m));  // issue 700: a WhatsApp group invite
     else if (visual && m.photos?.length > 1) {
       b.classList.add('has-album'); row.dataset.album = m.album;
@@ -4932,8 +4942,10 @@
     const box = node('div', 'u-voice'); box.style.setProperty('--p', '0');
     const play = iconButton('play', 'Play voice message', () => {
       if (m.pending && !m.local) return;
-      player.toggle(box, m.local || mediaURL(m.id), m.client_id || m.id, m.media?.duration, m.media?.mime || m.media?.mimetype);
+      player.toggle(box, m.local || mediaURL(m.id), m.client_id || m.id, m.media?.duration, m.media?.mime || m.media?.mimetype, m.network === 'messenger' ? lapsed : null);
     }, 'u-vplay');
+    // Issue 886: the media server deleted this Wizard-chat note (after 30 days): the bubble says so, no red error.
+    const lapsed = () => { m.media = {...m.media, expired: true}; persist(); wrap.replaceWith(expiredNote(m)); };
     const bars = node('div', 'u-wave'); const wave = m.media?.waveform?.length ? m.media.waveform : Array.from({length: 40}, (_, i) => 30 + 25 * Math.sin(i * 1.7 + (m.id.length % 5)));
     const n = Math.min(40, wave.length); for (let i = 0; i < n; i++) { const bar = node('i'); bar.style.height = Math.max(12, wave[Math.floor(i * wave.length / n)]) + '%'; bar.dataset.at = String(i / n); bars.append(bar); }
     bars.onclick = e => { const r = bars.getBoundingClientRect(); player.seek(box, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))); };
