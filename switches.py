@@ -2,7 +2,7 @@
 
 The WizardOS Tracker's Try it toggle, Messenger's Settings and the agent all read and set the same state here, so a
 switch no longer differs per device. Every switch is off until the owner turns it on. A switch that was approved
-(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874; Hold Unread for Mark all read, issue 818; Look up points at the words, issue 837; Tidy voice-note transcripts, issue 861: it only reaches Tinfoil through the attested Wizard Tinfoil app, which DECISIONS no. 118 does not count as a cloud; File previews, issue 769) leaves this list and its behaviour is simply on; a stored value for it is ignored.
+(Drafts at top, issue 150; the photo speed switches, issue 468; New group, issue 397; Add contact on Telegram, issue 399; Postgres message store, issue 451; Any emoji as a reaction, issue 471; Hold to select words, issue 591; the Messages list in AI chats' look, issue 640; the finished Messages list on the phone, issue 655; Settings in one list, issue 559; Report spam & block, issue 511; Mark all read, issue 585; Warn when a network stops working, issue 544; Draft a reply, issue 566; Network icons in the Messages tile menu, wizard-ux issue 2874; Hold Unread for Mark all read, issue 818; Look up points at the words, issue 837; Tidy voice-note transcripts, issue 861: it only reaches Tinfoil through the attested Wizard Tinfoil app, which DECISIONS no. 118 does not count as a cloud; File previews, issue 769; GIFs and stickers in every chat, issue 855) leaves this list and its behaviour is simply on; a stored value for it is ignored.
 The Human chats header (issue 514) and Tabs at the bottom (issue 528) left it too: the Messages list (issues 640, 655)
 replaced the list they changed, and issue 711 removed that list at every size.
 """
@@ -66,11 +66,6 @@ SWITCHES = (
                     'copies the photo you held.',
      'default': False,
      'issues': ['humanitylabs-org/wizard-messenger#812']},
-    # Issue 855: Telegram GIFs and stickers in every chat (unified.py pick_form / pick_elsewhere / send_marmot_pick).
-    {'id': 'gifs-everywhere', 'name': 'GIFs and stickers in every chat',
-     'description': 'GIFs and Stickers in the smiley picker of every chat, not only Telegram: WhatsApp, Signal, Instagram, Facebook, X, LINE, LinkedIn, Slack, Google Messages and Wizard chats. They are your own Telegram saved GIFs, GIF search and sticker packs; your Wizard sends the file itself in the form that network takes (a looping GIF, a sticker, or a picture). Without Telegram connected the tabs say how to get them.',
-     'default': False, 'reason': 'experimental',
-     'issues': ['humanitylabs-org/wizard-messenger#855']},
     # Wizard-os issue 1680: Settings › Passphrase › Change passphrase (web.py _passphrase_change).
     {'id': 'change-passphrase', 'name': 'Change your passphrase',
      'description': 'Settings › Passphrase lock gets Change passphrase: type your current passphrase and a new one '

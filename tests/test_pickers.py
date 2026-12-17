@@ -7,7 +7,6 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine import EngineError
 from unified import Blob, UnifiedInbox, message_parts, pick_form
-from switches import SwitchStore
 from connectors import Connectors
 
 STICKER = {'id': '-77', 'kind': 'sticker', 'emoji': '😺', 'mime': 'image/webp', 'w': 512, 'h': 512, 'thumb': 'mxc://messenger.internal/t1', 'thumb_mime': 'image/webp'}
@@ -82,11 +81,8 @@ class PickerTests(unittest.TestCase):
         self.assertEqual((body['msgtype'], body['info']['fi.mau.gif'], body['url']), ('m.video', True, 'mxc://messenger.internal/full2'))
         self.assertTrue(r['message']['media']['gif'])
 
-    def test_picks_are_telegram_only_and_must_be_fresh(self):
+    def test_picks_must_be_fresh(self):
         self.get('picker/gifs')
-        with self.assertRaises(EngineError) as e:
-            self.send(self.wa, {'pick': 'gif-42', 'client_id': 'wclient0003'})
-        self.assertEqual(e.exception.code, 'pick_unsupported')
         with self.assertRaises(EngineError) as e:
             self.send(self.tg, {'pick': 'gif-999', 'client_id': 'wclient0004'})
         self.assertEqual(e.exception.code, 'pick_expired')
@@ -108,12 +104,11 @@ class PickerTests(unittest.TestCase):
         self.assertNotIn('q=cat', seen[1][0])
 
 
-    # ---------- Issue 855 (switch gifs-everywhere): Telegram GIFs and stickers in every chat ----------
+    # ---------- Issue 855: Telegram GIFs and stickers in every chat ----------
     def everywhere(self):
-        self.inbox.switches = SwitchStore(); self.inbox.switches.set('gifs-everywhere', True)
         self.get('picker/stickers'); self.get('picker/gifs')
 
-    def test_switch_on_sends_a_gif_to_whatsapp_as_a_looping_gif_without_the_telegram_reference(self):
+    def test_sends_a_gif_to_whatsapp_as_a_looping_gif_without_the_telegram_reference(self):
         self.everywhere()
         r = self.send(self.wa, {'pick': 'gif-42', 'client_id': 'wclient0010'})
         path, _, body = self.sent[-1]
@@ -122,7 +117,7 @@ class PickerTests(unittest.TestCase):
         self.assertTrue(body['info']['fi.mau.gif'] and body['info']['fi.mau.loop'] and body['info']['fi.mau.no_audio'])
         self.assertTrue(r['message']['media']['gif'])
 
-    def test_switch_on_sends_a_sticker_to_whatsapp_as_a_real_sticker(self):
+    def test_sends_a_sticker_to_whatsapp_as_a_real_sticker(self):
         self.everywhere()
         r = self.send(self.wa, {'pick': 'sticker-n77', 'client_id': 'wclient0011'})
         path, _, body = self.sent[-1]
@@ -148,7 +143,7 @@ class PickerTests(unittest.TestCase):
         self.assertEqual(e.exception.code, 'pick_unsupported'); self.assertIn('GIF', e.exception.message)
         self.assertEqual(self.sent, [])
 
-    def test_telegram_chats_are_unchanged_with_the_switch_on(self):
+    def test_telegram_chats_are_unchanged(self):
         self.everywhere()
         self.send(self.tg, {'pick': 'sticker-n77', 'client_id': 'wclient0014'})
         self.assertEqual(self.sent[-1][2]['info']['fi.mau.bridged_sticker']['network'], 'telegram')
@@ -187,14 +182,10 @@ class PickerTests(unittest.TestCase):
         row = self.inbox.row(event)
         self.assertEqual((row['msgtype'], row['media'].get('gif')), ('m.video', True))
 
-    def test_no_telegram_says_how_to_get_gifs_only_with_the_switch_on(self):
+    def test_no_telegram_says_how_to_get_gifs(self):
         def gone(*a, **k):
             raise EngineError('upstream_rejected', 'Upstream rejected the request (M_FORBIDDEN)', 502)
         self.inbox.provision = gone
-        with self.assertRaises(EngineError) as e:
-            self.get('picker/gifs')
-        self.assertEqual(e.exception.code, 'upstream_rejected')
-        self.inbox.switches = SwitchStore(); self.inbox.switches.set('gifs-everywhere', True)
         with self.assertRaises(EngineError) as e:
             self.get('picker/gifs')
         self.assertEqual(e.exception.code, 'telegram_needed'); self.assertIn('Connect Telegram', e.exception.message)

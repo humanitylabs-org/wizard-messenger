@@ -97,9 +97,6 @@ class SwitchEndpoint(unittest.TestCase):
                                'goes to your clipboard, ready to paste into another chat, a document or Wizard\'s Chats. '
                                'In an album it copies the photo you held.',
                 'on': False, 'default': False, 'issues': ['humanitylabs-org/wizard-messenger#812']}, {
-                'id': 'gifs-everywhere', 'name': 'GIFs and stickers in every chat',
-                'description': 'GIFs and Stickers in the smiley picker of every chat, not only Telegram: WhatsApp, Signal, Instagram, Facebook, X, LINE, LinkedIn, Slack, Google Messages and Wizard chats. They are your own Telegram saved GIFs, GIF search and sticker packs; your Wizard sends the file itself in the form that network takes (a looping GIF, a sticker, or a picture). Without Telegram connected the tabs say how to get them.',
-                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#855']}, {
                 'id': 'change-passphrase', 'name': 'Change your passphrase',
                 'description': 'Settings › Passphrase lock gets Change passphrase: type your current passphrase and a new one '
                                'twice. Your Messages address and every chat stay as they are; from then on the new passphrase '
@@ -320,6 +317,21 @@ class SwitchStorage(unittest.TestCase):
             store.set('photo-timings', True)
             saved = json.loads(path.read_text())
             self.assertNotIn('file-previews', saved['switches'])
+
+    def test_gifs_everywhere_is_no_longer_a_switch(self):
+        # Issue 855: GIFs and stickers in every chat were approved (switch-default), so they are always on; a box
+        # that stored the switch on or off before keeps working and the stale value is ignored.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'switches.json'
+            path.write_text(json.dumps({'switches': {'gifs-everywhere': False, 'forward-to-chat': True}}))
+            store = SwitchStore(path)
+            self.assertNotIn('gifs-everywhere', [s['id'] for s in store.listing()['switches']])
+            self.assertTrue(store.is_on('forward-to-chat'))
+            with self.assertRaises(UnknownSwitch):
+                store.set('gifs-everywhere', True)
+            store.set('photo-timings', True)
+            saved = json.loads(path.read_text())
+            self.assertNotIn('gifs-everywhere', saved['switches'])
 
     @with_cloud_switch
     def test_a_cloud_switch_only_the_owner_turns_on(self):
@@ -655,7 +667,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'filter-tabs', 'copy-image', 'gifs-everywhere', 'change-passphrase'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'filter-tabs', 'copy-image', 'change-passphrase'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from

@@ -6871,8 +6871,8 @@
       const t = button(label, () => show(name), 'u-pick-tab' + (state.tab === name ? ' on' : '')); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(state.tab === name)); t.dataset.tab = name; return t;
     }
     function paintTabs() {
-      // Issue 855 (switch gifs-everywhere): GIFs and Stickers in every chat, whatever network the reply goes out on.
-      const tg = !reacting && (o.telegram() || switchState.on['gifs-everywhere'] === true); if (!tg && state.tab !== 'emoji') state.tab = 'emoji';
+      // Issue 855: GIFs and Stickers in every chat, whatever network the reply goes out on.
+      const tg = !reacting; if (!tg && state.tab !== 'emoji') state.tab = 'emoji';
       tabs.replaceChildren(tab('emoji', 'Emoji'), ...(tg ? [tab('gifs', 'GIFs'), tab('stickers', 'Stickers')] : []));
     }
     function show(name) { state.tab = name; state.gen++; closeTones(); state.lit = null; cats.replaceChildren(); cats.hidden = true; paintTabs(); body.replaceChildren(); body.scrollTop = 0; ({emoji: emojiTab, gifs: gifTab, stickers: stickerTab})[name](state.gen); }
