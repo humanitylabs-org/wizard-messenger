@@ -5402,11 +5402,13 @@
     const photo = !m.deleted ? copyPhotoOf(m, heldPhoto.get(b)) : null;
     if (photo) item('Copy image', 'copy', () => copyImage(photo));
     if (m.media && !m.deleted) item(m.photos?.length > 1 ? 'Save photos' : 'Save', 'download', () => { if (m.msgtype === 'm.file' && !m.photos) return saveFile(m); saveMedia(m); });
-    if (m.outgoing && telegram && m.msgtype === 'm.text' && !m.deleted) item('Edit', 'compose', () => startEdit(m));
+    // Issue 879: my own messages in a Wizard chat edit and delete for everyone too (its engine), once the box has them.
+    const mineEditable = m.outgoing && !m.deleted && (telegram || (m.network === 'messenger' && !m.pending && !m.failed));
+    if (mineEditable && m.msgtype === 'm.text') item('Edit', 'compose', () => startEdit(m));
     if (opts.selectText && m.original && !m.deleted) item('Select text', 'textsel', opts.selectText);
     if (opts.select && !m.deleted && !m.pending) item('Select', 'check', opts.select);
     item('Delete for me', 'trash', () => del(m, false), 'danger');
-    if (m.outgoing && telegram && !m.deleted) item('Delete for everyone', 'trash', () => del(m, true), 'danger');
+    if (mineEditable) item('Delete for everyone', 'trash', () => del(m, true), 'danger');
     panel.append(list); layer.append(panel);
     outsideCloses(layer, panel);
     $('messenger').append(layer);

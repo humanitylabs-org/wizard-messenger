@@ -383,6 +383,13 @@ def plain_name(network, label):
 
 
 MATRIX_NETWORKS = frozenset(('telegram', 'whatsapp', 'signal', 'slack', 'line', 'instagram', 'facebook', 'twitter', 'linkedin', 'gmessages', 'dots'))
+# Issue 879: my own messages can be edited / deleted for everyone in bridged chats and in Wizard chats (the engine).
+EDITABLE_NETWORKS = MATRIX_NETWORKS | {'messenger'}
+
+
+def marmot_target(message_id):
+    """The engine's message id behind a Wizard chat row ('messenger:<id>' or a photo's 'messenger:<id>#photo:NN')."""
+    return message_id.split(':', 1)[1].split('#', 1)[0]
 # Issue 541: Synapse taking a message is not the network taking it. The box's init turns on the bridges'
 # message_status_events, so each bridge answers every send with this event (an m.reference to the message):
 # SUCCESS once the network has it, FAIL/RETRIABLE when it refused. A message the box sent waits for that answer;
@@ -3611,8 +3618,21 @@ class UnifiedInbox:
                 if m.get('agent'):
                     self.store.mark_agent('messenger:' + m['message_id'], m['agent'])  # issue 877
             self.store.set_reactions('messenger:' + m['message_id'], marmot_reactions(m.get('reactions')))
+            self.mirror_marmot_change('messenger:' + m['message_id'], m)
         if live:
             self.store.put(watermark_key, str(newest))
+
+    def mirror_marmot_change(self, event, m):
+        """Issue 879: a Wizard message edited or deleted after this box first stored it (by either side) takes the
+        engine's new text + edited mark, or its delete tombstone. A row already showing that changes nothing."""
+        with self.store.db() as db:
+            row = db.execute('SELECT original,deleted FROM message WHERE id=?', (event,)).fetchone()
+        if not row or row[1]:
+            return
+        if m.get('deleted'):
+            self.store.redact(event)
+        elif m.get('edited') and m.get('text', '') != row[0]:
+            self.store.bump(event, ',original=?,translated=NULL,edited=1', (m.get('text', ''),))
 
     # ---------- reading ----------
     def timeline(self, person_id, before=None, limit=2000, device=False):
@@ -5305,7 +5325,7 @@ class UnifiedInbox:
         """Issue 846: react in a Wizard chat through its engine. One reaction per person, as on Telegram/WhatsApp: the
         same emoji again (or remove) takes mine back, another one replaces it."""
         message_id, group = message['id'], message['address']
-        target = message_id.split(':', 1)[1].split('#', 1)[0]
+        target = marmot_target(message_id)
         with self.store.db() as db:
             mine = [r[0] for r in db.execute('SELECT key FROM reaction WHERE message_id=? AND outgoing=1', (message_id,))]
         removing = payload.get('remove') is True or key in mine
@@ -5325,9 +5345,14 @@ class UnifiedInbox:
     def edit(self, message_id, payload):
         message = self.store.message(message_id)
         new = text(payload.get('text'))
-        if not message['outgoing'] or message['deleted'] or message['network'] not in MATRIX_NETWORKS or message['msgtype'] != 'm.text':
+        if not message['outgoing'] or message['deleted'] or message['network'] not in EDITABLE_NETWORKS or message['msgtype'] != 'm.text':
             fail('not_editable', 'Only your own text messages can be edited', 409)
         mentions = find_mentions(new, self.store.members(message))
+        if message['network'] == 'messenger':
+            # Issue 879: a Wizard chat edits through its engine (Messages.Edit); the row changes as the mirror will list it.
+            self.engine.edit(message['address'], {'message_id': marmot_target(message_id), 'text': new})
+            self.store.bump(message_id, ',original=?,translated=NULL,edited=1,mentions=?', (new, json.dumps(mentions)))
+            return {'message': self.row(message_id)}
         self.mx(self.room(message['address']) + '/send/m.room.message/' + secrets.token_hex(12), 'PUT',
                 {'msgtype': 'm.text', 'body': '* ' + new, 'm.new_content': dict({'msgtype': 'm.text', 'body': new}, **mention_content(new, mentions)),
                  'm.relates_to': {'rel_type': 'm.replace', 'event_id': message_id}})
@@ -5338,8 +5363,15 @@ class UnifiedInbox:
         message = self.store.message(message_id)
         everyone = payload.get('everyone') is True
         rows = self.album_rows(message_id)
-        if everyone and (not message['outgoing'] or message['network'] not in MATRIX_NETWORKS):
+        if everyone and (not message['outgoing'] or message['network'] not in EDITABLE_NETWORKS):
             fail('not_deletable', 'Only your own messages can be deleted for everyone', 409)
+        if everyone and message['network'] == 'messenger':
+            # Issue 879: the engine deletes the whole Wizard message (Messages.Delete), every photo of it with it;
+            # store.redact blanks its rows (source_event ties them) and keeps a late mirror read from bringing it back.
+            event = 'messenger:' + marmot_target(message_id)
+            self.engine.delete(message['address'], {'message_id': marmot_target(message_id)})
+            self.store.redact(event)
+            return {'message': self.row(message_id), 'messages': [self.row(r['id']) for r in rows]}
         targets = list(dict.fromkeys(self.store.message(r['id']).get('source_event') or r['id'] for r in rows))
         for target in targets:
             if everyone:
