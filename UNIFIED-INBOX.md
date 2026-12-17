@@ -100,6 +100,16 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.280
+
+- Edit and Delete for everyone in Wizard-to-Wizard chats (issue 879, bug fix, no switch). My own text messages in a
+  Wizard chat offer Edit, and my own messages Delete for everyone, as bridged chats do (not while still sending, never
+  on someone else's message, no Edit on photos or files). Both go through the engine (Messages.Edit /
+  Messages.Delete; a photo message is deleted whole) and the row changes as the mirror will list it. The Wizard chat
+  mirror now also takes later edits (new words + "edited") and deletes into messages it already stored, so the other
+  side sees them. Guards: `tests/test_wizard_edit.py`, `tests/wizard_edit_browser.cjs` (with
+  `tests/wizard_edit_stage.py`).
+
 ## 0.2.0-unified.16.279
 
 - Agent messages labelled as the agent's (issue 877, on for everyone, no switch). A message the owner approves for his
