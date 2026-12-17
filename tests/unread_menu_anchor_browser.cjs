@@ -97,15 +97,8 @@ const ok = (cond, what, detail) => (cond ? seen : fails).push(what + (detail !==
   };
   try {
     for (const L of LAYOUTS) await (await run(L, false)).ctx.close();
-    // Saved tabs (switch filter-tabs): turn it on and save one tab (WhatsApp), then the same in every layout.
+    // Saved tabs (issue 807, approved, always on): save one tab (WhatsApp), then the same in every layout.
     const {ctx, page} = await run(LAYOUTS[3], false);
-    await page.evaluate(async () => {
-      const s = await (await fetch('api/view/session', {credentials: 'same-origin'})).json(), csrf = s.result?.csrf_token || s.csrf_token;
-      const r = await fetch('api/view/switches', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': csrf}, body: JSON.stringify({id: 'filter-tabs', on: true})});
-      if (!r.ok) throw new Error('switch ' + r.status);
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await nap(1500);
     if (!(await page.locator('.u-ml-own').count())) {
       await page.locator('.u-ml-pick').click(); await nap(300);
       await page.locator('.u-fmenu .u-fm-micon[title="WhatsApp"]').click(); await nap(300);

@@ -261,7 +261,7 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.254
 
-- Your own tabs next to Unread (switch `filter-tabs`, off until you turn it on): a + at the end of the All · Unread bar
+- Your own tabs next to Unread (on for everyone): a + at the end of the All · Unread bar
   saves the filter you have on (for example WhatsApp and Unread, a label, Medium or Groups) as your own tab there, up
   to three. One tap shows it again and it lights up whenever that filter is on; its count follows Unread's rules. Hold
   it (or right-click) to rename, move or remove it. The tabs are kept on your Wizard, so every device shows them

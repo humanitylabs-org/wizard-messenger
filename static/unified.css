@@ -1640,7 +1640,7 @@ html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_):not(#_) { flex: 0 0 4.25rem; width: 4.25rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_):not(#_) { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: auto; min-width: 4.25rem; padding: 0 .875rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_):not(#_) { position: relative; display: flex; align-items: center; justify-content: center; gap: .25rem; flex: 1 1 0; width: auto; min-width: 0; padding: 0 .5rem; }
-/* Issue 807 (switch filter-tabs): with your own tabs the bar fits its tabs (All · Unread · saved tabs · Filter ▴ · +),
+/* Issue 807 (approved, always on): with your own tabs the bar fits its tabs (All · Unread · saved tabs · Filter ▴ · +),
    centred and never wider than the list, so it never scrolls sideways. A grid shares the room: All, Unread and + keep
    their size, and the saved tabs (and Filter ▴) grow evenly up to their whole name, so a short name stays whole and
    only a long one ends in an ellipsis. Under a coarse pointer every tab is 44 px tall. */
@@ -1664,11 +1664,10 @@ html[data-messages-list]:not([data-in-chat]) .u-toast:not(#_) { bottom: calc(var
 html[data-filter-bar] .u-fmenu .u-fm-more { position: relative; }
 html[data-filter-bar] .u-fmenu .u-fm-more.warn .u-filter-dot { display: block; flex: none; width: .5rem; height: .5rem; margin-right: .375rem; border-radius: 50%; background: var(--wz-warning, var(--amber, var(--accent))); }
 /* wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): in Wizard's one app frame the Messages list's
- * title, Search and New message are Wizard's header and All · Unread · Filter are Wizard's tab bar (unified.js
- * syncBar / syncFrameTabs). Once Wizard shows them, Messenger's own top bar goes and its tab bar stays in place unseen
- * (Filter's list still rises from it). Nothing changes while Wizard does not show them. */
+ * title, Search and New message are Wizard's header (unified.js syncBar / syncFrameTabs). Once Wizard shows them,
+ * Messenger's own top bar goes. Nothing changes while Wizard does not show it. Issue 807 (approved, always on):
+ * Messenger keeps its own tab bar either way, so Wizard never gets tabs. */
 html[data-frame-head][data-messages-list] :is(#unified-inbox, .u-pane-list)[data-view=list] > .u-header.u-ml-head:not(#_) { display: none; }
-html[data-frame-tabs][data-messages-list] :is(#unified-inbox, .u-pane-list) .u-ml-dock:not(#_) { visibility: hidden; }
 
 /* ---- Chats and Messenger as a matched pair (wizard-ux issue 2088, on for everyone since 9 Dec 2026; was the Wizard's
    switch wizard/matched-chats). The list half is the Messages list (issue 711); this is the thread half, the same as

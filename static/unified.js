@@ -1558,50 +1558,23 @@
     const inbox = $('unified-inbox');
     return !!(s.ready && inbox && !inbox.hidden && ['list', 'search'].includes(inbox.dataset.view) && !s.person && !('privateView' in document.documentElement.dataset));
   }
-  // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): Wizard draws this app's only header and its
-  // tabs; it says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list
-  // Messenger then gives Wizard its Search and New message (WizardApp.titlebar) and All · Unread · Filter
-  // (WizardApp.tabs) and hides its own top bar and tab bar once Wizard shows them (html[data-frame-head],
-  // html[data-frame-tabs], unified.css). Off, or an older Wizard: nothing changes. Issue 711: Messenger offers them in
-  // every shell at every width; Wizard decides where it draws them (today its phone) and answers false elsewhere.
-  // The tabs are offered on the Messages list whether or not Wizard draws the header (wizard-ux issue 2648,
-  // Wizard's switch wizard/standalone-app-bottom-navigation, off by default): opened from its own home-screen icon,
-  // Wizard puts them in its bottom bar around the orb. Wizard answers true only while it draws them; otherwise (switch
-  // off, an older Wizard, a window in the main shell) the answer is false and Messenger's own tab bar stays.
+  // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): Wizard draws this app's only header; it
+  // says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list Messenger
+  // then gives Wizard its Search and New message (WizardApp.titlebar) and hides its own top bar once Wizard shows it
+  // (html[data-frame-head], unified.css). Off, or an older Wizard: nothing changes. Issue 807 (approved, always on):
+  // Messenger keeps its own tab bar either way (All, Unread, up to OWN_TABS_MAX saved tabs, Filter and +; hold a
+  // saved tab for Rename / Move / Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so it never
+  // gets Messenger's tabs any more.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset; }
-  // Issue 828: the held pill's place as Wizard reports it ({x, y, width, height}, this document's pixels), as a rect.
-  function heldRect(r) {
-    const v = r && [r.x, r.y, r.width, r.height];
-    return v && v.every(n => typeof n === 'number' && Number.isFinite(n)) && r.width > 0 && r.height > 0 ? {left: r.x, top: r.y, width: r.width, height: r.height} : null;
-  }
-  const sheetOpen = () => !!document.querySelector('#u-overlay > .u-sheet');
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
-  const frameTabs = {key: null, gen: 0};
+  let frameTabsCleared = false;
+  // Clears Wizard's old tab-bar hand-off once: Messenger always keeps its own bar now (issue 807, approved).
   function syncFrameTabs() {
-    const tb = window.WizardApp?.tabs, root = document.documentElement, tabs = $('u-ml-tabs');
-    // Issue 807 (switch filter-tabs): your own tabs need Messenger's own bar (up to six tabs, hold for Rename / Move /
-    // Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so while the switch is on it gets none.
-    // Issue 823: an open sheet (Settings, Labels, Manage labels...) hands Wizard no tabs, so its floating All · Unread
-    // pill never lies over the sheet's last rows and a tap there can't switch the list behind the sheet. Menus (the
-    // Filter and Unread menus anchored to that bar) are not sheets and keep it.
-    const list = tb?.set && wantOwnHead(true) && tabs && !ownTabsOn() && !sheetOpen() ? [...tabs.querySelectorAll('.u-ml-tab')].filter(b => !b.hidden).map(b => {
-      const n = b.querySelector('.u-ml-tab-n'), count = n && !n.hidden ? parseInt(n.textContent, 10) : NaN;
-      return {id: b.dataset.tab, label: (b.querySelector('.u-ml-tab-text')?.textContent || b.dataset.tab).trim(), on: b.classList.contains('on'),
-        ...(Number.isSafeInteger(count) ? {count} : {}), ...(b.classList.contains('u-ml-pick') ? {menu: true} : {}),
-        ...(b.dataset.tab === 'unread' && tb.hold === true && unreadHoldReady() ? {hold: true} : {})}; // issue 818 (always on)
-    }) : null;
-    const key = JSON.stringify(list); if (key === frameTabs.key) return; frameTabs.key = key;
-    if (!tb?.set) { root.toggleAttribute('data-frame-tabs', false); return; }
-    const gen = ++frameTabs.gen;
-    let pending; try { pending = Promise.resolve(tb.set(list, ({id, hold, rect} = {}) => {
-      // Issue 818: a hold is never a tap. Wizard's bar lies over Messenger's own (kept in place, unseen), so the menu
-      // opens above that one's Unread, right above the pill that was held.
-      // Issue 828: Wizard sends the held pill's rect with the hold (wizard-ux#3026, on main since 16 Dec 2026), so the
-      // menu stands over that pill; only a Wizard from before that falls back to Messenger's hidden tab.
-      if (hold) { if (id === 'unread') unreadMenu($('u-ml-tabs')?.querySelector('.u-ml-tab[data-tab=unread]') || $('messenger'), heldRect(rect)); return; }
-      const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
-    pending.then(ok => ok === true, () => false).then(ok => { if (gen === frameTabs.gen) root.toggleAttribute('data-frame-tabs', !!list && ok); });
+    if (frameTabsCleared) return;
+    frameTabsCleared = true;
+    document.documentElement.toggleAttribute('data-frame-tabs', false);
+    try { window.WizardApp?.tabs?.set?.(null); } catch { /* no tabs API: nothing to clear */ }
   }
   // The frame comes and goes with Wizard's switch (a new Appearance context): the header and the tabs follow at once.
   try { new MutationObserver(() => { syncBar(); paintFilterPill(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-wz-frame', 'data-wz-bar-menu']}); } catch { /* no observer: the next repaint follows */ }
@@ -2401,7 +2374,7 @@
     const f = filterState, want = choiceState(c.kind, c.value, f.net || '');
     if (want.seg !== (s.seg || 'all') || want.net !== (f.net || '') || want.type !== (f.type || 'all') || want.label !== (f.label || '')) applyChoice(c.kind, c.value);
     c = barChoice();
-    // Issue 807 (switch filter-tabs): a saved tab equal to the filter on screen is the lit one, however it was chosen.
+    // Issue 807 (approved, always on): a saved tab equal to the filter on screen is the lit one, however it was chosen.
     const own = paintOwnTabs(tabs, all), tab = own ? 'own-' + own.id : messagesTab(c);
     for (const b of tabs.querySelectorAll('.u-ml-tab')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     // Issue 655 (approved, always on): the unread count that would ping, as the Unread tab counts them, always shown
@@ -2561,16 +2534,15 @@
   }
   // Issue 2860: a network turns on or off beside whatever else is on.
   function toggleNetwork(v) { setNarrowQuiet('net', toggleNet(filterState.net, v)); s.epoch++; drawList(); }
-  // ---------- Issue 807 (Messenger's switch filter-tabs, off by default): your own tabs next to Unread ----------
+  // ---------- Issue 807 (approved, always on): your own tabs next to Unread ----------
   // Miguel, 14 Dec 2026: "a little plus button next to unread so that I can add other tabs". The + at the end of the
   // bar saves the filter on screen (the networks that are on plus the one other filter) as a tab after Unread; one tap
   // applies it again and it is lit whenever that filter is on (also when picked from Wizard's Messages tile menu). Its
   // count is the chats there that would ping, as Unread counts them (Medium and Low never do). Hold it (or right-click)
   // for Rename, Move left/right and Remove. Up to OWN_TABS_MAX, so the bar never scrolls sideways. The tabs live on the
-  // box (api/unified/inbox-tabs, inbox_tabs.py): every device shows the same ones. Switch off: nothing here runs.
+  // box (api/unified/inbox-tabs, inbox_tabs.py): every device shows the same ones.
   const OWN_TABS_MAX = 3;
   const ownTabs = {list: [], loaded: false, rev: 0, sig: null};
-  const ownTabsOn = () => switchState.on['filter-tabs'] === true;
   // A saved tab's filter and the one on screen, as comparable keys: the networks (any order) and the other filter.
   const ownKey = (nets, kind, value) => [...nets].sort().join(',') + '|' + kind + ':' + (value || '');
   const ownNow = () => { const c = otherChoice(s.seg, filterState); return {nets: netSet(filterState.net), kind: c.kind, value: c.value || ''}; };
@@ -2589,31 +2561,29 @@
   }
   // Draws the saved tabs after Unread and the + last; returns the saved tab the filter on screen matches, if any.
   function paintOwnTabs(tabs, all) {
-    const on = ownTabsOn(), now = ownNow(), key = ownKey(now.nets, now.kind, now.value);
-    tabs.classList.toggle('u-ml-own-on', on);
-    const list = on ? ownTabs.list : [], counts = list.map(t => ownCount(all, t));
-    const sig = JSON.stringify([on, list, counts]);
-    if (sig !== ownTabs.sig || !!tabs.querySelector('.u-ml-add') !== on) {
+    const now = ownNow(), key = ownKey(now.nets, now.kind, now.value);
+    tabs.classList.add('u-ml-own-on');
+    const list = ownTabs.list, counts = list.map(t => ownCount(all, t));
+    const sig = JSON.stringify([list, counts]);
+    if (sig !== ownTabs.sig || !tabs.querySelector('.u-ml-add')) {
       ownTabs.sig = sig;
       tabs.querySelectorAll('.u-ml-own, .u-ml-add').forEach(b => b.remove());
-      if (on) {
-        const after = tabs.querySelector('.u-ml-pick') || null;
-        list.forEach((t, i) => {
-          const b = button('', () => pickOwnTab(t), 'u-ml-tab u-ml-own'); b.dataset.tab = 'own-' + t.id; b.setAttribute('aria-pressed', 'false');
-          b.append(node('span', 'u-ml-tab-text', t.name));
-          const n = counts[i]; if (n > 0) b.append(node('span', 'u-ml-tab-n', n > 99 ? '99+' : String(n)));
-          b.setAttribute('aria-label', t.name + (n > 0 ? ', ' + n + (n === 1 ? ' chat' : ' chats') : '') + '. Hold for Rename, Move or Remove');
-          b.title = t.name;
-          holdToMenu(b, () => ownTabMenu(t, b));
-          tabs.insertBefore(b, after);
-        });
-        const add = button('', e => s.overlay === 'Filter' ? closeOverlay() : addOwnTab(e.currentTarget), 'u-ml-tab u-ml-add'); add.dataset.tab = 'add';
-        add.setAttribute('aria-label', 'Save this view as a tab'); add.title = 'Save this view as a tab'; add.setAttribute('aria-haspopup', 'menu'); add.setAttribute('aria-expanded', 'false');
-        add.append(icon('plus'), node('span', 'u-ml-tab-text', '+'));
-        tabs.append(add);
-      }
+      const after = tabs.querySelector('.u-ml-pick') || null;
+      list.forEach((t, i) => {
+        const b = button('', () => pickOwnTab(t), 'u-ml-tab u-ml-own'); b.dataset.tab = 'own-' + t.id; b.setAttribute('aria-pressed', 'false');
+        b.append(node('span', 'u-ml-tab-text', t.name));
+        const n = counts[i]; if (n > 0) b.append(node('span', 'u-ml-tab-n', n > 99 ? '99+' : String(n)));
+        b.setAttribute('aria-label', t.name + (n > 0 ? ', ' + n + (n === 1 ? ' chat' : ' chats') : '') + '. Hold for Rename, Move or Remove');
+        b.title = t.name;
+        holdToMenu(b, () => ownTabMenu(t, b));
+        tabs.insertBefore(b, after);
+      });
+      const add = button('', e => s.overlay === 'Filter' ? closeOverlay() : addOwnTab(e.currentTarget), 'u-ml-tab u-ml-add'); add.dataset.tab = 'add';
+      add.setAttribute('aria-label', 'Save this view as a tab'); add.title = 'Save this view as a tab'; add.setAttribute('aria-haspopup', 'menu'); add.setAttribute('aria-expanded', 'false');
+      add.append(icon('plus'), node('span', 'u-ml-tab-text', '+'));
+      tabs.append(add);
     }
-    return on ? list.find(t => ownKey(t.nets, t.kind, t.value) === key) || null : null;
+    return list.find(t => ownKey(t.nets, t.kind, t.value) === key) || null;
   }
   function pickOwnTab(t) {
     if (s.overlay === 'Filter') closeOverlay();
@@ -2687,7 +2657,7 @@
   // chosen row is the accent one with a check; tapping it again goes back to All chats. Wide like Wizard's apps menu
   // while Wizard's switch wizard/apps-menu-list is on, in any shell (issue 711: no shell-keyed list look).
   const appsMenuWide = () => { try { const r = window.parent !== window ? window.parent.document?.documentElement : null; return !!r && (r.dataset.tweaks || '').split(' ').includes('wizard/apps-menu-list'); } catch { return false; } };
-  // Issue 807 (switch filter-tabs): opts.build opens the same choices from the + to build a tab: a pick saves the view as
+  // Issue 807 (approved, always on): opts.build opens the same choices from the + to build a tab: a pick saves the view as
   // a tab at once; networks toggle as here, and "Save as a tab" on top saves them.
   // The Filter-look panel's layer: a tap outside closes it (the tap is eaten, never landing on the list beneath).
   function fmLayer(layer, panel) {
@@ -3326,21 +3296,18 @@
   }
   // ---------- Issue 818 (approved, always on): hold Unread for Mark all read ----------
   // Hold the Unread tab (a finger, a right-click, or the Menu key / Shift+F10 on it) and a small menu offers Mark all
-  // read, the same markAllRead() as before (every unread chat, whatever filter is on). Only picking it marks anything;
-  // a hold with nothing unread is a plain tap. Where Wizard draws the tabs (WizardApp.tabs), a Wizard that reports
-  // holds (WizardApp.tabs.hold) carries it; with an older one Mark all read stays in Settings and more.
+  // read, the same markAllRead() as before (every unread chat, whatever filter is on). Only picking it marks
+  // anything; a hold with nothing unread is a plain tap. Messenger's own bar always carries the hold (issue 807,
+  // approved: Wizard's frame bar never gets tabs, so there is no other place for it).
   const markAllCount = () => markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count;
   const unreadHoldReady = () => markAllCount() > 0;
-  // The hold is reachable here: Messenger's own bar, or Wizard's bar when that Wizard reports holds.
-  const unreadHoldHere = () => !('frameTabs' in document.documentElement.dataset) || window.WizardApp?.tabs?.hold === true;
   // Issue 828: the menu is one compact row right above the tab that was held, in the Filter menu's look (skin fill and
   // hairline, the same stem), its stem on the centre of that tab; shifted to stay inside the window, the stem stays on
-  // the tab. `rect` is where the tab is (Wizard's bar sends the held pill's, in this document's pixels); without it,
   // the anchor's own box.
-  function unreadMenu(anchor, rect) {
+  function unreadMenu(anchor) {
     if (!unreadHoldReady()) return;
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Unread';
-    const host = $('messenger'), at = rect || anchor.getBoundingClientRect();
+    const host = $('messenger'), at = anchor.getBoundingClientRect();
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-fmenu u-tabmenu'); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Unread');
     const body = node('div', 'u-fm-body');
@@ -8116,7 +8083,6 @@
   const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList', ML_TIDY_KEY = 'messenger.messagesPhoneList';
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
-  switchState.paints['filter-tabs'] = () => { drawList(); if (ownTabsOn()) loadOwnTabs(); }; // issue 807
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
@@ -8269,12 +8235,9 @@
     // (issue 640: the Messages list has no ⋯ of its own, so Settings and My QR codes are here)
     const top = [{label: broken.length ? 'Settings, ' + accountsTroubleText(broken) : 'Settings', icon: 'settings', run: () => accounts()},
       {label: 'My QR codes', icon: 'qr', run: () => myCodes()}];
-    // Issue 585: only while something is unread.
-    // Issue 818 (approved, always on): it moves to a hold on Unread wherever that hold is reachable.
-    const clear = markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count && !unreadHoldHere()
-      ? [{label: 'Mark all read', icon: 'readall', run: () => markAllRead()}] : [];
+    // Issue 585/818: Mark all read is reached through the hold on Unread now (Messenger's own bar always carries it,
+    // issue 807, approved), not from this menu.
     actionMenu(anchor, 'Inbox options', [
-      ...clear,
       ...top,
       ...(merges ? [{label: 'Suggested merges (' + merges + ')', icon: 'merge', run: () => mergeSuggestions()}] : []),
       ...(push ? [{label: 'Notifications', icon: 'bell', run: () => { const sheet = overlay('Notifications'); sheet.classList.add('u-settings'); notificationSettings(sheet, api); }}] : []),
@@ -8926,7 +8889,7 @@
     forwardOn: () => forwardOn(), forwardOpen: () => s.overlay === 'Forward to…', closeForward() { if (s.overlay !== 'Forward to…') return false; closeOverlay(); return true; },
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
-    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(loadDraftAccess, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); if (ownTabsOn()) loadOwnTabs(); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
+    mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(loadDraftAccess, 600); setTimeout(loadOwnTabs, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); loadOwnTabs(); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
     // Cached chats are restored only after ready account status, never over enrollment/unlock.
     paintSaved() {
       if (!s.ready || !restore()) return false;

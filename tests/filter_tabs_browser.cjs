@@ -1,9 +1,9 @@
-// Issue 807 (Messenger's switch filter-tabs, off by default): a + at the end of the All · Unread bar saves the filter on
+// Issue 807 (approved, always on): a + at the end of the All · Unread bar saves the filter on
 // screen as the owner's own tab (up to 3), one tap applies it again, it lights up whenever that filter is on (also when
 // picked from Wizard's Messages tile menu), its count follows Unread's rules, hold or right-click it for Rename, Move
-// and Remove, and the tabs are kept on the box (a fresh page, as another device, shows them). Switch off: no change.
+// and Remove, and the tabs are kept on the box (a fresh page, as another device, shows them).
 // Synthetic API only, no container: PLAYWRIGHT_MODULE=... node tests/filter_tabs_browser.cjs [outdir]
-// SHOTS: before.png (switch off) and after.png (switch on, tabs saved) at 412 px in the outdir.
+// SHOTS: after.png at 412 px in the outdir.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = path.resolve(process.argv[2] || 'filter-tabs-shots');
@@ -28,9 +28,8 @@ const SKINS = {
 };
 
 
-// The box: switches and saved tabs outlive a page (a fresh page = another device).
-const box = {on: false, tabs: [], posts: 0};
-const SWITCH = () => ({contract: 'wizard.app-switches/1', switches: [{id: 'filter-tabs', name: 'Your own tabs next to Unread', on: box.on, default: false, issues: ['humanitylabs-org/wizard-messenger#807']}]});
+// The box: saved tabs outlive a page (a fresh page = another device).
+const box = {tabs: [], posts: 0};
 
 async function open(browser, {w = 412, h = 860, mobile = w < 600, barMenu = mobile}) {
   const ctx = await browser.newContext({viewport: {width: w, height: h}, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, colorScheme: 'dark'});
@@ -58,7 +57,6 @@ async function open(browser, {w = 412, h = 860, mobile = w < 600, barMenu = mobi
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'wizard.html') return route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><html data-shell="phone"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#0b0817"><iframe id="app" src="/" style="display:block;border:0;width:${w}px;height:${h}px"></iframe></body></html>`});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(SWITCH())});
     if (p === 'api/unified/inbox-tabs') {
       if (req.method() === 'POST') { box.posts++; box.tabs = JSON.parse(req.postData()).tabs; assert.ok(box.tabs.length <= 3); }
       return ok({tabs: box.tabs, max: 3});
@@ -118,21 +116,11 @@ const assertFits = (S, what) => {
 (async () => {
   const browser = await chromium.launch({args: ['--no-sandbox']});
   try {
-    // 0. Switch off: All · Unread only, as today; no +.
+    // 1. Phone (Wizard's tile menu): + ends the row; 44 px tall under a finger.
     let r = await open(browser, {});
     let S = await bar(r);
-    assert.deepEqual(names(S), ['All', 'Unread'], JSON.stringify(S));
-    assert.equal(Math.round(S.w), 288);
-    assert.deepEqual(await frameTabs(r), {handed: ['all', 'unread'], drawn: true}, 'switch off: Wizard draws All · Unread, as today');
-    await r.page.screenshot({path: path.join(out, 'before.png')});
-    assert.deepEqual(r.errors, []); await r.ctx.close();
-
-    // 1. Switch on (phone, Wizard's tile menu): + ends the row; 44 px tall under a finger.
-    box.on = true;
-    r = await open(browser, {});
-    S = await bar(r);
     assert.deepEqual(names(S), ['All', 'Unread', '+'], JSON.stringify(S));
-    assert.deepEqual(await frameTabs(r), {handed: null, drawn: false}, 'switch on: Messenger keeps its own bar (Wizard\'s takes 5 taps only)');
+    assert.deepEqual(await frameTabs(r), {handed: null, drawn: false}, "Messenger keeps its own bar (Wizard's takes 5 taps only)");
     assert.ok(S.coarse, 'phone context has a coarse pointer');
     for (const t of S.tabs) assert.ok(t.h >= 44, 'touch target ' + JSON.stringify(t));
     assert.ok(S.tabs[2].w >= 44);
@@ -217,13 +205,6 @@ const assertFits = (S, what) => {
     assert.deepEqual(await menuItems(r), ['Rename', 'Move left', 'Move right', 'Remove']);
     await r.page.keyboard.press('Escape');
     assert.deepEqual(r.errors, []); await r.ctx.close();
-
-    // Switch off again: the saved tabs and + are gone, the bar is today's.
-    box.on = false;
-    r = await open(browser, {});
-    S = await bar(r); assert.deepEqual(names(S), ['All', 'Unread']); assert.equal(Math.round(S.w), 288);
-    assert.deepEqual(await frameTabs(r), {handed: ['all', 'unread'], drawn: true});
-    await r.ctx.close();
     console.log('filter tabs: all asks hold; shots in ' + out);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

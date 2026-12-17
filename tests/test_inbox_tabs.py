@@ -1,4 +1,4 @@
-"""Your own tabs next to Unread (issue 807, switch filter-tabs): kept on the box, owner session only."""
+"""Your own tabs next to Unread (issue 807, approved, always on): kept on the box, owner session only."""
 import unittest
 
 import test_web as fixtures
