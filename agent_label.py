@@ -63,13 +63,30 @@ def _hide(raw):
     return ''.join(chr(_TAG + ord(c)) for c in raw)
 
 
+def hidden(field):
+    """A JSON field as invisible tag characters, to put at the end of a Wizard chat message's text."""
+    # ensure_ascii: every character of the field is printable ASCII, so each has its own invisible tag character.
+    return START + _hide(json.dumps(field, separators=(',', ':'))) + END
+
+
+def field(plaintext):
+    """(text before the hidden field, the field) for a Wizard chat message; (plaintext, None) without a field and
+    (text, None) when the field does not read."""
+    found = _FIELD.search(plaintext) if isinstance(plaintext, str) else None
+    if not found:
+        return plaintext, None
+    try:
+        value = json.loads(''.join(chr(ord(c) - _TAG) for c in found.group(1)))
+    except ValueError:
+        value = None
+    return plaintext[:found.start()], value
+
+
 def wizard_text(body, name, owner_id, owner_name):
     """Issue 877 ask 2: the plaintext that goes into a Wizard chat's encrypted, owner-signed message."""
     if not OWNER.fullmatch(owner_id or ''):
         raise ValueError('The Wizard chat account is not ready')
-    field = {'v': 1, 'agent': name, 'owner': owner_id, 'owner_name': owner_name}
-    # ensure_ascii: every character of the field is printable ASCII, so each has its own invisible tag character.
-    return first_line(name, owner_name) + '\n' + body + START + _hide(json.dumps(field, separators=(',', ':'))) + END
+    return first_line(name, owner_name) + '\n' + body + hidden({'v': 1, 'agent': name, 'owner': owner_id, 'owner_name': owner_name})
 
 
 def read(plaintext, author, own=()):
@@ -78,19 +95,14 @@ def read(plaintext, author, own=()):
     own: every id the signer may go by on this side (account id and npub), for a copy this account sent itself."""
     if not isinstance(plaintext, str):
         return plaintext, None
-    found = _FIELD.search(plaintext)
-    if not found:
+    if not _FIELD.search(plaintext):
         # Stray tag characters never reach the screen either.
         return (re.sub('[\U000E0000-\U000E007F]', '', plaintext) if START in plaintext else plaintext), None
-    shown = plaintext[:found.start()]
-    try:
-        field = json.loads(''.join(chr(ord(c) - _TAG) for c in found.group(1)))
-    except ValueError:
+    shown, field_value = field(plaintext)
+    if not isinstance(field_value, dict):
         return shown, None
-    if not isinstance(field, dict):
-        return shown, None
-    name, owner_name = clean_name(field.get('agent')), clean_name(field.get('owner_name'))
-    owner = field.get('owner')
+    name, owner_name = clean_name(field_value.get('agent')), clean_name(field_value.get('owner_name'))
+    owner = field_value.get('owner')
     signers = {author} | set(own or ())
     if not name or not isinstance(owner, str) or not author or owner not in signers:
         return shown, None  # issue 877: a field naming anyone but the signer shows the message as written, no label
