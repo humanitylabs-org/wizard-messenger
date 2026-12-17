@@ -1,10 +1,10 @@
 // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): in Wizard's one app frame the Messages list's
-// title, Search and New message are Wizard's header and All · Unread · Filter are Wizard's tab bar, in exactly the
-// places Agents uses. Runs the real Wizard phone shell (SHELL_DIR = a wizard-ux checkout that has the switch) with
-// Messenger's static/ at /messenger/ over a stand-in API, inside Playwright (no ports). For 393 and 320 px, a 0 and a
-// 34 px bottom safe area: taps Agents and measures its header, Search, Filter and Inbox · Sent bar, taps Messages and
-// checks Wizard's header and tab bar sit on the same rectangles, Messenger's own top bar is gone and its own tab bar
-// unseen, a tap on Unread and on New message reach Messenger; with the switch off Messenger's own header is back.
+// title, Search and New message are Wizard's header, in exactly the places Agents uses. Runs the real Wizard phone
+// shell (SHELL_DIR = a wizard-ux checkout that has the switch) with Messenger's static/ at /messenger/ over a
+// stand-in API, inside Playwright (no ports). For 393 and 320 px, a 0 and a 34 px bottom safe area: taps Agents and
+// measures its header, taps Messages and checks Wizard's header sits on the same rectangle, Messenger's own top bar
+// is gone while its own tab bar stays (issue 807, approved: Messenger always keeps it, Wizard never gets tabs), a
+// tap on New message reaches Messenger; with the switch off Messenger's own header is back.
 // Exit 0 holds, 1 broken, 77 cannot run (no Playwright, or a Wizard without the switch).
 const {createRequire} = require('module');
 const fs = require('fs'), path = require('path');
@@ -86,14 +86,9 @@ async function run(browser, w, safe, on) {
       ok(S.title && Math.abs(S.title.x - A.title.x) <= 1 && Math.abs(S.title.y + S.title.h - (A.title.y + A.title.h)) <= 1 && S.font === A.font, `${tag}: title origin, baseline and type = Agents'`, {A: [A.title, A.font], M: [S.title, S.font]});
       ok(same(S.search, A.left), `${tag}: Search on Agents' Search`, {A: A.left, M: S.search});
       ok(same(S.compose, A.right), `${tag}: New message on Agents' Filter place`, {A: A.right, M: S.compose});
-      ok(same(S.tabs, A.tabs), `${tag}: All · Unread · Filter on Agents' Inbox · Sent bar`, {A: A.tabs, M: S.tabs});
-      ok(S.pills.length === 3 && /^All/.test(S.pills[0]) && /^Unread ?1$/.test(S.pills[1]) && /^Filter/.test(S.pills[2]), `${tag}: the tabs and the live count`, S.pills);
-      ok(!M.ownHead && !M.ownTabs, `${tag}: Messenger's own top bar and tab bar not shown (title once)`, M);
+      ok(!S.tabs, `${tag}: no tab bar from Wizard (issue 807: Messenger always keeps its own)`);
+      ok(!M.ownHead && M.ownTabs, `${tag}: Messenger's own top bar gone, its own tab bar stays (title once)`, M);
       if (w === 393 && safe === 0) {
-        await p.locator('.wapp-tabs .ch-ppill[data-tab=unread]').click(); await p.waitForTimeout(700);
-        const un = await p.evaluate(() => document.querySelector('.wapp-tabs .ch-ppill[data-tab=unread]')?.classList.contains('on'));
-        const rows = await frame.evaluate(() => [...document.querySelectorAll('#unified-inbox .u-ml-row')].filter(e => e.getBoundingClientRect().height > 0).length);
-        ok(un && rows === 1, `${tag}: tapping Unread in Wizard's bar shows Messenger's unread chats`, {un, rows});
         await p.locator('.wbar [data-tool=compose]').first().click(); await p.waitForTimeout(800);
         const sheet = await frame.evaluate(() => [...document.querySelectorAll('[role=dialog], .u-sheet, .u-overlay, #u-overlay')].some(e => e.getBoundingClientRect().height > 0));
         ok(sheet, `${tag}: New message in Wizard's header opens Messenger's New chat sheet`);
@@ -107,9 +102,9 @@ async function run(browser, w, safe, on) {
   await ctx.close();
 }
 // wizard-ux issue 2648 (Wizard's switch wizard/standalone-app-bottom-navigation, off by default): Messenger opened from its
-// own home-screen icon (index.html?app-session=messenger). On: All · Unread · Filter are Wizard's bottom bar around the
-// orb, AI Chats last, Messenger's own tab bar unseen, a tap on Unread reaches Messenger. Off: Messenger's own tab bar,
-// no bar from Wizard. Skipped (not failed) with a Wizard that has no such switch.
+// own home-screen icon (index.html?app-session=messenger). Issue 807 (approved, always on): Messenger always keeps
+// its own tab bar now, so Wizard never gets a tab list to draw in its bottom bar around the orb, on or off. Skipped
+// (not failed) with a Wizard that has no such switch.
 async function standalone(browser, w, on) {
   const tag = `own icon ${w}px switch=${on ? 'on' : 'off'}`;
   const ctx = await browser.newContext({viewport: {width: w, height: 852}, isMobile: true, hasTouch: true, deviceScaleFactor: 1});
@@ -138,14 +133,7 @@ async function standalone(browser, w, on) {
       ownTabs: vis(dock) && vis(d.getElementById('u-ml-tabs')), frameTabs: d?.documentElement.hasAttribute('data-frame-tabs'), unreadOn: !!d?.querySelector('.u-ml-tab[data-tab=unread].on')};
   });
   const S = await look();
-  if (on) {
-    ok(JSON.stringify(S.items) === JSON.stringify(['all', 'unread', 'filter', 'ai-chats']), `${tag}: All · Unread · Filter in Wizard's bottom bar, AI Chats last`, S);
-    ok(!S.ownTabs && S.frameTabs, `${tag}: Messenger's own tab bar unseen while Wizard shows them`, S);
-    await p.locator('#singleApp > .wapp-nav button[data-tab=unread]').click(); await p.waitForTimeout(900);
-    const U = await look(); ok(U.unreadOn && U.lit === 'unread', `${tag}: a tap on Unread in the bar reaches Messenger`, U);
-  } else {
-    ok(S.items === null && S.ownTabs && !S.frameTabs, `${tag}: switch off, Messenger's own tab bar and no bar from Wizard`, S);
-  }
+  ok(S.items === null && S.ownTabs && !S.frameTabs, `${tag}: Messenger's own tab bar, no bar from Wizard (issue 807: always on)`, S);
   ok(!errs.length, `${tag}: no page errors`, errs.slice(0, 3));
   await ctx.close();
 }

@@ -1558,41 +1558,22 @@
     const inbox = $('unified-inbox');
     return !!(s.ready && inbox && !inbox.hidden && ['list', 'search'].includes(inbox.dataset.view) && !s.person && !('privateView' in document.documentElement.dataset));
   }
-  // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): Wizard draws this app's only header and its
-  // tabs; it says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list
-  // Messenger then gives Wizard its Search and New message (WizardApp.titlebar) and All · Unread · Filter
-  // (WizardApp.tabs) and hides its own top bar and tab bar once Wizard shows them (html[data-frame-head],
-  // html[data-frame-tabs], unified.css). Off, or an older Wizard: nothing changes. Issue 711: Messenger offers them in
-  // every shell at every width; Wizard decides where it draws them (today its phone) and answers false elsewhere.
-  // The tabs are offered on the Messages list whether or not Wizard draws the header (wizard-ux issue 2648,
-  // Wizard's switch wizard/standalone-app-bottom-navigation, off by default): opened from its own home-screen icon,
-  // Wizard puts them in its bottom bar around the orb. Wizard answers true only while it draws them; otherwise (switch
-  // off, an older Wizard, a window in the main shell) the answer is false and Messenger's own tab bar stays.
+  // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): Wizard draws this app's only header; it
+  // says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list Messenger
+  // then gives Wizard its Search and New message (WizardApp.titlebar) and hides its own top bar once Wizard shows it
+  // (html[data-frame-head], unified.css). Off, or an older Wizard: nothing changes. Issue 807 (approved, always on):
+  // Messenger keeps its own tab bar either way (up to six tabs, hold for Rename / Move / Remove, 44 px under a
+  // finger); Wizard's tab bar takes five taps only, so it never gets Messenger's tabs any more.
   function frameOn() { return 'wzFrame' in document.documentElement.dataset; }
-  // Issue 828: the held pill's place as Wizard reports it ({x, y, width, height}, this document's pixels), as a rect.
-  function heldRect(r) {
-    const v = r && [r.x, r.y, r.width, r.height];
-    return v && v.every(n => typeof n === 'number' && Number.isFinite(n)) && r.width > 0 && r.height > 0 ? {left: r.x, top: r.y, width: r.width, height: r.height} : null;
-  }
   function wantFrameHead() { return frameOn() && wantOwnHead(true); }
   const FRAME_TOOLS = [{id: 'search', kind: 'button', icon: 'search', text: 'Search', label: 'Search'}, {id: 'compose', kind: 'button', icon: 'compose', text: 'New', label: 'New message'}];
-  const frameTabs = {key: null, gen: 0};
+  let frameTabsCleared = false;
+  // Clears Wizard's old tab-bar hand-off once: Messenger always keeps its own bar now (issue 807, approved).
   function syncFrameTabs() {
-    const tb = window.WizardApp?.tabs, root = document.documentElement;
-    // Issue 807 (approved, always on): your own tabs need Messenger's own bar (up to six tabs, hold for Rename / Move /
-    // Remove, 44 px under a finger); Wizard's tab bar takes five taps only, so it never gets Messenger's tabs.
-    const list = null; // issue 807 (approved, always on): Messenger always keeps its own bar
-    const key = JSON.stringify(list); if (key === frameTabs.key) return; frameTabs.key = key;
-    if (!tb?.set) { root.toggleAttribute('data-frame-tabs', false); return; }
-    const gen = ++frameTabs.gen;
-    let pending; try { pending = Promise.resolve(tb.set(list, ({id, hold, rect} = {}) => {
-      // Issue 818: a hold is never a tap. Wizard's bar lies over Messenger's own (kept in place, unseen), so the menu
-      // opens above that one's Unread, right above the pill that was held.
-      // Issue 828: Wizard sends the held pill's rect with the hold (wizard-ux#3026, on main since 16 Dec 2026), so the
-      // menu stands over that pill; only a Wizard from before that falls back to Messenger's hidden tab.
-      if (hold) { if (id === 'unread') unreadMenu($('u-ml-tabs')?.querySelector('.u-ml-tab[data-tab=unread]') || $('messenger'), heldRect(rect)); return; }
-      const b = $('u-ml-tabs')?.querySelector(`.u-ml-tab[data-tab="${CSS.escape(String(id))}"]`); if (b) b.click(); })); } catch { pending = Promise.resolve(false); }
-    pending.then(ok => ok === true, () => false).then(ok => { if (gen === frameTabs.gen) root.toggleAttribute('data-frame-tabs', !!list && ok); });
+    if (frameTabsCleared) return;
+    frameTabsCleared = true;
+    document.documentElement.toggleAttribute('data-frame-tabs', false);
+    try { window.WizardApp?.tabs?.set?.(null); } catch { /* no tabs API: nothing to clear */ }
   }
   // The frame comes and goes with Wizard's switch (a new Appearance context): the header and the tabs follow at once.
   try { new MutationObserver(() => { syncBar(); paintFilterPill(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-wz-frame', 'data-wz-bar-menu']}); } catch { /* no observer: the next repaint follows */ }
@@ -3319,16 +3300,16 @@
   // holds (WizardApp.tabs.hold) carries it; with an older one Mark all read stays in Settings and more.
   const markAllCount = () => markAllPlan([store.lists.people, store.lists.groups], nativeRows, 0).count;
   const unreadHoldReady = () => markAllCount() > 0;
-  // The hold is reachable here: Messenger's own bar, or Wizard's bar when that Wizard reports holds.
-  const unreadHoldHere = () => !('frameTabs' in document.documentElement.dataset) || window.WizardApp?.tabs?.hold === true;
+  // The hold is reachable here: Messenger's own bar always carries it (issue 807, approved: Wizard's frame bar never
+  // gets tabs any more).
+  const unreadHoldHere = () => true;
   // Issue 828: the menu is one compact row right above the tab that was held, in the Filter menu's look (skin fill and
   // hairline, the same stem), its stem on the centre of that tab; shifted to stay inside the window, the stem stays on
-  // the tab. `rect` is where the tab is (Wizard's bar sends the held pill's, in this document's pixels); without it,
   // the anchor's own box.
-  function unreadMenu(anchor, rect) {
+  function unreadMenu(anchor) {
     if (!unreadHoldReady()) return;
     closeOverlay(); lastFocus = document.activeElement; s.overlay = 'Unread';
-    const host = $('messenger'), at = rect || anchor.getBoundingClientRect();
+    const host = $('messenger'), at = anchor.getBoundingClientRect();
     const layer = node('div', 'u-overlay u-menu-layer u-fmenu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-fmenu u-tabmenu'); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', 'Unread');
     const body = node('div', 'u-fm-body');
