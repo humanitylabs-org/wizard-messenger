@@ -434,7 +434,7 @@
   }
   function shortAddress(address) { return address ? address.slice(0, 9) + '…' + address.slice(-4) : ''; }
   function cacheFor(group) {
-    if (!state.cache.has(group)) state.cache.set(group, {messages: [], cursor: null, loaded: false});
+    if (!state.cache.has(group)) state.cache.set(group, {messages: [], notices: [], cursor: null, loaded: false});
     return state.cache.get(group);
   }
   async function snapshot(signal) {
@@ -454,7 +454,7 @@
     state.dms = (await api('api/dms', {signal})).dms || [];
     // The frozen summary has no preview/unread fields. Query real latest events;
     // never manufacture list previews from names or a fixture conversation.
-    const latest = await Promise.all(state.dms.filter(dm => dm.group_id !== state.group).map(async dm => [dm.group_id, await api('api/dms/' + encodeURIComponent(dm.group_id) + '/messages?limit=1', {signal})]));
+    const latest = await Promise.all(state.dms.filter(dm => dm.group_id !== state.group && !dm.unrecoverable).map(async dm => [dm.group_id, await api('api/dms/' + encodeURIComponent(dm.group_id) + '/messages?limit=1', {signal})]));
     for (const [group, data] of latest) {
       const cache = cacheFor(group); cache.messages = mergeMessages(cache.messages, data.messages || []);
       reconcile(group);
@@ -462,6 +462,11 @@
     if (state.group) {
       const dm = dmById(state.group);
       if (!dm) leaveChat();
+      else if (dm.unrecoverable) {
+        // Issue 883: nothing here can be read any more; show its line and Ask button instead of a spinner.
+        const cache = cacheFor(state.group);
+        if (!cache.loaded) { cache.loaded = true; state.chatOpening = null; renderMessages(); }
+      }
       else if (!isIncoming(dm)) await refreshMessages(state.group, signal);
     }
     state.listLoaded = true; state.reconnecting = false; $('list-error').textContent = ''; renderList(); renderHeader(); updateComposer(); renderActivity();
@@ -475,6 +480,8 @@
     try { data = await api(path, {signal}); }
     finally { if (state.olderPending === marker) state.olderPending = null; renderActivity(); }
     cache.messages = mergeMessages(cache.messages, data.messages || []);
+    // Issue 883: plain system lines (a stretch this Wizard was away longer than the relays keep messages), by id.
+    cache.notices = [...new Map([...cache.notices, ...(data.notices || [])].filter(n => typeof n?.id === 'string' && typeof n.text === 'string').map(n => [n.id, n])).values()];
     if (older || !cache.loaded) cache.cursor = data.next_cursor || null;
     cache.loaded = true; if (state.chatOpening === group) state.chatOpening = null; reconcile(group);
     if (group === state.group) renderMessages({older});
@@ -503,6 +510,20 @@
     const el = element('button', className, text); el.type = 'button'; el.addEventListener('click', action); return el;
   }
   function timeLabel(value) { const ms = stamp(value); return ms ? new Date(ms).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''; }
+  // Issue 883: what the list says for a chat that needs a fresh invitation, or '' when it doesn't.
+  function staleText(dm) { return dm?.unrecoverable ? 'You were away too long' : dm?.invite_expired || dm?.expired ? 'Invitation expired' : ''; }
+  function inviteAgain(group) {
+    if (isBusy()) return;
+    act(async signal => {
+      try {
+        const result = await api('api/dms/' + encodeURIComponent(group) + '/invite-again', {method: 'POST', body: {}, signal});
+        if (!result.dm?.group_id) throw new APIError('request_failed', 500);
+        readRecord(result.dm.group_id).invite_sent = true; persist(result.dm.group_id);
+        state.dms = state.dms.filter(dm => dm.group_id !== group && dm.group_id !== result.dm.group_id).concat(result.dm);
+        state.lastActivity = 'Invitation sent.'; openChat(result.dm.group_id);
+      } catch (error) { if (error.name !== 'AbortError') $('chat-error').textContent = friendly(error); }
+    });
+  }
   function row(dm, invite = false) {
     const name = peerName(dm), messages = cacheFor(dm.group_id).messages, last = messages.at(-1), record = readRecord(dm.group_id);
     const unread = !invite && last?.direction === 'received' && record.seen !== last.message_id;
@@ -513,7 +534,7 @@
     el.append(element('span', 'avatar', name.slice(0, 1).toUpperCase()));
     const rowName = element('span', 'row-name', name);
     if (record.muted && U?.icon) { const m = U.icon('belloff'); m.classList.add('u-muted-mark'); rowName.append(m); }
-    const body = element('span', 'row-body'); body.append(rowName, element('span', 'row-preview', invite ? 'wants to chat' : last?.text || (record.invite_sent ? 'Invite sent' : 'No messages yet')));
+    const body = element('span', 'row-body'); body.append(rowName, element('span', 'row-preview', staleText(dm) || (invite ? 'wants to chat' : last?.text || (record.invite_sent ? 'Invite sent' : 'No messages yet'))));
     const meta = element('span', 'row-meta', invite ? '' : timeLabel(last?.created_at));
     if (unread) meta.append(element('span', 'row-dot' + (record.muted ? ' muted' : '')));
     el.append(body, meta); return el;
@@ -546,10 +567,10 @@
     // Adapter rows only: native history, invite and send handling stay in this engine.
     const nativeRows = [...state.invites, ...state.dms.filter(dm => !isIncoming(dm))].map(dm => {
       const record = readRecord(dm.group_id), last = cacheFor(dm.group_id).messages.at(-1), invite = isIncoming(dm);
-      return {id: 'private:' + dm.group_id, native: true, invite, group_id: dm.group_id, display_name: peerName(dm),
+      return {id: 'private:' + dm.group_id, native: true, invite, stale: !invite && !!staleText(dm), group_id: dm.group_id, display_name: peerName(dm),
         identities: [{network: 'private', kind: 'person'}], muted: !!record.muted, low_priority: !!record.low_priority, medium_priority: !!record.medium_priority,
         unread: invite || (last?.direction === 'received' && record.seen !== last.message_id) ? 1 : 0,
-        last: {text: invite ? 'wants to chat' : last?.text || (record.invite_sent ? 'Invite sent' : 'No messages yet'),
+        last: {text: staleText(dm) || (invite ? 'wants to chat' : last?.text || (record.invite_sent ? 'Invite sent' : 'No messages yet')),
           timestamp: stamp(last?.created_at), outgoing: last?.direction === 'sent'},
         // Issue 585: Mark all read marks this chat seen, the same mark opening it leaves.
         setRead: () => { if (invite || !last || record.seen === last.message_id) return; record.seen = last.message_id; persist(dm.group_id); state.listSignature = ''; renderList(); },
@@ -565,6 +586,7 @@
         const wrap = element('div', 'invite-row'), actions = element('div', 'invite-row-actions');
         const pending = state.pendingInvite?.group === dm.group_id ? state.pendingInvite : null;
         const accept = button(pending?.action === 'accept' ? 'Accepting…' : 'Accept', 'primary', () => inviteAction(dm.group_id, 'accept'));
+        accept.hidden = !!dm.expired;
         const ignore = button(pending?.action === 'decline' ? 'Ignoring…' : 'Ignore', 'secondary', () => inviteAction(dm.group_id, 'decline'));
         accept.disabled = ignore.disabled = !!state.pendingInvite;
         accept.classList.toggle('pending', pending?.action === 'accept'); ignore.classList.toggle('pending', pending?.action === 'decline');
@@ -585,9 +607,11 @@
     $('chat-name').textContent = peerName(dm);
     paintChatFace(peerName(dm));
     const pending = isIncoming(dm), sent = readRecord(state.group).invite_sent;
-    $('chat-subline').textContent = state.reconnecting ? 'Reconnecting…' : pending ? 'Invite pending' : sent ? 'Invite sent' : '';
+    $('chat-subline').textContent = state.reconnecting ? 'Reconnecting…' : staleText(dm) || (pending ? 'Invite pending' : sent ? 'Invite sent' : '');
     $('chat-subline').classList.toggle('reconnecting', state.reconnecting);
     $('invite-actions').hidden = !pending;
+    $('invite-actions-text').textContent = dm.expired ? 'This invitation expired. Ask them to invite you again.' : 'This person wants to chat.';
+    $('accept-invite').hidden = !!dm.expired;
     const operation = state.pendingInvite?.group === state.group ? state.pendingInvite : null;
     $('accept-invite').disabled = $('decline-invite').disabled = !!state.pendingInvite;
     $('accept-invite').textContent = operation?.action === 'accept' ? 'Accepting…' : 'Accept';
@@ -604,8 +628,8 @@
     const badge = window.MessengerConnectors?.badge?.('private', 'u-net'); if (badge) face.append(badge);
   }
   function updateComposer() {
-    const dm = dmById(state.group), disabled = state.mode !== 'ready' || !dm || isIncoming(dm);
-    $('draft').disabled = disabled; $('draft').placeholder = isIncoming(dm) ? 'Accept this invite to write a message' : 'Message';
+    const dm = dmById(state.group), disabled = state.mode !== 'ready' || !dm || isIncoming(dm) || !!dm.unrecoverable;
+    $('draft').disabled = disabled; $('draft').placeholder = isIncoming(dm) ? 'Accept this invite to write a message' : dm?.unrecoverable ? 'Ask to be added again to write here' : 'Message';
     $('send').disabled = disabled || isBusy() || !$('draft').value.trim();
   }
   function markSeen() {
@@ -629,6 +653,7 @@
     for (const attempt of record.attempts) {
       if (typeof attempt.text === 'string' && !attempt.message_ids?.some(id => cache.messages.some(m => m.message_id === id))) items.push({key: attempt.request_id + ':', attempt, message: {text: attempt.text, direction: 'sent', created_at: attempt.created_at}});
     }
+    for (const notice of cache.notices) items.push({key: notice.id, notice, message: {created_at: notice.created_at}});
     items.sort((a,b) => stamp(a.message.created_at) - stamp(b.message.created_at) || a.key.localeCompare(b.key));
     const lastOutgoing = items.findLast(x => x.message.direction === 'sent');
     const live = new Set(); let lastDay = '';
@@ -641,6 +666,10 @@
       if (day && day !== lastDay) {
         const dayKey = 'day:' + day, separator = state.nodes.get(dayKey) || element('div', 'date-separator', day);
         state.nodes.set(dayKey, separator); live.add(dayKey); list.append(separator); lastDay = day;
+      }
+      if (item.notice) {
+        const line = state.nodes.get(item.key) || element('p', 'system-line', item.notice.text);
+        state.nodes.set(item.key, line); live.add(item.key); list.append(line); continue;
       }
       let node = state.nodes.get(item.key);
       if (!node) { node = element('article', 'message'); node.append(element('div', 'bubble'), element('time', 'message-time'), element('div', 'message-status')); state.nodes.set(item.key, node); }
@@ -668,8 +697,16 @@
       }
       list.append(node);
     }
+    // Issue 883: a chat that needs a fresh invitation ends in one plain line with its one-tap action.
+    const dm = dmById(group), stale = !isIncoming(dm) && (dm?.unrecoverable || dm?.invite_expired);
+    if (stale) {
+      const key = 'renew:' + group, line = state.nodes.get(key) || element('div', 'system-line renew');
+      line.replaceChildren(element('span', '', dm.unrecoverable ? dm.notice : 'Invitation expired. ' + peerName(dm) + ' did not join within 30 days.'),
+        button(dm.unrecoverable ? 'Ask' : 'Invite again', 'primary renew-action', () => inviteAgain(group)));
+      state.nodes.set(key, line); live.add(key); list.append(line);
+    }
     for (const [key,node] of state.nodes) if (!live.has(key)) { node.remove(); state.nodes.delete(key); }
-    $('history-empty').hidden = items.length > 0 || !cache.loaded || isIncoming(dmById(group));
+    $('history-empty').hidden = items.length > 0 || stale || !cache.loaded || isIncoming(dmById(group));
     $('load-older').hidden = !cache.cursor || isIncoming(dmById(group)); renderActivity();
     if (state.initialChat && cache.loaded) {
       state.initialChat = false; scroll.scrollTop = state.scroll.get(group) ?? scroll.scrollHeight;

@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import agent_label
+from relay_gap import RelayGap, away_line
 
 MDK_REV = '122bd90ffac60bb6311346e228d0f609a18521ee'
 PUBLIC = re.compile(r'(?:[0-9a-f]{64}|npub1[023456789acdefghjklmnpqrstuvwxyz]{58})\Z')
@@ -132,6 +133,8 @@ class MarmotEngine:
         self.keys_pending = self.data / 'keys-pending'
         self.keys_retry_at = 0.0
         self.keys_retry_wait = 30.0
+        # Issue 883: relays drop Wizard-to-Wizard messages after 30 days; this notices a longer absence.
+        self.relay_gap = RelayGap(self.data / 'relay-expiry.json')
         self.env = os.environ.copy()
         self.env.update(WN_HOME=str(self.home), WN_SOCKET=str(self.socket), WN_SECRET_STORE='keychain', WN_KEYCHAIN_SERVICE=self.service, XDG_DATA_HOME=str(self.data), XDG_RUNTIME_DIR=str(self.runtime), GNOME_KEYRING_CONTROL=str(self.runtime / 'keyring'), RUST_LOG='off')
         # Never inherit a development file-store switch or inject one.
@@ -248,6 +251,9 @@ class MarmotEngine:
             try: self.recycle_if_bloated()
             except Exception: pass
             try: self.publish_pending_keys()
+            except Exception: pass
+            try:
+                if self.status()['state'] == 'ready': self.relay_gap.alive()
             except Exception: pass
 
     def publish_pending_keys(self, now=None):
@@ -536,6 +542,11 @@ class MarmotEngine:
     def _group(group, members=None):
         return {'group_id':group['group_id'], 'name':group.get('name') or group.get('profile',{}).get('name',''), 'pending_confirmation':group.get('pending_confirmation',False), 'welcomer_account_id':group.get('welcomer_account_id'), 'members':members or []}
 
+    def _peer(self, members):
+        own=self.identity()['identity'] or {}
+        mine={own.get('account_id'),own.get('npub')}-{None}
+        return next((m for m in members if not mine.intersection(m.get(k) for k in ('account_id','member_id','npub'))),{})
+
     def _dm_members(self, group):
         """The DM's two members (public fields only). Issue 356: asked once per chat and kept (MEMBERS_TTL, then
         refreshed in the background while the kept answer is served), instead of one daemon call per chat on every
@@ -597,14 +608,26 @@ class MarmotEngine:
     def dms(self):
         with self._reading():
             self._require_ready()
+            self.relay_gap.alive()
+            away=bool(self.relay_gap.gaps())
             result=[]
             for group in self._groups('List')['groups']:
-                if any(group.get(k) for k in ['archived','disbanded','unrecoverable','pending_confirmation']): continue
+                if any(group.get(k) for k in ['archived','disbanded','pending_confirmation']): continue
+                if self.relay_gap.replaced(group['group_id']): continue
+                # Issue 883: a chat this Wizard can no longer read after a long absence stays listed with one plain
+                # line and an Ask button (never a silent empty chat); without such a gap it stays hidden as before.
+                if group.get('unrecoverable') and not away: continue
                 try: members=self._dm_members(group['group_id'])
                 except EngineError as e:
-                    if e.code=='not_a_dm': continue
+                    if e.code=='not_a_dm' or group.get('unrecoverable'): continue
                     raise
-                result.append(self._group(group,members))
+                dm=self._group(group,members)
+                if group.get('unrecoverable'):
+                    peer=self._peer(members)
+                    dm.update(unrecoverable=True, notice=away_line(peer.get('display_name') or 'them'))
+                elif self.relay_gap.invite_expired(group['group_id']):
+                    dm['invite_expired']=True
+                result.append(dm)
             return {'dms':result}
 
     def create_dm(self, payload):
@@ -614,13 +637,37 @@ class MarmotEngine:
             own=self.identity()['identity']
             if own is None: raise EngineError('identity_required','Create a dedicated messaging identity first',409)
             if key in [own['account_id'],own['npub']]: raise EngineError('cannot_invite_self','Choose another Marmot identity',400)
+            stale=None
             for existing in self.dms()['dms']:
                 if any(key in [member.get('member_id'),member.get('npub')] for member in existing['members']):
+                    # Issue 883: an expired invitation or an unreadable chat is replaced by a fresh one, never reused.
+                    if existing.get('unrecoverable') or existing.get('invite_expired'): stale=existing['group_id']; continue
                     return {'dm':existing, 'invite_sent':False, 'reused':True}
             name=text(payload.get('name','Direct message'),'conversation name')
-            group=self._groups({'Create':{'name':name,'members':[key],'description':None,'retention':None,'image':None,'image_media_type':None}})
-            # DM creation sends an encrypted welcome. Receiving peer must accept.
-            return {'dm':self._group(group,self._dm_members(group['group_id'])), 'invite_sent':True}
+            result=self._invite(key,name)
+            if stale: self.relay_gap.replace(stale,result['dm']['group_id'])
+            return result
+
+    def _invite(self, key, name):
+        # Retention stays off: relay expiry is the engine's fixed transport-only window (issue 883), never local pruning.
+        group=self._groups({'Create':{'name':name,'members':[key],'description':None,'retention':None,'image':None,'image_media_type':None}})
+        self.relay_gap.invite_sent(group['group_id'])
+        # DM creation sends an encrypted welcome. Receiving peer must accept.
+        return {'dm':self._group(group,self._dm_members(group['group_id'])), 'invite_sent':True}
+
+    def invite_again(self, group):
+        """Issue 883: one tap after an invitation expired, or after this Wizard was away too long to read a chat:
+        a fresh chat with the same person sends them a new invitation, and replaces the old chat in the list."""
+        with self._writing():
+            self._require_ready()
+            group_id(group)
+            dm=next((d for d in self.dms()['dms'] if d['group_id']==group),None)
+            if dm is None or not (dm.get('unrecoverable') or dm.get('invite_expired')):
+                raise EngineError('not_expired','This chat does not need a new invitation',409)
+            peer=self._peer(dm['members'])
+            key=peer.get('member_id') or peer.get('npub') or peer.get('account_id')
+            if not key: raise EngineError('no_peer','No one to invite in this chat',409)
+            return {**self.create_dm({'pubkey':key,'name':dm.get('name') or 'Direct message'}),'replaces':group}
 
     def invites(self):
         with self._reading():
@@ -628,10 +675,13 @@ class MarmotEngine:
             result=[]; unsupported=0
             for g in self._groups('Invites')['invites']:
                 # A remote group invitation must not hide valid DM invitations.
-                try: result.append(self._group(g,self._dm_members(g['group_id'])))
+                try: invite=self._group(g,self._dm_members(g['group_id']))
                 except EngineError as e:
                     if e.code!='not_a_dm': raise
-                    unsupported+=1
+                    unsupported+=1; continue
+                # Issue 883: the relays dropped this invitation's chat history after 30 days.
+                if self.relay_gap.invite_seen(g['group_id']): invite['expired']=True
+                result.append(invite)
             return {'invites':result,'unsupported_invites':unsupported}
 
     def invite_action(self, group, action):
@@ -639,8 +689,11 @@ class MarmotEngine:
             self._require_ready()
             group_id(group)
             if action not in ['accept','decline']: raise EngineError('invalid_action','Use accept or decline',400)
-            if action == 'accept': self._dm_members(group)
+            if action == 'accept':
+                self._dm_members(group)
+                if self.relay_gap.invite_seen(group): raise EngineError('invite_expired','This invitation expired. Ask them to invite you again',409)
             self._groups({action.title():{'group_id':group}})
+            self.relay_gap.forget_invite(group)
             return {'group_id':group,'action':action,'completed':True}
 
     def messages(self, group, limit=100, before=None, before_message_id=None):
@@ -660,7 +713,10 @@ class MarmotEngine:
             rows=[timeline_row(m,me,names) for m in result['messages'] if m.get('kind',9)==9 and not m.get('group_system')]
             raw=result['messages']
             cursor={'before':raw[0]['timeline_at'],'before_message_id':raw[0]['message_id']} if raw and (len(raw)==limit or result.get('has_more_before')) else None
-            return {'messages':rows,'next_cursor':cursor}
+            if any(r['direction']=='received' for r in rows): self.relay_gap.answered(group)
+            self.relay_gap.alive()
+            # Issue 883: one plain line where this Wizard was away longer than the relays keep messages.
+            return {'messages':rows,'next_cursor':cursor,'notices':self.relay_gap.notices(rows)}
 
     def _message_target(self, group, payload):
         message_id=payload.get('message_id')
