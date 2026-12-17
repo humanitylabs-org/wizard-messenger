@@ -1125,11 +1125,11 @@
     const stamp = Math.max(Number(now) || 0, ...rows.map(p => Number(p.last?.timestamp) || 0));
     return {rows, natives: own, count: ids.size + own.length, stamp};
   }
-  // Issue 769 (switch file-previews): a sent file's bubble shows a small picture of what it is. The box draws a PDF's
+  // Issue 769: a sent file's bubble shows a small picture of what it is. The box draws a PDF's
   // first page; an image sent as a file has its own thumbnail. A file still sending has no address yet.
-  function filePreview(m, on) {
+  function filePreview(m) {
     const media = m?.media || {}, mime = String(media.mime || '').toLowerCase();
-    if (!on || m?.msgtype !== 'm.file' || m.pending || m.failed || m.deleted) return false;
+    if (m?.msgtype !== 'm.file' || m.pending || m.failed || m.deleted) return false;
     return !!media.thumb || mime.startsWith('image/') || mime === 'application/pdf' || /\.pdf$/i.test(media.filename || '');
   }
   const markAllWords = n => n === 1 ? '1 chat marked read' : n + ' chats marked read';
@@ -5597,7 +5597,7 @@
     a.firstChild.nextSibling.append(node('span', 'u-file-name', name), node('span', 'u-file-size', fmtSize(m.media?.size)));
     if (!m.pending && !m.failed) { a.href = mediaURL(m.id); a.download = m.media?.filename || 'file'; a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openFile(m); }); }
     a.querySelector('.u-file-size').setAttribute('aria-live', 'polite');
-    if (filePreview(m, switchState.on['file-previews'] === true)) {
+    if (filePreview(m)) {
       // No preview to be had (an old box, a PDF it can't draw): the paperclip card stays as it was.
       const img = node('img', 'u-file-preview' + (String(m.media?.mime || '').startsWith('image/') ? '' : ' page')); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
       img.addEventListener('error', () => { img.remove(); a.classList.remove('previewed'); }, {once: true});
@@ -8117,7 +8117,6 @@
   const DRAFTS_FIRST_KEY = 'messenger.draftsFirst', MESSAGES_LIST_KEY = 'messenger.messagesList', ML_TIDY_KEY = 'messenger.messagesPhoneList';
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
-  switchState.paints['file-previews'] = () => paintThread();
   switchState.paints['filter-tabs'] = () => { drawList(); if (ownTabsOn()) loadOwnTabs(); }; // issue 807
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };

@@ -1,9 +1,8 @@
 """Usage: AGENT_STAGE_DIR=<dir> python tests/file_previews_stage.py <port>, then node tests/file_previews_browser.cjs.
-Issue 769 (switch file-previews): a disposable box with a WhatsApp chat holding a PDF, an image sent as a file and a
+Issue 769: a disposable box with a WhatsApp chat holding a PDF, an image sent as a file and a
 zip, fed through the real ingest path into a real UnifiedInbox behind the real ViewServer. The files are pre-seeded
 into the media cache (no homeserver, no account), so the thumbnail route draws the PDF's first page with the box's
-own pdftoppm: run it where poppler-utils is installed (the Messenger image). Writes <dir>/state.json.
-FILE_PREVIEWS=1 starts with the switch on (otherwise the browser flips it through api/view/switches)."""
+own pdftoppm: run it where poppler-utils is installed (the Messenger image). Writes <dir>/state.json."""
 import hashlib, io, itertools, json, os, sys, tempfile, time
 from unittest.mock import Mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, 'tests'))
@@ -34,8 +33,6 @@ _sent = itertools.count(1)
 inbox.mx = Mock(side_effect=lambda *a, **k: {'event_id': '$sent%d' % next(_sent)})
 inbox.matrix_token = lambda: 'staged'
 server.drafts = Drafts(tmp)
-if os.environ.get('FILE_PREVIEWS') == '1':
-    inbox.switches.set('file-previews', True)
 
 
 def page_one():

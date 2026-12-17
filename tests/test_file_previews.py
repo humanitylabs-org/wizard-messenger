@@ -1,6 +1,6 @@
-"""Issue 769 (switch file-previews): a PDF sent as a file gets a first-page picture for its bubble, drawn once on the
-box (poppler's pdftoppm) and kept in the media cache. With the switch off the thumbnail route answers as before (404).
-Drives UnifiedInbox.media with a fake homeserver; the real drawing runs where pdftoppm is installed (the image)."""
+"""Issue 769: a PDF sent as a file gets a first-page picture for its bubble, drawn once on the box (poppler's
+pdftoppm) and kept in the media cache. Drives UnifiedInbox.media with a fake homeserver; the real drawing runs
+where pdftoppm is installed (the image)."""
 import io
 import json
 from pathlib import Path
@@ -88,15 +88,7 @@ class FilePreviews(unittest.TestCase):
             return Path(target)
         return draw
 
-    def test_switch_off_keeps_the_paperclip(self):
-        self.add('doc', pdf())
-        with self.assertRaises(EngineError) as e:
-            self.thumb('doc')
-        self.assertEqual(e.exception.status, 404)
-        self.assertEqual(self.asked, [])
-
     def test_first_page_is_drawn_once_and_kept(self):
-        self.inbox.switches.set('file-previews', True)
         self.add('doc', pdf())
         calls = []
         with patch('unified.pdf_first_page', self.fake_draw(calls)):
@@ -109,13 +101,11 @@ class FilePreviews(unittest.TestCase):
         self.assertTrue(Path(str(blob.path) + '.thumb').exists())  # evicted with thumbnails, after full files
 
     def test_by_file_name_when_the_bridge_sent_no_type(self):
-        self.inbox.switches.set('file-previews', True)
         self.add('doc', pdf(), mime='application/octet-stream', filename='Contract.PDF')
         with patch('unified.pdf_first_page', self.fake_draw([])):
             self.assertEqual(self.thumb('doc').mime, 'image/jpeg')
 
     def test_not_a_pdf_or_too_big_has_no_preview(self):
-        self.inbox.switches.set('file-previews', True)
         self.add('zip', b'PK\x03\x04', mime='application/zip', filename='photos.zip')
         self.add('big', b'%PDF-1.7', size=unified.PDF_PREVIEW_MAX + 1)
         for message_id in ('zip', 'big'):
@@ -125,7 +115,6 @@ class FilePreviews(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
     def test_a_pdf_that_cannot_be_drawn_is_not_retried(self):
-        self.inbox.switches.set('file-previews', True)
         self.add('doc', b'%PDF-1.7 broken')
         with patch('unified.pdf_first_page', lambda *a, **k: None), patch('unified.shutil.which', lambda name: '/usr/bin/' + name):
             for _ in range(2):
