@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.286
+## 0.2.0-unified.16.285
 
 - Safety numbers for Wizard chats (issue 887, no switch: a new sheet, nothing changes for owners who never open it).
   Contact info › **Verify safety number** shows a 60-digit number (12 groups of 5) and a QR code that both people
@@ -112,6 +112,23 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   member's leaf `signature_key` (read-only). Owner only: `GET/POST /api/unified/people/<id>/safety`. Tests:
   `tests/test_safety_numbers.py`, `tests/safety_numbers_stage.py` + `safety_numbers_browser.cjs`, real engine:
   `tools/safety_canary.py`.
+
+## 0.2.0-unified.16.284
+
+- Wizard-to-Wizard chats: your name stays inside the encrypted chat (issue 885, switch `private-profiles`, off by
+  default). On: Messenger no longer publishes the name in the Messenger address's Nostr profile (kind 0); the name is
+  kept on the box (`chat-profiles.json`), and the first time the switch is on the published profile is emptied once
+  (name, display_name, about, picture). The name goes into each Wizard chat as an ordinary encrypted chat message
+  (kind 9 inside 445; wnd sends text only, so the profile rides as a hidden field in invisible tag characters after a
+  plain first line `Wizard profile: <name>`, `chat_profile.py`), when a chat is created or joined and after a rename
+  (engine guard tick, every 15 s). An invitation carries the inviter's profile in the group description, inside the
+  encrypted welcome, so the invitation names the inviter. Until a name arrives the short address shows (first 8 and
+  last 4 characters). Messenger hides profile messages and keeps each member's newest name per chat; reading works
+  with the switch off too, so a peer with it on is named for you. Each Wizard chat shows one line: "Names and pictures
+  now stay inside this chat". Switching it off publishes the name again. Messenger has no profile picture of its own,
+  so only the name travels and nothing goes to blossom.primal.net. Other Marmot clients (White Noise) see no name for
+  a Wizard user with the switch on, and see the profile messages as `Wizard profile: <name>` lines; accepted.
+  Guards: `tests/test_chat_profile.py`; two-account run: `tools/profile_canary.py`.
 
 ## 0.2.0-unified.16.283
 

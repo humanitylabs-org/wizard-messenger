@@ -91,7 +91,10 @@ class SwitchEndpoint(unittest.TestCase):
                                'twice. Your Messages address and every chat stay as they are; from then on the new passphrase '
                                'opens Messages after Wizard restarts, when you lock it and on a new device, and the old one no '
                                'longer does. It also works on a Wizard where you chose your passphrase when you set Messages up.',
-                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-os#1680']}])
+                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-os#1680']}, {
+                'id': 'private-profiles', 'name': 'Your name stays inside Wizard chats',
+                'description': switches.SWITCHES[-1]['description'],
+                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#885']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -656,7 +659,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'change-passphrase'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'change-passphrase', 'private-profiles'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
