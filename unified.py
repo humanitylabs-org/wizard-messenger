@@ -3976,6 +3976,19 @@ class UnifiedInbox:
         agent = lookup(close.get('id'))
         return dict(payload, as_agent={'name': agent['name']}) if agent else payload
 
+    def agent_preview(self, person_id, payload):
+        """Issue 889: what a share-sheet send would put on the wire, without sending. The channel is chosen exactly as
+        _send chooses it (channel_id, else the composer's "Replying on", a signed-out room's live twin), so a merged
+        contact replying on Wizard previews the plain words (the agent label rides in the signed field) and the same
+        contact on a bridged network previews the "From <agent>" line."""
+        agent = self.as_agent(payload)
+        body = text(payload.get('text'))
+        identity, _ = self.live_channel(self.channel(person_id, payload.get('identity_id'))[1])
+        bridged = agent and identity['network'] in MATRIX_NETWORKS
+        return {'state': 'preview', 'text': agent_label.bridged_text(body, agent['name']) if bridged else body,
+                'network': identity['network'], 'channel_id': identity['id'],
+                'network_label': 'Wizard' if identity['network'] == 'messenger' else net_label(identity['network'])}  # as "Replying on" says
+
     def as_agent(self, payload):
         try:
             return agent_label.requested(payload.get('as_agent'))

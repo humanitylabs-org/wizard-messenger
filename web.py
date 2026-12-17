@@ -956,7 +956,10 @@ class ViewHandler(Handler):
         cannot send that without a CORS preflight we never answer), standing in for the CSRF token the shell does not
         hold. The request id is the send's own id: a retry answers the first send and never sends twice.
         Answers {state: sent|queued, message_id} or {state: failed, error: locked|not_allowed|not_found|invalid|
-        network_error, message}."""
+        network_error, message}. A send with no request id is refused (invalid). Issue 889: {chat_id, text, preview: true,
+        as_agent?, channel_id?} sends nothing and answers {state: preview, text, network, network_label, channel_id}:
+        the exact words that would go out on the channel this send would use (a Wizard chat: the words, labelled by the
+        signed agent field; a bridged chat: "From <agent>", a blank line, the words)."""
         try:
             if self.headers.get('Authorization') or self.headers.get('X-Wizard-Grant'):
                 raise EngineError('not_allowed','Only the owner can send from the share sheet',403)
@@ -980,6 +983,12 @@ class ViewHandler(Handler):
             if unified is None: raise EngineError('not_configured','Unified inbox is not enabled',503)
             payload={'text':body['text'],'client_id':body.get('request_id'),'as_agent':body.get('as_agent')}
             if isinstance(body.get('channel_id'),str): payload['identity_id']=body['channel_id']
+            if body.get('preview') is True:
+                # Issue 889: the sheet's check call. Answered before any send step and never sends: the exact words
+                # that would go out on the channel this send uses, and that channel's name.
+                return 200,dict(unified.agent_preview(body['chat_id'],payload),ok=True)
+            if not isinstance(body.get('request_id'),str) or not body['request_id']:
+                raise EngineError('invalid_client_id','Send JSON {"chat_id", "text", "request_id"}',400)
             # The owner approved these exact words in the sheet: no second translation review.
             result=unified.send(body['chat_id'],payload,review=False)
             self.service.agent_access.record('OWNER','/agent-send','sent from the share sheet'+(' as '+str((body.get('as_agent') or {}).get('name'))[:40] if body.get('as_agent') else ''))

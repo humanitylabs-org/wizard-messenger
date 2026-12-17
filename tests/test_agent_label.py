@@ -213,5 +213,63 @@ class Route(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
 
+class MergedShareSend(unittest.TestCase):
+    """Issue 889: the shell sheet's two calls against a real unified inbox, for a merged Wizard+Telegram contact."""
+    AS = {'name': 'Archimedes', 'owner': 'James'}
+    call = Route.call
+
+    def setUp(self):
+        Route.setUp(self)
+        engine = self.server.engine
+        engine.identity.return_value = {'identity': {'account_id': ME, 'display_name': 'James'}}
+        engine.status.return_value = {'state': 'ready', 'account_configured': True}
+        engine.send = Mock(side_effect=lambda group, p: {'message_ids': ['e' * 64], 'published': True})
+        inbox = UnifiedInbox(self.temp.name, engine)
+        self.puts = []
+        inbox.mx = Mock(side_effect=lambda path, method, content: (self.puts.append((path, content)), {'event_id': '$e%d' % len(self.puts)})[1])
+        inbox.owner = '@owner:test'
+        tg = inbox.store.identity('telegram', '!miguel', 'Miguel')
+        wz = inbox.store.identity('messenger', 'c' * 64, 'Miguel')
+        inbox.store.merge(wz['person_id'], tg['person_id'])
+        self.person, self.tg, self.wz, self.inbox = wz['person_id'], tg['id'], wz['id'], inbox
+        self.server.unified = inbox
+
+    def wizard_sends(self): return self.server.engine.send.call_count
+
+    def test_preview_sends_nothing_and_shows_the_wizard_words(self):
+        status, out = self.call({'chat_id': self.person, 'text': ' See you at 7. ', 'preview': True, 'as_agent': self.AS})
+        self.assertEqual((status, out['state'], out['text'], out['network'], out['network_label'], out['channel_id']),
+                         (200, 'preview', 'See you at 7.', 'messenger', 'Wizard', self.wz))
+        self.assertEqual((self.wizard_sends(), self.puts), (0, []), 'a preview never sends')
+        status, out = self.call({'chat_id': self.person, 'text': 'See you at 7.', 'request_id': 'ws889wizard1', 'as_agent': self.AS})
+        self.assertEqual((status, out['state']), (200, 'sent'))
+        wire = self.server.engine.send.call_args[0][1]['text']
+        self.assertEqual(agent_label.read(wire, ME), ('See you at 7.', {'name': 'Archimedes', 'owner_name': 'James'}))
+        self.assertNotIn('From Archimedes', wire)
+        self.assertEqual((self.wizard_sends(), self.puts), (1, []), 'exactly one message, on Wizard')
+
+    def test_replying_on_telegram_previews_and_sends_the_from_line(self):
+        self.inbox.store.update(self.person, {'preferred_identity': self.tg})
+        status, out = self.call({'chat_id': self.person, 'text': 'See you at 7.', 'preview': True, 'as_agent': self.AS})
+        self.assertEqual((status, out['text'], out['network'], out['network_label']), (200, 'From Archimedes\n\nSee you at 7.', 'telegram', 'Telegram'))
+        self.assertEqual((self.wizard_sends(), self.puts), (0, []))
+        status, out = self.call({'chat_id': self.person, 'text': 'See you at 7.', 'request_id': 'ws889telegram', 'as_agent': self.AS})
+        self.assertEqual((status, out['state'], [p[1]['body'] for p in self.puts], self.wizard_sends()), (200, 'sent', ['From Archimedes\n\nSee you at 7.'], 0))
+
+    def test_channel_id_decides_the_preview(self):
+        out = self.call({'chat_id': self.person, 'text': 'Hi', 'preview': True, 'as_agent': self.AS, 'channel_id': self.tg})[1]
+        self.assertEqual((out['text'], out['network']), ('From Archimedes\n\nHi', 'telegram'))
+        out = self.call({'chat_id': self.person, 'text': 'Hi', 'preview': True, 'channel_id': self.tg})[1]
+        self.assertEqual(out['text'], 'Hi', "the owner's own words get no From line")
+        self.assertEqual((self.wizard_sends(), self.puts), (0, []))
+
+    def test_send_without_request_id_is_refused(self):
+        for body in ({'chat_id': self.person, 'text': 'Hi', 'as_agent': self.AS}, {'chat_id': self.person, 'text': 'Hi', 'request_id': ''},
+                     {'chat_id': self.person, 'text': 'Hi', 'preview': False}):
+            status, out = self.call(body)
+            self.assertEqual((status, out['state'], out['error']), (400, 'failed', 'invalid'), body)
+        self.assertEqual((self.wizard_sends(), self.puts), (0, []))
+
+
 if __name__ == '__main__':
     unittest.main()
