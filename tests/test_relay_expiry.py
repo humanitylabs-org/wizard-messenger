@@ -46,9 +46,9 @@ class EnginePatch(unittest.TestCase):
         self.assertEqual(provenance['sha256'], hashlib.sha256(PATCH.read_bytes()).hexdigest())
         self.assertEqual(provenance['nip40_expiry_seconds'], RELAY_EXPIRY_SECONDS)
         dockerfile = (ROOT / 'Dockerfile').read_text()
-        self.assertIn('engine/patches/0003-relay-expiry.patch /engine-patches/', dockerfile)
+        self.assertIn('engine/patches/0003-relay-expiry.patch ', dockerfile.split('/engine-patches/\n', 1)[0])  # in the COPY line
         self.assertIn('am /engine-patches/0003-relay-expiry.patch', dockerfile)
-        self.assertIn('mdk-patches="rustls-0.23.46,relay-plane-drop,relay-expiry"', dockerfile)
+        self.assertIn('mdk-patches="rustls-0.23.46,relay-plane-drop,relay-expiry', dockerfile)
         self.assertLess(dockerfile.index('0002-relay-plane-drop.patch &&'), dockerfile.index('0003-relay-expiry.patch &&'))
         for name in ('Dockerfile', 'Dockerfile.overlay'):
             self.assertIn(' relay_gap.py ', (ROOT / name).read_text(), name)

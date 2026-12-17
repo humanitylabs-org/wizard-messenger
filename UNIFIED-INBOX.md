@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.282
+## 0.2.0-unified.16.283
 
 - Share-and-send preview answers per channel (issue 889, bug fix, no switch). `POST /api/agent-send` with
   `preview: true` now sends nothing and answers `{state: preview, text, network, network_label, channel_id}`: the exact
@@ -109,6 +109,20 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   Before, the preview was refused for its missing request id, so the shell guessed a From line for any merged contact
   that is not only on Wizard and sent it as the owner's plain text. A send without a request id is still refused
   (`invalid`). Guards: `tests/test_agent_label.py` (`MergedShareSend`).
+
+## 0.2.0-unified.16.282
+
+- Wizard-to-Wizard chats use relays from two operators, and the list is a setting (issue 884, no switch). Defaults:
+  `wss://relay.eu.whitenoise.chat` (Internet Privacy Foundation) and `wss://nostr.21crypto.ch` (an independent
+  operator in Switzerland); the second IPF relay (US) is no longer a default. Messenger › Settings › Wizard chats › Relays
+  adds, removes (never the last) and resets them, at most 4, each with a live reachable / unreachable (NIP-11). A
+  change restarts `wnd` with the new list and moves the account's kind 10002 / 10050 lists and key package onto it;
+  an address made before is moved onto the list once. `wnd --relay` is the first relay that answers, so a name or
+  relay-list change works with the first relay down. Existing chats travel over the union of their own relays and
+  the account's list (engine patch 0004), so a chat made on the two IPF relays keeps working without them.
+  Evidence and the relays that did not work: `docs/relays.md`.
+  Guards: `tests/test_relays.py`, `tests/test_relays_view.py`, `tests/relays_settings_browser.cjs`, the
+  two-account canary `tools/relay_canary.py` (EU relay blocked).
 
 ## 0.2.0-unified.16.281
 

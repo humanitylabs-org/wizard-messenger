@@ -917,8 +917,9 @@
     "host_sockets": false,
     "default_relays": [
       "wss://relay.eu.whitenoise.chat",
-      "wss://relay.us.whitenoise.chat"
+      "wss://nostr.21crypto.ch"
     ],
+    "relays_setting": "Issue 884: /data/relays.json (owner, Settings > Wizard chats > Relays, GET/POST /api/view/relays), at most 4; docs/relays.md",
     "test_only_loopback": "WN_ALLOW_LOOPBACK_RELAYS=1; never enable in production"
   },
   "agent_keys": {
