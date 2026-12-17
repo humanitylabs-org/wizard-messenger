@@ -9,16 +9,17 @@ kind-24242 auth event) by uploading a small random blob from a throwaway key, re
 from __future__ import annotations
 import base64
 import hashlib
-import ipaddress
 import json
 import os
 import secrets
-import socket
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
+
+# One private-address guard for relays and media servers (same WN_ALLOW_LOOPBACK_RELAYS test-rig knob).
+from relays import _NoRedirect, _is_loopback, _public, loopback_allowed  # noqa: F401
 
 DEFAULT_SERVERS = ('https://blossom.aiwizards.com',)
 FILE = 'media-servers.json'
@@ -29,20 +30,6 @@ class MediaServerError(ValueError):
     def __init__(self, code, message):
         super().__init__(message)
         self.code, self.message = code, message
-
-
-def loopback_allowed():
-    # Same test-rig knob as the relays (and wnd's loopback blob endpoints): never set on an owner's box.
-    return os.environ.get('WN_ALLOW_LOOPBACK_RELAYS') == '1'
-
-
-def _is_loopback(host):
-    if host == 'localhost':
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
 
 
 def normalize(url):
@@ -171,22 +158,6 @@ def auth_header(secret, verb, sha256, now=None):
 
 
 # ---------- Test: does this server take and give back encrypted media? ----------
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-def _public(host, port):
-    """Only servers on the internet are checked (the owner's page must not reach into the box's own network)."""
-    if loopback_allowed() and _is_loopback(host):
-        return True
-    try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError:
-        return False
-    return bool(infos) and all(ipaddress.ip_address(info[4][0]).is_global for info in infos)
-
-
 def _request(url, method, body=None, headers=None, timeout=8.0):
     request = urllib.request.Request(url, data=body, method=method, headers={'User-Agent': 'WizardMessenger', **(headers or {})})
     try:

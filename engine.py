@@ -349,9 +349,15 @@ class MarmotEngine:
         with self._writing():
             self._require_ready()
             servers = media_servers.load(self.data)
+            try: records = {g.get('group_id'): g for g in self._groups('List').get('groups') or []}
+            except (EngineError, AttributeError, TypeError): records = {}
+            def named(group):  # the chat's record already names exactly these servers: no new commit needed
+                endpoints = ((records.get(group) or {}).get('encrypted_media') or {}).get('default_blob_endpoints')
+                return isinstance(endpoints, list) and [str((e or {}).get('base_url') or '').rstrip('/') for e in endpoints] == list(servers)
             moved, kept = 0, 0
             for dm in self.dms()['dms']:
                 if dm.get('pending_confirmation') or dm.get('unrecoverable'): continue
+                if named(dm['group_id']): moved += 1; continue
                 try:
                     self._set_media_endpoints(dm['group_id'], servers); moved += 1
                 except EngineError:

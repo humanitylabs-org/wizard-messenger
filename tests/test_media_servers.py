@@ -135,14 +135,18 @@ class EngineSide(unittest.TestCase):
         self.assertEqual((raised.exception.code, raised.exception.status, str(raised.exception)), ('media_expired', 410, EXPIRED_MEDIA))
 
     def test_existing_chats_move_where_this_account_may_change_them(self):
-        self.engine.dms = lambda: {'dms': [{'group_id': GROUP}, {'group_id': 'cd' * 16}, {'group_id': 'ef' * 16, 'pending_confirmation': True}]}
+        on_it = '12' * 16  # its record already names the server: counted, no second commit
+        self.engine.dms = lambda: {'dms': [{'group_id': GROUP}, {'group_id': 'cd' * 16}, {'group_id': 'ef' * 16, 'pending_confirmation': True}, {'group_id': on_it}]}
         def run(command, **kw):
+            if 'Groups' in command:
+                return {'groups': [{'group_id': GROUP, 'encrypted_media': {'default_blob_endpoints': [{'base_url': 'https://blossom.divine.video/'}]}},
+                                   {'group_id': on_it, 'encrypted_media': {'default_blob_endpoints': [{'base_url': 'https://blossom.aiwizards.com/'}]}}]}
             group = command['Media']['command']['SetEndpoints']['group']
             if group == 'cd' * 16: raise EngineError('marmot_operation_failed', 'not admin', 502)
             self.calls.append(group); return {}
         self.engine._execute = run
         out = self.engine.media_server_for_existing()
-        self.assertEqual((out['moved'], out['kept'], self.calls), (1, 1, [GROUP]))
+        self.assertEqual((out['moved'], out['kept'], self.calls), (2, 1, [GROUP]))
 
     def test_set_refuses_a_server_that_fails_the_test(self):
         with patch.object(media_servers, 'check', return_value={'ok': False, 'error': 'Upload refused (415)'}):

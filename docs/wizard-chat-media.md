@@ -34,7 +34,8 @@ blossom.divine.video, blossom.ditto.pub, cdn.hzrd149.com, which keep them for go
   Kept in `/data/media-servers.json`; `MESSENGER_MEDIA_SERVERS` (comma list) overrides the default for test rigs.
 - Fetching stays by hash from the message's locator. When the server answers 404/410 (the blob was deleted after 30
   days) the media route answers 410 "No longer available (over 30 days old)", remembered in the private media cache
-  (`<key>.gone`), and the photo says so without a retry; voice notes and files show the same sentence.
+  (`<key>.gone`), and the photo says so without a retry; a voice note shows the same sentence (`mediaError`); a file
+  opens to the media route's 410 answer.
 
 ## Privacy
 
