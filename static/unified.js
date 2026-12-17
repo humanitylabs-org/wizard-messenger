@@ -1619,6 +1619,7 @@
     if (s.overlay === 'Edit QR codes') { const from = view.qrFromSettings; myCodes(); if (from) view.ssReturn = 'My QR codes'; return true; }
     if (view.ssReturn && view.ssReturn === s.overlay) { accounts(); return true; } // issue 559: pages opened from Settings return to it
     if (s.overlay === 'Manage labels' && view.manageFrom) { const p = view.manageFrom; view.manageFrom = null; labelsSheet(p); return true; } // opened from a chat's Labels: Back returns to it
+    if (s.overlay === 'Safety number' && view.safetyFrom) { const p = view.safetyFrom; view.safetyFrom = null; editPerson(p); return true; } // issue 887
     if (s.overlay === 'Suggested merges') { accounts(); return true; } // nested: Back returns to the codes, not the list
     if (s.overlay === 'Advanced' || s.overlay === 'Agent drafts') { accounts(); return true; } // pages opened from Settings return to it
     if (!s.overlay && !s.person && detailOpen()) { closePane(); return true; } // New message beside the list
@@ -2925,6 +2926,7 @@
       const info = node('span', 'u-person-info');
       const top = node('span', 'u-chat-top'); const name = node('strong', '', p.display_name);
       if (p.muted) { const m = icon('belloff'); m.classList.add('u-muted-mark'); m.setAttribute('aria-label', 'Muted'); m.removeAttribute('aria-hidden'); name.append(m); }
+      if (p.verified) name.append(verifiedMark()); // issue 887
       top.append(name);
       const typing = (store.typing[p.id] || []).length;
       const dr = s.person !== p.id && !p.native ? (s.draftIndex?.[p.id] || ((s.drafts[p.id] || '').trim() ? {text: s.drafts[p.id]} : null)) : null;
@@ -3657,6 +3659,7 @@
       if (!store.seq) { store.seq = r.seq || 0; feed(); }
       persist();
       if (split.on ? gen !== split.threadGen || s.person !== id : s.epoch !== epoch) return;
+      if (r.person) safetyRepaint(r.person); // issue 887: a kept (cached) header follows the box's verified state
       if (cached && cantPost(cached.person) === cantPost(r.person)) { view.freshReply?.(r.person); paintHead(); paintThread(); } else { buildThread(id, r.person); paintThread(true); }
       await landUnread(id);
     } catch (e) { error(e); if (view.id === id && store.threads[id]) landUnread(id); }
@@ -3987,6 +3990,7 @@
       // Issue 445 (switch calls): a call from this chat, left of Catch me up.
       if (!p.native) { const cb = iconButton('video', 'Call', () => startCall(store.threads[id]?.person || p, id), 'u-call-btn'); cb.hidden = !callsOn(); head?.insertBefore(cb, cu); }
     }
+    if ((store.threads[id]?.person || p).verified) root.querySelector('.u-who-text strong')?.append(verifiedMark()); // issue 887
     view.sub = root.querySelector('.u-who-text span') || node('span'); if (!view.sub.parentNode) root.querySelector('.u-who-text').append(view.sub);
     const t = store.threads[id];
     const scroll = node('div', 'u-timeline'); scroll.setAttribute('role', 'log'); scroll.tabIndex = 0;
@@ -7819,6 +7823,81 @@
     sheet.append(list, form); paint();
     loadLabelCatalog(true).then(() => { if (s.overlay === 'Manage labels') paint(); });
   }
+  // ---------- Safety numbers (issue 887) ----------
+  // Contact info › Verify safety number: the 60-digit number and QR code both people compare (safety_numbers.py,
+  // docs/safety-numbers.md). Scan their code (the device camera, or a photo of it), type/paste their number, or mark it
+  // verified after comparing by eye. Groups list every member with their own pairwise number.
+  const wizardChats = p => (p?.identities || []).filter(i => i.network === 'messenger');
+  function verifiedMark() { const m = icon('check'); m.classList.add('u-verified-mark'); m.setAttribute('aria-label', 'Verified'); m.removeAttribute('aria-hidden'); m.setAttribute('role', 'img'); return m; }
+  function safetyQR(data) { // the shared QR renderer (connectors.js), as My QR codes uses it
+    const canvas = window.MessengerConnectors.qrCanvas(data); canvas.classList.add('u-safety-qr');
+    canvas.setAttribute('aria-label', 'Your safety number as a QR code. Let them scan it.'); canvas.dataset.code = data;
+    return canvas;
+  }
+  let jsqrLoad = null;
+  const loadJsQR = () => jsqrLoad ||= new Promise((ok, no) => { if (window.jsQR) return ok(window.jsQR); const sc = document.createElement('script'); sc.src = 'jsqr.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => { jsqrLoad = null; no(new Error('QR reader unavailable')); }; document.head.append(sc); });
+  async function readQR(source, w, h) { // a video frame, image or bitmap -> its QR text (or null)
+    if ('BarcodeDetector' in window) { try { const found = await new window.BarcodeDetector({formats: ['qr_code']}).detect(source); if (found[0]?.rawValue) return found[0].rawValue; } catch {} }
+    const jsQR = await loadJsQR(), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(source, 0, 0, w, h);
+    return jsQR(ctx.getImageData(0, 0, w, h).data, w, h)?.data || null;
+  }
+  async function scanImage(file) {
+    const bmp = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    return readQR(bmp, Math.round(bmp.width * scale), Math.round(bmp.height * scale));
+  }
+  function safetyRepaint(p) { // the open chat's header and the list follow a new verified state at once
+    p.verified = !!p.verified;
+    if (store.threads[p.id]?.person) store.threads[p.id].person.verified = p.verified;
+    for (const x of [...(store.lists?.people || []), ...(store.lists?.groups || [])]) if (x?.id === p.id) x.verified = p.verified;
+    if (s.person === p.id) { const name = document.querySelector('.u-thread-head .u-who-text strong'); name?.querySelector('.u-verified-mark')?.remove(); if (p.verified) name?.append(verifiedMark()); }
+    const row = document.querySelector('.u-person[data-pid="' + CSS.escape(p.id) + '"] .u-chat-top strong');
+    row?.querySelector('.u-verified-mark')?.remove(); if (p.verified) row?.append(verifiedMark());
+  }
+  async function safetySheet(p) {
+    const sheet = overlay('Safety number'); view.safetyFrom = p;
+    const body = node('div', 'u-safety'); sheet.append(body); body.append(node('p', 'helper', 'Loading…'));
+    const paint = r => {
+      if (!sheet.isConnected) return;
+      p.verified = !!r.verified; safetyRepaint(p); body.replaceChildren();
+      const chats = (r.chats || []).filter(c => (c.members || []).length || c.error);
+      if (!chats.length) { body.append(node('p', 'helper', 'No one to verify in this chat yet.')); return; }
+      for (const chat of chats) {
+        if (chat.error) body.append(node('p', 'helper', chat.error));
+        const many = chat.members.length > 1;
+        for (const m of chat.members) {
+          const card = node('section', 'u-safety-card'); card.dataset.member = m.member_id;
+          const title = node('h3', '', (many ? (m.name || (m.npub || '').slice(0, 16) + '…') : (m.name || p.display_name)));
+          if (m.verified) title.append(verifiedMark());
+          card.append(title);
+          if (!m.number) { card.append(node('p', 'helper', m.error || 'Their keys are not here yet.')); body.append(card); continue; }
+          card.append(node('p', 'helper', m.verified ? 'Verified. You compared this number with them; if their keys change you will see it in the chat.'
+            : 'Compare this number with ' + (m.name || 'them') + ' in person or on a call, or scan their code. If it matches, no one swapped their key.'));
+          const digits = node('div', 'u-safety-number'); digits.setAttribute('aria-label', 'Safety number ' + m.number);
+          for (const g of m.number.split(' ')) digits.append(node('span', '', g));
+          card.append(digits, safetyQR(m.qr));
+          const mark = async (extra, done) => { try { paint(await call('people/' + p.id + '/safety', {group_id: chat.group_id, member_id: m.member_id, ...extra})); safetyRepaint(p); if (done) toast(done, 2200); } catch (e) { error(e); } };
+          const scanned = code => mark({scanned: code}, 'Verified');
+          if (m.verified) card.append(button('Clear verification', () => mark({verified: false}, 'Verification cleared'), 'secondary wide'));
+          else {
+            // Scan = the device's own camera (a photo, read here); desktop and the photo button pick a picture of it.
+            const tools = node('div', 'u-safety-tools');
+            const picker = camera => { const file = node('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true; if (camera) file.setAttribute('capture', 'environment');
+              file.onchange = async () => { const f = file.files?.[0]; file.value = ''; if (!f) return; try { const code = await scanImage(f); if (code) scanned(code); else toast('No QR code found in that picture', 2500); } catch (e) { error(e); } };
+              return file; };
+            const cam = picker(true), photo = picker(false);
+            tools.append(button('Scan their code', () => cam.click(), 'primary'), button('Choose a photo of their code', () => photo.click(), 'secondary'), cam, photo);
+            const form = node('form', 'u-label-new'), input = node('input'); input.inputMode = 'numeric'; input.autocomplete = 'off'; input.placeholder = 'Or type or paste their number'; input.setAttribute('aria-label', 'Their safety number');
+            const go = node('button', 'secondary', 'Check'); go.type = 'submit'; form.append(input, go);
+            form.onsubmit = e => { e.preventDefault(); if (input.value.trim()) scanned(input.value.trim()); };
+            card.append(tools, form, button('Mark as verified', () => mark({compared: true}, 'Verified'), 'secondary wide'));
+          }
+          body.append(card);
+        }
+      }
+    };
+    try { paint(await call('people/' + p.id + '/safety')); } catch (e) { body.replaceChildren(); error(e); }
+  }
   function editPerson(p) {
     const sheet = overlay(p.identities.every(i => i.kind === 'person') ? 'Contact' : 'Group'); const form = node('form');
     const hero = node('div', 'u-hero'); hero.append(withPicture(avatar(p.display_name, 'large'), pictureURL(p.id, p.avatar), 'contact:' + p.id), node('strong', '', p.display_name), node('span', '', networksOf(p).map(netLabel).join(' · '))); sheet.append(hero);
@@ -7840,6 +7919,11 @@
       loadNetContact(p).then(paintNet);
     }
     form.onsubmit = e => { e.preventDefault(); save(); }; sheet.append(form);
+    if (wizardChats(p).length) { // issue 887: Wizard chats only
+      const row = node('div', 'u-safety-row'); row.append(node('span', '', p.verified ? 'Safety number verified' : 'Make sure no one swapped their key'));
+      if (p.verified) row.firstChild.prepend(verifiedMark());
+      row.append(button('Verify safety number', () => safetySheet(p), 'secondary')); sheet.append(row);
+    }
     if (!p.native) sheet.append(node('h3', '', 'Labels'), labelPicker(p));
     if (p.id && !p.native) sheet.append(catchUpInfo(p));
     if (p.identities.every(i => i.kind === 'person')) {

@@ -731,8 +731,9 @@ class MarmotEngine:
             with self._cache_lock:
                 self._members[group] = (time.monotonic() + MEMBERS_TTL, None)
             raise EngineError('not_a_dm', 'Only two-member direct messages are supported', 409)
-        # Only public identity fields; discard MLS cryptographic metadata.
-        result=[{k:v for k,v in member.items() if k in ['account_id','member_id','npub','display_name','profile']} for member in members]
+        # Only public identity fields; discard MLS cryptographic metadata. The leaf signature key is public too
+        # (issue 887: safety numbers compare it).
+        result=[{k:v for k,v in member.items() if k in ['account_id','member_id','npub','display_name','profile','signature_key']} for member in members]
         own=self._own_ids()
         for member in result:
             ids=[member.get(k) for k in ('account_id','member_id','npub') if member.get(k)]
@@ -804,6 +805,21 @@ class MarmotEngine:
                 self.profiles.sent(dm['group_id'], name)
                 sent = True
             return sent
+
+    def group_roster(self, group):
+        """Issue 887: every member of a Wizard chat (any size), read fresh, with its current leaf signature key and
+        public name, plus this account's own public key. Public fields only."""
+        group_id(group)
+        with self._reading():
+            self._require_ready()
+            own=(self.identity().get('identity') or {}).get('account_id')
+            members=self._groups({'Members':{'group_id':group}})['members']
+        roster=[]
+        for member in members:
+            row={k:member.get(k) for k in ['member_id','npub','signature_key'] if isinstance(member.get(k),str)}
+            row['display_name']=self._public_name(member.get('npub') or member.get('member_id')) if member.get('member_id')!=own else ''
+            roster.append(row)
+        return {'own':own,'members':roster}
 
     def _public_name(self, key):
         """Best-effort public profile name from upstream's local user directory (cached)."""
