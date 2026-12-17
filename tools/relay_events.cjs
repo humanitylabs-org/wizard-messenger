@@ -10,6 +10,6 @@ ws.onmessage = (m) => {
   const msg = JSON.parse(m.data);
   if (msg[0] === 'EVENT') {
     const e = msg[2];
-    events.push({kind: e.kind, created_at: e.created_at, relays: e.tags.filter(t => t[0] === 'r' || t[0] === 'relay' || t[0] === 'relays').map(t => t.slice(1).join(' '))});
+    events.push({kind: e.kind, created_at: e.created_at, ...(e.kind === 0 ? {content: e.content} : {}), relays: e.tags.filter(t => t[0] === 'r' || t[0] === 'relay' || t[0] === 'relays').map(t => t.slice(1).join(' '))});
   } else if (msg[0] === 'EOSE' || msg[0] === 'CLOSED') done(msg[0] === 'CLOSED' ? msg[2] : undefined);
 };

@@ -1,4 +1,4 @@
-"""Issue 884/886 canaries: runs inside a Messenger container in place of web.py and drives MarmotEngine directly.
+"""Issue 884/885/886 canaries: runs inside a Messenger container in place of web.py and drives MarmotEngine directly.
 POST / {"method": "...", "args": [...]} -> {"ok", "result"|"error"}. Test rigs only (no auth): never on a box."""
 import json, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,9 +41,11 @@ class Logged(MarmotEngine):
 
 engine = Logged('/data')
 ALLOWED = {'setup', 'identity', 'create_dm', 'invites', 'invite_action', 'send', 'messages', 'dms', 'status',
-           'relay_settings', 'change_relays', 'daemon_args', 'sync_account_relays',
+           'relay_settings', 'change_relays', 'daemon_args', 'sync_account_relays', 'sync_private_profiles', 'switch',
            'send_media', 'media_download', 'media_settings', 'change_media_server', 'media_server_for_existing',
            'put_file', 'raw_group', 'raw_media'}
+# Issue 885: flip a Messenger switch as the Tracker's Try it does (switches.json on /data).
+engine.switch = lambda switch_id, on: engine.switches.set(switch_id, on)['switches']
 
 
 class Handler(BaseHTTPRequestHandler):

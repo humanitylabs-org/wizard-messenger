@@ -19,7 +19,9 @@ import threading
 import time
 import agent_label
 import media_servers
+import chat_profile
 import relays as relay_list
+from switches import SwitchStore
 from relay_gap import RelayGap, away_line
 
 MDK_REV = '122bd90ffac60bb6311346e228d0f609a18521ee'
@@ -156,6 +158,9 @@ class MarmotEngine:
         self.keys_retry_wait = 30.0
         # Issue 883: relays drop Wizard-to-Wizard messages after 30 days; this notices a longer absence.
         self.relay_gap = RelayGap(self.data / 'relay-expiry.json')
+        # Issue 885: names travel inside Wizard chats (switch private-profiles), not in a public profile.
+        self.profiles = chat_profile.ChatProfiles(self.data / 'chat-profiles.json')
+        self.switches = SwitchStore(self.data / 'switches.json')
         self.env = os.environ.copy()
         self.env.update(WN_HOME=str(self.home), WN_SOCKET=str(self.socket), WN_SECRET_STORE='keychain', WN_KEYCHAIN_SERVICE=self.service, XDG_DATA_HOME=str(self.data), XDG_RUNTIME_DIR=str(self.runtime), GNOME_KEYRING_CONTROL=str(self.runtime / 'keyring'), RUST_LOG='off')
         # Never inherit a development file-store switch or inject one.
@@ -267,6 +272,8 @@ class MarmotEngine:
                 if self.status()['state'] == 'ready': self.relay_gap.alive()
             except Exception: pass
             try: self.sync_account_relays()
+            except Exception: pass
+            try: self.sync_private_profiles()
             except Exception: pass
 
     def publish_pending_keys(self, now=None):
@@ -541,7 +548,10 @@ class MarmotEngine:
                 return {'identity':None}
             if len(accounts) != 1:
                 raise EngineError('account_invariant_failed', 'This app supports exactly one dedicated messaging identity', 409)
-            return {'identity':self._identity(accounts[0])}
+            identity = self._identity(accounts[0])
+            # Issue 885: with the name out of the public profile, the box's own copy is the owner's name.
+            if self.profiles.own(): identity['display_name'] = self.profiles.own()
+            return {'identity':identity}
 
     def setup(self, payload):
         return self.setup_with_proof(payload)[0]
@@ -607,7 +617,11 @@ class MarmotEngine:
                 if offline:
                     self.keys_pending.write_text('1')
                     self.keys_retry_at, self.keys_retry_wait = time.time() + 30.0, 30.0
-                if name is not None:
+                if name is not None and self.private_profiles():
+                    # Issue 885: the name stays on this box and goes into each Wizard chat (sync_private_profiles).
+                    self.profiles.set_own(name)
+                    self.marker.write_text(json.dumps(self.identity()['identity']))
+                elif name is not None:
                     try:
                         self._execute({'Profile':{'command':{'Update':{'name':None,'display_name':name,'about':None,'picture':None,'nip05':None,'lud16':None}}}})
                     except EngineError:
@@ -617,6 +631,7 @@ class MarmotEngine:
                     else:
                         # Persist only public presentation metadata after upstream
                         # publication; any failure leaves the identity intact.
+                        if self.profiles.own(): self.profiles.set_own(name)
                         self.marker.write_text(json.dumps(self.identity()['identity']))
             return {**self.status(), **self.identity()}, proved
 
@@ -712,15 +727,77 @@ class MarmotEngine:
             raise EngineError('not_a_dm', 'Only two-member direct messages are supported', 409)
         # Only public identity fields; discard MLS cryptographic metadata.
         result=[{k:v for k,v in member.items() if k in ['account_id','member_id','npub','display_name','profile']} for member in members]
+        own=self._own_ids()
         for member in result:
-            if not member.get('display_name'):
+            ids=[member.get(k) for k in ('account_id','member_id','npub') if member.get(k)]
+            # Issue 885: the name a member sent inside this chat wins; then the name in the invitation (the other
+            # side's only); then a public profile (a peer without the switch).
+            name=self.profiles.name(group, ids) or ('' if own.intersection(ids) else self.profiles.inviter(group))
+            if name: member['display_name']=name
+            elif not member.get('display_name'):
                 name=self._public_name(member.get('npub') or member.get('member_id') or member.get('account_id'))
                 if name: member['display_name']=name
         # A member still without a name is asked again sooner (its profile may arrive), in the background.
         ttl = MEMBERS_TTL if all(m.get('display_name') for m in result) else MEMBERS_NAMELESS_TTL
+        if self.private_profiles():
+            for member in result:
+                # Issue 885: until a name arrives, the short address (first 8 and last 4 characters).
+                if not member.get('display_name') and member.get('npub'): member['display_name']=chat_profile.short_npub(member['npub'])
         with self._cache_lock:
             self._members[group] = (time.monotonic() + ttl, copy.deepcopy(result))
         return result
+
+    def _own_ids(self):
+        try: own=json.loads(self.marker.read_text())
+        except (OSError, ValueError): return set()
+        return {own.get(k) for k in ('account_id','member_id','npub') if isinstance(own, dict) and own.get(k)}
+
+    def private_profiles(self):
+        """Issue 885: the owner's name stays out of the public profile and travels inside each Wizard chat."""
+        return self.switches.is_on(chat_profile.SWITCH)
+
+    def _learn_invitation(self, group):
+        """An invitation's encrypted group description may carry the inviter's name (issue 885)."""
+        profile = group.get('profile') if isinstance(group.get('profile'), dict) else {}
+        if self.profiles.made_here(group['group_id']): return
+        if self.profiles.learn_invite(group['group_id'], profile.get('description') or group.get('description') or ''):
+            self._forget_members(group['group_id'])
+
+    def sync_private_profiles(self):
+        """Issue 885, run by the guard thread. Switch on: empty the published profile once (keeping the name on the
+        box first), then send the owner's name into every Wizard chat that does not have the current one yet. Switch
+        off after it was on: publish the name again, as before."""
+        if self.status()['state'] != 'ready': return False
+        on = self.private_profiles()
+        if not on and not self.profiles.cleared(): return False
+        with self._writing():
+            accounts = self._execute('Whoami')['accounts']
+            if len(accounts) != 1: return False
+            public = accounts[0].get('profile') or {}
+            if not on:
+                name = self.profiles.own()
+                if name:
+                    self._execute({'Profile':{'command':{'Update':{'name':None,'display_name':name,'about':None,'picture':None,'nip05':None,'lud16':None}}}})
+                self.profiles.set_cleared(False)
+                return True
+            if not self.profiles.own(): self.profiles.set_own(public.get('display_name') or public.get('name') or '')
+            if not self.profiles.cleared():
+                # A fresh address already carries a made-up name ("Young Pony") from wnd; an older one the owner's.
+                self.profiles.set_cleared(True, passes=chat_profile.CLEAR_PASSES if any(public.get(k) for k in ('name','display_name','about','picture')) else 0)
+            if self.profiles.clear_due():
+                # A relay may refuse a publish right after others (rate limits): the empty profile goes out a few
+                # times, CLEAR_EVERY apart, so every relay ends up with it.
+                self.profiles.clear_done()
+                self._execute({'Profile':{'command':{'Update':{'name':'','display_name':'','about':'','picture':'','nip05':None,'lud16':None}}}})
+            name = self.profiles.own()
+            if not name: return False
+            sent = False
+            for dm in self.dms()['dms']:
+                if dm.get('unrecoverable') or not self.profiles.needs_send(dm['group_id']): continue
+                self._execute({'Messages':{'command':{'Send':{'group_flag':dm['group_id'],'reply_to':None,'args':[chat_profile.message_text(name)]}}}})
+                self.profiles.sent(dm['group_id'], name)
+                sent = True
+            return sent
 
     def _public_name(self, key):
         """Best-effort public profile name from upstream's local user directory (cached)."""
@@ -755,6 +832,7 @@ class MarmotEngine:
             for group in self._groups('List')['groups']:
                 if any(group.get(k) for k in ['archived','disbanded','pending_confirmation']): continue
                 if self.relay_gap.replaced(group['group_id']): continue
+                self._learn_invitation(group)
                 # Issue 883: a chat this Wizard can no longer read after a long absence stays listed with one plain
                 # line and an Ask button (never a silent empty chat); without such a gap it stays hidden as before.
                 if group.get('unrecoverable') and not away: continue
@@ -795,12 +873,15 @@ class MarmotEngine:
 
     def _invite(self, key, name):
         # Retention stays off: relay expiry is the engine's fixed transport-only window (issue 883), never local pruning.
-        group=self._groups({'Create':{'name':name,'members':[key],'description':None,'retention':None,'image':None,'image_media_type':None}})
+        # Issue 885: with private profiles the invitation carries the owner's name inside the encrypted welcome.
+        about=chat_profile.description(self.profiles.own()) if self.private_profiles() else None
+        group=self._groups({'Create':{'name':name,'members':[key],'description':about,'retention':None,'image':None,'image_media_type':None}})
         self.relay_gap.invite_sent(group['group_id'])
         # Issue 886: the new chat's record names the owner's media server instead of MDK's public defaults, so every
         # member's app uploads there. Our own uploads name it on each send anyway, so a failure here changes nothing.
         try: self._set_media_endpoints(group['group_id'], media_servers.load(self.data))
         except EngineError: pass
+        if about: self.profiles.made(group['group_id'])
         # DM creation sends an encrypted welcome. Receiving peer must accept.
         return {'dm':self._group(group,self._dm_members(group['group_id'])), 'invite_sent':True}
 
@@ -823,6 +904,7 @@ class MarmotEngine:
             self._require_ready()
             result=[]; unsupported=0
             for g in self._groups('Invites')['invites']:
+                self._learn_invitation(g)
                 # A remote group invitation must not hide valid DM invitations.
                 try: invite=self._group(g,self._dm_members(g['group_id']))
                 except EngineError as e:
@@ -859,13 +941,22 @@ class MarmotEngine:
             command={'Timeline':{'command':{'List':{'group_id':group,'group':None,'before':before,'before_message_id':before_message_id,'after':None,'after_message_id':None,'limit':limit}}}}
             result=self._execute({'Messages':{'command':command}})
             me=result.get('account_id') or ''
-            rows=[timeline_row(m,me,names) for m in result['messages'] if m.get('kind',9)==9 and not m.get('group_system')]
+            shown=[]
+            for m in result['messages']:
+                if m.get('kind',9)!=9 or m.get('group_system'): continue
+                profile=None if m.get('deleted') else chat_profile.read(m.get('plaintext'))
+                if profile is None: shown.append(m); continue
+                # Issue 885: a profile message is never a bubble; its name is kept for the member who signed it.
+                if m.get('from') and self.profiles.learn(group, m['from'], profile['name'], m.get('timeline_at') or m.get('received_at') or 0):
+                    self._forget_members(group)
+                    names[m['from']]=profile['name']
+            rows=[timeline_row(m,me,names) for m in shown]
             raw=result['messages']
             cursor={'before':raw[0]['timeline_at'],'before_message_id':raw[0]['message_id']} if raw and (len(raw)==limit or result.get('has_more_before')) else None
             if any(r['direction']=='received' for r in rows): self.relay_gap.answered(group)
             self.relay_gap.alive()
             # Issue 883: one plain line where this Wizard was away longer than the relays keep messages.
-            return {'messages':rows,'next_cursor':cursor,'notices':self.relay_gap.notices(rows)}
+            return {'messages':rows,'next_cursor':cursor,'notices':self.relay_gap.notices(rows)+self.profiles.notices(group)}
 
     def _message_target(self, group, payload):
         message_id=payload.get('message_id')
