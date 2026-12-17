@@ -22,6 +22,7 @@ HEX = re.compile(r'[0-9a-f]+\Z')
 PUBKEY = re.compile(r'[0-9a-f]{64}\Z')
 QR_PREFIX = 'wizard-safety:'
 CHANGED = "{name}'s safety number changed. Verify again"
+OWN_CHANGED = "Your safety number with {name} changed (this Wizard's chat key is new). Verify again"
 
 
 class SafetyError(Exception):
@@ -84,6 +85,12 @@ def own_member(own, members):
     return own, mine.get('signature_key') or ''
 
 
+def side_hash(key):
+    """One member's part of the material (their Nostr key and leaf key), to tell whose key changed."""
+    pubkey, signature_key = _side(*key)
+    return hashlib.sha256(pubkey + signature_key).hexdigest()
+
+
 def member_key(member):
     """(nostr pubkey hex, leaf signature key hex) for one engine member."""
     pubkey = member.get('member_id') or member.get('account_id') or ''
@@ -133,12 +140,13 @@ class SafetyNumbers:
             kept = self.state['verified'].get(group) or {}
             if not kept or not own_key[1]:
                 return []  # nothing verified, or a roster without keys (older engine): nothing to compare
-            current, unknown = {}, set()
+            current, sides, unknown = {}, {}, set()
             for m in members:
                 peer = member_key(m)[0]
                 if peer and peer != own_key[0]:
                     try:
                         current[peer] = material(own_key, member_key(m))
+                        sides[peer] = side_hash(member_key(m))
                     except SafetyError:
                         unknown.add(peer)
             for peer, covered in list(kept.items()):
@@ -148,9 +156,11 @@ class SafetyNumbers:
                     continue  # no roster read this time: nothing to compare
                 del kept[peer]
                 name = names.get(peer) or covered.get('name') or 'This contact'
+                # Their part unchanged: only this Wizard's own leaf key is new, so the line never blames them.
+                own_only = peer in sides and covered.get('peer') == sides[peer]
                 self.state['changes'].setdefault(group, []).append(
                     {'id': 'safety-changed:%s:%d' % (peer[:16], int(self.clock() * 1000)), 'kind': 'safety_changed',
-                     'peer': peer, 'text': CHANGED.format(name=name), 'created_at': int(self.clock())})
+                     'peer': peer, 'text': (OWN_CHANGED if own_only else CHANGED).format(name=name), 'created_at': int(self.clock())})
                 del self.state['changes'][group][:-20]
                 changed.append(peer)
             if not kept:
@@ -174,7 +184,8 @@ class SafetyNumbers:
         with self.lock:
             if verified:
                 self.state['verified'].setdefault(group, {})[peer] = {
-                    'material': material(own_key, member_key(member)), 'at': int(self.clock()), 'name': (name or '')[:160]}
+                    'material': material(own_key, member_key(member)), 'peer': side_hash(member_key(member)),
+                    'at': int(self.clock()), 'name': (name or '')[:160]}
             else:
                 kept = self.state['verified'].get(group) or {}
                 kept.pop(peer, None)
@@ -186,9 +197,9 @@ class SafetyNumbers:
         return [dict(n) for n in self.state['changes'].get(group, [])]
 
     def sheet(self, group, own, members, names=None):
-        """The Verify safety number sheet: one entry per other member with number, QR payload and state."""
+        """The Verify safety number sheet: one entry per other member with number, QR payload and state (the caller runs
+        check() first, so a change is noticed before the state is shown)."""
         names = names or {}
-        self.check(group, own, members, names)
         own_key = own_member(own, members)
         rows = []
         for m in members:

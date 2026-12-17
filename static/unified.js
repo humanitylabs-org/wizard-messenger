@@ -7823,13 +7823,9 @@
   // verified after comparing by eye. Groups list every member with their own pairwise number.
   const wizardChats = p => (p?.identities || []).filter(i => i.network === 'messenger');
   function verifiedMark() { const m = icon('check'); m.classList.add('u-verified-mark'); m.setAttribute('aria-label', 'Verified'); m.removeAttribute('aria-hidden'); m.setAttribute('role', 'img'); return m; }
-  function safetyQR(data) {
-    if (typeof window.qrcode !== 'function') return node('p', 'helper', 'QR code unavailable');
-    const qr = window.qrcode(0, 'M'); qr.addData(data); qr.make();
-    const n = qr.getModuleCount(), scale = 6, canvas = node('canvas', 'u-safety-qr'); canvas.width = canvas.height = (n + 8) * scale;
-    const ctx = canvas.getContext('2d'); ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = 'black';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + 4) * scale, (r + 4) * scale, scale, scale);
-    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Your safety number as a QR code. Let them scan it.'); canvas.dataset.code = data;
+  function safetyQR(data) { // the shared QR renderer (connectors.js), as My QR codes uses it
+    const canvas = window.MessengerConnectors.qrCanvas(data); canvas.classList.add('u-safety-qr');
+    canvas.setAttribute('aria-label', 'Your safety number as a QR code. Let them scan it.'); canvas.dataset.code = data;
     return canvas;
   }
   let jsqrLoad = null;

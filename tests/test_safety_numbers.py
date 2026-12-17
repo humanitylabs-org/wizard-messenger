@@ -102,6 +102,12 @@ class VerifiedState(unittest.TestCase):
         self.safety.mark('g1', A, rotated, B, scanned=sn.number(sn.digest((A, KA), (B, KB2))))
         self.assertTrue(self.safety.verified('g1', B))
 
+    def test_my_own_new_key_never_blames_them(self):
+        self.safety.mark('g1', A, roster((A, KA), (B, KB)), B, compared=True, name='Bob')
+        self.assertEqual(self.safety.check('g1', A, roster((A, KC), (B, KB)), {B: 'Bob'}), [B])
+        self.assertEqual([n['text'] for n in self.safety.notices('g1')],
+                         ["Your safety number with Bob changed (this Wizard's chat key is new). Verify again"])
+
     def test_unverified_chat_shows_nothing_on_change(self):
         self.safety.check('g1', A, roster((A, KA), (B, KB)))
         self.assertEqual(self.safety.check('g1', A, roster((A, KA), (B, KB2))), [])

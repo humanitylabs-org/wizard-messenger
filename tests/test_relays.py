@@ -181,4 +181,4 @@ class GroupRoutesPatch(unittest.TestCase):
         self.assertEqual(provenance['sha256'], hashlib.sha256(patch.read_bytes()).hexdigest())
         dockerfile = (root / 'Dockerfile').read_text()
         self.assertLess(dockerfile.index('am /engine-patches/0003-relay-expiry.patch'), dockerfile.index('am /engine-patches/0004-group-routes-account-relays.patch'))
-        self.assertIn('relay-expiry,group-routes-account-relays', dockerfile)
+        self.assertIn('relay-expiry,group-routes-account-relays,', dockerfile)  # issue 887's patch label follows

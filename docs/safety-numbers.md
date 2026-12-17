@@ -35,7 +35,9 @@ A scanned QR text must equal this side's text exactly; a typed or pasted number 
 `/data/unified/safety-numbers.json` keeps, per chat and per member, a SHA-256 of the key material the owner
 verified (both sides). Each mirror pass (and each time the sheet opens) compares it with the live roster. When a
 verified member's material changed (new leaf key, new device, re-added member, a new identity in the chat) the
-entry is removed and the chat gets the system line "<name>'s safety number changed. Verify again". Chats with
+entry is removed and the chat gets the system line "<name>'s safety number changed. Verify again" (or, when only this Wizard's own leaf key
+is new and theirs is the same, "Your safety number with <name> changed (this Wizard's chat key is new). Verify
+again", so the line never blames them). Chats with
 nothing verified never get a line. A verified chat shows a check next to the name in the chat header and the
 chat list.
 
