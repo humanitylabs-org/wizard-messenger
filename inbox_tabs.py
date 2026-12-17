@@ -1,4 +1,4 @@
-"""The owner's own Messages list tabs (issue 807, switch filter-tabs, off by default).
+"""The owner's own Messages list tabs (issue 807, approved, always on).
 
 The + after All · Unread saves the filter on screen (a set of networks and at most one other filter: Unread, a label,
 Medium or Low, or a chat type) as a tab beside All and Unread. Up to MAX tabs, so the bar never scrolls sideways. They

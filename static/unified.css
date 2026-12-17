@@ -1640,7 +1640,7 @@ html[data-messages-list] .u-ml-tabs.u-ml-three:not(#_):not(#_) { left: calc((100
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=all]:not(#_):not(#_) { flex: 0 0 4.25rem; width: 4.25rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab[data-tab=unread]:not(#_):not(#_) { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: auto; min-width: 4.25rem; padding: 0 .875rem; }
 html[data-messages-list] .u-ml-tabs.u-ml-three > .u-ml-tab.u-ml-pick:not(#_):not(#_) { position: relative; display: flex; align-items: center; justify-content: center; gap: .25rem; flex: 1 1 0; width: auto; min-width: 0; padding: 0 .5rem; }
-/* Issue 807 (switch filter-tabs): with your own tabs the bar fits its tabs (All · Unread · saved tabs · Filter ▴ · +),
+/* Issue 807 (approved, always on): with your own tabs the bar fits its tabs (All · Unread · saved tabs · Filter ▴ · +),
    centred and never wider than the list, so it never scrolls sideways. A grid shares the room: All, Unread and + keep
    their size, and the saved tabs (and Filter ▴) grow evenly up to their whole name, so a short name stays whole and
    only a long one ends in an ellipsis. Under a coarse pointer every tab is 44 px tall. */

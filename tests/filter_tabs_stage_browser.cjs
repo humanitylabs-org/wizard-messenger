@@ -1,5 +1,5 @@
-// Issue 807 (switch filter-tabs) on a real box server: the + saves the filter on screen as a tab, the box keeps it, and
-// another device (a fresh browser) shows the same tab; switch off: no + and no saved tabs.
+// Issue 807 (approved, always on) on a real box server: the + saves the filter on screen as a tab, the box keeps it, and
+// another device (a fresh browser) shows the same tab.
 // On a fresh pickers stage (real ViewServer + UnifiedInbox: Telegram chat Zoe, WhatsApp chat Bram):
 //   AGENT_STAGE_DIR=<dir> python tests/pickers_stage.py <port>   (background)
 //   AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/filter_tabs_stage_browser.cjs
@@ -28,20 +28,11 @@ const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
     await page.waitForTimeout(1500);
     return {ctx, page, errors};
   };
-  const flip = (page, on) => page.evaluate(async on => {
-    const s = await (await fetch('api/view/session', {credentials: 'same-origin'})).json();
-    const csrf = s.result?.csrf_token || s.csrf_token;
-    const r = await fetch('api/view/switches', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Wizard-Switch': '1', 'X-Messenger-CSRF': csrf}, body: JSON.stringify({id: 'filter-tabs', on})});
-    if (!r.ok) throw new Error('switch ' + r.status);
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, on);
   const tabs = page => page.evaluate(() => [...document.querySelectorAll('.u-ml-tabs .u-ml-tab')].filter(b => !b.hidden && b.getClientRects().length).map(b => b.dataset.tab === 'add' ? '+' : b.querySelector('.u-ml-tab-text').textContent));
   const rows = page => page.evaluate(() => [...document.querySelectorAll('.u-list .u-ml-row strong')].map(n => n.textContent));
   try {
     let a = await open();
-    assert.deepEqual(await tabs(a.page), ['All', 'Unread', 'Filter'], 'switch off: today\'s bar');
-    await flip(a.page, true); await a.page.waitForTimeout(1500);
-    assert.deepEqual(await tabs(a.page), ['All', 'Unread', 'Filter', '+']);
+    assert.deepEqual(await tabs(a.page), ['All', 'Unread', 'Filter', '+'], JSON.stringify(await tabs(a.page)));
     // Filter ▴ > WhatsApp, then +: a "WhatsApp" tab.
     await a.page.locator('.u-ml-pick').click(); await a.page.waitForTimeout(300);
     await a.page.locator('.u-fmenu .u-fm-micon[title="WhatsApp"]').click(); await a.page.waitForTimeout(300);
@@ -58,10 +49,7 @@ const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
     assert.deepEqual((await rows(b.page)).sort(), ['Bram', 'Zoe']);
     await b.page.locator('.u-ml-own', {hasText: 'WhatsApp'}).click(); await b.page.waitForTimeout(300);
     assert.deepEqual(await rows(b.page), ['Bram']);
-    await flip(b.page, false); await b.page.waitForTimeout(1500);
-    // (the WhatsApp filter itself stays on: Filter ▴ names it, as before the switch)
-    assert.deepEqual(await b.page.evaluate(() => [...document.querySelectorAll('.u-ml-tabs .u-ml-tab')].map(t => t.dataset.tab)), ['all', 'unread', 'filter'], 'switch off again: no + and no saved tabs');
     assert.deepEqual(b.errors, []); await b.ctx.close();
-    console.log('filter tabs on a real box server: saved, kept on the box, shown on another device, gone when off');
+    console.log('filter tabs on a real box server: saved, kept on the box, shown on another device');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
