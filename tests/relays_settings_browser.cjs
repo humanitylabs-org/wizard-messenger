@@ -9,8 +9,8 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const root = path.resolve(process.env.STATIC_DIR || path.join(__dirname, '../static')), out = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (out) fs.mkdirSync(out, {recursive: true});
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml'};
-const EU = 'wss://relay.eu.whitenoise.chat', SECOND = 'wss://relay.nostr.wirednet.jp', DEFAULTS = [EU, SECOND];
-const NAMES = {[EU]: 'Internet Privacy Foundation strfry Relay (EU)', [SECOND]: 'relay.nostr.wirednet.jp', 'wss://relay.damus.io': 'damus.io', 'wss://nos.lol': 'nos.lol'};
+const EU = 'wss://relay.eu.whitenoise.chat', SECOND = 'wss://nostr.21crypto.ch', DEFAULTS = [EU, SECOND];
+const NAMES = {[EU]: 'Internet Privacy Foundation strfry Relay (EU)', [SECOND]: 'nostr.21crypto.ch', 'wss://relay.damus.io': 'damus.io', 'wss://nos.lol': 'nos.lol'};
 const now = Date.now();
 const PEOPLE = [{id: 'ana', display_name: 'Ana Silva', avatar: null, identities: [{id: 'ana-i', network: 'whatsapp', kind: 'person', label: 'Ana Silva'}], labels: [], unread: 0, muted: false, low_priority: false, last: {text: 'Dinner?', timestamp: now - 60e3, outgoing: false}, language: '', peer_read_ts: 0}];
 

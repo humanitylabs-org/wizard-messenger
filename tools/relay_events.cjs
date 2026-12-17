@@ -1,5 +1,5 @@
 // Issue 884: which relay-list and key-package events an account has on one relay.
-// node tools/relay_events.cjs wss://relay.nostr.wirednet.jp <hex pubkey>  ->  one JSON line {relay, events:[{kind, relays|d}]}
+// node tools/relay_events.cjs wss://nostr.21crypto.ch <hex pubkey>  ->  one JSON line {relay, events:[{kind, relays|d}]}
 const [relay, author] = process.argv.slice(2);
 const ws = new WebSocket(relay), events = [];
 const done = (error) => { console.log(JSON.stringify({relay, error, events})); try { ws.close(); } catch {} process.exit(0); };

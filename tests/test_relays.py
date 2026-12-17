@@ -10,7 +10,7 @@ os.environ['MESSENGER_WND_GUARD'] = '0'
 import engine
 import relays
 
-EU, SECOND = 'wss://relay.eu.whitenoise.chat', 'wss://relay.nostr.wirednet.jp'
+EU, SECOND = 'wss://relay.eu.whitenoise.chat', 'wss://nostr.21crypto.ch'
 
 
 class Alive:

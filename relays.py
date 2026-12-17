@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 import urllib.request
 
 # Internet Privacy Foundation's EU relay, plus one relay run by someone else in another jurisdiction (docs/relays.md).
-DEFAULT_RELAYS = ('wss://relay.eu.whitenoise.chat', 'wss://relay.nostr.wirednet.jp')
+DEFAULT_RELAYS = ('wss://relay.eu.whitenoise.chat', 'wss://nostr.21crypto.ch')
 MAX_RELAYS = 4
 FILE = 'relays.json'
 

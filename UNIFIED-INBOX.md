@@ -113,8 +113,8 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 ## 0.2.0-unified.16.281
 
 - Wizard-to-Wizard chats use relays from two operators, and the list is a setting (issue 884, no switch). Defaults:
-  `wss://relay.eu.whitenoise.chat` (Internet Privacy Foundation) and `wss://relay.nostr.wirednet.jp` (an independent
-  operator in Japan); the second IPF relay (US) is no longer a default. Messenger › Settings › Wizard chats › Relays
+  `wss://relay.eu.whitenoise.chat` (Internet Privacy Foundation) and `wss://nostr.21crypto.ch` (an independent
+  operator in Switzerland); the second IPF relay (US) is no longer a default. Messenger › Settings › Wizard chats › Relays
   adds, removes (never the last) and resets them, at most 4, each with a live reachable / unreachable (NIP-11). A
   change restarts `wnd` with the new list and moves the account's kind 10002 / 10050 lists and key package onto it;
   an address made before is moved onto the list once. `wnd --relay` is the first relay that answers, so a name or

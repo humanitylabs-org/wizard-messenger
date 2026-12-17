@@ -17,7 +17,7 @@ PASS = 'relay-canary-passphrase-' + secrets.token_hex(6)
 TAG = os.environ.get('TAG', '884')  # names: canary-a-<TAG>; ports PORT, PORT+1
 PORT = int(os.environ.get('PORT', '18884'))
 NODES = {'a': PORT, 'b': PORT + 1}
-SECOND = os.environ.get('SECOND', 'wss://relay.nostr.wirednet.jp')  # the relay whose events are listed
+SECOND = os.environ.get('SECOND', 'wss://nostr.21crypto.ch')  # the relay whose events are listed
 RELAYS = os.environ.get('RELAYS', '')  # optional MESSENGER_RELAYS for both containers
 
 
