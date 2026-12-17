@@ -32,6 +32,7 @@ from switches import SwitchStore
 from readiness.search import SearchStore
 import catchup
 import history_cursor
+from relay_gap import RelayGap
 import tinfoil_link
 import spam_block
 import group_invite
@@ -3694,6 +3695,7 @@ class UnifiedInbox:
         gaps = [self.store.get('history_gap:' + i['address']) for i in person['identities']]
         # Issue 883: where this Wizard was away longer than the relays keep Wizard-to-Wizard messages, one plain line.
         relay_gap = getattr(self.engine, 'relay_gap', None)
+        relay_gap = relay_gap if isinstance(relay_gap, RelayGap) else None
         wizard = {i['id'] for i in person['identities'] if i['network'] == 'messenger'}
         notices = [dict(n, timestamp=n['created_at'] * 1000) for n in relay_gap.notices(
             [{'created_at': m['timestamp']} for m in messages if m['identity_id'] in wizard])] if relay_gap and wizard else []
