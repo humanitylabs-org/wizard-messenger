@@ -108,7 +108,9 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   adds, removes (never the last) and resets them, at most 4, each with a live reachable / unreachable (NIP-11). A
   change restarts `wnd` with the new list and moves the account's kind 10002 / 10050 lists and key package onto it;
   an address made before is moved onto the list once. `wnd --relay` is the first relay that answers, so a name or
-  relay-list change works with the first relay down. Evidence and the relays that did not work: `docs/relays.md`.
+  relay-list change works with the first relay down. Existing chats travel over the union of their own relays and
+  the account's list (engine patch 0004), so a chat made on the two IPF relays keeps working without them.
+  Evidence and the relays that did not work: `docs/relays.md`.
   Guards: `tests/test_relays.py`, `tests/test_relays_view.py`, `tests/relays_settings_browser.cjs`, the
   two-account canary `tools/relay_canary.py` (EU relay blocked).
 

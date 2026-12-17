@@ -28,8 +28,11 @@ apply. `MESSENGER_RELAYS` (comma list) still overrides the defaults for test rig
    (`wn relays add/remove`), then a fresh key package (kind 30443 in MDK 0.12, not 443) is published there. While a
    relay does not answer this is retried (30 s, doubling up to 10 min). An address made before this list existed is
    moved onto it once, the same way.
-3. Existing chats keep the relays stored in their MLS group, so they keep working; the identity, the vault and the
-   history in `/data` are never touched by a relay change.
+3. Existing chats keep working: wnd routes every chat over the union of the relays stored in its MLS group and the
+   account's current NIP-65 list (engine patch `engine/patches/0004-group-routes-account-relays.patch`), for sending
+   and for reading. A chat made on the two IPF relays therefore also travels over the second operator once both
+   sides run this version, and keeps working when both IPF relays are gone (`tools/relay_canary.py
+   --existing-chat`). The identity, the vault and the history in `/data` are never touched by a relay change.
 
 ## Evidence for `wss://nostr.21crypto.ch` (2026-12-17)
 
@@ -117,3 +120,7 @@ two fresh addresses with the blocked relay (`BLOCK=`, default the EU WhiteNoise 
 containers; invitation, a text before acceptance, accept, reply, restart both, one more text each way; then a third
 relay added (its key package checked there), removed and the list reset, with wnd's arguments after each change and
 one more text. `RELAYS=` tries another list, `SECOND=` the relay whose events are listed.
+
+`python3 tools/relay_canary.py --existing-chat`: a chat made while both sides used the two IPF relays, then both
+owners move to the new list, then both containers restart with both IPF relays blocked: one text each way still
+arrives (needs an image whose wnd carries patch 0004).

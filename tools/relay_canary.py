@@ -25,12 +25,14 @@ def sh(*argv, check=True):
     return subprocess.run(argv, check=check, capture_output=True, text=True).stdout.strip()
 
 
-def start(name, port):
-    hosts = [f'--add-host={h}:127.0.0.1' for h in BLOCK]
+def start(name, port, block=None, relays=None):
+    block = BLOCK if block is None else block
+    relays = RELAYS if relays is None else relays
+    hosts = [f'--add-host={h}:127.0.0.1' for h in block]
     sh('docker', 'run', '-d', '--name', f'canary-{name}-{TAG}', '--init', '--read-only', '--cap-drop', 'ALL', '--user', '1000:1000',
        '--tmpfs', '/tmp:rw,size=64m,uid=1000,gid=1000', '--tmpfs', '/run/messenger:rw,size=64m,mode=0700,uid=1000,gid=1000',
        '-v', f'canary-{name}-{TAG}:/data', '-p', f'127.0.0.1:{port}:8765', *hosts,
-       '-v', f'{ROOT / "tools"}:/canary:ro', *(['-e', f'MESSENGER_RELAYS={RELAYS}'] if RELAYS else []), '--entrypoint', 'dbus-run-session', IMAGE, '--', 'python3', '/canary/relay_canary_driver.py')
+       '-v', f'{ROOT / "tools"}:/canary:ro', *(['-e', f'MESSENGER_RELAYS={relays}'] if relays else []), '--entrypoint', 'dbus-run-session', IMAGE, '--', 'python3', '/canary/relay_canary_driver.py')
 
 
 def call(name, method, *args, timeout=150):
@@ -140,5 +142,44 @@ def main():
             for n in NODES: sh('docker', 'rm', '-f', f'canary-{n}-{TAG}', check=False); sh('docker', 'volume', 'rm', '-f', f'canary-{n}-{TAG}', check=False)
 
 
+def existing_chat():
+    """A chat made on the old defaults (both IPF relays) keeps working once both IPF relays are gone, after the owners
+    moved to a list with another operator: the chat now also travels over the account's relays."""
+    old = 'wss://relay.eu.whitenoise.chat,wss://relay.us.whitenoise.chat'
+    for n in NODES: sh('docker', 'rm', '-f', f'canary-{n}-{TAG}', check=False); sh('docker', 'volume', 'rm', '-f', f'canary-{n}-{TAG}', check=False)
+    try:
+        for n, p in NODES.items(): start(n, p, block=[], relays=old)
+        for n in NODES: wait_up(n)
+        ids = {}
+        for n in NODES:
+            call(n, 'setup', {'action': 'create', 'vault_password': PASS, 'display_name': f'Old {n.upper()} 884'})
+            ids[n] = call(n, 'identity')['identity']
+        until('b key package', lambda: call('a', 'create_dm', {'pubkey': ids['b']['npub']}), 120)
+        group_a = call('a', 'dms')['dms'][0]['group_id']
+        call('a', 'send', group_a, {'text': 'on the old relays 884', 'request_id': secrets.token_hex(16)})
+        group_b = until('b sees the invitation', lambda: (call('b', 'invites') or {}).get('invites') or None, 150)[0]['group_id']
+        call('b', 'invite_action', group_b, 'accept')
+        until('b reads it', lambda: 'on the old relays 884' in texts('b', group_b), 150)
+        step('chat made on the two IPF relays', texts('b', group_b))
+        for n in NODES:  # the owners move to a list with another operator (Settings › Relays)
+            call(n, 'change_relays', 'add', SECOND); call(n, 'change_relays', 'remove', 'wss://relay.us.whitenoise.chat')
+            until(f'{n} lists published', lambda: call(n, 'relay_settings')['published'], 150)
+        for n, p in NODES.items():  # both IPF relays gone: same data, hosts deny both
+            sh('docker', 'rm', '-f', f'canary-{n}-{TAG}')
+            start(n, p, block=['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat'], relays='')
+        for n in NODES:
+            wait_up(n); call(n, 'setup', {'action': 'unlock', 'vault_password': PASS})
+        step('restarted with both IPF relays blocked', [wnd_args(n) for n in NODES])
+        call('a', 'send', group_a, {'text': 'with IPF gone a 884', 'request_id': secrets.token_hex(16)})
+        until('b reads with IPF gone', lambda: 'with IPF gone a 884' in texts('b', group_b), 180)
+        call('b', 'send', group_b, {'text': 'with IPF gone b 884', 'request_id': secrets.token_hex(16)})
+        until('a reads with IPF gone', lambda: 'with IPF gone b 884' in texts('a', group_a), 180)
+        step('existing chat over the second operator', texts('a', group_a))
+        print('PASS', flush=True)
+    finally:
+        if os.environ.get('KEEP') != '1':
+            for n in NODES: sh('docker', 'rm', '-f', f'canary-{n}-{TAG}', check=False); sh('docker', 'volume', 'rm', '-f', f'canary-{n}-{TAG}', check=False)
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(existing_chat() if '--existing-chat' in sys.argv else main())

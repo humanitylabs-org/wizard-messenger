@@ -30,6 +30,9 @@ class FakeWnd(engine.MarmotEngine):
         self.calls, self.launches, self.online = [], [], True
         self.daemon, self.unlocked = Alive(), True
 
+    def _sync_quietly(self):
+        pass  # the tests call sync_account_relays themselves (no background thread outliving the temp dir)
+
     def _launch(self):
         self.launches.append(['wnd', *self.daemon_args(None)])
         self.daemon = Alive()
@@ -76,6 +79,8 @@ class RelayList(unittest.TestCase):
         self.assertEqual(relays.change(self.data, 'remove', 'wss://relay.damus.io'), [EU, SECOND, 'wss://nos.lol'])
         self.assertTrue(relays.customized(self.data))
         self.assertEqual(relays.change(self.data, 'reset'), [EU, SECOND])
+        self.assertEqual(relays.change(self.data, 'remove', 'wss://not.in.the.list'), [EU, SECOND])
+        self.assertFalse(relays.customized(self.data))  # removing a relay that isn't there changes nothing
         self.assertFalse(relays.customized(self.data))
 
     def test_never_empty_and_only_wss(self):
@@ -160,3 +165,20 @@ class EngineRelays(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GroupRoutesPatch(unittest.TestCase):
+    """Existing chats publish to and read from the union of their own relays and the account's relay list."""
+    def test_patch_is_recorded_and_applied_after_relay_expiry(self):
+        import hashlib
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        patch = root / 'engine' / 'patches' / '0004-group-routes-account-relays.patch'
+        text = patch.read_text()
+        self.assertIn('fn with_account_relays(', text)
+        self.assertIn('endpoints: with_account_relays(route.endpoints, &state.key_package_endpoints)', text)
+        provenance = json.loads((root / 'engine' / 'provenance.json').read_text())['group_routes_patch']
+        self.assertEqual(provenance['sha256'], hashlib.sha256(patch.read_bytes()).hexdigest())
+        dockerfile = (root / 'Dockerfile').read_text()
+        self.assertLess(dockerfile.index('am /engine-patches/0003-relay-expiry.patch'), dockerfile.index('am /engine-patches/0004-group-routes-account-relays.patch'))
+        self.assertIn('relay-expiry,group-routes-account-relays"', dockerfile)

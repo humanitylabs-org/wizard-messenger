@@ -1,0 +1,66 @@
+From 8d1e112017a11a4c8879b8baad229dd21da20306 Mon Sep 17 00:00:00 2001
+From: Wizard OS Builder <builder@localhost>
+Date: Thu, 17 Dec 2026 12:29:07 +0000
+Subject: [PATCH] Route every chat over its own relays plus the account relay
+ list (0.12.0)
+
+---
+ crates/marmot-app/src/lib.rs | 28 ++++++++++++++++++++++++++--
+ 1 file changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/crates/marmot-app/src/lib.rs b/crates/marmot-app/src/lib.rs
+index 6fb1c0d..c1f581c 100644
+--- a/crates/marmot-app/src/lib.rs
++++ b/crates/marmot-app/src/lib.rs
+@@ -7115,6 +7115,21 @@ impl AppTransportRouting {
+     }
+ }
+ 
++/// A chat travels over its own relays plus the account's current relays (its NIP-65 list, the KeyPackage
++/// endpoints), for sending and for reading, so a chat whose own relays went away keeps working once both sides
++/// list another relay (Wizard Messenger issue 884). The chat's own relays stay first.
++fn with_account_relays(
++    mut endpoints: Vec<TransportEndpoint>,
++    account: &[TransportEndpoint],
++) -> Vec<TransportEndpoint> {
++    for endpoint in account {
++        if !endpoints.contains(endpoint) {
++            endpoints.push(endpoint.clone());
++        }
++    }
++    endpoints
++}
++
+ fn normalize_group_subscriptions(routes: &mut Vec<TransportGroupSubscription>) {
+     for route in routes.iter_mut() {
+         route.endpoints.sort();
+@@ -7153,7 +7168,16 @@ impl TransportRoutingPolicy for AppTransportRouting {
+     }
+ 
+     fn group_subscriptions(&self) -> Vec<TransportGroupSubscription> {
+-        self.read().group_routes.clone()
++        let state = self.read();
++        state
++            .group_routes
++            .iter()
++            .cloned()
++            .map(|mut route| {
++                route.endpoints = with_account_relays(route.endpoints, &state.key_package_endpoints);
++                route
++            })
++            .collect()
+     }
+ 
+     fn publish_target(
+@@ -7183,7 +7207,7 @@ impl TransportRoutingPolicy for AppTransportRouting {
+                 Ok(TransportPublishTarget::Group {
+                     group_id: route.group_id,
+                     transport_group_id: route.transport_group_id,
+-                    endpoints: route.endpoints,
++                    endpoints: with_account_relays(route.endpoints, &state.key_package_endpoints),
+                 })
+             }
+         }
+-- 
+2.43.0
+

@@ -127,7 +127,7 @@ def change(data, action, url=None):
         return save(data, current + [relay])
     if action == 'remove':
         relay = normalize(url)
-        return save(data, [r for r in current if r != relay])
+        return save(data, [r for r in current if r != relay]) if relay in current else current
     raise RelayError('invalid_relay_action', 'Use add, remove or reset')
 
 
@@ -193,7 +193,8 @@ def first_reachable(relays):
     """The first relay of the list that answers now, or None when it is the only one or none answers."""
     if len(relays) < 2:
         return None
-    return next((r['url'] for r in probe_all(relays) if r['reachable']), None)
+    # Runs at every wnd start (unlock, recycle, a relay change), so it waits less than the Settings page does.
+    return next((r['url'] for r in probe_all(relays, timeout=2.0) if r['reachable']), None)
 
 
 def forget_probe(relay=None):

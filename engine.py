@@ -288,11 +288,11 @@ class MarmotEngine:
         key package follow on the new set (sync_account_relays, retried by the guard while a relay does not answer)."""
         if self.fixed_relays:
             raise EngineError('relays_fixed', 'This Messenger runs with a fixed relay list', 409)
-        try:
-            new = relay_list.change(self.data, action, url)
-        except relay_list.RelayError as error:
-            raise EngineError(error.code, error.message, 400) from None
-        with self._writing():
+        with self._writing():  # one change at a time: two at once must not both start from the same list
+            try:
+                new = relay_list.change(self.data, action, url)
+            except relay_list.RelayError as error:
+                raise EngineError(error.code, error.message, 400) from None
             if new != self.relays:
                 self.relays = new
                 self.relays_retry_at, self.relays_retry_wait = 0.0, 30.0
