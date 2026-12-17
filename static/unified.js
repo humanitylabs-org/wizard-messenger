@@ -5398,8 +5398,8 @@
     if (!m.deleted) item('Forward to Wizard', 'forward', () => view.selection.forward([m.id]));
     if (!m.deleted) item('Reply', 'reply', () => startReply(m));
     if (m.original && !m.deleted) item('Copy', 'copy', () => navigator.clipboard?.writeText(unwrapLinks(shown[m.id] === 'translated' && (deviceText(m) || m.translated) || m.original, true))?.then(() => toast('Copied')).catch(() => toast('Copy is not available here')));
-    // Issue 812 (switch copy-image): a photo message offers Copy image right where Copy sits for text.
-    const photo = copyImageOn() && !m.deleted ? copyPhotoOf(m, heldPhoto.get(b)) : null;
+    // Issue 812 (approved, always on): a photo message offers Copy image right where Copy sits for text.
+    const photo = !m.deleted ? copyPhotoOf(m, heldPhoto.get(b)) : null;
     if (photo) item('Copy image', 'copy', () => copyImage(photo));
     if (m.media && !m.deleted) item(m.photos?.length > 1 ? 'Save photos' : 'Save', 'download', () => { if (m.msgtype === 'm.file' && !m.photos) return saveFile(m); saveMedia(m); });
     if (m.outgoing && telegram && m.msgtype === 'm.text' && !m.deleted) item('Edit', 'compose', () => startEdit(m));
@@ -5503,13 +5503,12 @@
       toast(failed ? sayError(failed.reason, 'Could not save that') : 'Saved');
     });
   }
-  // ---------- Issue 812 (Messenger's switch copy-image, off by default): Copy image on photo messages ----------
+  // ---------- Issue 812 (approved, always on): Copy image on photo messages ----------
   // The picture goes to the clipboard as a PNG (the one image type every clipboard takes), so it pastes into another
   // chat, a doc or Wizard's Chats. clipboard.write starts inside the tap (Safari allows it only there) and is handed the
   // picture still being read. The original first; one this browser can't draw (HEIC) or too big for a canvas falls back
   // to the screen copy, then the thumbnail. An album copies the photo that was held (else its first). Videos, stickers
   // and files have no Copy image (Save stays).
-  const copyImageOn = () => switchState.on['copy-image'] === true;
   const heldPhoto = new WeakMap();
   function copyPhotoOf(m, held) {
     const ok = x => !!x && !x.deleted && x.msgtype === 'm.image' && !!(x.media || x.local);

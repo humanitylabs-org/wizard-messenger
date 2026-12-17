@@ -1,9 +1,8 @@
-// Issue 812 (switch copy-image, off by default): a photo message's menu (hold, or right-click) offers Copy image next to
-// Save; it puts the picture on the clipboard as image/png, so it pastes into another chat, a doc or Wizard's Chats.
+// Issue 812 (approved, always on): a photo message's menu (hold, or right-click) offers Copy image next to Save; it
+// puts the picture on the clipboard as image/png, so it pastes into another chat, a doc or Wizard's Chats.
 // An album copies the photo that was held. A JPEG original is turned into a PNG; an original this browser can't draw
 // (HEIC) falls back to the screen copy. Where the browser has no image clipboard it says "Copy is not available here".
-// Videos and text get no Copy image; text Copy, Save and the rest of the menu stay as they were, and with the switch
-// off the menu is exactly as before.
+// Videos and text get no Copy image; text Copy, Save and the rest of the menu stay as they were.
 // Synthetic API, no container: PLAYWRIGHT_MODULE=~/work/pw/node_modules/playwright [STATIC_DIR=<main>/static]
 //   node tests/copy_image_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -24,7 +23,7 @@ const MESSAGES = [
   base('$text', 3, {msgtype: 'm.text', original: 'See you at six'}),
 ];
 
-async function run(browser, {on, noClipboard = false}) {
+async function run(browser, {noClipboard = false} = {}) {
   const ctx = await browser.newContext({viewport: {width: 412, height: 860}, deviceScaleFactor: 2, colorScheme: 'dark'});
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], {origin: 'https://messenger.test'});
   await ctx.addInitScript(nc => {
@@ -39,12 +38,11 @@ async function run(browser, {on, noClipboard = false}) {
   const page = await ctx.newPage(), errors = [], fetched = [];
   page.on('pageerror', e => errors.push(e.message));
   const ownKey = '11'.repeat(32), identity = {account_id: ownKey, npub: L.encodePublic(ownKey), display_name: 'Owner'};
-  const SWITCHES = {contract: 'wizard.app-switches/1', switches: [{id: 'copy-image', name: 'Copy image', on, default: false, issues: ['humanitylabs-org/wizard-messenger#812']}]};
   await page.route('https://messenger.test/**', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname.slice(1);
     const ok = result => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, result})});
     if (p === 'api/view/session') return ok({authenticated: true, csrf_token: 'fixture'});
-    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(SWITCHES)});
+    if (p === 'api/view/switches') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({contract: 'wizard.app-switches/1', switches: []})});
     if (p === 'api/status') return ok({state: 'ready', account_configured: true});
     if (p === 'api/identity') return ok({identity});
     if (p === 'api/contacts') return ok({contacts: []});
@@ -92,7 +90,7 @@ async function run(browser, {on, noClipboard = false}) {
     await page.waitForTimeout(300);
     return {toast, clip: await clip()};
   };
-  const tag = on ? (noClipboard ? 'on-noclip' : 'on') : 'off';
+  const tag = noClipboard ? 'on-noclip' : 'on';
   const r = {tag, menus: {}, copies: {}, errors, fetched};
   for (const id of ['$photo', '$video', '$text']) {
     await open(page.locator(`.u-row[data-id="${id}"] .u-message`).first());
@@ -103,15 +101,13 @@ async function run(browser, {on, noClipboard = false}) {
   // The album: right-click its second photo.
   await open(page.locator('.u-row[data-id="$a1"] .u-media').nth(1));
   r.menus.$a2 = await items(); await close();
-  if (on) {
-    await open(page.locator('.u-row[data-id="$photo"] .u-message').first());
-    r.copies.$photo = await copy();
-    await page.screenshot({path: path.join(out, `copied-${tag}.png`)});
-    if (!noClipboard) {
-      await page.waitForTimeout(1800);
-      await open(page.locator('.u-row[data-id="$a1"] .u-media').nth(1));
-      r.copies.$a2 = await copy();
-    }
+  await open(page.locator('.u-row[data-id="$photo"] .u-message').first());
+  r.copies.$photo = await copy();
+  await page.screenshot({path: path.join(out, `copied-${tag}.png`)});
+  if (!noClipboard) {
+    await page.waitForTimeout(1800);
+    await open(page.locator('.u-row[data-id="$a1"] .u-media').nth(1));
+    r.copies.$a2 = await copy();
   }
   r.writes = await page.evaluate(() => window.__writes);
   console.log(JSON.stringify(r));
@@ -122,17 +118,12 @@ async function run(browser, {on, noClipboard = false}) {
 (async () => {
   const browser = await chromium.launch();
   try {
-    const off = await run(browser, {on: false});
-    assert.deepEqual(off.errors, []);
-    for (const id of Object.keys(off.menus)) assert.ok(!off.menus[id].includes('Copy image'), 'off: no Copy image on ' + id);
-    const on = await run(browser, {on: true});
+    const on = await run(browser);
     assert.deepEqual(on.errors, []);
-    // Switch on: the photo menus gain Copy image right before Save; every other item and its order is unchanged.
-    for (const id of ['$photo', '$a2']) {
-      const want = [...off.menus[id]]; want.splice(want.findIndex(x => /^Save/.test(x)), 0, 'Copy image');
-      assert.deepEqual(on.menus[id], want, id + ': Copy image before Save, the rest unchanged');
-    }
-    for (const id of ['$video', '$text']) assert.deepEqual(on.menus[id], off.menus[id], id + ': menu unchanged (no Copy image)');
+    for (const id of ['$photo', '$a2']) assert.ok(on.menus[id].includes('Copy image'), id + ': Copy image offered');
+    const saveIdx = on.menus.$photo.findIndex(x => /^Save/.test(x)), copyIdx = on.menus.$photo.indexOf('Copy image');
+    assert.equal(copyIdx, saveIdx - 1, 'Copy image sits right before Save');
+    for (const id of ['$video', '$text']) assert.ok(!on.menus[id].includes('Copy image'), id + ': no Copy image');
     assert.ok(on.menus.$text.includes('Copy'), 'text Copy stays');
     // A JPEG original lands on the clipboard as image/png, at its own size.
     assert.deepEqual(on.copies.$photo.toast, ['Image copied']);
@@ -145,7 +136,7 @@ async function run(browser, {on, noClipboard = false}) {
     assert.equal(on.copies.$a2.clip.w, 800);
     assert.ok(on.copies.$a2.clip.px[0] > 200 && on.copies.$a2.clip.px[2] < 60, 'the held photo ($a2, red), not the first: ' + on.copies.$a2.clip.px);
     assert.deepEqual(on.writes, [[['image/png']], [['image/png']]], 'each copy wrote one image/png ClipboardItem');
-    const nc = await run(browser, {on: true, noClipboard: true});
+    const nc = await run(browser, {noClipboard: true});
     assert.deepEqual(nc.copies.$photo.toast, ['Copy is not available here'], 'no image clipboard: says so');
     assert.deepEqual(nc.copies.$photo.clip.types, ['text/plain'], 'clipboard untouched');
     console.log('copy_image_browser: ok');
