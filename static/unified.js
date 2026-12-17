@@ -8430,6 +8430,14 @@
       agentsSec.hidden = !agents.children.length; paintStats();
     };
     api('api/view/agents').then(st => { if (agents.isConnected) paintAgents(st); }).catch(e => error(e, true));
+    // Issue 884: Wizard chats › Relays, the relays Wizard-to-Wizard chats travel through (hidden where there is no engine).
+    const wizardChats = ssSection(body, 'Wizard chats', 'u-ss-wizard-chats'); wizardChats.hidden = true;
+    const relayRow = ssRow('Relays', {sub: '', chevron: true, cls: 'u-ss-relays', run: () => relaysPage()});
+    wizardChats.append(relayRow);
+    api('api/view/relays').then(st => {
+      if (!relayRow.isConnected || !Array.isArray(st.relays) || !st.relays.length) return;
+      relayRow.querySelector('.u-ss-text').append(node('span', 'u-ss-sub', relaysSummary(st))); wizardChats.hidden = false;
+    }).catch(() => {});
     // More: My QR codes, Suggested merges, Notifications, then what the list's ⋯ and the header held.
     const more = ssSection(body, 'More', 'u-ss-more');
     more.append(ssRow('My QR codes', {sub: 'Codes people scan to add you', chevron: true, cls: 'u-ss-qr', ic: 'qr', run: () => { myCodes(); view.qrFromSettings = true; view.ssReturn = 'My QR codes'; }}));
@@ -8453,6 +8461,51 @@
       new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
     }).catch(() => {});
     body.append(passphraseLockSettings(), blockedSettings(), kitTryFeatures());
+  }
+  // Issue 884: "2 relays, all reachable" under Settings › Wizard chats › Relays.
+  function relaysSummary(st) {
+    const n = (st.relays || []).length, down = (st.status || []).filter(r => !r.reachable).length;
+    return n + (n === 1 ? ' relay' : ' relays') + (down ? ', ' + down + ' unreachable' : ', all reachable');
+  }
+  // Issue 884: the relays Wizard-to-Wizard chats use. Add (up to the cap), remove, reset to defaults; each row says
+  // whether the relay answered just now (its NIP-11 document). Every change restarts the chat engine with the new list.
+  async function relaysPage() {
+    const body = ssSheet('Relays', true); view.ssReturn = 'Relays'; body.parentNode.classList.add('u-relays-sheet');
+    const sec = ssSection(body, 'Relays for Wizard chats', 'u-ss-relays-list');
+    const note = node('p', 'u-ss-note u-relays-note', 'Wizard-to-Wizard chats travel through these relays, end-to-end encrypted. Relays from two operators keep your chats going when one is down.');
+    const list = node('div', 'u-ss-list u-relay-list');
+    const form = node('form', 'u-label-new u-relay-add'), input = node('input');
+    input.placeholder = 'wss://relay.example.com'; input.maxLength = 200; input.setAttribute('aria-label', 'Relay address');
+    input.autocapitalize = 'off'; input.autocomplete = 'off'; input.spellcheck = false; input.inputMode = 'url';
+    const add = node('button', 'primary', 'Add'); add.type = 'submit'; form.append(input, add);
+    const err = node('p', 'error u-relay-error'); err.setAttribute('role', 'status');
+    const full = node('p', 'u-ss-note u-relay-full'); full.hidden = true;
+    const reset = button('Reset to defaults', () => send({action: 'reset'}), 'secondary u-labels-manage u-relay-reset');
+    sec.append(note, list, form, full, err, reset);
+    const paint = st => {
+      if (!list.isConnected) return;
+      const status = Object.fromEntries((st.status || []).map(r => [r.url, r]));
+      list.replaceChildren();
+      for (const url of st.relays || []) {
+        const r = status[url] || {}, sub = r.reachable ? 'Reachable' + (r.name ? ' · ' + r.name : '') : 'Unreachable' + (r.error ? ' (' + r.error + ')' : '');
+        const remove = iconButton('close', 'Remove ' + url, () => send({action: 'remove', url}), 'u-relay-remove');
+        remove.disabled = (st.relays || []).length <= 1;
+        const row = ssRow(url, {sub, end: remove, cls: 'u-relay-row ' + (r.reachable ? 'u-relay-up' : 'u-relay-down')});
+        row.dataset.relay = url; list.append(row);
+      }
+      const atCap = (st.relays || []).length >= (st.max || 4);
+      form.hidden = atCap; full.hidden = !atCap; full.textContent = 'Wizard chats use at most ' + (st.max || 4) + ' relays. Remove one to add another.';
+      reset.hidden = !st.customized;
+    };
+    const send = req => action(async () => {
+      err.textContent = '';
+      try { paint(await api('api/view/relays', {method: 'POST', body: req})); if (req.action === 'add') input.value = ''; }
+      catch (e) { err.textContent = e.message || "That didn't work. Try again."; }
+    });
+    form.onsubmit = event => { event.preventDefault(); if (input.value.trim()) send({action: 'add', url: input.value.trim()}); };
+    input.oninput = () => { err.textContent = ''; };
+    list.append(node('p', 'u-ss-note', 'Checking the relays…'));
+    try { paint(await api('api/view/relays')); } catch (e) { err.textContent = e.message || 'Could not load the relays.'; }
   }
   // An agent's page: what it may do, as one choice per level with its plain words.
   async function agentPage(id) {

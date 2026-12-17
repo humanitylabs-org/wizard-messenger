@@ -19,6 +19,7 @@ from typing import cast
 from engine import EngineError, MarmotEngine, vault_password
 from server import Handler, MessengerServer
 import messenger_addresses
+import relays
 from unified import UnifiedInbox, Blob, UPLOAD_MAX
 from telegram_originals import Stream
 from passkey import Passkeys, PasskeyError
@@ -528,6 +529,20 @@ class ViewHandler(Handler):
         if self.headers.get('Authorization') or not box_locked(self.service): return typed
         self.service.auth.verify_rate()
         return self.service.box_key.open_with(typed)
+    def _relays(self,method):
+        """Issue 884: Settings › Wizard chats › Relays. GET lists the relays with a live NIP-11 reachable/unreachable;
+        POST {action: add|remove|reset, url} changes them (wnd restarts with the new list). Owner browser sessions only."""
+        if self.headers.get('Authorization'):
+            raise EngineError('owner_only','Owner browser access is required',403)
+        self._authorize()
+        engine=self.service.engine
+        if not hasattr(engine,'relay_settings'): raise EngineError('not_found','No such view route',404)
+        if method=='POST':
+            body=self._body(); result=engine.change_relays(body.get('action'),body.get('url'))
+        elif method=='GET': result=engine.relay_settings()
+        else: raise EngineError('not_found','No such view route',404)
+        result['status']=relays.probe_all(result['relays'])
+        return 200,{'ok':True,'result':result}
     def _passphrase_lock(self,method):
         """Issue 669: the owner's optional passphrase on a box-kept Messenger.
         GET says whether it can be offered and is on; POST {action: on|off, passphrase} sets or removes it. Owner
@@ -1072,6 +1087,8 @@ class ViewHandler(Handler):
             return self._boot(method)
         if path=='/api/view/passphrase-lock':
             return self._passphrase_lock(method)
+        if path=='/api/view/relays':
+            return self._relays(method)
         if path=='/api/view/trusted-owner' and method=='GET':
             if not self.headers.get('Authorization') and box_mode(self.service) and self._box_setup_now() and not box_locked(self.service):
                 # Issue 667: the view takes the same keyless path as on a trusted Wizard; the box made and keeps the key.

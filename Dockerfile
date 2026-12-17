@@ -5,7 +5,7 @@ USER root
 WORKDIR /build/mdk
 ARG CARGO_JOBS=1
 ENV CARGO_BUILD_JOBS=${CARGO_JOBS} CARGO_HOME=/build/cache CARGO_TARGET_DIR=/build/target CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_INCREMENTAL=false
-COPY engine/patches/0001-rustls-0.23.46.patch engine/patches/0002-relay-plane-drop.patch engine/patches/0003-relay-expiry.patch /engine-patches/
+COPY engine/patches/0001-rustls-0.23.46.patch engine/patches/0002-relay-plane-drop.patch engine/patches/0003-relay-expiry.patch engine/patches/0004-group-routes-account-relays.patch /engine-patches/
 # The default path builds the exact upstream source with the tracked security overlay.
 # Prebuilt wn/wnd carriers are refused until their rustls 0.23.46 provenance is audited.
 RUN --mount=type=cache,target=/build/cache --mount=type=cache,target=/build/target \
@@ -24,6 +24,7 @@ RUN --mount=type=cache,target=/build/cache --mount=type=cache,target=/build/targ
     printf '%s\n' 'dac950e433d49280ebb9f8c46cfe4432287e0812186115e077bf83fee953377a  Cargo.lock' | sha256sum -c - && \
     git -c user.name=build -c user.email=build@localhost am /engine-patches/0002-relay-plane-drop.patch && \
     git -c user.name=build -c user.email=build@localhost am /engine-patches/0003-relay-expiry.patch && \
+    git -c user.name=build -c user.email=build@localhost am /engine-patches/0004-group-routes-account-relays.patch && \
     cargo build --locked -p wn-cli --bins -j${CARGO_JOBS} && \
     cp /build/target/debug/wn /build/target/debug/wnd /out/
 
@@ -51,7 +52,7 @@ COPY --from=element-call /opt/element-call /opt/element-call
 # call-tunnel container only while the switch is on and a tunnel exists. Static binary from the pinned official image.
 COPY --from=cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY owner_unix.py /app/owner_unix.py
-COPY engine.py agent_label.py relay_gap.py server.py web.py trusted_owner.py front_door.py passkey.py messenger_addresses.py unified.py group_features.py unified_setup.py synapse_postgres.py calls.py lean_backups.py call_door.py call_cloudflare.py telegram_application.py translation.py private_translation.py catchup.py history_cursor.py permissions.py agent_keys.py agent_tools.py wizard_agents.py drafts.py switches.py start_chat.py group_create.py network_contact.py spam_block.py group_invite.py signed_out_login.py reply_network.py telegram_originals.py forward.py draft_watch.py inbox_tabs.py app_wake.py phone_notify.py account_alerts.py signin_alerts.py voice_archive.py inbox_feed.py private_unread.py remote_authority.py contacts_link.py tinfoil_link.py API-contract.json /app/
+COPY engine.py relays.py agent_label.py relay_gap.py server.py web.py trusted_owner.py front_door.py passkey.py messenger_addresses.py unified.py group_features.py unified_setup.py synapse_postgres.py calls.py lean_backups.py call_door.py call_cloudflare.py telegram_application.py translation.py private_translation.py catchup.py history_cursor.py permissions.py agent_keys.py agent_tools.py wizard_agents.py drafts.py switches.py start_chat.py group_create.py network_contact.py spam_block.py group_invite.py signed_out_login.py reply_network.py telegram_originals.py forward.py draft_watch.py inbox_tabs.py app_wake.py phone_notify.py account_alerts.py signin_alerts.py voice_archive.py inbox_feed.py private_unread.py remote_authority.py contacts_link.py tinfoil_link.py API-contract.json /app/
 RUN apt-get update && apt-get install -y --no-install-recommends python3-cryptography python3-pil python3-pypdf opus-tools mkvtoolnix libheif-examples poppler-utils && rm -rf /var/lib/apt/lists/*
 # Issue 209 (on for everyone): the translator that runs on the box (Argos models, CTranslate2). Its own folder,
 # imported only by the translation worker; models are downloaded on first use into the worker's /models volume.
@@ -79,5 +80,5 @@ USER 1000:1000
 WORKDIR /app
 EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3)"
-LABEL org.opencontainers.image.title="Wizard Messenger" org.opencontainers.image.version="0.2.0-unified.16.35" org.opencontainers.image.licenses="MIT" org.wizardos.messenger.mdk-revision="122bd90ffac60bb6311346e228d0f609a18521ee" org.wizardos.messenger.mdk-patches="rustls-0.23.46,relay-plane-drop,relay-expiry" org.opencontainers.image.source="https://github.com/humanitylabs-org/wizard-messenger"
+LABEL org.opencontainers.image.title="Wizard Messenger" org.opencontainers.image.version="0.2.0-unified.16.35" org.opencontainers.image.licenses="MIT" org.wizardos.messenger.mdk-revision="122bd90ffac60bb6311346e228d0f609a18521ee" org.wizardos.messenger.mdk-patches="rustls-0.23.46,relay-plane-drop,relay-expiry,group-routes-account-relays" org.opencontainers.image.source="https://github.com/humanitylabs-org/wizard-messenger"
 ENTRYPOINT ["/app/entrypoint.sh"]
