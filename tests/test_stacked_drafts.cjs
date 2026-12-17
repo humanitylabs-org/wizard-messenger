@@ -28,3 +28,10 @@ test('an empty draft never waits as a bubble', () => {
   assert.deepEqual(draftStack([d('a'), empty, d('b')], 'ann', null).map(r => r.id), ['a', 'b']);
   assert.deepEqual(draftStack([d('a'), empty], 'ann', 'e').map(r => r.id), ['a']);
 });
+
+test('issue 877: a draft its agent wants sent as itself always waits in the stack, never in the box', () => {
+  const agent = {...d('g'), as_agent: {name: 'Archimedes'}};
+  assert.deepEqual(draftStack([agent], 'ann', null).map(x => x.id), ['g']);
+  assert.deepEqual(draftStack([d('a'), agent], 'ann', 'a').map(x => x.id), ['g']);
+  assert.deepEqual(draftStack([agent], 'ann', 'g'), [], 'picked with Edit: it is in the box');
+});

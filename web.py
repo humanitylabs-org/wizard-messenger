@@ -931,6 +931,49 @@ class ViewHandler(Handler):
         except EngineError as e:
             self.close_connection=True
             return e.status,{'error':e.message,'code':e.code}
+    AGENT_SEND_LOCKED=('vault_locked','owner_unlock_required','locked')
+    def _agent_send(self,method):
+        """Issue 877 ask 1: the shell's share-and-send sheet sends a message the owner approved there, in the background,
+        from the owner's own account on that chat's network; Messenger need not be open anywhere. Body:
+        {chat_id, text, request_id, as_agent?: {name, owner}, channel_id?}. Same owner boundary as the switches and
+        agent-levels routes: the Wizard's owner proof on a trusted install, else the owner's view session; never a
+        bearer, the gateway grant or MCP. It needs the box's own Origin, JSON and X-Wizard-Send: 1 (a cross-site page
+        cannot send that without a CORS preflight we never answer), standing in for the CSRF token the shell does not
+        hold. The request id is the send's own id: a retry answers the first send and never sends twice.
+        Answers {state: sent|queued, message_id} or {state: failed, error: locked|not_allowed|not_found|invalid|
+        network_error, message}."""
+        try:
+            if self.headers.get('Authorization') or self.headers.get('X-Wizard-Grant'):
+                raise EngineError('not_allowed','Only the owner can send from the share sheet',403)
+            if method!='POST': raise EngineError('method_not_allowed','Use POST /api/agent-send',405)
+            proven=False
+            if self.service.trusted_owner.enabled:
+                self._trusted_owner(); proven=True
+            self._origin(required=True)
+            if not proven:
+                session=self._session()
+                if session is None: raise EngineError('unauthorized','Open Messages from Wizard to reconnect',401)
+                if session.get('setup_only'): raise EngineError('owner_unlock_required','Finish setup or unlock with your passphrase first',403)
+            if self.headers.get('X-Wizard-Send')!='1':
+                raise EngineError('not_allowed','Send X-Wizard-Send: 1',403)
+            if self.headers.get('Content-Type','').split(';')[0].strip()!='application/json':
+                raise EngineError('invalid_input','Send JSON {"chat_id", "text", "request_id"}',400)
+            body=self._body()
+            if not isinstance(body,dict) or not isinstance(body.get('chat_id'),str) or not isinstance(body.get('text'),str):
+                raise EngineError('invalid_input','Send JSON {"chat_id", "text", "request_id"}',400)
+            unified=self.service.unified
+            if unified is None: raise EngineError('not_configured','Unified inbox is not enabled',503)
+            payload={'text':body['text'],'client_id':body.get('request_id'),'as_agent':body.get('as_agent')}
+            if isinstance(body.get('channel_id'),str): payload['identity_id']=body['channel_id']
+            # The owner approved these exact words in the sheet: no second translation review.
+            result=unified.send(body['chat_id'],payload,review=False)
+            self.service.agent_access.record('OWNER','/agent-send','sent from the share sheet'+(' as '+str((body.get('as_agent') or {}).get('name'))[:40] if body.get('as_agent') else ''))
+            return 200,{'ok':True,'state':result.get('state'),'message_id':result.get('event_id')}
+        except EngineError as e:
+            self.close_connection=True
+            code=('locked' if e.code in self.AGENT_SEND_LOCKED else 'not_allowed' if e.status in (401,403) else
+                  'not_found' if e.status==404 else 'invalid' if e.status in (400,413) else 'network_error' if e.status>=500 else e.code)
+            return e.status,{'ok':False,'state':'failed','error':code,'code':e.code,'message':e.message}
     def _chat_accounts(self):
         unified=self.service.unified
         try: profiles=unified.own_profiles() if unified is not None and hasattr(unified,'own_profiles') else []
@@ -1007,6 +1050,8 @@ class ViewHandler(Handler):
             return self._switches(method)
         if path=='/api/view/switches/feedback':
             return self._switches(method,feedback=True)
+        if path=='/api/agent-send':
+            return self._agent_send(method)
         if self.service.remote_required or bool(self.service.remote_authority.endpoint):
             from remote_authority import remote_required_gate
             remote_required_gate(method, path)
@@ -1195,6 +1240,7 @@ class ViewHandler(Handler):
             if getattr(self.service, 'drafts', None) is not None:
                 self.service.unified.draft_file = self.service.drafts.attachment_file
                 self.service.unified.draft_close = self.service.drafts.close_sent  # issue 757
+                self.service.unified.draft_agent = self.service.drafts.agent_of  # issue 877
             result = self.service.unified.dispatch(method,path,self._body() if method == 'POST' else {},parse_qs(urlsplit(self.path).query),raw)
             if isinstance(result, Blob):
                 self._blob(result); return None, None

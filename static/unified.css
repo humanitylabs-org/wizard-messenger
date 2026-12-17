@@ -144,6 +144,7 @@ body { --wz-panel: color-mix(in srgb, var(--wz-text, var(--ink)) 10%, var(--wz-b
 .u-agent-drafts[hidden] { display: none; }
 .u-agent-draft { border: 1px dashed var(--accent); background: var(--accent-soft); border-radius: 14px; padding: 10px 12px; }
 .u-agent-draft-who { margin: 0 0 4px; font-size: 12px; color: var(--ink-2); }
+.u-agent-draft.as-agent .u-agent-draft-who { font-weight: 600; color: var(--accent); } /* issue 877 */
 .u-agent-draft-text { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
 .u-agent-draft .u-pair { grid-template-columns: 1fr 1fr 1.3fr; margin-top: 0; }
 .u-hero { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 4px 0 6px; }
@@ -1267,6 +1268,14 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-fw-send:disabled { opacity: .5; }
 .u-forwarded { display: flex; align-items: center; gap: .25rem; margin: 0 0 .125rem; font-size: .75rem; font-style: italic; color: var(--wz-text-muted, var(--muted)); }
 .u-forwarded svg { width: .875rem; height: .875rem; flex: 0 0 auto; }
+/* Issue 877: a message an owner approved for his agent: the agent's name and whose agent it is above the words,
+   and a dashed accent edge so it never reads as the person's own line. */
+.u-message.agent-said { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
+.u-message.outgoing.agent-said { outline-color: var(--bubble-out); }
+.u-agent-said { display: flex; align-items: center; gap: .25rem; margin: 0 0 .125rem; font-size: .75rem; font-weight: 600; color: var(--accent); }
+.u-message.outgoing .u-agent-said { color: inherit; opacity: .9; }
+.u-agent-said svg { width: .875rem; height: .875rem; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; }
+.u-draft-bubble.as-agent .u-draft-by { font-weight: 600; color: var(--accent); }
 /* ---- Issue 547 (on for everyone; issue 711: unified.js sets html[data-filter-bar] at every width and in every shell):
  * exactly one filter is on, chosen from the Messages list's All · Unread · Filter ▴ bar (issue 646, below), whose Filter
  * opens one short menu in the phone apps menu's panel look (wizard-ux core/phone-sections.css .ap-panel: radius, 44 px

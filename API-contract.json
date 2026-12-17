@@ -875,7 +875,8 @@
       "path": "/consumer/v1/own-accounts",
       "auth": "another Wizard app's App Manager grant in X-Wizard-Grant (an `incoming` row `from: <app id>`, never the gateway's host: row); any Origin, Cookie, Authorization or Sec-Fetch-Site header is refused",
       "result": "{\"accounts\": [{\"network\": \"x\"|\"instagram\", \"username\": \"string\"}]}: the owner's own usernames on the connected X and Instagram bridges, so Wizard Social can say \"Found you as @handle\" (wizard-social issue 11). Usernames only: no ids, names, phone numbers, chats or messages. Cached for a minute"
-    }
+    },
+    {"method": "POST", "path": "/api/agent-send", "auth": "owner only: Wizard owner proof on a trusted install, else the owner's view session cookie; the box's own Origin, Content-Type application/json and X-Wizard-Send: 1 (stands in for the CSRF token the shell does not hold); every bearer, X-Wizard-Grant and MCP refused", "body": {"chat_id": "person id (as in the share targets)", "text": "the words the owner approved", "request_id": "8-64 of A-Za-z0-9_-: the send id, a retry never sends twice", "as_agent": "optional {\"name\": \"Archimedes\", \"owner\": \"James\"}", "channel_id": "optional identity id"}, "result": "{\"ok\": true, \"state\": \"sent\"|\"queued\", \"message_id\"} or {\"ok\": false, \"state\": \"failed\", \"error\": \"locked\"|\"not_allowed\"|\"not_found\"|\"invalid\"|\"network_error\", \"code\", \"message\"}. Issue 877: the shell share sheet sends in the background (Messenger need not be open), words as they are (no translation review). as_agent: a Wizard chat message carries the signed agent field; a bridged chat gets \"From <name>\", a blank line, then the words."}
   ],
   "models": {
     "DmSummary": {

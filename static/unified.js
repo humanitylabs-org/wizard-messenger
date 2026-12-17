@@ -832,7 +832,8 @@
   // belongs in the composer, as before.
   function draftStack(rows, personId, boundId) {
     const all = (rows || []).filter(d => d && d.person_id === personId && d.state === 'draft' && (d.id === boundId || draftShows(d)));
-    if (!boundId && all.length < 2) return [];
+    // Issue 877: a draft its agent wants sent as itself always waits in the stack, never in the box.
+    if (!boundId && all.length < 2) return all.filter(d => d.as_agent);
     return all.filter(d => d.id !== boundId);
   }
   // Forward to Wizard (wizard-ux issue 1745): what the toast says when the shell's Send to Wizard sheet did not send,
@@ -4075,7 +4076,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = peerRead(p, m), delivered = !read && switchState.on['delivered-ticks'] === true && peerDelivered(p, m);
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -4268,6 +4269,7 @@
     if (visual && isSticker(m) && !m.original) b.classList.add('sticker-only');
     if (ctx.group && !m.outgoing && m.sender && (pos === 'first' || pos === 'single')) b.append(node('p', 'u-sender tone-text-' + toneOf(m.sender), nameOf(m.sender)));
     if (m.forwarded && !m.deleted) { const f = node('p', 'u-forwarded'); f.append(icon('forward'), node('span', '', m.forwarded)); b.append(f); } // issue 521
+    if (m.agent?.label && !m.deleted) { b.classList.add('agent-said'); const a = node('p', 'u-agent-said'); a.append(icon('sparkle'), node('span', '', m.agent.label)); b.append(a); } // issue 877
     if (m.reply) {
       const q = button('', () => jumpTo(m.reply.id), 'u-quote' + (m.reply.outgoing ? ' mine' : ''));
       q.append(node('strong', '', m.reply.outgoing ? 'You' : nameOf(m.reply.sender) || 'Them'), node('span', '', m.reply.deleted ? 'Deleted message' : m.reply.voice ? '🎤 Voice message' : m.reply.text || (m.reply.gif ? 'GIF' : {'m.image': '📷 Photo', 'm.video': '🎬 Video', 'm.file': '📎 File', 'm.sticker': 'Sticker'}[m.reply.msgtype]) || ''));
@@ -5797,13 +5799,16 @@
       const box = node('div', 'u-draft-stack'); box.setAttribute('role', 'list'); box.setAttribute('aria-label', 'Drafts, not sent');
       for (const d of sd.stack) {
         const item = node('div', 'u-draft-bubble'); item.setAttribute('role', 'listitem'); item.dataset.draft = d.id;
-        item.append(node('div', 'u-draft-by', 'Draft' + (byAgent(d) ? ' by ' + (by(d).name || 'your Wizard') : '') + ' · not sent'));
+        // Issue 877: a draft its agent wants sent as itself waits as "Archimedes wants to send:" (Send, Edit, Discard).
+        const speaks = d.as_agent?.name;
+        if (speaks) item.classList.add('as-agent');
+        item.append(node('div', 'u-draft-by', speaks ? speaks + ' wants to send:' : 'Draft' + (byAgent(d) ? ' by ' + (by(d).name || 'your Wizard') : '') + ' · not sent'));
         if ((d.text || '').trim()) item.append(node('div', 'u-draft-text', d.text));
         const n = (d.attachments || []).length; if (n) item.append(node('div', 'u-draft-files', n === 1 ? '1 attachment' : n + ' attachments'));
         const acts = node('div', 'u-draft-actions');
         acts.append(button('Send', () => action(() => sendStacked(d)), 'primary u-draft-send'),
           button('Edit', () => action(() => editStacked(d)), 'secondary u-draft-edit'),
-          button('Remove', () => action(() => removeStacked(d)), 'secondary u-draft-remove'));
+          button(speaks ? 'Discard' : 'Remove', () => action(() => removeStacked(d)), 'secondary u-draft-remove'));
         item.append(acts); box.append(item);
       }
       return box;
@@ -5843,7 +5848,8 @@
     // attachments, or a chat that reviews before sending, goes through the box's own Send.
     async function sendStacked(d) {
       const text = (d.text || '').trim();
-      if ((d.attachments || []).length || ui.reviewed || !text) { if (await editStacked(d)) await ui.submit(); return; }
+      // Issue 877: an agent's own message goes out as the box reads it from the draft, words as they are (no review).
+      if (!d.as_agent && ((d.attachments || []).length || ui.reviewed || !text)) { if (await editStacked(d)) await ui.submit(); return; }
       const identity_id = [...ui.channel.options].some(o => o.value === d.identity_id) ? d.identity_id : ui.channel.value;
       // Issue 757: the draft leaves the stack now, but the box deletes it only once the send went through
       // (close_draft). A send the network refused brings it back here, and says so wherever the owner is.
@@ -6126,7 +6132,7 @@
       }
       const mine = sd.row && rows.find(d => d.id === sd.row.id && d.state === 'draft');
       const pick = s.bindDraft && rows.find(d => d.id === s.bindDraft && d.person_id === id && d.state === 'draft'); if (pick) { s.bindDraft = null; sd.pinned = pick.id; }
-      const latest = pick || mine || (!sd.row && draftsFor(rows, id)[0]);
+      const latest = pick || mine || (!sd.row && draftsFor(rows.filter(d => !d.as_agent), id)[0]); // issue 877: agents' own wait in the stack
       if (!latest) {
         if (sd.loadError) { sd.loadError = false; ui.paintBar(); } // the draft (and the attachment that failed) is gone
         if (sd.row && !dirty()) { sd.row = null; sd.saved = null; ui.draft.value = ''; s.drafts[id] = ''; saveDrafts(); view.attach = (view.attach || []).filter(it => !it.sid); if (!view.attach.length) view.attach = null; ui.grow(); ui.paintBar(); }
@@ -8548,8 +8554,9 @@
       if (!active()) return;
       box.replaceChildren(); box.hidden = !list.length;
       for (const d of list) {
-        const card = node('div', 'u-agent-draft');
-        card.append(node('p', 'u-agent-draft-who', 'Draft from ' + (d.created_by?.name || 'an agent') + ' · not sent'), node('p', 'u-agent-draft-text', d.text));
+        const card = node('div', 'u-agent-draft' + (d.as_agent ? ' as-agent' : ''));
+        // Issue 877: a draft its agent wants sent as itself says so, and Send sends it as the agent's.
+        card.append(node('p', 'u-agent-draft-who', d.as_agent ? d.as_agent.name + ' wants to send:' : 'Draft from ' + (d.created_by?.name || 'an agent') + ' · not sent'), node('p', 'u-agent-draft-text', d.text));
         const actions = node('div', 'u-pair');
         actions.append(
           button('Discard', () => action(async () => {
@@ -8557,7 +8564,7 @@
             await api('api/drafts/' + d.id, {method: 'DELETE', body: {revision: d.revision, outcome: 'discarded'}}); toast('Draft discarded'); await paint();
           }), 'secondary'),
           button('Edit', () => reviewAgentDraft(d), 'secondary'),
-          button('Send draft', () => action(async () => sendAgentDraft(d, paint)), 'primary'));
+          button(d.as_agent ? 'Send' : 'Send draft', () => action(async () => sendAgentDraft(d, paint)), 'primary'));
         card.append(actions); box.append(card);
       }
     };
@@ -8576,6 +8583,7 @@
     bar.before(strip);
   }
   async function sendAgentDraft(d, done) {
+    if (d.as_agent) { await api('api/drafts/' + d.id + '/send', {method: 'POST', body: {revision: d.revision}}); toast('Sent'); await done(); return; }
     const reviewed = (await api('api/drafts/' + d.id + '/preview', {method: 'POST', body: {revision: d.revision}})).draft;
     const exact = reviewed.preview;
     // A translated or untranslatable draft opens the review sheet so the exact outgoing text is seen first.

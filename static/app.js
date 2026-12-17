@@ -688,9 +688,12 @@
     const quote = m.reply && !m.deleted ? (m.reply.deleted ? 'Deleted message' : m.reply.text || (m.reply.missing ? 'Earlier message' : '')) : null;
     const text = m.deleted ? (outgoing ? 'You deleted this message' : 'This message was deleted') : m.text;
     const edited = !!m.edited && !m.deleted;
-    const sig = JSON.stringify([quote, m.reply?.outgoing, text, !!m.deleted, edited]);
+    const agent = !m.deleted && m.agent?.label; // issue 877: written by the signer's agent (checked on the box)
+    const sig = JSON.stringify([quote, m.reply?.outgoing, text, !!m.deleted, edited, agent]);
     if (bubble.dataset.sig === sig) return; bubble.dataset.sig = sig; bubble.replaceChildren();
     bubble.classList.toggle('deleted', !!m.deleted);
+    bubble.classList.toggle('agent-said', !!agent);
+    if (agent) bubble.append(element('p', 'u-agent-said', '\u2727 ' + agent));
     if (quote !== null) {
       const q = element('div', 'u-quote reply-quote'); q.append(element('strong', '', m.reply.outgoing ? 'You' : peerName(dmById(state.group)) || 'Them'), element('span', '', quote));
       q.onclick = () => { const target = [...state.nodes.values()].find(n => n.dataset.messageId === m.reply.message_id); if (target) { target.scrollIntoView({block: 'center', behavior: 'smooth'}); target.classList.add('flash'); setTimeout(() => target.classList.remove('flash'), 1200); } };

@@ -38,6 +38,7 @@ import group_invite
 import signed_out_login
 import reply_network
 import telegram_originals
+import agent_label
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
 
@@ -1190,6 +1191,8 @@ class PeopleStore:
             CREATE TABLE IF NOT EXISTS label_catalog(name TEXT PRIMARY KEY COLLATE NOCASE, created INTEGER NOT NULL DEFAULT 0);
             -- Issue 521: copies the owner forwarded from another chat, and the label they show.
             CREATE TABLE IF NOT EXISTS forwarded(message_id TEXT PRIMARY KEY, label TEXT NOT NULL);
+            -- Issue 877: messages sent as an agent (checked agent field of a Wizard chat, or the owner's own send).
+            CREATE TABLE IF NOT EXISTS agent_message(message_id TEXT PRIMARY KEY, name TEXT NOT NULL, owner_name TEXT NOT NULL DEFAULT '');
             -- Issue 541: the bridges' answers to sends, also when one arrives before the message row is stored.
             CREATE TABLE IF NOT EXISTS send_status(event_id TEXT PRIMARY KEY, ok INTEGER NOT NULL, reason TEXT, at INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS message_confirm ON message(confirm_by) WHERE confirm_by IS NOT NULL;
@@ -1225,6 +1228,26 @@ class PeopleStore:
     def changed(self):
         if self.on_change:
             self.on_change()
+
+    def mark_agent(self, message_id, agent):
+        """Issue 877: this row was sent as an agent's; the view shows its label above the words."""
+        if not agent:
+            return
+        with self.db() as db:
+            known = db.execute('SELECT name,owner_name FROM agent_message WHERE message_id=?', (message_id,)).fetchone()
+            if known and tuple(known) == (agent['name'], agent.get('owner_name') or ''):
+                return
+            db.execute('INSERT OR REPLACE INTO agent_message(message_id,name,owner_name) VALUES(?,?,?)',
+                       (message_id, agent['name'], agent.get('owner_name') or ''))
+            db.execute('UPDATE message SET seq=? WHERE id=?', (self.next_seq(), message_id))
+        self.changed()
+
+    def agent_last(self, person_id):
+        """Issue 877: True when this chat's newest message came in labelled as someone's agent's."""
+        with self.db() as db:
+            row = db.execute('SELECT m.id,m.outgoing FROM message m JOIN identity i ON i.id=m.identity_id WHERE i.person_id=? '
+                             'AND m.deleted=0 ORDER BY m.timestamp DESC, m.id DESC LIMIT 1', (person_id,)).fetchone()
+            return bool(row) and not row[1] and bool(db.execute('SELECT 1 FROM agent_message WHERE message_id=?', (row[0],)).fetchone())
 
     def mark_forwarded(self, ids, label):
         """Issue 521: these rows are forwarded copies; they go out on the change feed again with their label."""
@@ -2193,9 +2216,12 @@ class PeopleStore:
                             entry['reactors'].append(reactor)
             quoted = {}
             forwarded = {}
+            agents = {}
             for i in range(0, len(ids), 500):
                 chunk = ids[i:i + 500]
                 forwarded.update(db.execute('SELECT message_id,label FROM forwarded WHERE message_id IN (%s)' % ','.join('?' * len(chunk)), chunk).fetchall())
+                for a in db.execute('SELECT message_id,name,owner_name FROM agent_message WHERE message_id IN (%s)' % ','.join('?' * len(chunk)), chunk):
+                    agents[a[0]] = {'name': a[1], 'owner_name': a[2], 'label': agent_label.label({'name': a[1], 'owner_name': a[2]})}
             status = self.status_identities(db)
             # Issue 839: a Wizard chat's saved contact name, the fallback when its Wizard profile has no name.
             wizard_people = list({r.get('person_id') for r in rows if r.get('network') == 'messenger' and not r.get('outgoing')})
@@ -2258,6 +2284,8 @@ class PeopleStore:
                 r['reply'] = quoted.get(r['reply_to'])
             if r['id'] in forwarded and not r['deleted']:
                 r['forwarded'] = forwarded[r['id']]
+            if r['id'] in agents and not r['deleted']:
+                r['agent'] = agents[r['id']]
             r.pop('address', None)
         return rows
 
@@ -2567,6 +2595,7 @@ class UnifiedInbox:
     WAITERS_MAX = 8
     draft_file = None  # issue 481: the web server sets Drafts.attachment_file, so a send can use draft copies
     draft_close = None  # issue 757: the web server sets Drafts.close_sent, so a send closes its stacked draft once it went
+    draft_agent = None  # issue 877: the web server sets Drafts.agent_of, so Send on an agent's own draft goes out as the agent's
 
     def __init__(self, data, engine):
         self.root = Path(data) / 'unified'
@@ -3579,6 +3608,8 @@ class UnifiedInbox:
             else:
                 self.store.add_message('messenger:' + m['message_id'], identity, m.get('author', ''), m.get('direction') == 'sent', m.get('text', ''), int(stamp),
                                        push_live=live and bool(prior) and int(stamp) >= watermark and m.get('direction') == 'received')
+                if m.get('agent'):
+                    self.store.mark_agent('messenger:' + m['message_id'], m['agent'])  # issue 877
             self.store.set_reactions('messenger:' + m['message_id'], marmot_reactions(m.get('reactions')))
         if live:
             self.store.put(watermark_key, str(newest))
@@ -3883,15 +3914,16 @@ class UnifiedInbox:
         identity = next((i for i in person['identities'] if twin and i['id'] == twin['id']), identity)
         return person, identity
 
-    def send(self, person_id, payload):
+    def send(self, person_id, payload, review=True):
         # Issue 481: attachments the composer already saved to the chat's draft are sent from that copy here.
         payload = self.from_draft(person_id, payload)
+        payload = self.agent_draft(payload)  # issue 877: an agent's draft goes out as the agent's
         # Issue 757: a draft sent from the drafts stack is closed here, once its send went through (close_draft).
         close = payload.pop('close_draft', None) if isinstance(payload, dict) else None
         # Serialize duplicate taps, including the local rows after the Matrix receipt.
         try:
             with self.lock:
-                result = self._send(person_id, payload)
+                result = self._send(person_id, payload, review)
                 if isinstance(payload.get('thumb_upload_id'), str):
                     self.drop_upload(payload['thumb_upload_id'])  # a video's first frame, sent with it (issue 402)
         except EngineError as error:
@@ -3905,6 +3937,22 @@ class UnifiedInbox:
                 closer(close.get('id'), close.get('revision'), self, payload.get('client_id'))
         self.agent_drafted(person_id)  # issue 566: the owner answered himself, so a one-off draft request is over
         return result
+
+    def agent_draft(self, payload):
+        """Issue 877: Send on a draft an agent saved `as_agent` sends it as that agent's. The box reads the agent from
+        the draft itself, so only the agent that wrote it is ever named."""
+        close = payload.get('close_draft') if isinstance(payload, dict) else None
+        lookup = getattr(self, 'draft_agent', None)
+        if not isinstance(close, dict) or not callable(lookup) or payload.get('as_agent'):
+            return payload
+        agent = lookup(close.get('id'))
+        return dict(payload, as_agent={'name': agent['name']}) if agent else payload
+
+    def as_agent(self, payload):
+        try:
+            return agent_label.requested(payload.get('as_agent'))
+        except ValueError as e:
+            fail('invalid_agent', str(e))
 
     def live_channel(self, identity):
         """Issue 762: (identity to send through, routed). A room of a signed-out login is never sent into: the same
@@ -3936,6 +3984,12 @@ class UnifiedInbox:
             return {'state': 'sent', 'event_id': done[0], 'message': self.row(done[0]), 'messages': rows}
         person, identity = self.channel(person_id, payload.get('identity_id'))
         identity, routed = self.live_channel(identity)
+        agent = self.as_agent(payload)
+        if agent:
+            # Issue 877: the words the owner approved, as they are (an agent's message is never translated), text only.
+            if payload.get('upload_ids') is not None or payload.get('upload_id') or payload.get('pick') is not None:
+                fail('agent_text_only', 'An agent’s message is words only', 409)
+            review = False
         upload_ids = payload.get('upload_ids')
         gallery = None
         if upload_ids is not None:
@@ -3964,6 +4018,10 @@ class UnifiedInbox:
             fail('invalid_input', 'Please enter valid text')
         if review and body and not upload and person['language'] and person['language'] != 'en':
             fail('review_required', 'This chat translates before sending', 409)
+        if agent and identity['network'] not in MATRIX_NETWORKS:
+            return self.send_wizard_agent(identity, body, agent, client_id)
+        if agent:
+            body = agent_label.bridged_text(body, agent['name'])  # issue 877 ask 3: "From Archimedes", blank line, words
         mentions = find_mentions(body, self.store.members(identity))
         try:
             reply_to = self.reply_target(identity, payload.get('reply_to'))
@@ -4524,6 +4582,21 @@ class UnifiedInbox:
         upload = self.uploads.pop(upload_id, None)
         if upload and upload.get('path'):
             shutil.rmtree(Path(upload['path']).parent, ignore_errors=True)
+
+    def send_wizard_agent(self, identity, body, agent, client_id):
+        """Issue 877 ask 2: a Wizard chat message signed by the owner's own account, carrying the agent field inside
+        it. The owner's copy shows the same label the other side sees."""
+        own = self.engine.identity().get('identity') or {}
+        owner_name = agent_label.clean_name(own.get('display_name')) or agent.get('owner') or ''
+        try:
+            wire = agent_label.wizard_text(body, agent['name'], own.get('account_id') or '', owner_name)
+        except ValueError as e:
+            fail('locked', str(e), 423)
+        result = self.engine.send(identity['address'], {'text': wire, 'request_id': client_id[:64]})
+        event = 'messenger:' + result['message_ids'][0]
+        self.store.add_message(event, identity, self.owner, True, body, int(time.time() * 1000), client_id=client_id)
+        self.store.mark_agent(event, {'name': agent['name'], 'owner_name': owner_name})
+        return {'state': 'sent' if result['published'] else 'queued', 'event_id': event, 'message': self.row(event)}
 
     def send_marmot_media(self, identity, uploads, body, client_id, meta):
         """Wizard-to-Wizard photos and files: one encrypted kind-9 message (MIP-04 imeta per file)."""

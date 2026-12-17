@@ -224,6 +224,8 @@ def needing(unified, drafts, limit=20):
             continue
         if p['id'] in answered and answered[p['id']] >= (last.get('timestamp') or 0):
             continue
+        if getattr(store, 'agent_last', None) and store.agent_last(p['id']):
+            continue  # issue 877: another person's agent wrote last; an agent's message never asks for a reply
         draft = waiting.get(p['id'])
         if draft:
             by = (draft.get('updated_by') or draft.get('created_by') or {}).get('id')

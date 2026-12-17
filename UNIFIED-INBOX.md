@@ -100,6 +100,20 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.279
+
+- Agent messages labelled as the agent's (issue 877, on for everyone, no switch). A message the owner approves for his
+  agent goes out as the agent's: in a Wizard chat the owner-signed message carries an agent field (agent_label.py;
+  invisible Unicode tag characters after a first line "Archimedes (James's agent):" that older clients show), checked
+  against the signing account and shown as "Archimedes · James's agent" above the words on both sides (inbox thread
+  and the private Wizard chat view); a forged field shows the message as written, no label. Bridged chats get
+  "From Archimedes", a blank line, then the words. New owner-only `POST /api/agent-send` (owner proof or session, own
+  Origin, `X-Wizard-Send: 1`, never a bearer) is the shell share sheet's background send, once per request id.
+  `messenger_create_draft` / `messenger_update_draft` take `as_agent: true`: the draft waits as "Archimedes wants to
+  send:" with Send, Edit, Discard. A chat whose newest message came from someone's agent is never listed as needing a
+  draft. New table `agent_message` (CREATE TABLE IF NOT EXISTS). Guards: `tests/test_agent_label.py`,
+  `tests/test_stacked_drafts.cjs`, `tests/agent_label_browser.cjs` (with `tests/agent_label_stage.py`).
+
 ## 0.2.0-unified.16.278
 
 - Your own tabs next to Unread (issue 807) is approved and on for everyone: the switch `filter-tabs` is gone (a
