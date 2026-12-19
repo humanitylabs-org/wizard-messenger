@@ -437,7 +437,7 @@
     const line = $('offline-line'); if (!line) return;
     const saved = !!window.MessengerUnified?.savedShown?.(), offline = navigator.onLine === false;
     const show = (saved && (offline || state.retrying || state.offline)) || (state.mode === 'ready' && offline);
-    line.hidden = !show; document.documentElement.toggleAttribute('data-offline-line', show); // room for it under the last message
+    line.hidden = !show; document.documentElement?.toggleAttribute?.('data-offline-line', show); // room for it under the last message
     if (show) line.textContent = offline || state.offline ? 'Offline · showing saved chats' : state.updating ? 'Updating · showing saved chats' : 'Reconnecting · showing saved chats';
   }
   function ready(identity) {
