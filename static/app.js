@@ -404,7 +404,9 @@
     if (autoCreate && changed) setTimeout(() => { if (state.mode === 'setup_required' && trustedWizard && !state.setupFailed && !isBusy()) { state.autoCreated = true; $('setup-form').onsubmit({preventDefault() {}}); } }, 0);
   }
   function renderActivity() {
-    const active = !!state.operation, gateBusy = (active && (state.mode === 'opening' || (isBusy() && ['locked', 'setup_required'].includes(state.mode)))) || (state.retrying && state.mode === 'opening');
+    // Issue 912: over this device's saved chats the gate is hidden and the offline line speaks for it.
+    const savedUp = !!window.MessengerUnified?.savedShown?.();
+    const active = !!state.operation, gateBusy = !savedUp && ((active && (state.mode === 'opening' || (isBusy() && ['locked', 'setup_required'].includes(state.mode)))) || (state.retrying && state.mode === 'opening'));
     const listBusy = active && state.mode === 'ready' && !state.listLoaded && !state.reconnecting;
     const group = state.group, older = group && state.olderPending?.group === group;
     const historyBusy = state.mode === 'ready' && group && !isIncoming(dmById(group)) && !state.reconnecting && (older || state.chatOpening === group || (active && !cacheFor(group).loaded));
@@ -435,7 +437,7 @@
     const line = $('offline-line'); if (!line) return;
     const saved = !!window.MessengerUnified?.savedShown?.(), offline = navigator.onLine === false;
     const show = (saved && (offline || state.retrying || state.offline)) || (state.mode === 'ready' && offline);
-    line.hidden = !show;
+    line.hidden = !show; document.documentElement.toggleAttribute('data-offline-line', show); // room for it under the last message
     if (show) line.textContent = offline || state.offline ? 'Offline · showing saved chats' : state.updating ? 'Updating · showing saved chats' : 'Reconnecting · showing saved chats';
   }
   function ready(identity) {
@@ -1450,8 +1452,8 @@
   // Issue 912: Messenger's offline shell (wizard-ux WizOffline, replica prefix messenger-, worker sw.js from web.py):
   // with no connection the page itself still opens, also from its home-screen pin, and paints the saved chats. A
   // sandboxed window (opaque origin) has no worker. After a locked answer nothing is painted until the owner unlocks.
-  let offlineKit = null;
-  (async () => {
+  let offlineKit = null, offlineClearing = Promise.resolve();
+  const startOffline = async () => {
     try {
       if (!window.WizOffline || !navigator.serviceWorker || !isSecureContext || self.origin === 'null') return;
       // sw.js also carries the push handlers on a box with push on (web.py offline_worker), so it may replace the push
@@ -1469,13 +1471,18 @@
         }
       }, () => {});
     } catch { /* no offline shell: opens online as before */ }
-  })();
+  };
+  startOffline();
   // Sign-out, Lock or another owner: this device's replica goes (WizOffline clear), and the worker with it, so the next
   // open saves a fresh shell.
   // The kit's online/offline listeners outlive clear() and then read its closed database: that one refusal is expected.
   let offlineCleared = false;
   addEventListener('unhandledrejection', e => { if (offlineCleared && /connection is closing/i.test(e.reason?.message || '')) e.preventDefault(); });
-  window.MessengerOffline = {clear() { const kit = offlineKit; offlineKit = null; if (!kit) return; offlineCleared = true; kit.clear().then(() => kit.started).then(r => r?.unregister()).catch(() => {}); }};
+  // restart: another owner signed in on this device; their offline shell starts once the old one is gone.
+  window.MessengerOffline = {
+    clear() { const kit = offlineKit; offlineKit = null; if (!kit) return; offlineCleared = true; offlineClearing = kit.clear().then(() => kit.started).then(r => r?.unregister()).catch(() => {}); },
+    restart() { offlineClearing.then(() => { if (!offlineKit) startOffline(); }); }
+  };
   if (!lockedSeen() && window.MessengerUnified?.paintSaved()) { $('gate').hidden = true; savedLine(); } // issue 912: saved chats in the first frame
   addEventListener('offline', savedLine);
   $('reconnect').onclick = () => { trustedTries = 0; bootTries = 0; state.retrying = false; clearTimeout(bootTimer); clearTimeout(trustedTimer); boot(true); };

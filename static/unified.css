@@ -1756,3 +1756,4 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
    message box, clear of the title and its buttons. */
 .offline-line { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem); left: 50%; transform: translateX(-50%); z-index: 95; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: .35rem .9rem; border-radius: 999px; font-size: .8125rem; line-height: 1.4; text-align: center; background: var(--panel-solid); color: var(--wz-text, var(--ink)); border: 1px solid var(--wz-border, var(--line)); pointer-events: none; }
 .offline-line[hidden] { display: none; }
+html[data-offline-line] .u-timeline { padding-bottom: 4rem; }

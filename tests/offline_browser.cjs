@@ -7,7 +7,7 @@
 //  4. airplane mode: a cold reload shows the saved list within 1 s with the calm offline line, no Connecting screen,
 //     and a saved chat opens with its history; Back returns to the list;
 //     After a locked answer a cold open paints nothing until the box answers again;
-//  5. another owner's copy is dropped; sign-out (Lock) clears the device copy, the offline caches and the worker,
+//  5. another owner's copy is dropped and their offline shell starts again; sign-out (Lock) clears the device copy, the offline caches and the worker,
 //     and an offline reload then shows no chats;
 //  6. desktop, wide (1440) and narrow (900) windows opened online only once: the same saved list and offline line.
 // AGENT_STAGE_DIR=<dir> python3 tests/offline_stage.py <port> &  then  node tests/offline_browser.cjs
@@ -90,11 +90,20 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await page.waitForTimeout(2500);
     const look = await page.evaluate(() => ({gate: !document.getElementById('gate')?.hidden, line: document.getElementById('offline-line')?.hidden === false ? document.getElementById('offline-line').textContent : '', rows: document.querySelectorAll('.u-person').length}));
     ok('offline: no Connecting screen, a calm offline line instead', !look.gate && /Offline/.test(look.line) && look.rows >= st.chats, JSON.stringify(look));
+    const said = await page.evaluate(() => document.getElementById('activity-announcement')?.textContent || '');
+    ok('offline: screen readers hear no Reconnecting over the saved chats', !/restarting|reconnecting|opening/i.test(said), JSON.stringify(said));
     if (SHOTS) await page.screenshot({path: path.join(SHOTS, 'offline.png')});
     await row(page, 'Friend 3').click();
     if (SHOTS) await page.waitForTimeout(400).then(() => page.screenshot({path: path.join(SHOTS, 'offline-chat.png')}));
     const history = await page.getByText('lunch tomorrow?', {exact: true}).last().waitFor({timeout: 2000}).then(() => true, () => false);
     ok('offline: a saved chat opens with its history', history);
+    await page.waitForTimeout(300);
+    const clear = await page.evaluate(() => {
+      const line = document.getElementById('offline-line').getBoundingClientRect(), bubbles = [...document.querySelectorAll('.u-timeline .u-row')];
+      const last = bubbles.at(-1)?.getBoundingClientRect();
+      return !!last && (last.bottom <= line.top || last.top >= line.bottom);
+    });
+    ok('offline: the offline line covers no message', clear);
     ok('offline: earlier messages say they need a connection (no endless loading line)', await page.getByText('Earlier messages need a connection').isVisible().catch(() => false));
     const backTaken = await page.evaluate(() => window.WizardApp?.back ? !!window.__wizardCloseOverlay?.() : null);
     await page.waitForTimeout(400);
@@ -116,6 +125,8 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await until('owner swap', async () => (await saved(page))?.owner === owner, 8000).catch(() => {});
     const after = await saved(page);
     ok("another owner's copy is dropped", !!owner && after?.owner === owner && !JSON.stringify(after).includes('Not mine 912'), 'owner ' + (owner ? 'set' : 'missing'));
+    const reshell = await until('worker again', () => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length > 0 && (await caches.keys()).some(k => k.startsWith('messenger-shell-'))), 15000).catch(() => false);
+    ok('after the owner change the new owner gets an offline shell again (no reload)', reshell);
     await page.evaluate(() => window.MessengerUnified.signout(true));
     const cleared = await until('cleared', () => page.evaluate(async k => !localStorage.getItem(k) && !(await caches.keys()).some(n => n.startsWith('messenger-')) && !(await navigator.serviceWorker.getRegistrations()).length, KEY), 8000).catch(() => false);
     ok('sign-out clears the device copy, the offline caches and the worker', cleared);

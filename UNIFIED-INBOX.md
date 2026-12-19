@@ -127,6 +127,11 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   until Messages is unlocked. A download ahead that reaches back into the saved copy merges into it (older messages
   and waiting sends kept); one with a gap replaces it. The vendored kit's digests are pinned in
   `tests/fixtures/offline-kit-source.json` (tests/test_web.py).
+- Downloads ahead are messages only and ignore the photo prefetch mode and its Wi-Fi-only rule (text is small; the
+  photos of those chats still follow the prefetch setting). A chat the box refuses (403/404) is skipped, not retried
+  ahead of the rest; no connection or a restarting box stops and retries on the next list change. Screen readers hear
+  the offline line, not "Reconnecting", over the saved chats, and an open chat leaves room under its last message for
+  the line. After an owner change the new owner's offline shell starts at once (no reload needed).
 - Lock, sign-out, a setup or other-device answer, or another owner: the device copy, every `messenger-` cache (the
   shell and the photo copies) and the worker are wiped (`MessengerOffline.clear`, WizOffline `clear()`).
 - Tests: `tests/offline_copy.test.cjs` (which chats are kept and downloaded ahead, storage shrink),

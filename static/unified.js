@@ -380,6 +380,8 @@
     return [...rows].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0)).slice(0, n)
       .filter(p => { const ts = p.last?.timestamp || 0, t = threads[p.id]; return tried.get(p.id) !== ts && (!t || (t.stale ? t.saved_ts ?? newestIn(t) : newestIn(t)) < ts); });
   }
+  // Issue 912: a download ahead the box refused for this chat (4xx other than timeout/limit): skip it, not stop.
+  const aheadRefused = e => !!e && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
   function prefetchAllowed(mode, conn, mobile) {
     if (mode === 'off') return false;
     if (mode === 'always') return true;
@@ -1286,7 +1288,7 @@
     while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
     return {value: v.slice(0, a) + v.slice(b), caret: a};
   }
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, aheadJoins, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -8813,7 +8815,9 @@
           if (s.person === p.id) continue;
           while (prefetchBusy.loads > 0 || Date.now() < prefetchBusy.until) await sleep(400);
           aheadTried.set(p.id, p.last?.timestamp || 0);
-          let r; try { r = await (rawApi || api)('api/unified/people/' + encodeURIComponent(p.id) + '?limit=60' + deviceQuery(), {}); } catch { aheadTried.delete(p.id); return; }
+          // No connection or a restarting box: stop and try again on the next list change. A chat the box refuses
+          // (404, 403) stays tried for this message, so it never holds up the chats after it.
+          let r; try { r = await (rawApi || api)('api/unified/people/' + encodeURIComponent(p.id) + '?limit=60' + deviceQuery(), {}); } catch (e) { if (!aheadRefused(e)) { aheadTried.delete(p.id); return; } continue; }
           if (!s.ready || s.person === p.id || !r?.messages) continue;
           const rows = r.messages.map(m => pendingReactions(p.id, m)), t = store.threads[p.id];
           // A copy the download reaches back into keeps its older messages and any sends still waiting (mergeMessages);
@@ -9530,7 +9534,7 @@
       if (s.ready) return;
       // Issue 912: another owner's copy is never shown or kept (an owner change on this device).
       if (!s.saved || !store.lists.people) restore();
-      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
+      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; window.MessengerOffline?.restart?.(); }
       if (owner) savedOwner = owner;
       s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog();
       outboxReplay(); // issue 913: sends kept on this phone go out now

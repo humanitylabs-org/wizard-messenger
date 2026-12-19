@@ -1,7 +1,7 @@
 // Issue 912: which chats this device keeps a copy of, and which it downloads ahead so opening one shows its new
 // messages at once (keptThreadIds, threadsAhead in static/unified.js).
 const {test} = require('node:test'), assert = require('node:assert/strict');
-const {keptThreadIds, threadsAhead, saveShrinking, aheadJoins} = require('../static/unified.js');
+const {keptThreadIds, threadsAhead, saveShrinking, aheadJoins, aheadRefused} = require('../static/unified.js');
 
 const row = (id, ts) => ({id, last: {timestamp: ts}});
 const thread = (...ts) => ({messages: ts.map((t, i) => ({id: 'm' + i, timestamp: t}))});
@@ -69,4 +69,9 @@ test('a download that reaches back into the saved copy joins it; one with a gap 
   assert.equal(aheadJoins(copy, [{id: 'c', timestamp: 30}, {id: 'd', timestamp: 40}]), false, 'a gap after the copy (a sending bubble does not count)');
   assert.equal(aheadJoins({messages: []}, [{id: 'c', timestamp: 30}]), false, 'nothing to join');
   assert.equal(aheadJoins(copy, []), false);
+});
+
+test('a chat the box refuses is skipped; no connection or a restarting box stops the downloads ahead', () => {
+  for (const status of [403, 404, 410]) assert.equal(aheadRefused({status}), true, String(status));
+  for (const e of [new TypeError('Failed to fetch'), {status: 500}, {status: 503}, {status: 408}, {status: 429}, null]) assert.equal(aheadRefused(e), false, JSON.stringify(e));
 });
