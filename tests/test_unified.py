@@ -769,6 +769,40 @@ class SignalMvpTests(unittest.TestCase):
         self.assertIn('/send/m.room.message/c-1234567890', self.inbox.mx.call_args.args[0])
         self.assertEqual(first['message']['client_id'], 'c-1234567890')
 
+    def test_a_resent_id_with_a_different_message_is_refused(self):
+        # Issue 913: a phone's saved send replays its client id; that id can never post something else.
+        self.inbox.mx = Mock(return_value={'event_id': '$sent'})
+        route = '/api/unified/people/%s/send' % self.pid
+        self.inbox.dispatch('POST', route, {'text': 'hello', 'client_id': 'c-913-saved'})
+        with self.assertRaises(EngineError) as err:
+            self.inbox.dispatch('POST', route, {'text': 'hello again', 'client_id': 'c-913-saved'})
+        self.assertEqual((err.exception.code, err.exception.status), ('send_id_reused', 409))
+        self.assertEqual(self.inbox.mx.call_count, 1)
+        again = self.inbox.dispatch('POST', route, {'text': 'hello', 'client_id': 'c-913-saved'})
+        self.assertEqual(again['state'], 'sent')
+        self.assertEqual(self.inbox.mx.call_count, 1)
+
+    def test_a_send_cut_off_before_it_was_stored_resends_the_same_transaction(self):
+        # Issue 913: the box reached Matrix but the answer was lost before the row was kept; the phone's resend
+        # uses the same transaction id, which Matrix answers with the first event (never a second message).
+        self.inbox.mx = Mock(side_effect=[OSError('cut'), {'event_id': '$sent'}])
+        route = '/api/unified/people/%s/send' % self.pid
+        with self.assertRaises(OSError):
+            self.inbox.dispatch('POST', route, {'text': 'once', 'client_id': 'c-913-cutoff'})
+        done = self.inbox.dispatch('POST', route, {'text': 'once', 'client_id': 'c-913-cutoff'})
+        paths = [c.args[0] for c in self.inbox.mx.call_args_list]
+        self.assertEqual(paths[0], paths[1])
+        self.assertTrue(paths[0].endswith('/send/m.room.message/c-913-cutoff'))
+        self.assertEqual(done['message']['client_id'], 'c-913-cutoff')
+
+    def test_old_send_receipts_are_pruned(self):
+        self.inbox.mx = Mock(return_value={'event_id': '$sent'})
+        with self.inbox.store.db() as db:
+            db.execute("INSERT INTO send_receipt VALUES ('c-old-receipt', ?, 'x', 1)", (self.pid,))
+        self.inbox.dispatch('POST', '/api/unified/people/%s/send' % self.pid, {'text': 'hi', 'client_id': 'c-913-fresh'})
+        with self.inbox.store.db() as db:
+            self.assertEqual([r[0] for r in db.execute('SELECT client_id FROM send_receipt')], ['c-913-fresh'])
+
     def test_translated_chats_still_require_review(self):
         self.inbox.store.update(self.pid, {'language': 'th'})
         self.inbox.mx = Mock()

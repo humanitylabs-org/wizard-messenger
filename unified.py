@@ -889,6 +889,9 @@ def file_name(name):
     return stem[:120 - len(ext)].rstrip() + ext
 
 
+# Issue 913: a phone keeps an unsent message for as long as it has no connection; its receipt outlives that.
+SEND_RECEIPT_DAYS = 90
+
 MIGRATIONS = [
     ('person', 'muted', 'INTEGER NOT NULL DEFAULT 0'),
     ('message', 'seq', 'INTEGER NOT NULL DEFAULT 0'),
@@ -1206,6 +1209,9 @@ class PeopleStore:
             CREATE TABLE IF NOT EXISTS agent_message(message_id TEXT PRIMARY KEY, name TEXT NOT NULL, owner_name TEXT NOT NULL DEFAULT '');
             -- Issue 541: the bridges' answers to sends, also when one arrives before the message row is stored.
             CREATE TABLE IF NOT EXISTS send_status(event_id TEXT PRIMARY KEY, ok INTEGER NOT NULL, reason TEXT, at INTEGER NOT NULL);
+            -- Issue 913: what each client send id carried, so a resent id with a different message is refused.
+            CREATE TABLE IF NOT EXISTS send_receipt(client_id TEXT NOT NULL, person_id TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(client_id,person_id));
+            CREATE INDEX IF NOT EXISTS send_receipt_at ON send_receipt(at);
             CREATE INDEX IF NOT EXISTS message_confirm ON message(confirm_by) WHERE confirm_by IS NOT NULL;
             CREATE INDEX IF NOT EXISTS message_identity_ts ON message(identity_id, timestamp);
             CREATE INDEX IF NOT EXISTS message_seq ON message(seq);
@@ -4124,6 +4130,23 @@ class UnifiedInbox:
             fail('account_signed_out', signed_out_login.refusal(net_label(identity['network'])), 409)
         return found['twin'], True
 
+    def send_receipt(self, person_id, client_id, payload):
+        """Issue 913: the client id is the send's idempotency key (the Matrix transaction id), kept with what it
+        carried. A resend of the same id (a phone's saved send, a lost answer) goes on; the same id with a different
+        message is refused, so a resent id can never post something else. Uploads are named by a fresh id on every
+        try, so only whether there was one counts."""
+        digest = hashlib.sha256(json.dumps([payload.get('text') or '', payload.get('reply_to') or None, payload.get('pick'),
+                                            bool(payload.get('upload_id') or payload.get('upload_ids'))],
+                                           sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        with self.store.db() as db:
+            now = int(time.time())
+            if db.execute('INSERT OR IGNORE INTO send_receipt(client_id,person_id,digest,at) VALUES (?,?,?,?)',
+                          (client_id, person_id, digest, now)).rowcount:
+                db.execute('DELETE FROM send_receipt WHERE at<?', (now - SEND_RECEIPT_DAYS * 86400,))
+            kept = db.execute('SELECT digest FROM send_receipt WHERE client_id=? AND person_id=?', (client_id, person_id)).fetchone()
+        if kept and kept[0] != digest:
+            fail('send_id_reused', 'This message id was already used for a different message', 409)
+
     def _send(self, person_id, payload, review=True):
         """One-call send for chats that need no translation review; the client id is the Matrix
         transaction id, so a retried tap can never produce a second message. review=False (a forward, issue 521)
@@ -4133,6 +4156,7 @@ class UnifiedInbox:
         client_id = payload.get('client_id')
         if not isinstance(client_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', client_id):
             fail('invalid_client_id', 'Missing message id')
+        self.send_receipt(person_id, client_id, payload)
         with self.store.db() as db:
             done = db.execute('SELECT m.id FROM message m JOIN identity i ON i.id=m.identity_id WHERE m.client_id=? AND i.person_id=?', (client_id, person_id)).fetchone()
         if done:

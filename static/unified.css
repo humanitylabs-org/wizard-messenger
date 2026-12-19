@@ -233,6 +233,8 @@ button { touch-action: manipulation; }
 .u-status-ic.delivered { opacity: .5; }
 .u-status-ic.fail { color: #fff; background: var(--err); border-radius: 50%; width: 14px; height: 14px; display: grid; place-items: center; letter-spacing: 0; font-weight: 700; }
 .u-retry { background: none; color: var(--err); font-size: 12px; min-height: 0; padding: 4px 2px; }
+/* Issue 913 (switch offline-sends): a send kept on this phone while there is no connection. */
+.u-saved-offline { color: var(--muted); font-size: .75rem; padding: 4px 2px; }
 .u-sender { margin-bottom: 2px; }
 .tone-text-0 { color: #8c9bff !important; } .tone-text-1 { color: #5cc6da !important; } .tone-text-2 { color: #b98cf0 !important; } .tone-text-3 { color: #f08cb0 !important; }
 .tone-text-4 { color: #f0a46a !important; } .tone-text-5 { color: #7fd08f !important; } .tone-text-6 { color: #6fb0f5 !important; } .tone-text-7 { color: #d39bea !important; }
