@@ -93,11 +93,8 @@ class SwitchEndpoint(unittest.TestCase):
                                'longer does. It also works on a Wizard where you chose your passphrase when you set Messages up.',
                 'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-os#1680']}, {
                 'id': 'private-profiles', 'name': 'Your name stays inside Wizard chats',
-                'description': switches.SWITCHES[-2]['description'],
-                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#885']}, {
-                'id': 'offline-sends', 'name': 'Send with no connection',
                 'description': switches.SWITCHES[-1]['description'],
-                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#913']}])
+                'on': False, 'default': False, 'reason': 'experimental', 'issues': ['humanitylabs-org/wizard-messenger#885']}])
             self.assertEqual(body['feedback'], {})
 
     def test_thumbs_up_or_down_stays_on_the_box(self):
@@ -662,7 +659,7 @@ class SwitchStorage(unittest.TestCase):
             for raw in ('{', '[]', '{"switches": {"forward-to-chat": "1", "gone": true}}'):
                 path.write_text(raw)
                 self.assertFalse(SwitchStore(path).is_on('forward-to-chat'))
-                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'change-passphrase', 'private-profiles', 'offline-sends'])
+                self.assertEqual([s['id'] for s in SwitchStore(path).listing()['switches']], ['photo-timings', 'calls', 'forward-to-chat', 'lean-backups', 'delivered-ticks', 'signin-link', 'change-passphrase', 'private-profiles'])
 
     def test_spam_block_is_gone_and_its_stored_value_cleared(self):
         # Issue 511: Report spam & block was approved (switch-default), so it is always on; a stored value from
@@ -695,7 +692,8 @@ class SwitchStorage(unittest.TestCase):
                 'unread-hold',  # issue 818: hold Unread for Mark all read is on for everyone
                 'lookup-pointer',  # issue 837: Look up points at the words is on for everyone
                 'filter-tabs',  # issue 807: your own tabs next to Unread is on for everyone
-                'copy-image')  # issue 812: Copy image on photo messages is on for everyone
+                'copy-image',  # issue 812: Copy image on photo messages is on for everyone
+                'offline-sends')  # issue 913: Send with no connection is on for everyone
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'switches.json'
             path.write_text(json.dumps({'switches': {**{g: False for g in gone}, 'photo-timings': True},
