@@ -1452,7 +1452,14 @@
       const other = await navigator.serviceWorker.getRegistration(base);
       if (other && other.scope === base && [other.active, other.waiting, other.installing].some(w => w && w.scriptURL !== mine)) return;
       offlineKit = window.WizOffline.create({prefix: 'messenger-', base: './', worker: 'sw.js'});
-      offlineKit.started.catch(() => {});
+      // The page loaded the Wizard's shared files before the worker took control: ask for them once more through it,
+      // so the very first open already keeps them for no connection.
+      offlineKit.started.then(() => {
+        for (const e of performance.getEntriesByType('resource')) {
+          const u = new URL(e.name);
+          if (u.origin === location.origin && /^\/wizard-os-home\/(core|kit)\//.test(u.pathname)) fetch(u.href, {credentials: 'same-origin'}).catch(() => {});
+        }
+      }, () => {});
     } catch { /* no offline shell: opens online as before */ }
   })();
   // Sign-out, Lock or another owner: this device's replica goes (WizOffline clear), and the worker with it, so the next

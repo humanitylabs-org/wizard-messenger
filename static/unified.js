@@ -9411,7 +9411,8 @@
       // Groups count toward the badge before the Groups tab is ever opened.
       if (!store.lists.groups) call('groups').then(r => { if (s.ready && !store.lists.groups) { store.lists.groups = r.groups || []; persist(); } }).catch(() => {});
     },
-    active: () => s.ready && (!s.native || !!s.overlay), canGoBack: () => !!(shellMenuReady?.isOpen || view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
+    // Issue 912: Back works on the saved copy too (before the box answers).
+    active: () => (s.ready || !!s.saved) && (!s.native || !!s.overlay), canGoBack: () => !!(shellMenuReady?.isOpen || view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
     signout(wipe = false) { clearTimeout(searchTimer); searchGeneration++; s.search = null; Object.assign(searchView, {query: null, rows: [], cursor: null, loading: false}); nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; s.saved = false; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
   };
 })();

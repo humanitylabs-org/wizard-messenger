@@ -119,7 +119,9 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   file follows every edit; `?v=` keyed files still come from the browser's cache (the worker's `stamped` rule), and the
   Wizard's shared `/wizard-os-home/` files are network first with the last copy kept. `wizard.md` declares
   `home_screen.offline: true`, so the pinned home-screen icon opens with no connection too. Not registered in a
-  sandboxed (opaque-origin) window or over another worker on the scope (the opt-in push worker).
+  sandboxed (opaque-origin) window or over another worker on the scope (the opt-in push worker). Once the worker
+  controls the page, the shared files the page already loaded are asked for once more through it, so the very first
+  open is enough to open offline. Back (the phone's, Escape) works on the saved copy before the box answers.
 - Lock, sign-out, a setup or other-device answer, or another owner: the device copy, every `messenger-` cache (the
   shell and the photo copies) and the worker are wiped (`MessengerOffline.clear`, WizOffline `clear()`).
 - Tests: `tests/offline_copy.test.cjs` (which chats are kept and downloaded ahead, storage shrink),

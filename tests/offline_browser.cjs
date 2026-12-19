@@ -8,7 +8,7 @@
 //     and a saved chat opens with its history; Back returns to the list;
 //  5. another owner's copy is dropped; sign-out (Lock) clears the device copy, the offline caches and the worker,
 //     and an offline reload then shows no chats;
-//  6. desktop, wide (1440) and narrow (900) windows: the same saved list and offline line with no connection.
+//  6. desktop, wide (1440) and narrow (900) windows opened online only once: the same saved list and offline line.
 // AGENT_STAGE_DIR=<dir> python3 tests/offline_stage.py <port> &  then  node tests/offline_browser.cjs
 // WIZARD_WEB_DIR=<wizard-ux>/web serves the shell's /wizard-os-home/ files. SHOTS=<dir> saves phone screenshots.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -26,7 +26,8 @@ async function until(what, fn, ms = 15000) {
 }
 const savedHas = async (page, text) => { const c = await saved(page); return !!c && Object.values(c.threads || {}).some(t => t.messages.some(m => (m.original ?? m.text) === text)); };
 const row = (page, name) => page.locator('.u-person').filter({has: page.getByText(name, {exact: true})}).first();
-const results = [];
+const results = [], airplane = new Set();
+const offline = async (c, on) => { if (on) airplane.add(c); else airplane.delete(c); await c.setOffline(on); };
 const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail}); console.log((cond ? 'PASS ' : 'FAIL ') + name + (detail ? '  ' + detail : '')); };
 
 (async () => {
@@ -36,6 +37,7 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
   // The Wizard's shared files (app client, kit) from a wizard-ux checkout, as the box's /wizard-os-home/ serves them.
   // Routed requests still honour airplane mode, so offline only the worker's saved copies answer.
   await ctx.route('**/wizard-os-home/**', r => {
+    if (airplane.has(ctx)) return r.abort('internetdisconnected'); // a routed answer must not outlive airplane mode
     const f = path.join(WEB || '/nonexistent', new URL(r.request().url()).pathname.replace(/^\/wizard-os-home\//, ''));
     if (!WEB || !fs.existsSync(f)) return r.fulfill({status: 404, body: ''});
     return r.fulfill({status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f)});
@@ -79,7 +81,7 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     if (SHOTS) await page.screenshot({path: path.join(SHOTS, 'online.png')});
 
     // 4. Airplane mode, cold reload.
-    await ctx.setOffline(true);
+    await offline(ctx, true);
     await page.reload({waitUntil: 'commit'}).catch(() => {});
     await row(page, 'Friend 1').waitFor({timeout: 5000}).catch(() => {});
     const first = await page.evaluate(() => window.__t.row || null).catch(() => null);
@@ -93,11 +95,12 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     const history = await page.getByText('lunch tomorrow?', {exact: true}).last().waitFor({timeout: 2000}).then(() => true, () => false);
     ok('offline: a saved chat opens with its history', history);
     ok('offline: earlier messages say they need a connection (no endless loading line)', await page.getByText('Earlier messages need a connection').isVisible().catch(() => false));
-    await page.evaluate(() => window.MessengerUnified.back());
-    ok('offline: Back returns to the list', await row(page, 'Friend 3').isVisible().catch(() => false));
+    const backTaken = await page.evaluate(() => window.WizardApp?.back ? !!window.__wizardCloseOverlay?.() : null);
+    await page.waitForTimeout(400);
+    ok('offline: the phone Back closes the chat and returns to the list', backTaken === true && await row(page, 'Friend 3').isVisible().catch(() => false) && !(await page.locator('.u-thread-body').isVisible().catch(() => false)), 'Back taken: ' + backTaken);
 
     // 5. Owner change, then sign-out.
-    await ctx.setOffline(false);
+    await offline(ctx, false);
     await page.reload(); await row(page, 'Friend 1').waitFor({timeout: 15000});
     const owner = (await until('owner noted', async () => (await saved(page))?.owner, 8000).catch(() => '')) || '';
     await page.evaluate(k => { const c = JSON.parse(localStorage.getItem(k)); c.owner = 'someone-else'; c.lists.people.unshift({...c.lists.people[0], id: 'other-owner-chat', display_name: 'Not mine 912'}); localStorage.setItem(k, JSON.stringify(c)); }, KEY);
@@ -108,17 +111,18 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await page.evaluate(() => window.MessengerUnified.signout(true));
     const cleared = await until('cleared', () => page.evaluate(async k => !localStorage.getItem(k) && !(await caches.keys()).some(n => n.startsWith('messenger-')) && !(await navigator.serviceWorker.getRegistrations()).length, KEY), 8000).catch(() => false);
     ok('sign-out clears the device copy, the offline caches and the worker', cleared);
-    await ctx.setOffline(true);
+    await offline(ctx, true);
     await page.reload().catch(() => {});
     await page.waitForTimeout(1500);
     const rowsAfter = await page.evaluate(() => document.querySelectorAll('.u-person').length).catch(() => 0);
     ok('offline after sign-out: no saved chats are shown', rowsAfter === 0, rowsAfter + ' rows');
 
-    // 6. Desktop, wide and narrow window (one UI): the same saved list and offline line with no connection.
+    // 6. Desktop, wide and narrow window (one UI), each opened online only once: the same saved list and offline line.
     for (const [w, h] of [[1440, 900], [900, 800]]) {
       const desk = await browser.newContext({viewport: {width: w, height: h}});
       await desk.addCookies([{name: 'wizard_messenger_session', value: st.cookie, url: st.origin}]);
       await desk.route('**/wizard-os-home/**', r => {
+        if (airplane.has(desk)) return r.abort('internetdisconnected');
         const f = path.join(WEB || '/nonexistent', new URL(r.request().url()).pathname.replace(/^\/wizard-os-home\//, ''));
         return WEB && fs.existsSync(f) ? r.fulfill({status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f)}) : r.fulfill({status: 404, body: ''});
       });
@@ -126,7 +130,8 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
       await dp.goto(st.origin + '/'); await row(dp, 'Friend 1').waitFor({timeout: 30000});
       await until('desk saved', async () => { const c = await saved(dp); return c && Object.keys(c.threads || {}).length >= st.chats; }).catch(() => {});
       await until('desk worker', () => dp.evaluate(() => !!navigator.serviceWorker?.controller), 20000).catch(() => {});
-      await desk.setOffline(true);
+      await dp.waitForTimeout(1500); // the shared files are asked for once more through the worker
+      await offline(desk, true);
       await dp.reload().catch(() => {});
       await row(dp, 'Friend 1').waitFor({timeout: 5000}).catch(() => {});
       await dp.waitForTimeout(2500);
