@@ -12,10 +12,10 @@ index a888383b..6c61aea2 100644
  
 diff --git a/pkg/connector/wizardpickers.go b/pkg/connector/wizardpickers.go
 new file mode 100644
-index 00000000..335385c9
+index 00000000..12a025f6
 --- /dev/null
 +++ b/pkg/connector/wizardpickers.go
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,435 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
 +// Wizard Messenger composer pickers: read-only provisioning routes that list the owner's own Telegram
@@ -192,7 +192,20 @@ index 00000000..335385c9
 +	recentHash, favedHash, allHash int64
 +	recent, faved                  []*tg.Document
 +	packs                          []wizardPack
-+	answer                         map[string]any
++	answer                         map[string]any // reused only while every item in it has its preview
++}
++
++// wizardAllPreviewed: an answer where a preview transfer failed (a network blip) is never reused, so the next
++// refresh tries that preview again.
++func wizardAllPreviewed(lists ...[]wizardPickItem) bool {
++	for _, items := range lists {
++		for _, item := range items {
++			if item.Thumb == "" {
++				return false
++			}
++		}
++	}
++	return true
 +}
 +
 +var wizardStickerStates sync.Map // Telegram user ID -> *wizardStickerState
@@ -239,14 +252,16 @@ index 00000000..335385c9
 +	if err != nil {
 +		return nil, err
 +	}
-+	if changed || st.answer == nil {
-+		st.answer = map[string]any{
-+			"recent":    tc.wizardPreviews(ctx, st.recent, "sticker"),
-+			"favorites": tc.wizardPreviews(ctx, st.faved, "sticker"),
-+			"packs":     st.packs,
-+		}
++	if !changed && st.answer != nil {
++		return st.answer, nil
 +	}
-+	return st.answer, nil
++	recent, faved := tc.wizardPreviews(ctx, st.recent, "sticker"), tc.wizardPreviews(ctx, st.faved, "sticker")
++	answer := map[string]any{"recent": recent, "favorites": faved, "packs": st.packs}
++	st.answer = nil
++	if wizardAllPreviewed(recent, faved) {
++		st.answer = answer
++	}
++	return answer, nil
 +}
 +
 +func (tc *TelegramClient) wizardStickerPack(ctx context.Context, shortName string) (any, error) {
@@ -438,10 +453,10 @@ index 00000000..335385c9
 +}
 diff --git a/pkg/connector/wizardpickers_test.go b/pkg/connector/wizardpickers_test.go
 new file mode 100644
-index 00000000..74fd849d
+index 00000000..4934fad6
 --- /dev/null
 +++ b/pkg/connector/wizardpickers_test.go
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,161 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +package connector
 +
@@ -553,6 +568,15 @@ index 00000000..74fd849d
 +	st.allHash = 5 // Telegram's list changed (a pack was added): a full answer again
 +	if changed, _ := st.refresh(context.Background(), api); !changed || st.allHash != 33 {
 +		t.Fatalf("a changed list must be taken: %v %d", changed, st.allHash)
++	}
++}
++
++func TestWizardAnswerWithAMissingPreviewIsNotReused(t *testing.T) {
++	if !wizardAllPreviewed([]wizardPickItem{{ID: "1", Thumb: "mxc://x/a"}}, nil) {
++		t.Fatal("all previews present")
++	}
++	if wizardAllPreviewed([]wizardPickItem{{ID: "1", Thumb: "mxc://x/a"}}, []wizardPickItem{{ID: "2"}}) {
++		t.Fatal("a missing preview must not be reused")
 +	}
 +}
 +

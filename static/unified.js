@@ -2182,7 +2182,7 @@
     if (n === badgeShown) return; badgeShown = n;
     try { Promise.resolve(window.WizardApp?.badge?.set?.(n)).catch(() => {}); } catch { /* standalone: no shell badge */ }
   }
-  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); localStorage.removeItem('messenger-stickers-v1'); } catch { /* nothing stored */ } outboxClear(); }
+  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } try { stickersForget(); } catch { /* not started */ } outboxClear(); }
   let recent = [];
   let csrf = () => '';
   let feedCtl = null;
@@ -7004,12 +7004,22 @@
     try { localStorage.setItem(STICKERS_SAVED, text); } catch { /* private mode or full: kept for this page only */ }
   }
   const saveStickers = () => { stickersSaving ??= setTimeout(writeStickers, 400); };
+  // Lock / wipe: the device copy goes, and nothing still loading writes it back.
+  function stickersForget() {
+    clearTimeout(stickersSaving); stickersSaving = null;
+    pickerCache.stickers = null; pickerCache.line = null;
+    for (const k of Object.keys(pickerCache.packs)) delete pickerCache.packs[k];
+    for (const k of Object.keys(pickerAsk)) delete pickerAsk[k];
+    stickerLib.state = 'idle'; stickerLib.order = [];
+    try { localStorage.removeItem(STICKERS_SAVED); } catch { /* nothing stored */ }
+  }
   if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (stickersSaving) writeStickers(); });
   // key: 'stickers', 'line' or a pack key ('<short name>' or 'line:<id>'). A failed ask may be asked again.
   function pickerLoad(key, route) {
     const held = pickerAsk[key];
     if (held && Date.now() - held.at < PICKER_FRESH_MS) return held.ask;
     const ask = api(route).then(r => {
+      if (pickerAsk[key]?.ask !== ask) return r; // wiped (Lock) while it loaded: nothing is kept
       if (key === 'stickers') pickerCache.stickers = r;
       else if (key === 'line') pickerCache.line = Array.isArray(r?.packs) ? r.packs : [];
       else pickerCache.packs[key] = r;

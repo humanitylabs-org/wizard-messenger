@@ -92,6 +92,31 @@ class StickerCacheTests(unittest.TestCase):
         with self.assertRaises(EngineError):
             self.get(again, 'picker/media/sticker-404')
 
+    def test_an_unknown_pick_rebuilds_the_picks_once_per_copy(self):
+        self.get(self.inbox, 'picker/stickers/Cats')
+        again = self.make()
+        calls = []
+        restore = again.picks_restore
+        again.picks_restore = lambda: (calls.append(1), restore())
+        for _ in range(3):
+            with self.assertRaises(EngineError):
+                self.get(again, 'picker/media/sticker-404')
+        self.assertEqual(self.get(again, 'picker/media/sticker-5'), 'blob')
+        self.assertEqual(len(calls), 1, 'a bogus id asked again never rebuilds the picks again')
+        again.sticker_fetch('/wizard/stickers')
+        with self.assertRaises(EngineError):
+            self.get(again, 'picker/media/sticker-404')
+        self.assertEqual(len(calls), 2, 'a changed copy is restored again')
+
+    def test_an_odd_bridge_answer_keeps_the_copy(self):
+        self.get(self.inbox, 'picker/stickers/Cats')
+        self.inbox.provision = lambda *a, **k: ['not', 'a', 'dict']
+        with self.assertRaises(EngineError):
+            self.inbox.sticker_fetch('/wizard/stickers')
+        self.inbox.provision = lambda *a, **k: {'recent': []}
+        self.inbox.sticker_fetch('/wizard/stickers')
+        self.assertIn('/wizard/stickers/Cats', self.inbox.sticker_held()['tg'], 'no packs list: no pack is dropped')
+
     def test_a_pack_removed_on_telegram_is_dropped_from_the_copy(self):
         self.get(self.inbox, 'picker/stickers/Cats')
         self.packs = [{'short_name': 'Dogs', 'title': 'Dogs', 'count': 0}]

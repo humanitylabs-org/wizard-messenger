@@ -5135,6 +5135,7 @@ class UnifiedInbox:
 
     def sticker_save(self):
         with self._sticker_lock:
+            self._sticker_version = self.__dict__.get('_sticker_version', 0) + 1  # picks are restored once per version
             tmp = self.sticker_store().with_name('stickers-cache.json.tmp')
             tmp.write_text(json.dumps(self.sticker_held()))
             os.replace(tmp, self.sticker_store())
@@ -5151,11 +5152,12 @@ class UnifiedInbox:
 
     def sticker_fetch(self, path):
         raw = self.provision(path, timeout=55)
-        raw = raw if isinstance(raw, dict) else {}
+        if not isinstance(raw, dict):  # an odd answer never replaces the kept copy
+            fail('upstream_unavailable', 'Telegram did not send your stickers. Try again.', 503)
         with self._sticker_lock:
             tg = self.sticker_held()['tg']
             tg[path] = {'at': time.time(), 'raw': raw}
-            if path == self.STICKER_LIST:  # a pack the owner removed on Telegram is not kept
+            if path == self.STICKER_LIST and isinstance(raw.get('packs'), list):  # a pack removed on Telegram goes
                 names = {self.STICKER_LIST + '/' + str(p.get('short_name')) for p in raw.get('packs') or [] if isinstance(p, dict)}
                 for gone in [k for k in tg if k != path and k not in names]:
                     del tg[gone]
@@ -5186,8 +5188,11 @@ class UnifiedInbox:
             return None
         pick = self.__dict__.get('picks', {}).get(key)
         if pick is None and (key.startswith('sticker-') or key.startswith('line-')):
-            self.picks_restore()
-            pick = self.__dict__.get('picks', {}).get(key)
+            version = (self.__dict__.get('_sticker_version', 0), len(self.line_held()))
+            if self.__dict__.get('_picks_restored') != version:  # a bogus id asked again never rebuilds twice
+                self._picks_restored = version
+                self.picks_restore()
+                pick = self.__dict__.get('picks', {}).get(key)
         return pick
 
     def picks_restore(self):
