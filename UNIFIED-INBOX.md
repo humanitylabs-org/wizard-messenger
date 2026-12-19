@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.291
+## 0.2.0-unified.16.292
 
 - Chats open from a copy on this phone, with new messages already downloaded (issue 912, on for everyone, no switch:
   James asked for it). The device copy (`messenger-unified-cache-v2`) now keeps the 50 most recent chats with up to
@@ -128,6 +128,24 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   `tests/test_web.py` (sw.js), and the browser journey `tests/offline_stage.py` + `tests/offline_browser.cjs` (first
   open saves every recent chat, live and closed-time messages downloaded ahead and shown at once with the box slowed
   to 4 s, airplane-mode cold reload under 1 s with the offline line, Back, owner change, sign-out clear).
+
+## 0.2.0-unified.16.291
+
+- Send with no connection (issue 913, switch `offline-sends`, off by default, reason experimental: it changes how
+  every message is sent). A text or voice note sent in a chat is kept on the phone (IndexedDB `messenger-outbox`, the
+  voice note's audio included) before its first try, under its client id. With no connection, or the box out of
+  reach, the bubble says "Saved · sends when you’re back online" (the shell's words) and waits with no time limit
+  instead of turning into "Messages was restarting" after two minutes; it is tried again on reconnect, when Messages
+  comes back to the front and every 30 s, in order per chat. A Messages closed meanwhile puts the kept sends back in
+  their chats on the next open and sends them. The box keeps a receipt per client id (`send_receipt`: what it
+  carried) and refuses the same id with a different message (409 `send_id_reused`); the id is the Matrix transaction
+  id, so a send whose answer was lost goes once. A send the network refuses stays in the chat with Retry and Discard
+  (also after a reload) instead of going back into the box; a kept voice note still archives its original first and
+  is never offered again as an Unsent voice note. Lock clears the kept sends with the rest of the device copy.
+  Photos, files, stickers and a stacked draft's Send keep the ordinary path. With the switch off nothing is kept and
+  nothing changes. Proof: tests/test_unified.py (receipts), tests/offline_sends_browser.cjs on
+  `OFFLINE_SENDS=on|off python tests/offline_sends_stage.py`.
+
 
 ## 0.2.0-unified.16.290
 
