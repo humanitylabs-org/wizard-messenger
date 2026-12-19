@@ -114,6 +114,15 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   the suggestion strip, swapping in the box's answer when it changed; a page left open asks the box again once its
   last ask is a minute old, so a pack added on Telegram shows without a reload. Proof: `wizardpickers_test.go`, tests/test_sticker_cache.py,
   tests/sticker_cache_browser.cjs on `STICKER_SLOW=8 LINE_STICKERS=on python tests/pickers_stage.py`.
+- Send with no connection (issue 913) is approved and on for everyone: the switch `offline-sends` is gone (a stored
+  on or off value is ignored and cleared on the next switches write). A text or voice note sent in a chat is kept on
+  the phone (IndexedDB `messenger-outbox`, the voice note's audio included) before its first try, under its client
+  id. With no connection, or the box out of reach, the bubble says "Saved · sends when you're back online" and waits
+  with no time limit; it is tried again on reconnect, when Messages comes back to the front and every 30 s, in order
+  per chat. A Messages closed meanwhile puts the kept sends back in their chats on the next open and sends them. The
+  box keeps a receipt per client id and refuses the same id with a different message (409 `send_id_reused`). A send
+  the network refuses stays in the chat with Retry and Discard (also after a reload). Proof: tests/test_unified.py
+  (receipts), tests/offline_sends_browser.cjs on `python3 tests/offline_sends_stage.py`.
 
 ## 0.2.0-unified.16.291
 

@@ -1,16 +1,15 @@
-// Issue 913 (switch offline-sends): messages written with no connection are saved on the phone and sent by
+// Issue 913: messages written with no connection are saved on the phone and sent by
 // themselves when it returns, never twice (James, 20 Dec 2026, after a night with bad signal at a venue).
 // Staged by tests/offline_sends_stage.py (real ViewServer + UnifiedInbox send path and send receipts; Matrix mocked
 // like Synapse: a seen transaction id answers with its first event; every new Matrix send lands in sends.jsonl).
-// With OFFLINE_SENDS=on (state.switch) at 390 (phone) and 1280 (desktop):
+// At 390 (phone) and 1280 (desktop):
 //  - airplane mode: a text and a voice note in a Telegram and a WhatsApp chat each show "Saved · sends when you’re
 //    back online" at once, nothing reaches Matrix; back online they all arrive once, in order, and the labels go;
 //  - a send written offline in a Messages that is then closed goes out once on the next open, in its chat;
 //  - the connection cut right after the box accepted a send: delivered exactly once, one bubble;
 //  - a send the network refuses stays with Retry and Discard, also after a reload; Back closes the Discard question
 //    and keeps the chat; Discard removes it for good; Retry sends it once.
-// With OFFLINE_SENDS=off: the same offline send shows no Saved line and nothing is kept on the phone.
-// AGENT_STAGE_DIR=<dir> OFFLINE_SENDS=on python3 tests/offline_sends_stage.py <port> &  then
+// AGENT_STAGE_DIR=<dir> python3 tests/offline_sends_stage.py <port> &  then
 // AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/offline_sends_browser.cjs   (SHOTS=<dir> for screenshots)
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -75,7 +74,7 @@ const savedCount = p => p.locator('.u-thread-body .u-saved-offline').count();
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({path: path.join(SHOTS, name)}); };
 const roomOf = id => id === st.zoe ? '!zoe' : '!bram';
 
-async function switchedOn(browser, viewport) {
+async function run(browser, viewport) {
   const tag = viewport.width + '-' + Date.now().toString(36); // a reused stage keeps earlier runs' messages
   const ctx = await context(browser, viewport);
   let p = await page(ctx);
@@ -178,26 +177,11 @@ async function switchedOn(browser, viewport) {
   return {viewport: tag, airplane: got.map(s => [s.room, s.body.msgtype]), next_open: 'once', lost_answer: 'once', refused: 'Retry+Discard, kept over reload'};
 }
 
-async function switchedOff(browser, viewport) {
-  const ctx = await context(browser, viewport);
-  const p = await page(ctx);
-  await open(ctx, p, 'Zoe');
-  await ctx.setOffline(true);
-  await sendText(ctx, p, 'switch off with no signal');
-  await wait(2500);
-  assert.equal(await savedCount(p), 0, 'switch off: no Saved line');
-  assert.equal(await p.evaluate(() => localStorage.getItem('messenger.outbox')), null, 'switch off: nothing kept on the phone');
-  await shot(p, `switch-off-offline-${viewport.width}.png`);
-  await ctx.setOffline(false);
-  await ctx.close();
-  return {viewport: viewport.width, saved_line: false, kept: false};
-}
-
 (async () => {
   const browser = await chromium.launch({args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']});
   const out = [];
   try {
-    for (const viewport of [{width: 390, height: 844}, {width: 1280, height: 860}]) out.push(st.switch ? await switchedOn(browser, viewport) : await switchedOff(browser, viewport));
+    for (const viewport of [{width: 390, height: 844}, {width: 1280, height: 860}]) out.push(await run(browser, viewport));
   } finally { await browser.close(); }
-  console.log(JSON.stringify({pass: true, switch: st.switch, results: out}));
+  console.log(JSON.stringify({pass: true, results: out}));
 })().catch(e => { console.error(e); process.exit(1); });

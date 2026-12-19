@@ -7663,7 +7663,7 @@
     if (job.file) m.media = {filename: job.file.name, size: job.file.bytes, mime: job.file.blob.type || 'application/octet-stream'};
     if (job.video) { m.local = job.video.local; m.poster = job.video.url || null; m.media = {w: job.video.w, h: job.video.h, duration: job.video.duration, mime: job.video.blob.type || 'video/mp4'}; }
     if (job.voice) { m.saveRecording = () => saveVoiceRecording(job.voice.blob, job.voice.take); m.local = job.voice.url; m.media = {voice: true, duration: job.voice.duration, waveform: job.voice.waveform.map(v => Math.round(v / 10.24))}; }
-    // Issue 913 (switch offline-sends): a text or voice note is kept on this phone before its first try.
+    // Issue 913: a text or voice note is kept on this phone before its first try.
     const kept = outboxKeep(id, m, job);
     if (kept && !job.failed && outboxParks(null)) m.offline = true; // Saved at once, also behind an earlier one
     t.messages.push(m); if (!job.failed) { store.pending++; hold(); }
@@ -7767,19 +7767,18 @@
     if (job.failed) { Object.assign(m, {pending: false, failed: job.failed}); outboxFailed(id, m); if (s.person === id) paintThread(); return; }
     queues[id] = (queues[id] || Promise.resolve()).then(run);
   }
-  // Issue 913 (switch offline-sends): sends written with no connection are kept on this phone and go out by themselves
+  // Issue 913: sends written with no connection are kept on this phone and go out by themselves
   // when it returns, in order, never twice. A text or voice note is stored (IndexedDB messenger-outbox, the voice
   // note's audio included) before its first try, keyed by its client id, which the box treats as the send's
   // transaction id and keeps a receipt for (a lost answer resends the same id; a changed message under it is refused).
   // While there is no connection the bubble says Saved; it is tried again on reconnect, when Messages comes back to the
   // front and every 30 s. On the next open the kept sends are put back in their chats and go out. A send the network
   // refused stays with Retry and Discard. Photos, files, stickers and drafts' own Send keep the ordinary path.
-  // The queue's unit sandboxes have no switches: there nothing is kept.
+  // The queue's unit sandboxes have no indexedDB: there nothing is kept.
   const SAVED_OFFLINE = 'Saved · sends when you’re back online', OUTBOX_USED = 'messenger.outbox';
   const outboxLive = new Map(); // client id -> {id, m, row} for the kept sends on this page
-  function outboxOn() {
-    if (typeof switchState === 'undefined' || typeof indexedDB === 'undefined') return false;
-    return switchState.on['offline-sends'] === true;
+  function outboxAvailable() {
+    return typeof indexedDB !== 'undefined';
   }
   function outboxStore(mode, work) {
     outboxStore.db ||= new Promise((resolve, reject) => {
@@ -7793,7 +7792,7 @@
       tx.oncomplete = () => resolve(out); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error('Storage unavailable'));
     }));
   }
-  // Nothing is opened on a phone that never kept a send (with the switch off nothing changes).
+  // Nothing is opened on a phone that never kept a send.
   const outboxUsed = () => { try { return localStorage.getItem(OUTBOX_USED) === '1'; } catch { return false; } };
   const outboxRows = () => outboxUsed() ? outboxStore('readonly', st => st.getAll()).then(rows => (rows || []).sort((a, b) => a.at - b.at)).catch(() => []) : Promise.resolve([]);
   const outboxSave = row => outboxStore('readwrite', st => st.put(row));
@@ -7801,7 +7800,7 @@
   // Resolves true once the send is on the phone's storage (false: storage unavailable, it goes the ordinary way).
   function outboxKeep(id, m, job) {
     const plain = !job.photo && !job.photos && !job.file && !job.video && !job.pick && !job.closeDraft && !job.saved;
-    if (!plain || !(job.text || job.voice?.blob) || !(job.restored || outboxOn())) return null;
+    if (!plain || !(job.text || job.voice?.blob) || !(job.restored || outboxAvailable())) return null;
     const r = job.reply;
     const row = {client_id: m.client_id, person: id, at: job.restored?.at || Date.now(), network: m.network, text: job.text || '', identity_id: job.identity_id || null,
       reply: r ? {id: r.id, sender: r.sender, outgoing: r.outgoing, original: r.original, msgtype: r.msgtype, media: r.media?.voice ? {voice: true} : null} : null,

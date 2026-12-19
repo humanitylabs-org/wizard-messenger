@@ -1,8 +1,8 @@
-"""Usage: AGENT_STAGE_DIR=<dir> OFFLINE_SENDS=on|off python tests/offline_sends_stage.py <port>, then
+"""Usage: AGENT_STAGE_DIR=<dir> python tests/offline_sends_stage.py <port>, then
 node tests/offline_sends_browser.cjs. Issue 913: disposable staging for sends written with no connection: real
 ViewServer + real UnifiedInbox store and send path (send receipts included), one Telegram chat and one WhatsApp chat.
 Matrix (mx) and the homeserver's media upload are mocked; every Matrix send is appended to <dir>/sends.jsonl so the
-test can count each transaction. OFFLINE_SENDS=on turns the offline-sends switch on in the box's switch file.
+test can count each transaction.
 No homeserver, no provider, no real account. Writes <dir>/state.json."""
 import itertools, json, os, sys, tempfile, time, urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, 'tests'))
@@ -22,9 +22,6 @@ class Engine(fx.FakeEngine):
 
 
 tmp = tempfile.mkdtemp(dir=OUT)
-if os.environ.get('OFFLINE_SENDS') == 'on':
-    with open(os.path.join(tmp, 'switches.json'), 'w') as f:
-        json.dump({'switches': {'offline-sends': True}}, f)
 engine = Engine(); engine.data = tmp
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 19913
 origin = 'http://127.0.0.1:%d' % port
@@ -74,8 +71,7 @@ def ev(eid, body, sender):
 inbox.ingest(bram, metas['!bram'], ev('$b1', 'see you at the venue', BRAM))
 inbox.ingest(zoe, metas['!zoe'], ev('$z1', 'are you there yet?', ZOE))
 token, session = server.auth.create()
-state = {'port': port, 'origin': origin, 'cookie': token, 'zoe': zoe['person_id'], 'bram': bram['person_id'], 'data': tmp, 'sends': SENDS,
-         'switch': os.environ.get('OFFLINE_SENDS') == 'on'}
+state = {'port': port, 'origin': origin, 'cookie': token, 'zoe': zoe['person_id'], 'bram': bram['person_id'], 'data': tmp, 'sends': SENDS}
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(state))
 print('ready', flush=True)
 server.serve_forever()
