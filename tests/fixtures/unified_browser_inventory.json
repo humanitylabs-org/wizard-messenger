@@ -89,7 +89,8 @@
         "WizardOSNative",
         "WosContextMenu",
         "BarcodeDetector",
-        "jsQR"
+        "jsQR",
+        "MessengerOffline"
       ]
     },
     "document": {

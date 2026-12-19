@@ -45,6 +45,10 @@ owner_proof:
 switches:
   contract: wizard.app-switches/1
   path: /api/view/switches
+# A home-screen pin of Messenger opens with no connection (issue 912): its saved chats paint from this device, kept in
+# the messenger- WizOffline replica and its offline shell worker (sw.js).
+home_screen:
+  offline: true
 provides: [messaging]
 # Contacts: names, Add to Contacts and My card when the Wizard sandboxes Messenger's window (contacts_link.py).
 # Tinfoil: Catch me up and transcript formatting use the connected Tinfoil app's box gateway (tinfoil_link.py).

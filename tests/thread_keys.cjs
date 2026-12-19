@@ -54,7 +54,7 @@ test('production cache restore keeps reserved IDs as data on a safe live map', (
   const context = vm.createContext({localStorage: {getItem() {
     return '{"lists":{"people":[]},"order":["__proto__"],"threads":{"__proto__":{"person":{"display_name":"Synthetic"},"messages":[]}}}';
   }}});
-  vm.runInContext(`const CACHE_KEY = 'synthetic'; const store = ${initial[1]}; let savedOrder = [];\n${source.slice(begin, end)}\nglobalThis.restored = restore(); globalThis.store = store;`, context);
+  vm.runInContext(`const CACHE_KEY = 'synthetic'; const store = ${initial[1]}; let savedOrder = [], savedOwner = '', savedSeq = 0;\n${source.slice(begin, end)}\nglobalThis.restored = restore(); globalThis.store = store;`, context);
   assert.equal(context.restored, true);
   assert.equal(Object.getPrototypeOf(context.store.threads), null);
   assert.equal(Object.hasOwn(context.store.threads, '__proto__'), true);
@@ -67,9 +67,11 @@ test('production cache persist serializes a reserved own chat ID without changin
   const end = source.indexOf('\n  function restore()', begin);
   assert.ok(begin >= 0 && end > begin);
   let serialized;
-  const context = vm.createContext({syncBadge() {}, shareTargets() {}, clearTimeout() {}, setTimeout(fn) { fn(); },
+  // Issue 912: persist picks the kept chats and shrinks a copy storage refuses through two pure helpers.
+  const {keptThreadIds, saveShrinking} = require('../static/unified.js');
+  const context = vm.createContext({syncBadge() {}, shareTargets() {}, clearTimeout() {}, setTimeout(fn) { fn(); }, keptThreadIds, saveShrinking,
     localStorage: {setItem(_key, value) { serialized = value; }}});
-  vm.runInContext(`const store = ${initial[1]}; let saveTimer = null; const CACHE_KEY = 'synthetic', THREADS_KEPT = 40, MESSAGES_KEPT = 80;
+  vm.runInContext(`const store = ${initial[1]}; let saveTimer = null, savedOwner = '', savedSeq = 0; const CACHE_KEY = 'synthetic', THREADS_KEPT = 40, MESSAGES_KEPT = 80;
     const savedOrder = ['__proto__']; Object.defineProperty(store.threads, '__proto__', {value: {person: {display_name: 'Synthetic'}, messages: []}, enumerable: true});
     ${source.slice(begin, end)}\npersist();`, context);
   assert.ok(serialized);

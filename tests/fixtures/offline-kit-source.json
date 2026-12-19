@@ -1,0 +1,12 @@
+{
+  "repo": "humanitylabs-org/wizard-ux",
+  "commit": "a3c96805ef06f656be7586dbb61716a4efec2bb4",
+  "paths": {
+    "offline-kit.js": "web/core/offline-kit.js",
+    "offline-sw.js": "web/core/offline-sw.js"
+  },
+  "files": {
+    "offline-kit.js": "35526377fab59d110c2b72a47a96cb86b9929ec069281aeeedb92aae5038f9f1",
+    "offline-sw.js": "3101f7937ae9cc5fecd75e3c8c1a73c7929564cc842a2e68e72adb1a95bb6f30"
+  }
+}

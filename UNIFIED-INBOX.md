@@ -114,6 +114,51 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   the suggestion strip, swapping in the box's answer when it changed; a page left open asks the box again once its
   last ask is a minute old, so a pack added on Telegram shows without a reload. Proof: `wizardpickers_test.go`, tests/test_sticker_cache.py,
   tests/sticker_cache_browser.cjs on `STICKER_SLOW=8 LINE_STICKERS=on python tests/pickers_stage.py`.
+- Chats open from a copy on this phone, with new messages already downloaded (issue 912, on for everyone, no switch:
+  James asked for it). The device copy (`messenger-unified-cache-v2`) now keeps the 50 most recent chats with up to
+  100 messages each (chats opened lately first, then the newest in the list; storage that refuses it keeps fewer per
+  chat, at last only the list) and belongs to one owner (a different owner's copy is wiped). Whenever the list knows of
+  a message newer than a chat's copy (list load, every change-feed update, after the phone was idle), that chat is
+  downloaded in the background, one at a time, pausing while the owner loads something, so opening it shows the new
+  messages at once with the new-messages line, never the old ones followed by a load.
+- A cold open paints the saved copy at once, before the box answers. While the box can't be reached it stays on
+  screen with one quiet line, "Offline · showing saved chats" above the bottom bar (no Opening/Reconnecting card); a locked,
+  signed-out or setup answer still replaces it. A chat never saved says so; a photo never downloaded says "Not
+  available offline".
+- Offline shell: wizard-ux's WizOffline worker and client (`static/offline-sw.js`, `static/offline-kit.js`, vendored
+  byte for byte from wizard-ux `a3c96805`), replica prefix `messenger-`. `GET /sw.js` (web.py `offline_worker`) lists
+  Messenger's page files with a version made of their content keys, so a release installs a new shell and no generated
+  file follows every edit; `?v=` keyed files still come from the browser's cache (the worker's `stamped` rule), and the
+  Wizard's shared `/wizard-os-home/` files are network first with the last copy kept. `wizard.md` declares
+  `home_screen.offline: true`, so the pinned home-screen icon opens with no connection too. Not registered in a
+  sandboxed (opaque-origin) window or over another worker on the scope (the opt-in push worker). Once the worker
+  controls the page, the shared files the page already loaded are asked for once more through it, so the very first
+  open is enough to open offline. Back (the phone's, Escape) works on the saved copy before the box answers.
+  On a box with push on, `sw.js` also imports the push handlers (one worker owns the app's scope) and the
+  Enable notifications button accepts it. After a locked answer (`messenger.lockedSeen`) a cold open paints nothing
+  until Messages is unlocked. A download ahead that reaches back into the saved copy merges into it (older messages
+  and waiting sends kept); one with a gap replaces it. The vendored kit's digests are pinned in
+  `tests/fixtures/offline-kit-source.json` (tests/test_web.py).
+- Downloads ahead are messages only and ignore the photo prefetch mode and its Wi-Fi-only rule (text is small; the
+  photos of those chats still follow the prefetch setting). A chat the box refuses (403/404) is skipped, not retried
+  ahead of the rest; no connection or a restarting box stops and retries on the next list change. Screen readers hear
+  the offline line, not "Reconnecting", over the saved chats, and an open chat leaves room under its last message for
+  the line. Signed in again on the same page (the same or another owner): the offline shell starts again at once (no
+  reload needed). Minutes without the box never take the saved chats away: past the 40 quick retries it keeps them on
+  screen and retries every 15 s. On a box with push on, sign-out removes `sw.js` and with it this device's
+  notifications (a signed-out phone gets none); Enable notifications turns them on again after signing in.
+- Reopening catches the copy up first: it keeps its change-feed position (`seq`) and, once the box answers, asks
+  `api/unified/updates?since=<saved seq>&hold=0` (again while an answer holds 400 rows) before the list reloads or the
+  live feed starts. Each touched chat's list row arrives with its new messages in that one answer, so a newer preview
+  never shows over the old messages; a saved chat it brings up to date is not downloaded again. A copy with no
+  position (older versions) or a `reset` answer loads the full list as before; a failed catch-up hands over to the
+  live feed from the same position.
+- Lock, sign-out, a setup or other-device answer, or another owner: the device copy, every `messenger-` cache (the
+  shell and the photo copies) and the worker are wiped (`MessengerOffline.clear`, WizOffline `clear()`).
+- Tests: `tests/offline_copy.test.cjs` (which chats are kept and downloaded ahead, storage shrink),
+  `tests/test_web.py` (sw.js), and the browser journey `tests/offline_stage.py` + `tests/offline_browser.cjs` (first
+  open saves every recent chat, live and closed-time messages downloaded ahead and shown at once with the box slowed
+  to 4 s, a reopen tapped as the newer preview shows on a 300 ms link, airplane-mode cold reload under 1 s with the offline line, Back, owner change, sign-out clear).
 
 ## 0.2.0-unified.16.292
 
