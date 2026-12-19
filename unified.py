@@ -4910,10 +4910,19 @@ class UnifiedInbox:
         """Bridge-supplied label, clipped; empty is fine."""
         return value.strip()[:n] if isinstance(value, str) else ''
 
-    def picker_items(self, items, kind):
+    def picks_room(self):
+        """The picks, made room in once there are too many: GIF search results go first, so the installed packs' stickers
+        (bounded by the kept copy) stay pickable while the warm-up walks them (issue 917)."""
         picks = self.__dict__.setdefault('picks', {})
         if len(picks) > self.PICKS_MAX:
-            picks.clear()
+            for key in [k for k, v in picks.items() if v.get('kind') != 'sticker']:
+                del picks[key]
+            if len(picks) > self.PICKS_MAX:
+                picks.clear()
+        return picks
+
+    def picker_items(self, items, kind):
+        picks = self.picks_room()
         out = []
         for raw in items or []:
             if not isinstance(raw, dict) or not re.fullmatch(r'-?[0-9]{1,20}', str(raw.get('id', ''))):
@@ -5078,16 +5087,16 @@ class UnifiedInbox:
             pack = self.line_parse(product, answer)
             if not pack['stickers']:
                 fail('upstream_unavailable', 'LINE did not send that pack. Try again.', 503)
-            # Kept on the box, so LINE's files are loaded into the homeserver once per pack.
-            while len(held) >= self.LINE_PACKS_KEPT:
-                held.pop(next(iter(held)))
-            held[product] = pack
-            tmp = self.line_store().with_suffix('.tmp')
-            tmp.write_text(json.dumps(held))
-            os.replace(tmp, self.line_store())
-        picks = self.__dict__.setdefault('picks', {})
-        if len(picks) > self.PICKS_MAX:
-            picks.clear()
+            # Kept on the box, so LINE's files are loaded into the homeserver once per pack. The warm-up and a page
+            # open can import at the same time: the change and the write happen under one lock.
+            with self._sticker_lock:
+                while len(held) >= self.LINE_PACKS_KEPT:
+                    held.pop(next(iter(held)))
+                held[product] = pack
+                tmp = self.line_store().with_suffix('.tmp')
+                tmp.write_text(json.dumps(held))
+                os.replace(tmp, self.line_store())
+        picks = self.picks_room()
         items = []
         for s in pack['stickers']:
             key = 'line-' + s['id']

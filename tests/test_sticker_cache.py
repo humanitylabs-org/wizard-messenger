@@ -147,6 +147,15 @@ class StickerCacheTests(unittest.TestCase):
         self.inbox.sticker_warm()
         self.assertEqual(self.calls[3:], ['/wizard/stickers', '/wizard/stickers/Cats'])
 
+    def test_too_many_picks_drop_gif_results_before_stickers(self):
+        self.get(self.inbox, 'picker/stickers/Cats')
+        self.inbox.PICKS_MAX = 3
+        self.inbox.picker_items([{'id': str(n)} for n in range(4)], 'gif')
+        self.inbox.picker_items([{'id': '9'}], 'gif')
+        picks = self.inbox.picks
+        self.assertIn('sticker-5', picks, 'a kept pack stays pickable while GIF results make room')
+        self.assertEqual(sorted(picks), ['gif-9', 'sticker-5'])
+
     def test_warm_up_without_telegram_or_line_does_nothing(self):
         (Path(self.tmp.name) / 'unified' / 'configuration.json').write_text(json.dumps({'telegram_configured': False}))
         self.inbox.connectors = Mock(request=Mock(side_effect=EngineError('connector_not_configured', 'LINE is disabled', 409)))
