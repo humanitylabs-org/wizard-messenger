@@ -12,10 +12,10 @@ index a888383b..6c61aea2 100644
  
 diff --git a/pkg/connector/wizardpickers.go b/pkg/connector/wizardpickers.go
 new file mode 100644
-index 00000000..e112d550
+index 00000000..c58165dc
 --- /dev/null
 +++ b/pkg/connector/wizardpickers.go
-@@ -0,0 +1,393 @@
+@@ -0,0 +1,440 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
 +// Wizard Messenger composer pickers: read-only provisioning routes that list the owner's own Telegram
@@ -184,42 +184,89 @@ index 00000000..e112d550
 +	return items
 +}
 +
-+func wizardStickerLists(ctx context.Context, api WizardPickerAPI) (recent, faved []*tg.Document, packs []wizardPack, err error) {
-+	if r, err := api.MessagesGetRecentStickers(ctx, &tg.MessagesGetRecentStickersRequest{}); err != nil {
-+		return nil, nil, nil, err
-+	} else if got, ok := r.(*tg.MessagesRecentStickers); ok {
-+		recent = wizardDocuments(got.Stickers, 30)
++// wizardStickerState keeps the owner's last Telegram sticker lists with Telegram's hash for each (Messenger issue 917).
++// Asked again with that hash, Telegram answers "not modified" for an unchanged list, so Messenger's background
++// refresh every couple of minutes costs almost nothing, and the previews answer is reused until a list changes.
++type wizardStickerState struct {
++	sync.Mutex
++	recentHash, favedHash, allHash int64
++	recent, faved                  []*tg.Document
++	packs                          []wizardPack
++	answer                         map[string]any // reused only while every item in it has its preview
++}
++
++// wizardAllPreviewed: an answer where a preview transfer failed (a network blip) is never reused, so the next
++// refresh tries that preview again.
++func wizardAllPreviewed(lists ...[]wizardPickItem) bool {
++	for _, items := range lists {
++		for _, item := range items {
++			if item.Thumb == "" {
++				return false
++			}
++		}
 +	}
-+	if f, err := api.MessagesGetFavedStickers(ctx, 0); err != nil {
-+		return nil, nil, nil, err
-+	} else if got, ok := f.(*tg.MessagesFavedStickers); ok {
-+		faved = wizardDocuments(got.Stickers, 30)
-+	}
-+	all, err := api.MessagesGetAllStickers(ctx, 0)
++	return true
++}
++
++var wizardStickerStates sync.Map // Telegram user ID -> *wizardStickerState
++
++// refresh asks for recent, favourite and installed stickers with the kept hashes and reports whether any changed.
++func (st *wizardStickerState) refresh(ctx context.Context, api WizardPickerAPI) (changed bool, err error) {
++	defer func() {
++		if err != nil { // a list taken before the error would read as unchanged next time: build a fresh answer then
++			st.answer = nil
++		}
++	}()
++	r, err := api.MessagesGetRecentStickers(ctx, &tg.MessagesGetRecentStickersRequest{Hash: st.recentHash})
 +	if err != nil {
-+		return nil, nil, nil, err
++		return false, err
++	}
++	if got, ok := r.(*tg.MessagesRecentStickers); ok {
++		st.recent, st.recentHash, changed = wizardDocuments(got.Stickers, 30), got.Hash, true
++	}
++	f, err := api.MessagesGetFavedStickers(ctx, st.favedHash)
++	if err != nil {
++		return false, err
++	}
++	if got, ok := f.(*tg.MessagesFavedStickers); ok {
++		st.faved, st.favedHash, changed = wizardDocuments(got.Stickers, 30), got.Hash, true
++	}
++	all, err := api.MessagesGetAllStickers(ctx, st.allHash)
++	if err != nil {
++		return false, err
 +	}
 +	if got, ok := all.(*tg.MessagesAllStickers); ok {
++		st.packs = nil
 +		for _, set := range got.Sets {
 +			if set.Archived || set.Emojis || set.Masks {
 +				continue
 +			}
-+			packs = append(packs, wizardPack{ShortName: set.ShortName, Title: set.Title, Count: set.Count})
++			st.packs = append(st.packs, wizardPack{ShortName: set.ShortName, Title: set.Title, Count: set.Count})
 +		}
++		st.allHash, changed = got.Hash, true
 +	}
-+	return recent, faved, packs, nil
++	return changed, nil
 +}
 +
 +func (tc *TelegramClient) wizardStickers(ctx context.Context) (any, error) {
-+	recent, faved, packs, err := wizardStickerLists(ctx, tc.client.API())
++	held, _ := wizardStickerStates.LoadOrStore(tc.telegramUserID, &wizardStickerState{})
++	st := held.(*wizardStickerState)
++	st.Lock()
++	defer st.Unlock()
++	changed, err := st.refresh(ctx, tc.client.API())
 +	if err != nil {
 +		return nil, err
 +	}
-+	return map[string]any{
-+		"recent":    tc.wizardPreviews(ctx, recent, "sticker"),
-+		"favorites": tc.wizardPreviews(ctx, faved, "sticker"),
-+		"packs":     packs,
-+	}, nil
++	if !changed && st.answer != nil {
++		return st.answer, nil
++	}
++	recent, faved := tc.wizardPreviews(ctx, st.recent, "sticker"), tc.wizardPreviews(ctx, st.faved, "sticker")
++	answer := map[string]any{"recent": recent, "favorites": faved, "packs": st.packs}
++	st.answer = nil
++	if wizardAllPreviewed(recent, faved) {
++		st.answer = answer
++	}
++	return answer, nil
 +}
 +
 +func (tc *TelegramClient) wizardStickerPack(ctx context.Context, shortName string) (any, error) {
@@ -411,15 +458,16 @@ index 00000000..e112d550
 +}
 diff --git a/pkg/connector/wizardpickers_test.go b/pkg/connector/wizardpickers_test.go
 new file mode 100644
-index 00000000..39c3f0b7
+index 00000000..6da72a4c
 --- /dev/null
 +++ b/pkg/connector/wizardpickers_test.go
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,181 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +package connector
 +
 +import (
 +	"context"
++	"errors"
 +	"testing"
 +
 +	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
@@ -429,6 +477,8 @@ index 00000000..39c3f0b7
 +	inline   []*tg.MessagesGetInlineBotResultsRequest
 +	resolved int
 +	saved    int
++	hashes   []int64 // recent, faved, all, ... as asked
++	favedErr error
 +}
 +
 +func pickerSticker(docID int64, alt, pack string) *tg.Document {
@@ -445,13 +495,28 @@ index 00000000..39c3f0b7
 +}
 +
 +func (a *pickerRecordingAPI) MessagesGetRecentStickers(ctx context.Context, req *tg.MessagesGetRecentStickersRequest) (tg.MessagesRecentStickersClass, error) {
-+	return &tg.MessagesRecentStickers{Stickers: []tg.DocumentClass{pickerSticker(1, "😀", "Cats"), &tg.DocumentEmpty{ID: 9}}}, nil
++	a.hashes = append(a.hashes, req.Hash)
++	if req.Hash == 11 {
++		return &tg.MessagesRecentStickersNotModified{}, nil
++	}
++	return &tg.MessagesRecentStickers{Hash: 11, Stickers: []tg.DocumentClass{pickerSticker(1, "😀", "Cats"), &tg.DocumentEmpty{ID: 9}}}, nil
 +}
 +func (a *pickerRecordingAPI) MessagesGetFavedStickers(ctx context.Context, hash int64) (tg.MessagesFavedStickersClass, error) {
-+	return &tg.MessagesFavedStickers{Stickers: []tg.DocumentClass{pickerSticker(2, "❤️", "Dogs")}}, nil
++	a.hashes = append(a.hashes, hash)
++	if a.favedErr != nil {
++		return nil, a.favedErr
++	}
++	if hash == 22 {
++		return &tg.MessagesFavedStickersNotModified{}, nil
++	}
++	return &tg.MessagesFavedStickers{Hash: 22, Stickers: []tg.DocumentClass{pickerSticker(2, "❤️", "Dogs")}}, nil
 +}
 +func (a *pickerRecordingAPI) MessagesGetAllStickers(ctx context.Context, hash int64) (tg.MessagesAllStickersClass, error) {
-+	return &tg.MessagesAllStickers{Sets: []tg.StickerSet{
++	a.hashes = append(a.hashes, hash)
++	if hash == 33 {
++		return &tg.MessagesAllStickersNotModified{}, nil
++	}
++	return &tg.MessagesAllStickers{Hash: 33, Sets: []tg.StickerSet{
 +		{ShortName: "Cats", Title: "Cats", Count: 12},
 +		{ShortName: "Old", Title: "Old", Count: 3, Archived: true},
 +		{ShortName: "Emo", Title: "Custom emoji", Count: 40, Emojis: true},
@@ -477,10 +542,12 @@ index 00000000..39c3f0b7
 +}
 +
 +func TestWizardStickerListsKeepOwnStickersAndInstalledPacks(t *testing.T) {
-+	recent, faved, packs, err := wizardStickerLists(context.Background(), &pickerRecordingAPI{})
-+	if err != nil {
-+		t.Fatal(err)
++	api, st := &pickerRecordingAPI{}, &wizardStickerState{}
++	changed, err := st.refresh(context.Background(), api)
++	if err != nil || !changed {
++		t.Fatal(changed, err)
 +	}
++	recent, faved, packs := st.recent, st.faved, st.packs
 +	if len(recent) != 1 || recent[0].ID != 1 || len(faved) != 1 || faved[0].ID != 2 {
 +		t.Fatalf("recent=%v faved=%v", recent, faved)
 +	}
@@ -490,6 +557,36 @@ index 00000000..39c3f0b7
 +	item := wizardDescribe(recent[0], "sticker")
 +	if item.ID != "1" || item.Emoji != "😀" || item.Pack != "Cats" || item.W != 512 || item.Mime != "image/webp" {
 +		t.Fatalf("item %+v", item)
++	}
++}
++
++func TestWizardStickerRefreshSendsKeptHashesAndKeepsUnchangedLists(t *testing.T) {
++	api, st := &pickerRecordingAPI{}, &wizardStickerState{}
++	if _, err := st.refresh(context.Background(), api); err != nil {
++		t.Fatal(err)
++	}
++	changed, err := st.refresh(context.Background(), api)
++	if err != nil || changed {
++		t.Fatalf("an unchanged library must report no change: %v %v", changed, err)
++	}
++	if len(api.hashes) != 6 || api.hashes[0] != 0 || api.hashes[3] != 11 || api.hashes[4] != 22 || api.hashes[5] != 33 {
++		t.Fatalf("hashes asked %v", api.hashes)
++	}
++	if len(st.recent) != 1 || len(st.faved) != 1 || len(st.packs) != 1 {
++		t.Fatalf("not-modified answers must keep the lists: %v %v %v", st.recent, st.faved, st.packs)
++	}
++	st.allHash = 5 // Telegram's list changed (a pack was added): a full answer again
++	if changed, _ := st.refresh(context.Background(), api); !changed || st.allHash != 33 {
++		t.Fatalf("a changed list must be taken: %v %d", changed, st.allHash)
++	}
++}
++
++func TestWizardAnswerWithAMissingPreviewIsNotReused(t *testing.T) {
++	if !wizardAllPreviewed([]wizardPickItem{{ID: "1", Thumb: "mxc://x/a"}}, nil) {
++		t.Fatal("all previews present")
++	}
++	if wizardAllPreviewed([]wizardPickItem{{ID: "1", Thumb: "mxc://x/a"}}, []wizardPickItem{{ID: "2"}}) {
++		t.Fatal("a missing preview must not be reused")
 +	}
 +}
 +
@@ -529,5 +626,20 @@ index 00000000..39c3f0b7
 +	got := wizardThumbDoc(doc)
 +	if got == nil || len(got.Thumbs) != 1 || len(doc.Thumbs) != 3 {
 +		t.Fatal("keeps the real size without changing the cached document")
++	}
++}
++
++func TestWizardStickerRefreshErrorDropsTheKeptAnswer(t *testing.T) {
++	api, st := &pickerRecordingAPI{favedErr: errors.New("flood wait")}, &wizardStickerState{answer: map[string]any{"recent": nil}}
++	if _, err := st.refresh(context.Background(), api); err == nil {
++		t.Fatal("the faved error must be returned")
++	}
++	if st.answer != nil {
++		t.Fatal("recent changed before the error: the kept answer must not be reused")
++	}
++	api.favedErr = nil
++	st.answer = map[string]any{"recent": nil}
++	if _, err := st.refresh(context.Background(), api); err != nil || st.answer == nil {
++		t.Fatalf("a refresh with no error keeps the answer: %v", err)
 +	}
 +}

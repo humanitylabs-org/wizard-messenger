@@ -100,6 +100,21 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.293
+
+- Stickers ready ahead (issue 917, on for everyone). The Telegram bridge's sticker list and each pack, and the LINE
+  pack list, are kept on the box (`stickers-cache.json`) and answered at once, also right after a restart; a copy
+  older than 1 minute (a pack: 6 hours) is asked again in the background. The bridge asks Telegram with the hash of
+  its last recent, favourite and installed lists (pickers.patch, image tag `pickers2`), so an unchanged library is a
+  "not modified" answer and its previews answer is reused (never after a failed ask or a missing preview). A warm-up loop 20 s after start and every 2 minutes
+  refreshes the list, keeps every installed pack (up to 60, refetched when its count changes; owned LINE
+  packs imported) and downloads every preview into `media-cache`, one at a time. Picks are rebuilt from that copy, so
+  a preview or send after a restart never says "Pick it again". The page keeps the lists and packs on the device
+  (`messenger-stickers-v1`, cleared with the rest of the device copy) and paints them at once in the Stickers tab and
+  the suggestion strip, swapping in the box's answer when it changed; a page left open asks the box again once its
+  last ask is a minute old, so a pack added on Telegram shows without a reload. Proof: `wizardpickers_test.go`, tests/test_sticker_cache.py,
+  tests/sticker_cache_browser.cjs on `STICKER_SLOW=8 LINE_STICKERS=on python tests/pickers_stage.py`.
+
 ## 0.2.0-unified.16.292
 
 - Send with no connection (issue 913) is approved and on for everyone: the switch `offline-sends` is gone (a stored
