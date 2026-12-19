@@ -4948,12 +4948,13 @@ class UnifiedInbox:
             return self.media_blob(pick['thumb'], pick['thumb_mime'], 'preview', thumb=pick.get('network') == 'line')
         fail('not_found', 'No such picker route', 404)
 
-    # ---------- Issue 907: the owner's own LINE sticker packs (switch line-stickers) ----------
+    # ---------- Issue 907: the owner's own LINE sticker packs, on for everyone with LINE ----------
     # The pinned LINE bridge lists the packs the owner owns on LINE (stock provisioning GET /v3/image_pack/list) and
     # loads a pack's stickers into this box's homeserver (GET /v3/image_pack/import?pack_url=...), both through the
     # owner's existing LINE login. A LINE sticker sent with its fi.mau.bridged_sticker reference becomes a native LINE
-    # sticker in a LINE chat. Without the switch, a LINE login or an answer from LINE the list is simply empty.
+    # sticker in a LINE chat. Without a LINE login or an answer from LINE the list is simply empty.
     LINE_LIST_SECONDS = 600
+    LINE_RETRY_SECONDS = 60  # a missing answer is asked again after a minute, not on every picker open
     LINE_PACKS_KEPT = 200
 
     def line_provision(self, path, query=None, timeout=55):
@@ -4968,15 +4969,15 @@ class UnifiedInbox:
 
     def line_packs(self):
         """[{id, title}] of the owner's LINE sticker packs (not LINE emoji), newest answer kept 10 minutes."""
-        if not self.switch_on('line-stickers'):
-            return []
         held = self.__dict__.get('_line_list')
-        if held and time.time() - held[0] < self.LINE_LIST_SECONDS:
+        if held and time.time() < held[0]:
             return held[1]
         try:
             listed = self.line_provision('/image_pack/list', timeout=20)
         except Exception as error:  # no LINE account, signed out, LINE refused: the tab has no LINE section
-            print('line stickers: no pack list (%s)' % type(error).__name__, flush=True)
+            if not held or held[1]:
+                print('line stickers: no pack list (%s)' % type(error).__name__, flush=True)
+            self._line_list = (time.time() + self.LINE_RETRY_SECONDS, [])
             return []
         packs = []
         for meta in listed if isinstance(listed, list) else []:
@@ -4985,7 +4986,7 @@ class UnifiedInbox:
             if not found or 'sticker' not in (meta.get('usage') or ['sticker']):
                 continue
             packs.append({'id': found.group(1), 'title': self.short(meta.get('display_name'), 80) or 'LINE stickers'})
-        self._line_list = (time.time(), packs)
+        self._line_list = (time.time() + self.LINE_LIST_SECONDS, packs)
         return packs
 
     def line_store(self):
@@ -5025,7 +5026,7 @@ class UnifiedInbox:
         return {'title': cls.short(meta.get('display_name'), 80) or 'LINE stickers', 'stickers': stickers}
 
     def line_pack(self, product):
-        if not self.switch_on('line-stickers') or not re.fullmatch(r'[0-9]{1,20}', product):
+        if not re.fullmatch(r'[0-9]{1,20}', product):
             fail('not_found', 'No such sticker pack', 404)
         held = self.line_held()
         pack = held.get(product)

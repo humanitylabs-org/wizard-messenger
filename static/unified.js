@@ -7117,8 +7117,8 @@
         }
         if (!grid.childElementCount) grid.append(node('p', 'u-pick-empty', r.packs.length || others ? 'Choose a sticker pack above.' : 'Stickers you use or add in Telegram show here.'));
       };
-      // Issue 907 (switch line-stickers): the owner's LINE packs. Without the switch, a LINE login or an answer the
-      // list is empty and the tab stays as it was; an empty answer is asked again next time.
+      // Issue 907: the owner's LINE packs. Without a LINE login or an answer the list is empty and the tab stays as
+      // it was; an empty answer is asked again next time.
       const linePacks = () => pickerCache.line || (pickerCache.line = api('api/unified/picker/line-stickers')
         .then(r => (Array.isArray(r?.packs) ? r.packs : []), () => []).then(list => { if (!list.length) pickerCache.line = null; return list; }));
       const load = async () => {

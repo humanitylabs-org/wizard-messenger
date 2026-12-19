@@ -102,16 +102,16 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.289
 
-- Your own LINE sticker packs in the Stickers tab (issue 907, switch `line-stickers`, off by default, reason
-  experimental: it reads LINE's sticker shop through the unofficial LINE connection). With it on, Messenger asks the
-  LINE bridge's stock provisioning routes for the packs the owner owns (`GET /v3/image_pack/list`, kept 10 minutes)
-  and, when a pack is opened, its stickers (`GET /v3/image_pack/import`, which puts LINE's files on the box's own
-  homeserver; kept per pack in `unified/line-stickers.json`, so that happens once). The pack row gets TELEGRAM and LINE
-  headings only once LINE packs exist. In a LINE chat a LINE sticker is an `m.sticker` with
-  `fi.mau.bridged_sticker {network: line}`, which the LINE bridge sends as a native LINE sticker (STKPKGID/STKID);
-  elsewhere it goes the issue 855 way (sticker or picture as the chat takes it, the file in Wizard chats). No switch,
-  no LINE login or no answer from LINE: no LINE section, the tab is as before. Proof: tests/test_line_stickers.py,
-  tests/line_stickers_browser.cjs on `LINE_STICKERS=on|off|none python tests/pickers_stage.py`.
+- Your own LINE sticker packs in the Stickers tab (issue 907, on for everyone with LINE, no switch: James asked for
+  it). Messenger asks the LINE bridge's stock provisioning routes for the packs the owner owns
+  (`GET /v3/image_pack/list`, kept 10 minutes; a missing answer is asked again after a minute) and, when a pack is
+  opened, its stickers (`GET /v3/image_pack/import`, which puts LINE's files on the box's own homeserver; kept per pack
+  in `unified/line-stickers.json`, so that happens once). The pack row gets TELEGRAM and LINE headings only once LINE
+  packs exist. In a LINE chat a LINE sticker is an `m.sticker` with `fi.mau.bridged_sticker {network: line}`, which the
+  LINE bridge sends as a native LINE sticker (STKPKGID/STKID); elsewhere it goes the issue 855 way (sticker or picture
+  as the chat takes it, the file in Wizard chats). No LINE login or no answer from LINE: no LINE section, the tab is as
+  before. Proof: tests/test_line_stickers.py, tests/line_stickers_browser.cjs on
+  `LINE_STICKERS=on|none python tests/pickers_stage.py`.
 
 ## 0.2.0-unified.16.288
 

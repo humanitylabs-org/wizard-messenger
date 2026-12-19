@@ -104,8 +104,8 @@ inbox.ingest(bram, metas['!bram'], ev('$b1', 'see you at the party', BRAM))
 inbox.ingest(zoe, metas['!zoe'], ev('$z1', 'did you see the cat video?', ZOE))
 token, session = server.auth.create()
 state = {'port': port, 'origin': origin, 'cookie': token, 'zoe': zoe['person_id'], 'bram': bram['person_id'], 'data': tmp, 'sends': SENDS}
-# Issue 907: LINE_STICKERS=on|off adds a LINE chat and the LINE bridge's stock image_pack routes (two owned packs);
-# =on also turns the line-stickers switch on. LINE_STICKERS=none: no LINE login (the bridge refuses).
+# Issue 907: LINE_STICKERS=on adds a LINE chat and the LINE bridge's stock image_pack routes (two owned packs).
+# LINE_STICKERS=none: the same chat with no LINE login (the bridge refuses).
 LINE = os.environ.get('LINE_STICKERS')
 if LINE:
     from unittest.mock import Mock
@@ -133,7 +133,6 @@ if LINE:
                          'fi.mau.bridged_sticker': {'network': 'line', 'id': str(52000000 + n), 'pack_url': url + pid}}} for n in range(len(cs))}}
         raise AssertionError('unexpected LINE call ' + path)
     inbox.connectors = Mock(request=line_request)
-    inbox.switches = Mock(is_on=lambda sid: LINE == 'on' and sid == 'line-stickers')
     AIKO = '@line_u1:messenger.internal'
     aiko = inbox.store.identity('line', '!aiko', 'Aiko')
     metas['!aiko'] = {'network': 'line', 'kind': 'person', 'label': 'Aiko', 'names': {AIKO: 'Aiko'}}

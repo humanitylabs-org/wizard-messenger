@@ -1,4 +1,4 @@
-"""Issue 907: the owner's own LINE sticker packs in the Stickers tab (switch line-stickers). The LINE bridge's stock
+"""Issue 907: the owner's own LINE sticker packs in the Stickers tab (on for everyone with LINE). The LINE bridge's stock
 provisioning routes (image_pack/list, image_pack/import) and Matrix are stood in."""
 import json
 import sys
@@ -35,8 +35,6 @@ class LineStickerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.inbox = UnifiedInbox(self.tmp.name, Mock())
-        self.on = {'line-stickers'}
-        self.inbox.switches = Mock(is_on=lambda sid: sid in self.on)
         self.line = self.inbox.store.identity('line', '!line', 'Aiko')
         self.tg = self.inbox.store.identity('telegram', '!tg', 'Zoe')
         self.calls, self.sent = [], []
@@ -67,20 +65,21 @@ class LineStickerTests(unittest.TestCase):
         self.get('picker/line-stickers')
         self.assertEqual(len(self.calls), 1, 'the list is kept for a while, not asked of LINE on every open')
 
-    def test_switch_off_or_no_line_gives_no_packs_and_never_an_error(self):
-        self.on.clear()
-        self.assertEqual(self.get('picker/line-stickers'), {'packs': []})
-        self.assertEqual(self.calls, [], 'with the switch off LINE is never asked')
-        with self.assertRaises(EngineError) as e:
-            self.get('picker/line-stickers/11537')
-        self.assertEqual(e.exception.code, 'not_found')
-        self.on.add('line-stickers')
+    def test_no_line_gives_no_packs_never_an_error_and_is_asked_again_after_a_minute(self):
+        asked = []
 
         def signed_out(*a, **k):
+            asked.append(1)
             raise EngineError('connector_not_configured', 'LINE is disabled', 409)
         self.inbox.connectors = Mock(request=signed_out)
         self.assertEqual(self.get('picker/line-stickers'), {'packs': []})
+        self.assertEqual(self.get('picker/line-stickers'), {'packs': []})
+        self.assertEqual(len(asked), 1, 'a missing answer is not asked again on every open')
+        self.inbox._line_list = (0, [])
+        self.assertEqual(self.get('picker/line-stickers'), {'packs': []})
+        self.assertEqual(len(asked), 2, 'asked again once the minute is over')
         del self.inbox.connectors
+        self.inbox._line_list = None
         self.assertEqual(self.get('picker/line-stickers'), {'packs': []}, 'a box without connectors has no LINE section')
 
     def test_a_pack_lists_its_stickers_in_order_and_loads_from_line_once(self):
@@ -91,7 +90,7 @@ class LineStickerTests(unittest.TestCase):
         self.assertNotIn('mxc://', json.dumps(r))
         self.assertEqual(self.calls, [('line', '/image_pack/import', {'pack_url': PACK})])
         # A restart keeps the pack: LINE's files are not loaded into the homeserver again.
-        again = UnifiedInbox(self.tmp.name, Mock()); again.switches = self.inbox.switches
+        again = UnifiedInbox(self.tmp.name, Mock())
         again.connectors = Mock(request=Mock(side_effect=AssertionError('asked LINE again')))
         self.assertEqual(again.dispatch('GET', '/api/unified/picker/line-stickers/11537', {}, {})['stickers'], r['stickers'])
         with self.assertRaises(EngineError):

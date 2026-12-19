@@ -1,11 +1,11 @@
-// Issue 907: the owner's own LINE sticker packs in the Stickers tab (switch line-stickers). Staged by
-// tests/pickers_stage.py with LINE_STICKERS=on|off|none (real ViewServer + UnifiedInbox send path; the Telegram and LINE
+// Issue 907: the owner's own LINE sticker packs in the Stickers tab (on for everyone with LINE). Staged by
+// tests/pickers_stage.py with LINE_STICKERS=on|none (real ViewServer + UnifiedInbox send path; the Telegram and LINE
 // bridges' routes and Matrix are stood in, every Matrix send lands in sends.jsonl, every LINE call in line_calls.jsonl).
 // on: in a LINE chat, a Telegram chat and a WhatsApp chat the pack row reads TELEGRAM Recent Cats Dogs LINE Brown & Cony
 //     Moving Sally; a LINE pack shows its stickers with previews; a LINE sticker in the LINE chat is ONE m.sticker carrying
 //     fi.mau.bridged_sticker {network: line} (a native LINE sticker), in the Telegram and WhatsApp chats one m.sticker
 //     without it. Dark and light, phone 412 (touch), desktop 1440x900 and 900x800.
-// off / none: the pack row is exactly Recent Cats Dogs (off: LINE is never asked).
+// none (no LINE login): the pack row is exactly Recent Cats Dogs, as before.
 // AGENT_STAGE_DIR=<dir> LINE_STICKERS=on python3 tests/pickers_stage.py <port> &  then  MODE=on node tests/line_stickers_browser.cjs
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -99,7 +99,7 @@ async function stickers(t) {
       await page.waitForTimeout(400);
       assert.deepEqual(await rowTexts(page), ['Recent', 'Cats', 'Dogs'], tag + ' the row is as it was');
       assert.equal(await page.locator('.u-pack-src').count(), 0, tag + ' no source headings');
-      if (MODE === 'off') assert.deepEqual(lineCalls(), [], tag + ' with the switch off LINE is never asked');
+      assert.ok(lineCalls().length <= 1, tag + ' a signed-out LINE is asked at most once a minute');
       await shot(page, `line-stickers-${MODE}-${tag}.png`);
       assert.deepEqual(errors, [], tag + ' page errors');
       await ctx.close(); console.log('ok', MODE, tag); continue;
