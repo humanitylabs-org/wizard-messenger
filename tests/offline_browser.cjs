@@ -6,6 +6,7 @@
 //     opening that chat shows it in the first frame while the box is slowed to 4 s (no load step);
 //  4. airplane mode: a cold reload shows the saved list within 1 s with the calm offline line, no Connecting screen,
 //     and a saved chat opens with its history; Back returns to the list;
+//     After a locked answer a cold open paints nothing until the box answers again;
 //  5. another owner's copy is dropped; sign-out (Lock) clears the device copy, the offline caches and the worker,
 //     and an offline reload then shows no chats;
 //  6. desktop, wide (1440) and narrow (900) windows opened online only once: the same saved list and offline line.
@@ -99,9 +100,16 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await page.waitForTimeout(400);
     ok('offline: the phone Back closes the chat and returns to the list', backTaken === true && await row(page, 'Friend 3').isVisible().catch(() => false) && !(await page.locator('.u-thread-body').isVisible().catch(() => false)), 'Back taken: ' + backTaken);
 
+    // 4b. After a locked answer (a passphrase Messages after a restart) a cold open paints nothing until it is unlocked.
+    await page.evaluate(() => localStorage.setItem('messenger.lockedSeen', '1'));
+    await page.reload().catch(() => {}); await page.waitForTimeout(2000);
+    const lockedRows = await page.evaluate(() => document.querySelectorAll('.u-person').length).catch(() => -1);
+    ok('offline after a locked answer: saved chats are not shown before unlocking', lockedRows === 0, lockedRows + ' rows');
+
     // 5. Owner change, then sign-out.
     await offline(ctx, false);
     await page.reload(); await row(page, 'Friend 1').waitFor({timeout: 15000});
+    ok('unlocked (the box answered): saved chats paint again on the next open', !(await page.evaluate(() => localStorage.getItem('messenger.lockedSeen'))));
     const owner = (await until('owner noted', async () => (await saved(page))?.owner, 8000).catch(() => '')) || '';
     await page.evaluate(k => { const c = JSON.parse(localStorage.getItem(k)); c.owner = 'someone-else'; c.lists.people.unshift({...c.lists.people[0], id: 'other-owner-chat', display_name: 'Not mine 912'}); localStorage.setItem(k, JSON.stringify(c)); }, KEY);
     await page.reload(); await row(page, 'Friend 1').waitFor({timeout: 15000});

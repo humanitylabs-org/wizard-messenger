@@ -122,6 +122,11 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   sandboxed (opaque-origin) window or over another worker on the scope (the opt-in push worker). Once the worker
   controls the page, the shared files the page already loaded are asked for once more through it, so the very first
   open is enough to open offline. Back (the phone's, Escape) works on the saved copy before the box answers.
+  On a box with push on, `sw.js` also imports the push handlers (one worker owns the app's scope) and the
+  Enable notifications button accepts it. After a locked answer (`messenger.lockedSeen`) a cold open paints nothing
+  until Messages is unlocked. A download ahead that reaches back into the saved copy merges into it (older messages
+  and waiting sends kept); one with a gap replaces it. The vendored kit's digests are pinned in
+  `tests/fixtures/offline-kit-source.json` (tests/test_web.py).
 - Lock, sign-out, a setup or other-device answer, or another owner: the device copy, every `messenger-` cache (the
   shell and the photo copies) and the worker are wiped (`MessengerOffline.clear`, WizOffline `clear()`).
 - Tests: `tests/offline_copy.test.cjs` (which chats are kept and downloaded ahead, storage shrink),

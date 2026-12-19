@@ -204,6 +204,18 @@ class ViewBoundary(unittest.TestCase):
         changed=json.loads(re.search(r'WIZ_OFFLINE_CONFIG = (\{.*\});',self.request('GET','/sw.js')[2].decode()).group(1))
         self.assertNotEqual(changed['version'],config['version'])
         for name in ('offline-kit.js','offline-sw.js'): self.assertEqual(self.request('GET','/'+name)[0],200)
+        # A box with push on: the one worker on the app's scope also carries the push handlers.
+        self.assertNotIn(b'push-service-worker.js',body)
+        self.assertTrue(web.offline_worker(root,push=True).decode().rstrip().endswith('importScripts("./push-service-worker.js");'))
+
+    def test_vendored_offline_kit_matches_wizard_ux(self):
+        # Issue 912: static/offline-kit.js and offline-sw.js are wizard-ux's files byte for byte; a change goes through
+        # wizard-ux first, then both copies and tests/fixtures/offline-kit-source.json move together.
+        import hashlib
+        source=json.loads((Path(__file__).parent/'fixtures'/'offline-kit-source.json').read_text())
+        self.assertEqual(source['repo'],'humanitylabs-org/wizard-ux')
+        for name,digest in source['files'].items():
+            self.assertEqual(hashlib.sha256((Path(__file__).parent.parent/'static'/name).read_bytes()).hexdigest(),digest,name)
 
     def test_static_files_are_compressed_versioned_and_cached(self):
         # Issue 482: every open downloaded ~1 MB of uncompressed script again (no-store, no encoding).

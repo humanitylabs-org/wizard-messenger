@@ -1,7 +1,7 @@
 // Issue 912: which chats this device keeps a copy of, and which it downloads ahead so opening one shows its new
 // messages at once (keptThreadIds, threadsAhead in static/unified.js).
 const {test} = require('node:test'), assert = require('node:assert/strict');
-const {keptThreadIds, threadsAhead, saveShrinking} = require('../static/unified.js');
+const {keptThreadIds, threadsAhead, saveShrinking, aheadJoins} = require('../static/unified.js');
 
 const row = (id, ts) => ({id, last: {timestamp: ts}});
 const thread = (...ts) => ({messages: ts.map((t, i) => ({id: 'm' + i, timestamp: t}))});
@@ -60,4 +60,13 @@ test('a full storage keeps fewer messages per chat, then only the list, rather t
   assert.equal(saveShrinking(t => { if (Object.keys(t).length) throw new Error('full'); }, none, [100, 0]), 0);
   assert.deepEqual(none, {}, 'at last only the list is saved');
   assert.equal(saveShrinking(() => { throw new Error('blocked'); }, {a: {messages: many(2)}}, [100, 0]), -1);
+});
+
+test('a download that reaches back into the saved copy joins it; one with a gap replaces it', () => {
+  const copy = {messages: [{id: 'a', timestamp: 10}, {id: 'b', timestamp: 20}, {id: 'p', pending: true, timestamp: 99}]};
+  assert.equal(aheadJoins(copy, [{id: 'b', timestamp: 20}, {id: 'c', timestamp: 30}]), true, 'shares a message');
+  assert.equal(aheadJoins(copy, [{id: 'x', timestamp: 15}, {id: 'c', timestamp: 30}]), true, 'starts before the newest kept');
+  assert.equal(aheadJoins(copy, [{id: 'c', timestamp: 30}, {id: 'd', timestamp: 40}]), false, 'a gap after the copy (a sending bubble does not count)');
+  assert.equal(aheadJoins({messages: []}, [{id: 'c', timestamp: 30}]), false, 'nothing to join');
+  assert.equal(aheadJoins(copy, []), false);
 });

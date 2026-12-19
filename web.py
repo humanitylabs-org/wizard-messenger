@@ -235,8 +235,9 @@ OFFLINE_SHARED=['/wizard-os-home/core/'+name for name in ('app-capture.js','app-
                 'context-menu.js','chat-topic-emojis.js','chat-topic-emojis-data.js')]+\
                ['/wizard-os-home/kit/wizard-ui.css','/wizard-os-home/kit/wizard-tokens.css']
 
-def offline_worker(root):
-    """The service worker script (sw.js) for the files under root, or None when a shell file is missing."""
+def offline_worker(root,push=False):
+    """The service worker script (sw.js) for the files under root, or None when a shell file is missing. push: the box
+    runs the opt-in push notifications, whose handlers this worker then carries (one worker owns the app's scope)."""
     keys=[]
     for name in OFFLINE_SHELL:
         try: keys.append(name+'='+static_asset(root/name)[2])
@@ -245,7 +246,8 @@ def offline_worker(root):
             'shell':['./',*OFFLINE_SHELL],'data':OFFLINE_SHARED,'assets':[],'onlineOnly':[],
             'stamped':{'param':'v','pattern':'^[0-9a-f]{16}$','copies':[]}}
     return ('/* Messenger offline shell (issue 912). Never reloads or navigates a client. */\nself.WIZ_OFFLINE_CONFIG = '
-            +json.dumps(config,sort_keys=True)+';\nimportScripts("./offline-sw.js");\n').encode()
+            +json.dumps(config,sort_keys=True)+';\nimportScripts("./offline-sw.js");\n'
+            +('importScripts("./push-service-worker.js");\n' if push else '')).encode()
 
 
 def first_setup_needs_link(service):
@@ -1521,7 +1523,7 @@ class ViewHandler(Handler):
             return self._headers(200, self.service.push.script(), 'application/javascript; charset=utf-8')
         if path == '/sw.js':
             self.pending_cookie = None
-            script = offline_worker(self.service.static_root)
+            script = offline_worker(self.service.static_root, getattr(self.service, 'push', None) is not None)
             if script is None: return self._reply(404, {'ok': False})
             return self._headers(200, script, 'application/javascript; charset=utf-8', "default-src 'self'", 'no-cache')
         allowed=STATIC_FILES

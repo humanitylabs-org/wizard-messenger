@@ -43,7 +43,9 @@
           const scope = new URL(config.scope, env.location.origin).href;
           const existing = await env.navigator.serviceWorker.getRegistration(scope);
           const script = new URL(config.worker, env.location.origin).href;
-          if (existing && (existing.scope !== scope || [existing.active, existing.waiting, existing.installing].filter(Boolean).some(w => w.scriptURL !== script)))
+          // Issue 912: Messenger's offline worker (sw.js) carries the push handlers on a box with push on, so it may own the scope.
+          const offline = new URL('sw.js', scope).href;
+          if (existing && (existing.scope !== scope || [existing.active, existing.waiting, existing.installing].filter(Boolean).some(w => w.scriptURL !== script && w.scriptURL !== offline)))
             throw new Error('Another service worker owns this app scope.');
           const registration = existing || await env.navigator.serviceWorker.register(script, {scope, updateViaCache: 'none'});
           if (!registration.active) await new Promise((resolve, reject) => {
@@ -356,6 +358,13 @@
       try { write(threads); return kept; } catch { /* storage full or blocked: try smaller */ }
     }
     return -1;
+  }
+  // Issue 912: whether a download of a chat's newest messages reaches back into its saved copy (no gap between them).
+  function aheadJoins(t, rows) {
+    const kept = (t.messages || []).filter(m => !m.pending && !m.failed && m.id);
+    if (!kept.length || !rows.length) return false;
+    const ids = new Set(kept.map(m => m.id)), newest = kept.reduce((a, m) => Math.max(a, m.timestamp || 0), 0);
+    return rows.some(m => ids.has(m.id)) || (rows[0].timestamp || 0) <= newest;
   }
   // Issue 912: which chats the device copy keeps: the ones opened lately first, then the newest in the list.
   function keptThreadIds(order, rows, threads, n) {
@@ -1277,7 +1286,7 @@
     while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
     return {value: v.slice(0, a) + v.slice(b), caret: a};
   }
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, aheadJoins, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -8806,7 +8815,11 @@
           aheadTried.set(p.id, p.last?.timestamp || 0);
           let r; try { r = await (rawApi || api)('api/unified/people/' + encodeURIComponent(p.id) + '?limit=60' + deviceQuery(), {}); } catch { aheadTried.delete(p.id); return; }
           if (!s.ready || s.person === p.id || !r?.messages) continue;
-          store.threads[p.id] = {person: r.person, messages: r.messages.map(m => pendingReactions(p.id, m)), has_more: r.has_more, next_cursor: r.next_cursor, warning: r.history_warning, notices: r.notices || []};
+          const rows = r.messages.map(m => pendingReactions(p.id, m)), t = store.threads[p.id];
+          // A copy the download reaches back into keeps its older messages and any sends still waiting (mergeMessages);
+          // no copy, or a gap between it and the download: the download replaces it, like opening the chat does.
+          if (t && aheadJoins(t, rows)) { mergeMessages(p.id, r.messages); t.person = r.person; t.saved_ts = rows.reduce((a, m) => Math.max(a, m.timestamp || 0), t.saved_ts || 0); }
+          else { store.threads[p.id] = {person: r.person, messages: rows, has_more: r.has_more, next_cursor: r.next_cursor, warning: r.history_warning, notices: r.notices || []}; outboxAdopt(p.id); }
           store.typing[p.id] = r.typing || [];
           persist();
           const w = prefetchWant(); if (prefetchMode() !== 'off' && (w.photos || w.videos)) photoCache.add(prefetchPlan([p], id => store.threads[id]?.messages || [], mediaURL, PREFETCH, w));
