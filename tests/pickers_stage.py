@@ -64,6 +64,9 @@ seed('mxc://messenger.internal/gfull', ff('g.mp4', '-f', 'lavfi', '-i', 'testsrc
 
 STICKERS = [{'id': str(1000 + i), 'kind': 'sticker', 'emoji': e, 'pack': 'Cats', 'mime': 'image/webp', 'w': 512, 'h': 512,
              'thumb': 'mxc://messenger.internal/st%d' % i, 'thumb_mime': 'image/webp'} for i, e in enumerate('😀😺🙀😻😼😽🐱😸')]
+# Issue 906: a second installed pack that is not in Recent or Favourites (heart and laughing stickers).
+DOGS = [{'id': str(1100 + i), 'kind': 'sticker', 'emoji': e, 'pack': 'Dogs_Pack', 'mime': 'image/webp', 'w': 512, 'h': 512,
+         'thumb': 'mxc://messenger.internal/st%d' % (7 - i), 'thumb_mime': 'image/webp'} for i, e in enumerate(['\u2764\ufe0f', '\U0001F602', '\U0001F60D', '\U0001F436'])]
 GIFS = [{'id': str(-2000 - i), 'kind': 'gif', 'mime': 'video/mp4', 'w': 320, 'h': 180 + 20 * i, 'duration': 2000,
          'thumb': 'mxc://messenger.internal/gt%d' % i, 'thumb_mime': 'image/jpeg'} for i in range(8)]
 PROVISION = []
@@ -73,15 +76,17 @@ def provision(path, method='GET', body=None, query=None, timeout=65):
         return {'recent': STICKERS[:3], 'favorites': STICKERS[3:5], 'packs': [{'short_name': 'Cats', 'title': 'Cats', 'count': 8}, {'short_name': 'Dogs_Pack', 'title': 'Dogs', 'count': 4}]}
     if path == '/wizard/stickers/Cats':
         return {'short_name': 'Cats', 'title': 'Cats', 'stickers': STICKERS}
+    if path == '/wizard/stickers/Dogs_Pack':
+        return {'short_name': 'Dogs_Pack', 'title': 'Dogs', 'stickers': DOGS}
     if path == '/wizard/gifs':
         q = (query or {}).get('q', '')
         return {'items': GIFS if not q else GIFS[:5], 'next_offset': '5' if q else ''}
     if path.startswith('/wizard/prepare/sticker/'):
         doc = path.rsplit('/', 1)[1]
-        i = next(n for n, s in enumerate(STICKERS) if s['id'] == doc)
-        return {'url': 'mxc://messenger.internal/st%d' % i, 'emoji': STICKERS[i]['emoji'],
+        item = next(s for s in STICKERS + DOGS if s['id'] == doc)
+        return {'url': item['thumb'], 'emoji': item['emoji'],
                 'info': {'mimetype': 'image/webp', 'w': 256, 'h': 256, 'size': 9000,
-                         'fi.mau.bridged_sticker': {'network': 'telegram', 'id': doc, 'emoji': STICKERS[i]['emoji'], 'pack_url': 'https://t.me/addstickers/Cats'}}}
+                         'fi.mau.bridged_sticker': {'network': 'telegram', 'id': doc, 'emoji': item['emoji'], 'pack_url': 'https://t.me/addstickers/' + item['pack']}}}
     if path.startswith('/wizard/prepare/gif/'):
         return {'url': 'mxc://messenger.internal/gfull', 'info': {'mimetype': 'video/mp4', 'w': 320, 'h': 180, 'size': 40000, 'duration': 2000, 'fi.mau.gif': True}}
     raise AssertionError('unexpected provision ' + path)
