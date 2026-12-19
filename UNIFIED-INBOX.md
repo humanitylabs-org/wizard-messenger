@@ -104,12 +104,15 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 - Stickers ready ahead (issue 917, on for everyone). The Telegram bridge's sticker list and each pack, and the LINE
   pack list, are kept on the box (`stickers-cache.json`) and answered at once, also right after a restart; a copy
-  older than 3 minutes (a pack: 6 hours) is asked again in the background. A warm-up loop 20 s after start and every
-  5 minutes refreshes the list, keeps every installed pack (up to 60, refetched when its count changes; owned LINE
+  older than 1 minute (a pack: 6 hours) is asked again in the background. The bridge asks Telegram with the hash of
+  its last recent, favourite and installed lists (pickers.patch, image tag `pickers2`), so an unchanged library is a
+  "not modified" answer and its previews answer is reused. A warm-up loop 20 s after start and every 2 minutes
+  refreshes the list, keeps every installed pack (up to 60, refetched when its count changes; owned LINE
   packs imported) and downloads every preview into `media-cache`, one at a time. Picks are rebuilt from that copy, so
   a preview or send after a restart never says "Pick it again". The page keeps the lists and packs on the device
   (`messenger-stickers-v1`, cleared with the rest of the device copy) and paints them at once in the Stickers tab and
-  the suggestion strip, swapping in the box's answer when it changed. Proof: tests/test_sticker_cache.py,
+  the suggestion strip, swapping in the box's answer when it changed; a page left open asks the box again once its
+  last ask is a minute old, so a pack added on Telegram shows without a reload. Proof: `wizardpickers_test.go`, tests/test_sticker_cache.py,
   tests/sticker_cache_browser.cjs on `STICKER_SLOW=8 LINE_STICKERS=on python tests/pickers_stage.py`.
 
 ## 0.2.0-unified.16.291

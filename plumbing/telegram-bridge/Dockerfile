@@ -1,5 +1,5 @@
 # Build from the Messenger repository root:
-# docker build -f plumbing/telegram-bridge/Dockerfile -t wizard-telegram-bridge:0.2610.0-albums1-pickers1-contacts1-originals1-space1-ownpower1 .
+# docker build -f plumbing/telegram-bridge/Dockerfile -t wizard-telegram-bridge:0.2610.0-albums1-pickers2-contacts1-originals1-space1-ownpower1 .
 FROM golang:1-alpine3.24@sha256:b8c9b82affbbb82a020bbcf998dad2ba9516944ac7e883524642a481a9505e9c AS builder
 RUN apk add --no-cache git ca-certificates build-base su-exec olm-dev
 WORKDIR /build
@@ -13,4 +13,4 @@ COPY --from=builder /build/mautrix-telegram /usr/bin/mautrix-telegram
 RUN /usr/bin/mautrix-telegram --version
 LABEL org.opencontainers.image.source="https://github.com/humanitylabs-org/wizard-messenger" \
       org.wizard.telegram.upstream="6991248e6a573489d2d38d603b5dbed1627113bc" \
-      org.wizard.telegram.patch="albums1-pickers1-contacts1-originals1-space1-ownpower1"
+      org.wizard.telegram.patch="albums1-pickers2-contacts1-originals1-space1-ownpower1"

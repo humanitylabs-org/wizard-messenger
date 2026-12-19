@@ -6978,9 +6978,10 @@
     recent = [k, ...recent.filter(x => x !== k)].slice(0, 8); // the reaction strip leads with the same recent picks
   }
   // Issue 917: the sticker lists and packs are kept on the device (STICKERS_SAVED) and painted at once when the Stickers
-  // tab or the suggestion strip opens; each is asked of the box once per page load (pickerAsk) and swapped in when it
-  // changed. pickerCache.line is the LINE pack list (an array).
-  const STICKERS_SAVED = 'messenger-stickers-v1', STICKERS_SAVED_MAX = 1500000;
+  // tab or the suggestion strip opens; each is asked of the box again when its last ask (pickerAsk) is over a minute
+  // old, so a page left open picks up a pack added on Telegram, and swapped in when it changed. pickerCache.line is the
+  // LINE pack list (an array).
+  const STICKERS_SAVED = 'messenger-stickers-v1', STICKERS_SAVED_MAX = 1500000, PICKER_FRESH_MS = 60000;
   const pickerCache = {stickers: null, line: null, packs: Object.create(null), gifs: Object.create(null)};
   const pickerAsk = Object.create(null);
   {
@@ -7006,15 +7007,16 @@
   if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (stickersSaving) writeStickers(); });
   // key: 'stickers', 'line' or a pack key ('<short name>' or 'line:<id>'). A failed ask may be asked again.
   function pickerLoad(key, route) {
-    if (!pickerAsk[key]) {
-      pickerAsk[key] = api(route).then(r => {
-        if (key === 'stickers') pickerCache.stickers = r;
-        else if (key === 'line') pickerCache.line = Array.isArray(r?.packs) ? r.packs : [];
-        else pickerCache.packs[key] = r;
-        saveStickers(); return r;
-      }, e => { delete pickerAsk[key]; throw e; });
-    }
-    return pickerAsk[key];
+    const held = pickerAsk[key];
+    if (held && Date.now() - held.at < PICKER_FRESH_MS) return held.ask;
+    const ask = api(route).then(r => {
+      if (key === 'stickers') pickerCache.stickers = r;
+      else if (key === 'line') pickerCache.line = Array.isArray(r?.packs) ? r.packs : [];
+      else pickerCache.packs[key] = r;
+      saveStickers(); return r;
+    }, e => { if (pickerAsk[key]?.ask === ask) delete pickerAsk[key]; throw e; });
+    pickerAsk[key] = {at: Date.now(), ask};
+    return ask;
   }
   const samePick = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const pickURL = (pid, full) => ticketed('api/unified/picker/media/' + encodeURIComponent(pid) + (full ? '?kind=full' : ''));
@@ -7022,10 +7024,11 @@
   // pack, read through the same picker routes as the Stickers tab (and kept in the same cache). Matching runs here on
   // the device, so the typed emoji or word never leaves it (no per-emoji lookup at Telegram, DECISIONS 118).
   const STICKER_PACKS_MAX = 60;
-  const stickerLib = {state: 'idle', order: [], retryAt: 0, changed: null};
+  const stickerLib = {state: 'idle', order: [], retryAt: 0, changed: null, at: 0};
   function stickerLibrary(changed) {
     stickerLib.changed = changed;
-    if (stickerLib.state === 'idle' || (stickerLib.state === 'failed' && Date.now() > stickerLib.retryAt)) loadStickerLibrary();
+    if (stickerLib.state === 'idle' || (stickerLib.state === 'failed' && Date.now() > stickerLib.retryAt)
+      || (stickerLib.state === 'ready' && Date.now() - stickerLib.at > PICKER_FRESH_MS)) loadStickerLibrary(); // issue 917: a pack added later
     if (stickerLib.state === 'failed' && !pickerCache.stickers) return null;
     if (!stickerLib.order.length && pickerCache.stickers) stickerLib.order = pickerCache.stickers.packs.map(pack => pack.id); // the device copy, at once
     return {recent: pickerCache.stickers?.recent, favorites: pickerCache.stickers?.favorites, packs: stickerLib.order.map(k => pickerCache.packs[k]?.stickers)};
@@ -7045,7 +7048,7 @@
         }
       };
       await Promise.all([worker(), worker()]);
-      stickerLib.state = 'ready';
+      stickerLib.state = 'ready'; stickerLib.at = Date.now();
     } catch {
       // No Telegram (or it did not answer): no suggestions and no error (a device copy still suggests); ask again a
       // few minutes later.

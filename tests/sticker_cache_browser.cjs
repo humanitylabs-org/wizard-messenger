@@ -115,6 +115,31 @@ async function strip(t, tag) {
     await ctx.close();
     console.log('ok', tag, JSON.stringify({fresh: cold, coldStrip, reopened: warm, warmStrip}));
   }
+  {
+    // 3. A pack added on Telegram shows in a page left open, with no reload: the box's warm-up keeps it within one
+    // round (STICKER_WARM_SECONDS), and reopening the tab a minute later asks the box again.
+    const t = await setup(browser, {width: 390, height: 844});
+    await openChat(t, 'Zoe');
+    await stickerTab(t, 'open page');
+    assert.equal(await t.page.locator('.u-picker .u-pack', {hasText: 'Birds'}).count(), 0, 'no Birds pack yet');
+    await tap(t, t.page.locator('.u-composer .u-pick-btn')); // the panel closes
+    const added = Date.now();
+    fs.writeFileSync(path.join(dir, 'stickers-added.json'), JSON.stringify({short_name: 'Birds', title: 'Birds', stickers: [0, 1, 2].map(i => (
+      {id: String(1200 + i), kind: 'sticker', emoji: '🐦', pack: 'Birds', mime: 'image/webp', w: 512, h: 512, thumb: 'mxc://messenger.internal/st' + i, thumb_mime: 'image/webp'}))}));
+    for (let i = 0; i < 240 && !fs.readFileSync(kept, 'utf8').includes('/wizard/stickers/Birds'); i++) await new Promise(r => setTimeout(r, 500));
+    assert.ok(fs.readFileSync(kept, 'utf8').includes('/wizard/stickers/Birds'), 'the box kept the added pack');
+    const boxMs = Date.now() - added;
+    await t.page.waitForTimeout(61000); // the page asks the box again once its last ask is a minute old
+    await tap(t, t.page.locator('.u-composer .u-pick-btn'));
+    await tap(t, t.page.locator('.u-picker .u-pick-tab', {hasText: 'Stickers'}));
+    await t.page.locator('.u-picker .u-pack', {hasText: 'Birds'}).waitFor({timeout: 3000});
+    await tap(t, t.page.locator('.u-picker .u-pack', {hasText: 'Birds'}));
+    await previewShown(t.page);
+    if (SHOTS) await t.page.screenshot({path: path.join(SHOTS, 'pack-added-open-page.png')});
+    assert.deepEqual(t.errors, [], 'open page errors');
+    await t.ctx.close();
+    console.log('ok pack added on Telegram: kept on the box after', boxMs, 'ms, shown in the open page on the next tab open');
+  }
   await browser.close();
   console.log('PASS sticker_cache_browser: Stickers tab, every Telegram and LINE pack and the 😂 strip under 1 s from the box copy and the device copy, phone + desktop wide/narrow');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

@@ -5099,16 +5099,16 @@ class UnifiedInbox:
         return {'id': product, 'title': pack['title'], 'stickers': items}
 
     # ---------- Issue 917: the sticker library kept on the box and downloaded ahead ----------
-    # The bridge reads the whole library from Telegram and passes every preview through its transfer path, which took
-    # 10-20 s on every open. Its answers (the list and each pack) and the LINE pack list are kept in
+    # The bridge read the whole library from Telegram and passed every preview through its transfer path, which took
+    # 10-20 s on every open (it now asks with Telegram's hash, so an unchanged library costs almost nothing). Its answers (the list and each pack) and the LINE pack list are kept in
     # stickers-cache.json and answered at once, also right after a restart; a stale one is asked again in the
     # background. A warm-up loop at start and every few minutes refreshes the list, keeps every installed pack
     # (Telegram and owned LINE packs) and downloads their previews into media-cache, one at a time.
     STICKER_LIST = '/wizard/stickers'
-    STICKER_FRESH_SECONDS = 180  # an open after this is answered from the copy and asked again in the background
+    STICKER_FRESH_SECONDS = 60  # an open after this is answered from the copy and asked again in the background
     STICKER_PACK_FRESH_SECONDS = 6 * 3600  # a pack changes rarely; the warm-up also refreshes one whose count changed
     STICKER_WARM_FIRST = 20  # seconds after start, so the inbox comes up first
-    STICKER_WARM_SECONDS = 300  # a pack added on Telegram shows within this
+    STICKER_WARM_SECONDS = 120  # a pack added on Telegram shows within this (the bridge asks with Telegram's hash)
     STICKER_WARM_PACKS = 60  # the same cap as the page's suggestion library
     STICKER_WARM_PAUSE = 0.2  # after each preview actually downloaded, so warming never crowds out chats
 
