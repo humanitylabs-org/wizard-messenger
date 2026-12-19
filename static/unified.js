@@ -7723,7 +7723,7 @@
   // The queue's unit sandboxes have no indexedDB: there nothing is kept.
   const SAVED_OFFLINE = 'Saved · sends when you’re back online', OUTBOX_USED = 'messenger.outbox';
   const outboxLive = new Map(); // client id -> {id, m, row} for the kept sends on this page
-  function outboxOn() {
+  function outboxAvailable() {
     return typeof indexedDB !== 'undefined';
   }
   function outboxStore(mode, work) {
@@ -7738,7 +7738,7 @@
       tx.oncomplete = () => resolve(out); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error('Storage unavailable'));
     }));
   }
-  // Nothing is opened on a phone that never kept a send (with the switch off nothing changes).
+  // Nothing is opened on a phone that never kept a send.
   const outboxUsed = () => { try { return localStorage.getItem(OUTBOX_USED) === '1'; } catch { return false; } };
   const outboxRows = () => outboxUsed() ? outboxStore('readonly', st => st.getAll()).then(rows => (rows || []).sort((a, b) => a.at - b.at)).catch(() => []) : Promise.resolve([]);
   const outboxSave = row => outboxStore('readwrite', st => st.put(row));
@@ -7746,7 +7746,7 @@
   // Resolves true once the send is on the phone's storage (false: storage unavailable, it goes the ordinary way).
   function outboxKeep(id, m, job) {
     const plain = !job.photo && !job.photos && !job.file && !job.video && !job.pick && !job.closeDraft && !job.saved;
-    if (!plain || !(job.text || job.voice?.blob) || !(job.restored || outboxOn())) return null;
+    if (!plain || !(job.text || job.voice?.blob) || !(job.restored || outboxAvailable())) return null;
     const r = job.reply;
     const row = {client_id: m.client_id, person: id, at: job.restored?.at || Date.now(), network: m.network, text: job.text || '', identity_id: job.identity_id || null,
       reply: r ? {id: r.id, sender: r.sender, outgoing: r.outgoing, original: r.original, msgtype: r.msgtype, media: r.media?.voice ? {voice: true} : null} : null,
