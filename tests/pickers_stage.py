@@ -27,6 +27,14 @@ port = int(sys.argv[1]) if len(sys.argv) > 1 else 18961
 origin = 'http://127.0.0.1:%d' % port
 server = ViewServer(('127.0.0.1', port), engine, fx.TOKEN, [origin])
 inbox = UnifiedInbox(tmp, engine); server.unified = inbox
+# Issue 917: Telegram is set up on this box, so the sticker copy is kept; STICKER_SLOW=<seconds> makes the bridge's
+# sticker routes that slow (as on a real box) and starts the warm-up loop at once.
+os.makedirs(os.path.join(tmp, 'unified'), exist_ok=True)
+open(os.path.join(tmp, 'unified', 'configuration.json'), 'w').write(json.dumps({'telegram_configured': True}))
+SLOW = float(os.environ.get('STICKER_SLOW') or 0)
+ADDED = os.path.join(OUT, 'stickers-added.json')
+if os.path.exists(ADDED):
+    os.remove(ADDED)
 SENDS = os.path.join(OUT, 'sends.jsonl'); open(SENDS, 'w').close()
 _sent = itertools.count(1)
 # Issue 471: the bridges' reaction rules (com.beeper.room_features) per room, written by a test as
@@ -72,8 +80,15 @@ GIFS = [{'id': str(-2000 - i), 'kind': 'gif', 'mime': 'video/mp4', 'w': 320, 'h'
 PROVISION = []
 def provision(path, method='GET', body=None, query=None, timeout=65):
     PROVISION.append(path)
+    if SLOW and path.startswith('/wizard/stickers'):
+        time.sleep(SLOW)
+    # Issue 917: <dir>/stickers-added.json {"short_name", "title", "stickers": [...]} is a pack the owner added on Telegram.
+    added = json.load(open(ADDED)) if os.path.exists(ADDED) else None
     if path == '/wizard/stickers':
-        return {'recent': STICKERS[:3], 'favorites': STICKERS[3:5], 'packs': [{'short_name': 'Cats', 'title': 'Cats', 'count': 8}, {'short_name': 'Dogs_Pack', 'title': 'Dogs', 'count': 4}]}
+        return {'recent': STICKERS[:3], 'favorites': STICKERS[3:5], 'packs': [{'short_name': 'Cats', 'title': 'Cats', 'count': 8}, {'short_name': 'Dogs_Pack', 'title': 'Dogs', 'count': 4}]
+                + ([{'short_name': added['short_name'], 'title': added['title'], 'count': len(added['stickers'])}] if added else [])}
+    if added and path == '/wizard/stickers/' + added['short_name']:
+        return added
     if path == '/wizard/stickers/Cats':
         return {'short_name': 'Cats', 'title': 'Cats', 'stickers': STICKERS}
     if path == '/wizard/stickers/Dogs_Pack':
@@ -146,6 +161,10 @@ if LINE:
     inbox.rooms['!aiko'] = metas['!aiko']
     inbox.ingest(aiko, metas['!aiko'], ev('$a1', 'おはよう! sticker please', AIKO))
     state.update(aiko=aiko['person_id'], line_calls=LINE_CALLS)
+if SLOW:
+    inbox.STICKER_WARM_FIRST = 0
+    inbox.STICKER_WARM_SECONDS = float(os.environ.get('STICKER_WARM_SECONDS') or inbox.STICKER_WARM_SECONDS)
+    inbox.sticker_warm_start()
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(state))
 print('ready', flush=True)
 server.serve_forever()

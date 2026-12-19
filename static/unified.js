@@ -2234,7 +2234,7 @@
     if (n === badgeShown) return; badgeShown = n;
     try { Promise.resolve(window.WizardApp?.badge?.set?.(n)).catch(() => {}); } catch { /* standalone: no shell badge */ }
   }
-  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; savedOwner = ''; savedSeq = 0; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } outboxClear(); try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
+  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; savedOwner = ''; savedSeq = 0; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } try { stickersForget(); } catch { /* not started */ } outboxClear(); try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
   let recent = [];
   let csrf = () => '';
   let feedCtl = null;
@@ -7062,36 +7062,92 @@
     storeObject(EMOJI_USAGE, emojiUsage(emojiUsageNow(), k, Date.now()));
     recent = [k, ...recent.filter(x => x !== k)].slice(0, 8); // the reaction strip leads with the same recent picks
   }
+  // Issue 917: the sticker lists and packs are kept on the device (STICKERS_SAVED) and painted at once when the Stickers
+  // tab or the suggestion strip opens; each is asked of the box again when its last ask (pickerAsk) is over a minute
+  // old, so a page left open picks up a pack added on Telegram, and swapped in when it changed. pickerCache.line is the
+  // LINE pack list (an array).
+  const STICKERS_SAVED = 'messenger-stickers-v1', STICKERS_SAVED_MAX = 600000, PICKER_FRESH_MS = 60000;
   const pickerCache = {stickers: null, line: null, packs: Object.create(null), gifs: Object.create(null)};
+  const pickerAsk = Object.create(null);
+  {
+    const saved = storedObject(STICKERS_SAVED);
+    if (saved) {
+      if (saved.stickers && Array.isArray(saved.stickers.packs)) pickerCache.stickers = saved.stickers;
+      if (Array.isArray(saved.line)) pickerCache.line = saved.line;
+      for (const [k, pack] of Object.entries(saved.packs || {})) if (Array.isArray(pack?.stickers)) pickerCache.packs[k] = pack;
+    }
+  }
+  let stickersSaving = null;
+  function writeStickers() {
+    // Only packs still installed are kept, trimmed from the end past STICKERS_SAVED_MAX, so the copy stays small.
+    clearTimeout(stickersSaving); stickersSaving = null;
+    const keys = [...(pickerCache.stickers?.packs || []).map(p => p.id), ...(pickerCache.line || []).map(p => 'line:' + p.id)].filter(k => pickerCache.packs[k]);
+    const copy = {stickers: pickerCache.stickers, line: pickerCache.line, packs: {}};
+    for (const k of keys) copy.packs[k] = pickerCache.packs[k];
+    let text = JSON.stringify(copy);
+    while (text.length > STICKERS_SAVED_MAX && keys.length) { delete copy.packs[keys.pop()]; text = JSON.stringify(copy); }
+    try { localStorage.setItem(STICKERS_SAVED, text); } catch { /* private mode or full: kept for this page only */ }
+  }
+  const saveStickers = () => { stickersSaving ??= setTimeout(writeStickers, 400); };
+  // Lock / wipe: the device copy goes, and nothing still loading writes it back.
+  function stickersForget() {
+    clearTimeout(stickersSaving); stickersSaving = null;
+    pickerCache.stickers = null; pickerCache.line = null;
+    for (const k of Object.keys(pickerCache.packs)) delete pickerCache.packs[k];
+    for (const k of Object.keys(pickerAsk)) delete pickerAsk[k];
+    stickerLib.state = 'idle'; stickerLib.order = [];
+    try { localStorage.removeItem(STICKERS_SAVED); } catch { /* nothing stored */ }
+  }
+  if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (stickersSaving) writeStickers(); });
+  // key: 'stickers', 'line' or a pack key ('<short name>' or 'line:<id>'). A failed ask may be asked again.
+  function pickerLoad(key, route) {
+    const held = pickerAsk[key];
+    if (held && Date.now() - held.at < PICKER_FRESH_MS) return held.ask;
+    const ask = api(route).then(r => {
+      if (pickerAsk[key]?.ask !== ask) return r; // wiped (Lock) while it loaded: nothing is kept
+      if (key === 'stickers') pickerCache.stickers = r;
+      else if (key === 'line') pickerCache.line = Array.isArray(r?.packs) ? r.packs : [];
+      else pickerCache.packs[key] = r;
+      saveStickers(); return r;
+    }, e => { if (pickerAsk[key]?.ask === ask) delete pickerAsk[key]; throw e; });
+    pickerAsk[key] = {at: Date.now(), ask};
+    return ask;
+  }
+  const samePick = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const pickURL = (pid, full) => ticketed('api/unified/picker/media/' + encodeURIComponent(pid) + (full ? '?kind=full' : ''));
   // Issue 906: the owner's whole sticker library for suggestions while typing: recent, favourites and every installed
   // pack, read through the same picker routes as the Stickers tab (and kept in the same cache). Matching runs here on
   // the device, so the typed emoji or word never leaves it (no per-emoji lookup at Telegram, DECISIONS 118).
   const STICKER_PACKS_MAX = 60;
-  const stickerLib = {state: 'idle', order: [], retryAt: 0, changed: null};
+  const stickerLib = {state: 'idle', order: [], retryAt: 0, changed: null, at: 0};
   function stickerLibrary(changed) {
     stickerLib.changed = changed;
-    if (stickerLib.state === 'idle' || (stickerLib.state === 'failed' && Date.now() > stickerLib.retryAt)) loadStickerLibrary();
-    if (stickerLib.state === 'failed') return null;
+    if (stickerLib.state === 'idle' || (stickerLib.state === 'failed' && Date.now() > stickerLib.retryAt)
+      || (stickerLib.state === 'ready' && Date.now() - stickerLib.at > PICKER_FRESH_MS)) loadStickerLibrary(); // issue 917: a pack added later
+    if (stickerLib.state === 'failed' && !pickerCache.stickers) return null;
+    if (!stickerLib.order.length && pickerCache.stickers) stickerLib.order = pickerCache.stickers.packs.map(pack => pack.id); // the device copy, at once
     return {recent: pickerCache.stickers?.recent, favorites: pickerCache.stickers?.favorites, packs: stickerLib.order.map(k => pickerCache.packs[k]?.stickers)};
   }
   async function loadStickerLibrary() {
     stickerLib.state = 'loading';
     const tell = () => stickerLib.changed?.();
     try {
-      const r = pickerCache.stickers || (pickerCache.stickers = await api('api/unified/picker/stickers'));
+      if (pickerCache.stickers) tell(); // issue 917: suggestions from the device copy while the box is asked
+      const r = await pickerLoad('stickers', 'api/unified/picker/stickers');
       stickerLib.order = r.packs.map(pack => pack.id); tell();
-      const queue = r.packs.filter(pack => !pickerCache.packs[pack.id]).slice(0, STICKER_PACKS_MAX);
+      const queue = r.packs.slice(0, STICKER_PACKS_MAX);
       const worker = async () => {
         for (let pack = queue.shift(); pack; pack = queue.shift()) {
-          try { pickerCache.packs[pack.id] = await api('api/unified/picker/stickers/' + encodeURIComponent(pack.id)); tell(); } catch { /* that pack stays out; the rest still count */ }
+          const before = pickerCache.packs[pack.id];
+          try { if (!samePick(before, await pickerLoad(pack.id, 'api/unified/picker/stickers/' + encodeURIComponent(pack.id)))) tell(); } catch { /* that pack stays out; the rest still count */ }
         }
       };
       await Promise.all([worker(), worker()]);
-      stickerLib.state = 'ready';
+      stickerLib.state = 'ready'; stickerLib.at = Date.now();
     } catch {
-      // No Telegram (or it did not answer): no suggestions and no error; ask again a few minutes later.
-      pickerCache.stickers = null; stickerLib.state = 'failed'; stickerLib.retryAt = Date.now() + 5 * 60000;
+      // No Telegram (or it did not answer): no suggestions and no error (a device copy still suggests); ask again a
+      // few minutes later.
+      stickerLib.state = 'failed'; stickerLib.retryAt = Date.now() + 5 * 60000;
     }
     tell();
   }
@@ -7319,17 +7375,18 @@
     function stickerTab(gen) {
       const packs = node('div', 'u-pack-row'); const grid = node('div', 'u-sticker-list');
       body.append(packs, grid);
+      const showPack = r => { const g = node('div', 'u-sticker-grid'); for (const it of r.stickers) g.append(tile(it, 'sticker')); grid.replaceChildren(node('h3', 'u-pick-head', r.title), g); };
       const paintPack = async (pack, chip) => {
         for (const c of packs.children) c.classList.toggle('on', c === chip);
         // Issue 907: a LINE pack comes from the LINE route; its cache key never meets a Telegram short name.
         const key = (pack.line ? 'line:' : '') + pack.id, route = pack.line ? 'api/unified/picker/line-stickers/' : 'api/unified/picker/stickers/';
-        const mine = ++state.gen; grid.replaceChildren(loading());
+        // Issue 917: the device copy shows at once (no spinner); the box's answer replaces it only when it changed.
+        const saved = pickerCache.packs[key], mine = ++state.gen;
+        if (saved) showPack(saved); else grid.replaceChildren(loading());
         try {
-          const r = pickerCache.packs[key] || (pickerCache.packs[key] = await api(route + encodeURIComponent(pack.id)).catch(e => { delete pickerCache.packs[key]; throw e; }));
-          if (mine !== state.gen) return;
-          const g = node('div', 'u-sticker-grid'); for (const it of r.stickers) g.append(tile(it, 'sticker'));
-          grid.replaceChildren(node('h3', 'u-pick-head', r.title), g);
-        } catch (e) { if (mine === state.gen) failed(grid, e, () => paintPack(pack, chip)); }
+          const r = await pickerLoad(key, route + encodeURIComponent(pack.id));
+          if (mine === state.gen && !samePick(r, saved)) showPack(r);
+        } catch (e) { if (mine === state.gen && !saved) failed(grid, e, () => paintPack(pack, chip)); }
       };
       const paintMine = (r, chip, others) => {
         for (const c of packs.children) c.classList.toggle('on', c === chip);
@@ -7343,18 +7400,10 @@
       };
       // Issue 907: the owner's LINE packs. Without a LINE login or an answer the list is empty and the tab stays as
       // it was; an empty answer is asked again next time.
-      const linePacks = () => pickerCache.line || (pickerCache.line = api('api/unified/picker/line-stickers')
-        .then(r => (Array.isArray(r?.packs) ? r.packs : []), () => []).then(list => { if (!list.length) pickerCache.line = null; return list; }));
-      const load = async () => {
-        grid.replaceChildren(loading());
-        const lines = linePacks();
-        let r = null, error = null;
-        try {
-          r = pickerCache.stickers || (pickerCache.stickers = await api('api/unified/picker/stickers').catch(e => { pickerCache.stickers = null; throw e; }));
-        } catch (e) { error = e; }
-        const line = (await lines).map(p => ({...p, line: true}));
-        if (gen !== state.gen) return;
-        if (error && !line.length) return failed(grid, error, load);
+      const linePacks = () => pickerLoad('line', 'api/unified/picker/line-stickers')
+        .then(() => { if (!(pickerCache.line || []).length) delete pickerAsk.line; return pickerCache.line; }, () => pickerCache.line || []);
+      const paint = (r, lineList) => {
+        const line = lineList.map(p => ({...p, line: true}));
         const chips = [], lineChips = line.map(pack => { const c = button(pack.title, () => paintPack(pack, c), 'u-pack'); return c; });
         let mineChip = null;
         if (r) {
@@ -7369,6 +7418,21 @@
         packs.replaceChildren(...chips);
         if (r) paintMine(r, mineChip, line.length);
         else paintPack(line[0], lineChips[0]);
+      };
+      const load = async () => {
+        // Issue 917: the device copy paints at once; the box (its own kept copy, refreshed in the background) is asked
+        // once per page load and repaints only when something changed and the owner is still where it painted.
+        const saved = pickerCache.stickers, savedLine = pickerCache.line || [], painted = !!(saved || savedLine.length);
+        let mark = gen;
+        if (painted) { paint(saved, savedLine); mark = state.gen; } else grid.replaceChildren(loading());
+        const lines = linePacks();
+        let r = null, error = null;
+        try { r = await pickerLoad('stickers', 'api/unified/picker/stickers'); } catch (e) { error = e; }
+        const line = await lines;
+        if (mark !== state.gen) return; // another tab, the panel closed, or the owner opened a pack
+        if (painted && (error ? !saved : samePick(r, saved)) && samePick(line, savedLine)) return;
+        if (error && !line.length) { if (!painted) failed(grid, error, load); return; }
+        paint(error ? saved : r, line);
       };
       load();
     }
