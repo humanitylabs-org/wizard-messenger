@@ -6981,7 +6981,7 @@
   // tab or the suggestion strip opens; each is asked of the box again when its last ask (pickerAsk) is over a minute
   // old, so a page left open picks up a pack added on Telegram, and swapped in when it changed. pickerCache.line is the
   // LINE pack list (an array).
-  const STICKERS_SAVED = 'messenger-stickers-v1', STICKERS_SAVED_MAX = 1500000, PICKER_FRESH_MS = 60000;
+  const STICKERS_SAVED = 'messenger-stickers-v1', STICKERS_SAVED_MAX = 600000, PICKER_FRESH_MS = 60000;
   const pickerCache = {stickers: null, line: null, packs: Object.create(null), gifs: Object.create(null)};
   const pickerAsk = Object.create(null);
   {
@@ -7316,7 +7316,7 @@
       // Issue 907: the owner's LINE packs. Without a LINE login or an answer the list is empty and the tab stays as
       // it was; an empty answer is asked again next time.
       const linePacks = () => pickerLoad('line', 'api/unified/picker/line-stickers')
-        .then(() => { if (!pickerCache.line.length) delete pickerAsk.line; return pickerCache.line; }, () => pickerCache.line || []);
+        .then(() => { if (!(pickerCache.line || []).length) delete pickerAsk.line; return pickerCache.line; }, () => pickerCache.line || []);
       const paint = (r, lineList) => {
         const line = lineList.map(p => ({...p, line: true}));
         const chips = [], lineChips = line.map(pack => { const c = button(pack.title, () => paintPack(pack, c), 'u-pack'); return c; });

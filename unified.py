@@ -4915,8 +4915,9 @@ class UnifiedInbox:
         (bounded by the kept copy) stay pickable while the warm-up walks them (issue 917)."""
         picks = self.__dict__.setdefault('picks', {})
         if len(picks) > self.PICKS_MAX:
-            for key in [k for k, v in picks.items() if v.get('kind') != 'sticker']:
-                del picks[key]
+            for key, pick in list(picks.items()):  # a copy: request threads and the warm-up add picks meanwhile
+                if pick.get('kind') != 'sticker':
+                    picks.pop(key, None)
             if len(picks) > self.PICKS_MAX:
                 picks.clear()
         return picks

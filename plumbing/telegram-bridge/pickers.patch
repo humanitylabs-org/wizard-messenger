@@ -12,10 +12,10 @@ index a888383b..6c61aea2 100644
  
 diff --git a/pkg/connector/wizardpickers.go b/pkg/connector/wizardpickers.go
 new file mode 100644
-index 00000000..12a025f6
+index 00000000..c58165dc
 --- /dev/null
 +++ b/pkg/connector/wizardpickers.go
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,440 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
 +// Wizard Messenger composer pickers: read-only provisioning routes that list the owner's own Telegram
@@ -212,6 +212,11 @@ index 00000000..12a025f6
 +
 +// refresh asks for recent, favourite and installed stickers with the kept hashes and reports whether any changed.
 +func (st *wizardStickerState) refresh(ctx context.Context, api WizardPickerAPI) (changed bool, err error) {
++	defer func() {
++		if err != nil { // a list taken before the error would read as unchanged next time: build a fresh answer then
++			st.answer = nil
++		}
++	}()
 +	r, err := api.MessagesGetRecentStickers(ctx, &tg.MessagesGetRecentStickersRequest{Hash: st.recentHash})
 +	if err != nil {
 +		return false, err
@@ -453,15 +458,16 @@ index 00000000..12a025f6
 +}
 diff --git a/pkg/connector/wizardpickers_test.go b/pkg/connector/wizardpickers_test.go
 new file mode 100644
-index 00000000..4934fad6
+index 00000000..6da72a4c
 --- /dev/null
 +++ b/pkg/connector/wizardpickers_test.go
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,181 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +package connector
 +
 +import (
 +	"context"
++	"errors"
 +	"testing"
 +
 +	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
@@ -472,6 +478,7 @@ index 00000000..4934fad6
 +	resolved int
 +	saved    int
 +	hashes   []int64 // recent, faved, all, ... as asked
++	favedErr error
 +}
 +
 +func pickerSticker(docID int64, alt, pack string) *tg.Document {
@@ -496,6 +503,9 @@ index 00000000..4934fad6
 +}
 +func (a *pickerRecordingAPI) MessagesGetFavedStickers(ctx context.Context, hash int64) (tg.MessagesFavedStickersClass, error) {
 +	a.hashes = append(a.hashes, hash)
++	if a.favedErr != nil {
++		return nil, a.favedErr
++	}
 +	if hash == 22 {
 +		return &tg.MessagesFavedStickersNotModified{}, nil
 +	}
@@ -616,5 +626,20 @@ index 00000000..4934fad6
 +	got := wizardThumbDoc(doc)
 +	if got == nil || len(got.Thumbs) != 1 || len(doc.Thumbs) != 3 {
 +		t.Fatal("keeps the real size without changing the cached document")
++	}
++}
++
++func TestWizardStickerRefreshErrorDropsTheKeptAnswer(t *testing.T) {
++	api, st := &pickerRecordingAPI{favedErr: errors.New("flood wait")}, &wizardStickerState{answer: map[string]any{"recent": nil}}
++	if _, err := st.refresh(context.Background(), api); err == nil {
++		t.Fatal("the faved error must be returned")
++	}
++	if st.answer != nil {
++		t.Fatal("recent changed before the error: the kept answer must not be reused")
++	}
++	api.favedErr = nil
++	st.answer = map[string]any{"recent": nil}
++	if _, err := st.refresh(context.Background(), api); err != nil || st.answer == nil {
++		t.Fatalf("a refresh with no error keeps the answer: %v", err)
 +	}
 +}

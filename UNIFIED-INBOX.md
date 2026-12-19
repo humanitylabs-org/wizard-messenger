@@ -106,7 +106,7 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   pack list, are kept on the box (`stickers-cache.json`) and answered at once, also right after a restart; a copy
   older than 1 minute (a pack: 6 hours) is asked again in the background. The bridge asks Telegram with the hash of
   its last recent, favourite and installed lists (pickers.patch, image tag `pickers2`), so an unchanged library is a
-  "not modified" answer and its previews answer is reused. A warm-up loop 20 s after start and every 2 minutes
+  "not modified" answer and its previews answer is reused (never after a failed ask or a missing preview). A warm-up loop 20 s after start and every 2 minutes
   refreshes the list, keeps every installed pack (up to 60, refetched when its count changes; owned LINE
   packs imported) and downloads every preview into `media-cache`, one at a time. Picks are rebuilt from that copy, so
   a preview or send after a restart never says "Pick it again". The page keeps the lists and packs on the device
