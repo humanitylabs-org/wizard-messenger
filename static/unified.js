@@ -2221,7 +2221,7 @@
     if (n === badgeShown) return; badgeShown = n;
     try { Promise.resolve(window.WizardApp?.badge?.set?.(n)).catch(() => {}); } catch { /* standalone: no shell badge */ }
   }
-  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } outboxClear(); try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
+  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; savedOwner = ''; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } outboxClear(); try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
   let recent = [];
   let csrf = () => '';
   let feedCtl = null;
@@ -9534,8 +9534,9 @@
       if (s.ready) return;
       // Issue 912: another owner's copy is never shown or kept (an owner change on this device).
       if (!s.saved || !store.lists.people) restore();
-      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; window.MessengerOffline?.restart?.(); }
+      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
       if (owner) savedOwner = owner;
+      window.MessengerOffline?.restart?.(); // signed in again on this page (sign-out or another owner dropped the shell)
       s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog();
       outboxReplay(); // issue 913: sends kept on this phone go out now
       const painted = document.documentElement.dataset.inboxTab;

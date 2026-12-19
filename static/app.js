@@ -1421,7 +1421,8 @@
         if (updating || transient(error) || (trustedWizard && error.code !== 'setup_link_required')) {
           bootTries++; state.retrying = true; state.offline = error instanceof TypeError; clearTimeout(bootTimer);
           if (updating || bootTries <= 40) { gate('opening'); $('gate-description').textContent = updating ? UPDATING_TEXT : RESTARTING_TEXT; renderActivity(); }
-          else { if (state.mode !== 'reconnect') { cancelView(); gate('reconnect'); } $('gate-description').textContent = "Couldn't reach Messages yet. Still trying… or tap Try again."; }
+          // Issue 912: saved chats on screen stay there (the offline line says it); retries carry on every 15 s.
+          else { if (state.mode !== 'reconnect') { if (!window.MessengerUnified?.savedShown?.()) cancelView(); gate('reconnect'); } $('gate-description').textContent = "Couldn't reach Messages yet. Still trying… or tap Try again."; }
           bootTimer = setTimeout(() => boot(), updating || bootTries <= 40 ? Math.min(1000 * bootTries, 5000) : 15000); return;
         }
         bootTries = 0; state.retrying = false; disconnect(); if (error.code === 'setup_link_required') gate('first_open');
@@ -1452,8 +1453,9 @@
   // Issue 912: Messenger's offline shell (wizard-ux WizOffline, replica prefix messenger-, worker sw.js from web.py):
   // with no connection the page itself still opens, also from its home-screen pin, and paints the saved chats. A
   // sandboxed window (opaque origin) has no worker. After a locked answer nothing is painted until the owner unlocks.
-  let offlineKit = null, offlineClearing = Promise.resolve();
-  const startOffline = async () => {
+  // One start at a time (offlineStart); a clear() while it starts wins (offlineGen).
+  let offlineKit = null, offlineStart = null, offlineGen = 0, offlineClearing = Promise.resolve();
+  const startOffline = () => offlineStart ||= (async gen => {
     try {
       if (!window.WizOffline || !navigator.serviceWorker || !isSecureContext || self.origin === 'null') return;
       // sw.js also carries the push handlers on a box with push on (web.py offline_worker), so it may replace the push
@@ -1461,6 +1463,7 @@
       const base = new URL('./', location.href).href, ours = [new URL('sw.js', base).href, new URL('push-service-worker.js', base).href];
       const other = await navigator.serviceWorker.getRegistration(base);
       if (other && other.scope === base && [other.active, other.waiting, other.installing].some(w => w && !ours.includes(w.scriptURL))) return;
+      if (gen !== offlineGen) return;
       offlineKit = window.WizOffline.create({prefix: 'messenger-', base: './', worker: 'sw.js'});
       // The page loaded the Wizard's shared files before the worker took control: ask for them once more through it,
       // so the very first open already keeps them for no connection.
@@ -1471,17 +1474,18 @@
         }
       }, () => {});
     } catch { /* no offline shell: opens online as before */ }
-  };
+  })(offlineGen);
   startOffline();
   // Sign-out, Lock or another owner: this device's replica goes (WizOffline clear), and the worker with it, so the next
   // open saves a fresh shell.
   // The kit's online/offline listeners outlive clear() and then read its closed database: that one refusal is expected.
   let offlineCleared = false;
   addEventListener('unhandledrejection', e => { if (offlineCleared && /connection is closing/i.test(e.reason?.message || '')) e.preventDefault(); });
-  // restart: another owner signed in on this device; their offline shell starts once the old one is gone.
+  // restart: signed in again on this page (the same or another owner); the shell starts once the old one is gone.
+  // On a box with push on, sw.js also carries the push handlers, so sign-out stops this device's notifications too.
   window.MessengerOffline = {
-    clear() { const kit = offlineKit; offlineKit = null; if (!kit) return; offlineCleared = true; offlineClearing = kit.clear().then(() => kit.started).then(r => r?.unregister()).catch(() => {}); },
-    restart() { offlineClearing.then(() => { if (!offlineKit) startOffline(); }); }
+    clear() { offlineGen++; offlineStart = null; const kit = offlineKit; offlineKit = null; if (!kit) return; offlineCleared = true; offlineClearing = kit.clear().then(() => kit.started).then(r => r?.unregister()).catch(() => {}); },
+    restart() { offlineClearing.then(startOffline); }
   };
   if (!lockedSeen() && window.MessengerUnified?.paintSaved()) { $('gate').hidden = true; savedLine(); } // issue 912: saved chats in the first frame
   addEventListener('offline', savedLine);

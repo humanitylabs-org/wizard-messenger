@@ -5,7 +5,7 @@
 //  3. a message that arrived while Messenger was closed: the newer preview makes it download in the background, and
 //     opening that chat shows it in the first frame while the box is slowed to 4 s (no load step);
 //  4. airplane mode: a cold reload shows the saved list within 1 s with the calm offline line, no Connecting screen,
-//     and a saved chat opens with its history; Back returns to the list;
+//     and a saved chat opens with its history; Back returns to the list; minutes offline keep the saved chats;
 //     After a locked answer a cold open paints nothing until the box answers again;
 //  5. another owner's copy is dropped and their offline shell starts again; sign-out (Lock) clears the device copy, the offline caches and the worker,
 //     and an offline reload then shows no chats;
@@ -109,6 +109,14 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await page.waitForTimeout(400);
     ok('offline: the phone Back closes the chat and returns to the list', backTaken === true && await row(page, 'Friend 3').isVisible().catch(() => false) && !(await page.locator('.u-thread-body').isVisible().catch(() => false)), 'Back taken: ' + backTaken);
 
+    // 4a. Minutes with no box: past the quick retries the saved chats stay (no "Couldn't reach Messages" card).
+    await page.clock.install();
+    await page.reload({waitUntil: 'commit'}).catch(() => {});
+    await row(page, 'Friend 1').waitFor({timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 160; i++) { await page.clock.runFor(6000); await sleep(60); } // each retry waits on a few timers
+    const longer = await page.evaluate(() => ({gate: !document.getElementById('gate')?.hidden, rows: document.querySelectorAll('.u-person').length, line: document.getElementById('offline-line')?.hidden === false}));
+    ok('offline for minutes: the saved chats stay, retries carry on behind them', !longer.gate && longer.rows >= st.chats && longer.line, JSON.stringify(longer));
+
     // 4b. After a locked answer (a passphrase Messages after a restart) a cold open paints nothing until it is unlocked.
     await page.evaluate(() => localStorage.setItem('messenger.lockedSeen', '1'));
     await page.reload().catch(() => {}); await page.waitForTimeout(2000);
@@ -130,6 +138,12 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await page.evaluate(() => window.MessengerUnified.signout(true));
     const cleared = await until('cleared', () => page.evaluate(async k => !localStorage.getItem(k) && !(await caches.keys()).some(n => n.startsWith('messenger-')) && !(await navigator.serviceWorker.getRegistrations()).length, KEY), 8000).catch(() => false);
     ok('sign-out clears the device copy, the offline caches and the worker', cleared);
+    // Signed in again on the same page: the offline shell comes back without a reload.
+    await page.evaluate(() => window.MessengerUnified.authenticated(''));
+    const again = await until('shell again', () => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length > 0), 15000).catch(() => false);
+    ok('signed in again on the same page: the offline shell starts again', again);
+    await page.evaluate(() => window.MessengerUnified.signout(true));
+    await until('cleared again', () => page.evaluate(async k => !localStorage.getItem(k) && !(await navigator.serviceWorker.getRegistrations()).length, KEY), 8000).catch(() => {});
     await offline(ctx, true);
     await page.reload().catch(() => {});
     await page.waitForTimeout(1500);
