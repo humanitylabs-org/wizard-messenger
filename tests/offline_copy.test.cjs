@@ -1,0 +1,63 @@
+// Issue 912: which chats this device keeps a copy of, and which it downloads ahead so opening one shows its new
+// messages at once (keptThreadIds, threadsAhead in static/unified.js).
+const {test} = require('node:test'), assert = require('node:assert/strict');
+const {keptThreadIds, threadsAhead, saveShrinking} = require('../static/unified.js');
+
+const row = (id, ts) => ({id, last: {timestamp: ts}});
+const thread = (...ts) => ({messages: ts.map((t, i) => ({id: 'm' + i, timestamp: t}))});
+
+test('the copy keeps chats opened lately first, then the newest in the list, up to the limit', () => {
+  const rows = [row('a', 10), row('b', 40), row('c', 30), row('d', 20)];
+  const threads = {a: thread(10), b: thread(40), c: thread(30), d: thread(20)};
+  assert.deepEqual(keptThreadIds(['a'], rows, threads, 3), ['a', 'b', 'c']);
+  assert.deepEqual(keptThreadIds(['d', 'a', 'd'], rows, threads, 10), ['d', 'a', 'b', 'c'], 'each chat once');
+});
+
+test('a chat with nothing downloaded is never in the copy', () => {
+  assert.deepEqual(keptThreadIds(['x', 'a'], [row('a', 1), row('y', 9)], {a: thread(1)}, 5), ['a']);
+});
+
+test('chats with no copy, or a newer message than their copy, are downloaded ahead; current ones are not', () => {
+  const rows = [row('fresh', 50), row('behind', 40), row('missing', 30), row('current', 20)];
+  const threads = {fresh: thread(10, 50), behind: thread(10, 35), current: thread(20)};
+  assert.deepEqual(threadsAhead(rows, threads, new Map(), 10).map(p => p.id), ['behind', 'missing']);
+});
+
+test('only the newest n chats are downloaded ahead', () => {
+  const rows = [row('old', 1), row('new', 9), row('mid', 5)];
+  assert.deepEqual(threadsAhead(rows, {}, new Map(), 2).map(p => p.id), ['new', 'mid']);
+});
+
+test('a chat already fetched for that newest message is not fetched again, a newer one is', () => {
+  const rows = [row('a', 40)], threads = {a: thread(30)};
+  assert.deepEqual(threadsAhead(rows, threads, new Map([['a', 40]]), 5), []);
+  assert.deepEqual(threadsAhead(rows, threads, new Map([['a', 35]]), 5).map(p => p.id), ['a']);
+});
+
+test('a saved copy counts from what it had when saved, so a gap the change feed cannot fill is still downloaded', () => {
+  // Restored copy had up to 10; the feed then merged the newest (40) only: 20 and 30 are missing in between.
+  const threads = {a: {stale: true, saved_ts: 10, messages: thread(10, 40).messages}};
+  assert.deepEqual(threadsAhead([row('a', 40)], threads, new Map(), 5).map(p => p.id), ['a']);
+  // Opened (or downloaded) since: no longer a saved copy, it is current.
+  assert.deepEqual(threadsAhead([row('a', 40)], {a: thread(10, 40)}, new Map(), 5), []);
+});
+
+test('a message still being sent does not make the copy look current', () => {
+  const threads = {a: {messages: [{id: 'm0', timestamp: 10}, {pending: true, timestamp: 99}]}};
+  assert.deepEqual(threadsAhead([row('a', 40)], threads, new Map(), 5).map(p => p.id), ['a']);
+});
+
+test('a full storage keeps fewer messages per chat, then only the list, rather than nothing', () => {
+  const many = n => Array.from({length: n}, (_, i) => ({id: 'm' + i, timestamp: i}));
+  const threads = {a: {messages: many(100)}, b: {messages: many(30)}};
+  const sizes = [];
+  const write = t => { const n = JSON.stringify(t).length; sizes.push(n); if (n > 1200) throw new Error('QuotaExceededError'); };
+  assert.equal(saveShrinking(write, threads, [100, 50, 20, 0]), 20);
+  assert.deepEqual([threads.a.messages.length, threads.b.messages.length], [20, 20]);
+  assert.equal(threads.a.messages.at(-1).id, 'm99', 'the newest messages are the ones kept');
+  assert.equal(sizes.length, 3);
+  const none = {a: {messages: many(5)}};
+  assert.equal(saveShrinking(t => { if (Object.keys(t).length) throw new Error('full'); }, none, [100, 0]), 0);
+  assert.deepEqual(none, {}, 'at last only the list is saved');
+  assert.equal(saveShrinking(() => { throw new Error('blocked'); }, {a: {messages: many(2)}}, [100, 0]), -1);
+});

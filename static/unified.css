@@ -1750,3 +1750,7 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .u-sticker-suggest::-webkit-scrollbar { display: none; }
 .u-sticker-suggest .u-suggest-tile { flex: 0 0 auto; width: 4.5rem; height: 4.5rem; margin: 0; }
 .u-sticker-suggest .u-pick-alt { min-height: 0; }
+/* Issue 912: the quiet line over this device's saved chats when Messages can't be reached: above the bottom bar and the
+   message box, clear of the title and its buttons. */
+.offline-line { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem); left: 50%; transform: translateX(-50%); z-index: 95; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: .35rem .9rem; border-radius: 999px; font-size: .8125rem; line-height: 1.4; text-align: center; background: var(--panel-solid); color: var(--wz-text, var(--ink)); border: 1px solid var(--wz-border, var(--line)); pointer-events: none; }
+.offline-line[hidden] { display: none; }

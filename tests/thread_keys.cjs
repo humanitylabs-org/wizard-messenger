@@ -67,9 +67,11 @@ test('production cache persist serializes a reserved own chat ID without changin
   const end = source.indexOf('\n  function restore()', begin);
   assert.ok(begin >= 0 && end > begin);
   let serialized;
-  const context = vm.createContext({syncBadge() {}, shareTargets() {}, clearTimeout() {}, setTimeout(fn) { fn(); },
+  // Issue 912: persist picks the kept chats and shrinks a copy storage refuses through two pure helpers.
+  const {keptThreadIds, saveShrinking} = require('../static/unified.js');
+  const context = vm.createContext({syncBadge() {}, shareTargets() {}, clearTimeout() {}, setTimeout(fn) { fn(); }, keptThreadIds, saveShrinking,
     localStorage: {setItem(_key, value) { serialized = value; }}});
-  vm.runInContext(`const store = ${initial[1]}; let saveTimer = null; const CACHE_KEY = 'synthetic', THREADS_KEPT = 40, MESSAGES_KEPT = 80;
+  vm.runInContext(`const store = ${initial[1]}; let saveTimer = null, savedOwner = ''; const CACHE_KEY = 'synthetic', THREADS_KEPT = 40, MESSAGES_KEPT = 80;
     const savedOrder = ['__proto__']; Object.defineProperty(store.threads, '__proto__', {value: {person: {display_name: 'Synthetic'}, messages: []}, enumerable: true});
     ${source.slice(begin, end)}\npersist();`, context);
   assert.ok(serialized);

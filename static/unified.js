@@ -348,6 +348,29 @@
   // "Wi-Fi only" a phone downloads only when the browser says it is on Wi-Fi or a cable and Data Saver is off; a phone
   // whose browser cannot tell downloads nothing, so cellular is never used by guess. A desktop that cannot tell is
   // treated as unmetered.
+  // Issue 912: saves the device copy through write(threads), keeping fewer messages per chat at each step (0: only the
+  // list) while storage refuses it. Returns the messages kept per chat, or -1 when nothing could be saved.
+  function saveShrinking(write, threads, steps) {
+    for (const kept of steps) {
+      for (const id of Object.keys(threads)) if (!kept) delete threads[id]; else threads[id].messages = threads[id].messages.slice(-kept);
+      try { write(threads); return kept; } catch { /* storage full or blocked: try smaller */ }
+    }
+    return -1;
+  }
+  // Issue 912: which chats the device copy keeps: the ones opened lately first, then the newest in the list.
+  function keptThreadIds(order, rows, threads, n) {
+    const out = [], seen = new Set();
+    const newest = [...rows].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0)).map(p => p.id);
+    for (const id of [...order, ...newest]) { if (out.length >= n) break; if (!seen.has(id) && threads[id]) { seen.add(id); out.push(id); } }
+    return out;
+  }
+  // Issue 912: chats whose messages are downloaded ahead: among the n newest, those with no copy yet or whose list row
+  // knows a message newer than the copy. tried: chat id -> the row's newest timestamp already fetched for.
+  function threadsAhead(rows, threads, tried, n) {
+    const newestIn = t => (t?.messages || []).reduce((a, m) => m.pending ? a : Math.max(a, m.timestamp || 0), 0);
+    return [...rows].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0)).slice(0, n)
+      .filter(p => { const ts = p.last?.timestamp || 0, t = threads[p.id]; return tried.get(p.id) !== ts && (!t || (t.stale ? t.saved_ts ?? newestIn(t) : newestIn(t)) < ts); });
+  }
   function prefetchAllowed(mode, conn, mobile) {
     if (mode === 'off') return false;
     if (mode === 'always') return true;
@@ -1254,7 +1277,7 @@
     while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
     return {value: v.slice(0, a) + v.slice(b), caret: a};
   }
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2135,21 +2158,26 @@
   const QUICK = ['❤️', '👍', '👎', '😂', '😮', '😢'];
   const MORE = ['😁', '😀', '😃', '😄', '😊', '🙂', '😉', '🥹', '😋', '😜', '🤪', '🤭', '🫡', '🤷', '🤦', '😔', '😞', '😤', '😩', '😳', '🤨', '😐', '😑', '🤢', '🙏', '🔥', '🎉', '👏', '😍', '🤔', '😅', '🙌', '💯', '😎', '🥲', '😡', '🤯', '🤝', '👀', '✅', '😘', '🥰', '😆', '😬', '🤣', '😭', '🤗', '😴', '💪', '👌', '🙃', '😇', '🤩', '😱', '💔', '⭐', '🌹', '☕', '🍻', '🎂', '🚀', '💡', '📌', '❓', '❗', '👋'];
   // Saved copy on this device: the list and recent threads paint before the session handshake; Lock erases it.
-  const CACHE_KEY = 'messenger-unified-cache-v2', THREADS_KEPT = 40, MESSAGES_KEPT = 80;
-  let saveTimer = null, savedOrder = [];
+  // Issue 912: it also paints on a cold open with no connection (paintSaved), keeps the ~50 most recent chats with
+  // ~100 messages each (opened chats first, then the newest in the list), and belongs to one owner (savedOwner).
+  const CACHE_KEY = 'messenger-unified-cache-v2', THREADS_KEPT = 50, MESSAGES_KEPT = 100;
+  let saveTimer = null, savedOrder = [], savedOwner = '';
   function persist() {
     syncBadge(); shareTargets(); clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      const ids = keptThreadIds(savedOrder, [...(store.lists.people || []), ...(store.lists.groups || [])], store.threads, THREADS_KEPT);
       const threads = Object.create(null);
-      for (const id of savedOrder.slice(0, THREADS_KEPT)) { const t = store.threads[id]; if (t) threads[id] = {person: t.person, has_more: true, messages: t.messages.filter(m => !m.pending && !m.failed).slice(-MESSAGES_KEPT).map(({retry, local, ...m}) => m)}; }
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({lists: store.lists, threads, order: savedOrder.slice(0, THREADS_KEPT)})); } catch { /* storage full or blocked: still works online */ }
+      for (const id of ids) { const t = store.threads[id]; threads[id] = {person: t.person, has_more: true, messages: t.messages.filter(m => !m.pending && !m.failed).slice(-MESSAGES_KEPT).map(({retry, local, ...m}) => m)}; }
+      // Storage full: fewer messages per chat (at last only the list) rather than nothing; blocked: still works online.
+      saveShrinking(kept => localStorage.setItem(CACHE_KEY, JSON.stringify({owner: savedOwner, lists: store.lists, threads: kept, order: savedOrder.slice(0, THREADS_KEPT)})), threads, [MESSAGES_KEPT, 50, 20, 0]);
     }, 400);
   }
   function restore() {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (!c?.lists?.people) return false;
-      store.lists = {people: c.lists.people, groups: c.lists.groups || null}; savedOrder = c.order || [];
-      for (const [id, t] of Object.entries(c.threads || {})) store.threads[id] = {...t, stale: true};
+      store.lists = {people: c.lists.people, groups: c.lists.groups || null}; savedOrder = c.order || []; savedOwner = c.owner || '';
+      // saved_ts: the newest message the copy had, so a gap the change feed can't fill is still downloaded ahead.
+      for (const [id, t] of Object.entries(c.threads || {})) store.threads[id] = {...t, stale: true, saved_ts: (t.messages || []).reduce((a, m) => Math.max(a, m.timestamp || 0), 0)};
       return true;
     } catch { return false; }
   }
@@ -2182,7 +2210,7 @@
     if (n === badgeShown) return; badgeShown = n;
     try { Promise.resolve(window.WizardApp?.badge?.set?.(n)).catch(() => {}); } catch { /* standalone: no shell badge */ }
   }
-  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } }
+  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
   let recent = [];
   let csrf = () => '';
   let feedCtl = null;
@@ -2269,6 +2297,7 @@
     for (const p of r.people || []) store.typing[p.id] = (r.typing || {})[p.id] || [];
     for (const [pid, rows] of Object.entries(r.messages || {})) mergeMessages(pid, rows);
     if (r.messages) prefetchLive(r.messages);
+    if (r.people?.length) setTimeout(fetchAhead, 300); // issue 912: a chat with a newer message downloads it ahead
     if (s.person && store.threads[s.person]) { paintHead(); paintThread(); }
     // Issue 895: the open Wizard chat was touched with no new message (the other side's agent changed): ask again.
     if (s.person && store.threads[s.person]?.person?.agent_read && (r.people || []).some(p => p.id === s.person) && !(r.messages || {})[s.person]) refreshAgentRead(s.person);
@@ -3725,7 +3754,7 @@
     // signing in again since must bring the message box back, not the saved copy.
     if (cached) { paintThread(true); if (!cached.stale && !cantPost(cached.person)) { await landUnread(id); persist(); return; } }
     else view.scroll.append(skeleton(6, 'bubbles'));
-    if (!s.ready) { if (cached) landUnread(id); return; }
+    if (!s.ready) { if (cached) landUnread(id); else view.scroll.replaceChildren(node('p', 'u-empty', "This chat isn't saved on this phone yet")); return; } // issue 912: saved copy, no box yet
     try {
       // A browser with a built-in translator reads the switches first, so the box hears ?translate=device on the very first open.
       if (!switchState.shown && typeof globalThis.Translator?.create === 'function') await syncSwitches();
@@ -3741,6 +3770,8 @@
     } catch (e) { error(e); if (view.id === id && store.threads[id]) landUnread(id); }
   }
   // Issue 762/757: every channel of the chat refuses posts, so its box is a line saying why (see the composer).
+  // Issue 912: no box to ask (a saved copy painted before the box answered, or the phone has no connection).
+  const offlineNow = () => !s.ready || navigator.onLine === false;
   const cantPost = person => !!person?.identities?.length && person.identities.every(i => i.can_post === false);
   // Issue 773: the open chat could not post and its account was signed in again: only its box is drawn again.
   async function freshComposer(id) {
@@ -4144,7 +4175,7 @@
     const follow = !hold && (toBottom || nearBottom()), p = t.person, auto = reviewedOf(p), multi = networksOf(p).length > 1, group = (p.identities || []).some(i => i.kind === 'group') || new Set(t.messages.filter(m => !m.outgoing && m.sender).map(m => m.sender)).size > 1;
     if (auto) autoTranslate(view.id);
     const kids = [node('div', 'u-spacer')];
-    if (t.has_more) kids.push(node('p', 'u-older', 'Loading earlier messages…'));
+    if (t.has_more) kids.push(node('p', 'u-older', offlineNow() ? 'Earlier messages need a connection' : 'Loading earlier messages…')); // issue 912
     let day = '';
     const side = m => (m.outgoing ? 'o' : 'i' + (m.sender || ''));
     const posts = albumPosts(t.messages);
@@ -4657,7 +4688,7 @@
         // Issue 404: say so honestly; a tap asks the box again instead of opening a viewer with nothing to show or save.
         box.classList.add('broken'); box.setAttribute('aria-label', 'Photo not available. Tap to try again');
         box.querySelector('.u-broken')?.remove();
-        const said = node('span', 'u-broken'); said.append(node('span', '', '📷 Photo not available'), node('small', '', 'Tap to try again'));
+        const said = node('span', 'u-broken'); said.append(node('span', '', offlineNow() ? '📷 Not available offline' : '📷 Photo not available'), node('small', '', 'Tap to try again')); // issue 912
         box.append(said);
         // Issue 886: a Wizard-chat photo the media server deleted (after 30 days) says so for good, no retry.
         if (m.network === 'messenger') fetch(mediaURL(m.id, 'thumb'), {credentials: 'same-origin'}).then(r => {
@@ -8628,26 +8659,42 @@
     try { navigator.connection?.addEventListener?.('change', () => photoCache.pump()); } catch { /* no Network Information API */ }
   }
   let prefetchTimer = null, rawApi = null;
-  const prefetchLoaded = new Set();
-  // After the chat list loads: the 15 newest chats. A chat this device has not opened is read once per session.
+  // After the chat list loads: the 15 newest chats' photos, and (issue 912) the messages of the 50 newest chats the
+  // device copy lacks, kept in store.threads so opening one shows its new messages at once.
   function prefetchSoon() {
     clearTimeout(prefetchTimer);
-    prefetchTimer = setTimeout(async () => {
-      const wanted = () => { const w = prefetchWant(); return w.photos || w.videos; };
-      if (prefetchMode() === 'off' || !s.ready || !wanted()) return;
+    prefetchTimer = setTimeout(() => {
+      fetchAhead();
+      const w = prefetchWant();
+      if (prefetchMode() === 'off' || !s.ready || !(w.photos || w.videos)) return;
       const chats = [...(store.lists.people || []), ...(store.lists.groups || [])].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0)).slice(0, PREFETCH.chats);
-      const fetched = Object.create(null);
-      const messagesOf = id => store.threads[id]?.messages || fetched[id] || [];
-      photoCache.add(prefetchPlan(chats, messagesOf, mediaURL, PREFETCH, prefetchWant()));
-      for (const p of chats) {
-        if (store.threads[p.id] || prefetchLoaded.has(p.id) || !(rawApi || api)) continue;
-        if (prefetchMode() === 'off' || !wanted() || !prefetchAllowed(prefetchMode(), navigator.connection, onPhone())) return;
-        while (prefetchBusy.loads > 0 || Date.now() < prefetchBusy.until) await sleep(800);
-        prefetchLoaded.add(p.id);
-        try { fetched[p.id] = (await (rawApi || api)('api/unified/people/' + encodeURIComponent(p.id) + '?limit=' + PREFETCH.messages, {})).messages || []; } catch { continue; }
-        photoCache.add(prefetchPlan([p], messagesOf, mediaURL, PREFETCH, prefetchWant()));
-      }
+      photoCache.add(prefetchPlan(chats, id => store.threads[id]?.messages || [], mediaURL, PREFETCH, w));
     }, 1500);
+  }
+  // Issue 912: new messages are downloaded before the chat is opened, one chat at a time, pausing while the owner
+  // loads something. A chat is fetched once per newest message the list knows of (aheadTried); offline it stops and
+  // the next list change tries again. The open chat is left to openPerson and the change feed.
+  const aheadTried = new Map(); let aheadRunning = false, aheadAgain = false;
+  async function fetchAhead() {
+    if (aheadRunning) { aheadAgain = true; return; }
+    aheadRunning = true;
+    try {
+      do {
+        aheadAgain = false;
+        for (const p of threadsAhead([...(store.lists.people || []), ...(store.lists.groups || [])], store.threads, aheadTried, THREADS_KEPT)) {
+          if (!s.ready || !(rawApi || api)) return;
+          if (s.person === p.id) continue;
+          while (prefetchBusy.loads > 0 || Date.now() < prefetchBusy.until) await sleep(400);
+          aheadTried.set(p.id, p.last?.timestamp || 0);
+          let r; try { r = await (rawApi || api)('api/unified/people/' + encodeURIComponent(p.id) + '?limit=60' + deviceQuery(), {}); } catch { aheadTried.delete(p.id); return; }
+          if (!s.ready || s.person === p.id || !r?.messages) continue;
+          store.threads[p.id] = {person: r.person, messages: r.messages.map(m => pendingReactions(p.id, m)), has_more: r.has_more, next_cursor: r.next_cursor, warning: r.history_warning, notices: r.notices || []};
+          store.typing[p.id] = r.typing || [];
+          persist();
+          const w = prefetchWant(); if (prefetchMode() !== 'off' && (w.photos || w.videos)) photoCache.add(prefetchPlan([p], id => store.threads[id]?.messages || [], mediaURL, PREFETCH, w));
+        }
+      } while (aheadAgain);
+    } finally { aheadRunning = false; }
   }
   // A live new message: its thumbnail and view copy go to the front of the queue.
   function prefetchLive(messages) {
@@ -9339,13 +9386,22 @@
     // Compatibility hook; adapter rows normally supply private unread to the one Inbox badge.
     setNativeUnread(n) { n = Math.max(0, n | 0); if (n !== nativeUnread) { nativeUnread = n; syncBadge(); } },
     mount(options) { markList(); rawApi = options.api; api = watchBusy(options.api); startPrefetch(); native = options.native; if (options.csrf) csrf = options.csrf; if (options.mediaTicket) mediaTicket = options.mediaTicket; s.drafts = loadDrafts(); saveDrafts(); s.draftIndex = {}; setTimeout(refreshDraftIndex, 1500); setInterval(refreshDraftIndex, 20000); setTimeout(syncSwitches, 300); setTimeout(loadDraftWatch, 600); setTimeout(loadDraftAccess, 600); setTimeout(loadOwnTabs, 600); setTimeout(() => linkTinfoil(false), 2500); setInterval(() => { if (!document.hidden) syncSwitches(); }, SWITCH_POLL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDraftIndex(); syncSwitches(); view.sd?.check?.(false); loadOwnTabs(); } }); for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.onclick = () => (el.getAttribute('aria-selected') === 'true' && !s.person && s.search == null && !s.overlay) ? null : switchTab(el.dataset.tab); listenForShares(); },
-    // Cached chats are restored only after ready account status, never over enrollment/unlock.
+    // Issue 912: a cold open paints this device's saved copy at once, before (or without) the box answering. The copy
+    // exists only while this device is signed in (sign-out and Lock erase it); a locked or signed-out answer from the
+    // box replaces it with that screen (app.js gate -> signout).
     paintSaved() {
-      if (!s.ready || !restore()) return false;
-      resume(); return true;
+      if (s.ready) return false;
+      if (!store.lists.people && !restore()) return false;
+      s.saved = true; resume(); return true;
     },
-    authenticated() {
-      if (s.ready) return; s.ready = true; restore(); loadContacts(); loadLabelCatalog();
+    savedShown: () => !!s.saved && !s.ready,
+    authenticated(owner = '') {
+      if (s.ready) return;
+      // Issue 912: another owner's copy is never shown or kept (an owner change on this device).
+      if (!s.saved || !store.lists.people) restore();
+      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
+      if (owner) savedOwner = owner;
+      s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog();
       const painted = document.documentElement.dataset.inboxTab;
       if (!painted) resume();
       else if (openLinkedChat()) { /* Wizard inbox deep link */ }
@@ -9356,6 +9412,6 @@
       if (!store.lists.groups) call('groups').then(r => { if (s.ready && !store.lists.groups) { store.lists.groups = r.groups || []; persist(); } }).catch(() => {});
     },
     active: () => s.ready && (!s.native || !!s.overlay), canGoBack: () => !!(shellMenuReady?.isOpen || view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
-    signout(wipe = false) { clearTimeout(searchTimer); searchGeneration++; s.search = null; Object.assign(searchView, {query: null, rows: [], cursor: null, loading: false}); nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
+    signout(wipe = false) { clearTimeout(searchTimer); searchGeneration++; s.search = null; Object.assign(searchView, {query: null, rows: [], cursor: null, loading: false}); nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; s.saved = false; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
   };
 })();

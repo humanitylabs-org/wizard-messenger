@@ -100,6 +100,33 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.291
+
+- Chats open from a copy on this phone, with new messages already downloaded (issue 912, on for everyone, no switch:
+  James asked for it). The device copy (`messenger-unified-cache-v2`) now keeps the 50 most recent chats with up to
+  100 messages each (chats opened lately first, then the newest in the list; storage that refuses it keeps fewer per
+  chat, at last only the list) and belongs to one owner (a different owner's copy is wiped). Whenever the list knows of
+  a message newer than a chat's copy (list load, every change-feed update, after the phone was idle), that chat is
+  downloaded in the background, one at a time, pausing while the owner loads something, so opening it shows the new
+  messages at once with the new-messages line, never the old ones followed by a load.
+- A cold open paints the saved copy at once, before the box answers. While the box can't be reached it stays on
+  screen with one quiet line, "Offline · showing saved chats" above the bottom bar (no Opening/Reconnecting card); a locked,
+  signed-out or setup answer still replaces it. A chat never saved says so; a photo never downloaded says "Not
+  available offline".
+- Offline shell: wizard-ux's WizOffline worker and client (`static/offline-sw.js`, `static/offline-kit.js`, vendored
+  byte for byte from wizard-ux `a3c96805`), replica prefix `messenger-`. `GET /sw.js` (web.py `offline_worker`) lists
+  Messenger's page files with a version made of their content keys, so a release installs a new shell and no generated
+  file follows every edit; `?v=` keyed files still come from the browser's cache (the worker's `stamped` rule), and the
+  Wizard's shared `/wizard-os-home/` files are network first with the last copy kept. `wizard.md` declares
+  `home_screen.offline: true`, so the pinned home-screen icon opens with no connection too. Not registered in a
+  sandboxed (opaque-origin) window or over another worker on the scope (the opt-in push worker).
+- Lock, sign-out, a setup or other-device answer, or another owner: the device copy, every `messenger-` cache (the
+  shell and the photo copies) and the worker are wiped (`MessengerOffline.clear`, WizOffline `clear()`).
+- Tests: `tests/offline_copy.test.cjs` (which chats are kept and downloaded ahead, storage shrink),
+  `tests/test_web.py` (sw.js), and the browser journey `tests/offline_stage.py` + `tests/offline_browser.cjs` (first
+  open saves every recent chat, live and closed-time messages downloaded ahead and shown at once with the box slowed
+  to 4 s, airplane-mode cold reload under 1 s with the offline line, Back, owner change, sign-out clear).
+
 ## 0.2.0-unified.16.290
 
 - Your own LINE sticker packs in the Stickers tab (issue 907, on for everyone with LINE, no switch: James asked for

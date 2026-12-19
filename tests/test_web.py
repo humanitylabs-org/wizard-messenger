@@ -185,6 +185,26 @@ class ViewBoundary(unittest.TestCase):
         for name in names:
             s,h,_=self.request('GET','/'+name)
             self.assertEqual(s,200,name); self.assertFalse(h['Content-Type'].startswith('application/json'),name)
+    def test_offline_worker_keeps_the_page_and_follows_its_bytes(self):
+        # Issue 912: sw.js is the shared WizOffline worker over Messenger's own page files; its version is their
+        # content keys, so new bytes install a new shell. A missing page file means no worker (never a partial shell).
+        import web
+        root=self.server.static_root
+        s,h,_=self.request('GET','/sw.js'); self.assertEqual(s,404)
+        for name in web.OFFLINE_SHELL: (root/name).write_text('/* '+name+' */')
+        s,h,body=self.request('GET','/sw.js')
+        self.assertEqual(s,200); self.assertTrue(h['Content-Type'].startswith('application/javascript')); self.assertEqual(h['Cache-Control'],'no-cache')
+        self.assertTrue(body.decode().rstrip().endswith('importScripts("./offline-sw.js");'))
+        config=json.loads(re.search(r'WIZ_OFFLINE_CONFIG = (\{.*\});',body.decode()).group(1))
+        self.assertEqual(config['prefix'],'messenger-'); self.assertEqual(config['shell'][0],'./')
+        self.assertIn('unified.js',config['shell']); self.assertIn('offline-kit.js',config['shell'])
+        self.assertIn('/wizard-os-home/core/app-client.js',config['data'])  # network first, kept for no connection
+        self.assertEqual(config['stamped']['param'],'v')
+        (root/'unified.js').write_text('/* changed */')
+        changed=json.loads(re.search(r'WIZ_OFFLINE_CONFIG = (\{.*\});',self.request('GET','/sw.js')[2].decode()).group(1))
+        self.assertNotEqual(changed['version'],config['version'])
+        for name in ('offline-kit.js','offline-sw.js'): self.assertEqual(self.request('GET','/'+name)[0],200)
+
     def test_static_files_are_compressed_versioned_and_cached(self):
         # Issue 482: every open downloaded ~1 MB of uncompressed script again (no-store, no encoding).
         import gzip
