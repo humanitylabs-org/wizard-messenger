@@ -1744,3 +1744,9 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .u-safety-qr { display: block; width: min(12rem, 60vw); height: auto; margin: .25rem auto; image-rendering: pixelated; border-radius: .5rem; }
 .u-safety-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
 .u-safety-tools > button { flex: 1 1 10rem; }
+/* Issue 906: matching stickers above the box while typing an emoji or a word. One opaque row that scrolls sideways. */
+.u-sticker-suggest { position: absolute; z-index: 30; bottom: calc(100% + 4px); left: 10px; width: max-content; max-width: calc(100% - 20px); box-sizing: border-box; display: flex; gap: 4px; padding: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scrollbar-width: none; border-radius: 16px; background: linear-gradient(var(--panel-tint), var(--panel-tint)) var(--panel-solid); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--wz-shadow, none); }
+.u-sticker-suggest[hidden] { display: none; }
+.u-sticker-suggest::-webkit-scrollbar { display: none; }
+.u-sticker-suggest .u-suggest-tile { flex: 0 0 auto; width: 4.5rem; height: 4.5rem; margin: 0; }
+.u-sticker-suggest .u-pick-alt { min-height: 0; }

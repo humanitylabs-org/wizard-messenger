@@ -1212,7 +1212,49 @@
   const agentMeaning = st => !st || st.class === 'none' ? 'No AI reads their side of this chat.'
     : st.class === 'private' ? 'An AI reads their side of this chat inside Tinfoil, where its operator cannot see your words.'
     : 'An AI on a cloud service (' + (st.provider || 'provider not named') + ') may read your words in this chat on their side.';
-  if (typeof module !== 'undefined') module.exports = {agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // ---------- Issue 906: sticker suggestions while typing (Telegram: an emoji; LINE: a word) ----------
+  // Compared without variation selectors or skin tones, as reactions are (issue 471).
+  const stickerBare = k => reactionBare(k).replace(EMOJI_TONE_RE, '');
+  const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[#*0-9]\u20E3|[#*0-9]\uFE0F\u20E3|[\u200D\uFE0F\u20E3])+$/u;
+  const graphemes = v => typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(v)].length : (v.match(/\p{Extended_Pictographic}/gu) || []).length + Math.ceil((v.match(/\p{Regional_Indicator}/gu) || []).length / 2);
+  // The token that asks for stickers: the last thing typed before the caret, when the caret sits at its end. One emoji
+  // (Telegram), or one word of 2+ letters (LINE). {kind, start, end, emoji | word}, or null.
+  function stickerTrigger(value, caret) {
+    const v = String(value || ''), at = Math.max(0, Math.min(caret ?? v.length, v.length));
+    if (v.slice(at).trim()) return null; // the last thing in the draft, as Telegram and LINE do
+    const before = v.slice(0, at), m = /(\S+)$/.exec(before); if (!m) return null;
+    const token = m[1], start = at - token.length;
+    if (EMOJI_ONLY.test(token) && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(token) && graphemes(token) === 1) return {kind: 'emoji', emoji: token, token, start, end: at};
+    if (/^\p{L}{2,}$/u.test(token)) return {kind: 'word', word: token.toLocaleLowerCase(), token, start, end: at};
+    return null;
+  }
+  // A word's emoji: those whose keywords in Wizard's shared emoji data (Emojibase rows [emoji, label, tags, group])
+  // hold that exact word. Flags (two-letter country codes) and a few pronouns never match.
+  const WORD_SKIP = new Set(['you', 'me', 'at', 'my', 'it']);
+  function wordEmoji(data, word) {
+    const w = String(word || '').toLocaleLowerCase(); if (w.length < 2 || WORD_SKIP.has(w) || !Array.isArray(data)) return [];
+    const out = [];
+    for (const r of data) if (Array.isArray(r) && r[3] !== 9 && Array.isArray(r[2]) && r[2].some(t => String(t).toLocaleLowerCase() === w)) out.push(r[0]);
+    return out;
+  }
+  // The owner's stickers whose emoji is one of these, recent first, then favourites, then installed packs; once each.
+  function stickerMatches(lib, emoji, max = 30) {
+    const want = new Set((emoji || []).map(stickerBare)), seen = new Set(), out = [];
+    if (!want.size || !lib) return out;
+    for (const list of [lib.recent, lib.favorites, ...(lib.packs || [])]) for (const it of list || []) {
+      if (!it?.id || seen.has(it.id) || !want.has(stickerBare(it.emoji))) continue;
+      seen.add(it.id); out.push(it); if (out.length >= max) return out;
+    }
+    return out;
+  }
+  // The draft once a suggested sticker is sent: the trigger token goes, the rest of the text stays.
+  function dropTrigger(value, t) {
+    const v = String(value || ''); let a = t.start, b = t.end;
+    if (v.slice(a, b) !== t.token) return {value: v, caret: v.length};
+    while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
+    return {value: v.slice(0, a) + v.slice(b), caret: a};
+  }
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1635,6 +1677,7 @@
     if (view.photo?.close()) return true;
     if (selMenu.back()) return true; // issue 591: Look up, then the selected words
     if (view.mentionClose?.()) return true;
+    if (view.stickerSuggestClose?.()) return true; // issue 906: the sticker suggestions, not the chat
     if (!s.overlay && view.picker?.isOpen) { view.picker.close(); return true; }
     if (!s.overlay && view.selection?.active) { view.selection.clear(); return true; }
     if (s.overlay && connectorController?.back?.()) return true;
@@ -6330,6 +6373,65 @@
     draft.addEventListener('click',update); draft.addEventListener('scroll',paint);
     return {paint,update,close};
   }
+  // Issue 906: a strip of the owner's matching stickers above the box while the last thing typed is one emoji
+  // (Telegram) or a word whose emoji he has stickers for (LINE). A tap sends that sticker the way the Stickers tab
+  // does for this chat's network and takes the emoji or word out of the draft. The box keeps focus (the keyboard
+  // stays up); Back, a tap outside, sending or the token going away hides it.
+  function stickerSuggest(form, draft, send) {
+    view.stickerSuggestClose?.();
+    const strip = node('div', 'u-sticker-suggest'); strip.hidden = true;
+    strip.setAttribute('role', 'listbox'); strip.setAttribute('aria-label', 'Matching stickers'); strip.setAttribute('aria-orientation', 'horizontal');
+    form.append(strip);
+    let trig = null, dismissed = '', outside = null, kit = window.WosTopicEmojiData || null, kitAsked = false;
+    const key = t => t ? t.start + ':' + t.token : '';
+    const close = () => {
+      const open = !strip.hidden; strip.hidden = true; strip.replaceChildren(); delete strip.dataset.ids;
+      outside?.abort(); outside = null; return open;
+    };
+    // Back or a tap outside hides it for this emoji or word; typing on brings it back for the next one.
+    const dismiss = () => { if (strip.hidden) return false; dismissed = key(trig); return close(); };
+    view.stickerSuggestClose = dismiss;
+    function emojiFor(t) {
+      if (t.kind === 'emoji') return [t.emoji];
+      if (!kit && !kitAsked) { kitAsked = true; loadEmojiKit().then(() => { kit = window.WosTopicEmojiData || null; if (kit) update(); }); }
+      return wordEmoji(kit, t.word);
+    }
+    function choose(it) {
+      const t = trig; if (!t) return;
+      const next = dropTrigger(draft.value, t);
+      close(); dismissed = '';
+      draft.value = next.value; draft.setSelectionRange(next.caret, next.caret);
+      draft.dispatchEvent(new Event('input', {bubbles: true}));
+      send({id: it.id, kind: 'sticker', w: it.w, h: it.h, preview: it.thumb ? pickURL(it.id) : null});
+    }
+    function tile(it) {
+      const b = node('button', 'u-pick-tile sticker u-suggest-tile'); b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-label', 'Send sticker ' + (it.emoji || ''));
+      if (it.thumb) { const img = node('img'); img.alt = ''; img.decoding = 'async'; img.src = pickURL(it.id); b.append(img); }
+      else b.append(node('span', 'u-pick-alt', it.emoji || '🙂'));
+      b.onpointerdown = e => e.preventDefault(); // the box keeps focus, so the phone keyboard stays up
+      b.onclick = () => choose(it);
+      return b;
+    }
+    function update() {
+      if (!draft.isConnected) return close();
+      const t = view.edit || view.picker?.isOpen || draft.selectionStart !== draft.selectionEnd ? null : stickerTrigger(draft.value, draft.selectionEnd);
+      trig = t;
+      if (!t) { dismissed = ''; return close(); }
+      if (key(t) === dismissed) return close();
+      const emoji = emojiFor(t); if (!emoji.length) return close();
+      const list = stickerMatches(stickerLibrary(update), emoji);
+      if (!list.length) return close();
+      const ids = list.map(it => it.id).join(',');
+      if (strip.dataset.ids !== ids) { strip.dataset.ids = ids; strip.replaceChildren(...list.map(tile)); strip.scrollLeft = 0; }
+      if (!strip.hidden) return;
+      strip.hidden = false;
+      outside = new AbortController();
+      document.addEventListener('pointerdown', e => { if (!form.contains(e.target) && !strip.contains(e.target)) dismiss(); }, {capture: true, signal: outside.signal});
+    }
+    for (const ev of ['click', 'keyup']) draft.addEventListener(ev, e => { if (e.key !== 'Escape') update(); });
+    draft.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    return {update, close};
+  }
   function reactorFace(user, pid) {
     return withPicture(avatar(user.name || user.id,'small'),pictureURL(pid,user.avatar,user.id));
   }
@@ -6430,10 +6532,11 @@
     const field = node('div', 'u-field'); field.append(draft);
     const mentionUI = mentionComposer(form, field, draft, () => composerMembers(store.threads[id]?.person || p, channel.value, store.threads[id]?.messages || []), () => draft.oninput?.());
     // One button opens Emoji / GIFs / Stickers, like Telegram (Miguel, 5 Nov 2026: "I don't know how to send emojis").
-    const pickerBtn = iconButton('smile', 'Emoji, GIFs and stickers', () => mediaPicker.toggle(), 'u-pick-btn'); pickerBtn.setAttribute('aria-expanded', 'false');
+    const pickerBtn = iconButton('smile', 'Emoji, GIFs and stickers', () => { suggest.close(); mediaPicker.toggle(); }, 'u-pick-btn'); pickerBtn.setAttribute('aria-expanded', 'false');
     field.append(pickerBtn);
-    const mediaPicker = picker({id, draft, button: pickerBtn, form,
-      send: pick => { if (s.person !== id) return; const reply = view.reply; view.reply = null; paintBar(); queueSend(id, {pick, reply, identity_id: channel.value}); }});
+    const sendPick = pick => { if (s.person !== id) return; const reply = view.reply; view.reply = null; paintBar(); queueSend(id, {pick, reply, identity_id: channel.value}); };
+    const mediaPicker = picker({id, draft, button: pickerBtn, form, send: sendPick});
+    const suggest = stickerSuggest(form, draft, sendPick); // issue 906
     const row = node('div', 'u-compose-row'); row.append(attach, field, send, mic, file);
     const paintBar = () => {
       bar.replaceChildren(); const target = view.edit || view.reply; const a = view.attach || [];
@@ -6494,7 +6597,7 @@
     let typingAt = 0, idle = null;
     const typing = on => { if (!telegramOnly) return; call('people/' + id + '/typing', {typing: on}).catch(() => {}); };
     draft.oninput = () => {
-      mentionUI.update();
+      mentionUI.update(); suggest.update();
       s.drafts[id] = view.edit ? s.drafts[id] : draft.value; grow(); saveDrafts(); hold(); if (!view.edit) view.sd?.schedule(); else paintBar();
       if (draft.value && Date.now() - typingAt > 4000) { typingAt = Date.now(); typing(true); }
       clearTimeout(idle); idle = setTimeout(() => { if (typingAt) { typingAt = 0; typing(false); } }, 5000);
@@ -6566,7 +6669,7 @@
     window.WizardApp?.composer?.bind(form, {field: 'textarea', zone: form, onFiles: takeFiles, onSubmit: () => submit(), notice: msg => toast(msg)});
     form.onsubmit = e => { e.preventDefault(); submit(); };
     async function submit() {
-      mentionUI.close(); mediaPicker.close(); // issue 159: sending (Enter or Send) puts the emoji panel away
+      mentionUI.close(); mediaPicker.close(); suggest.close(); // issue 159: sending (Enter or Send) puts the emoji panel away
       if (sending) return;
       sending = true; grow();
       try { await submitOnce(); } finally { sending = false; grow(); }
@@ -6871,6 +6974,37 @@
   }
   const pickerCache = {stickers: null, line: null, packs: Object.create(null), gifs: Object.create(null)};
   const pickURL = (pid, full) => ticketed('api/unified/picker/media/' + encodeURIComponent(pid) + (full ? '?kind=full' : ''));
+  // Issue 906: the owner's whole sticker library for suggestions while typing: recent, favourites and every installed
+  // pack, read through the same picker routes as the Stickers tab (and kept in the same cache). Matching runs here on
+  // the device, so the typed emoji or word never leaves it (no per-emoji lookup at Telegram, DECISIONS 118).
+  const STICKER_PACKS_MAX = 60;
+  const stickerLib = {state: 'idle', order: [], retryAt: 0, changed: null};
+  function stickerLibrary(changed) {
+    stickerLib.changed = changed;
+    if (stickerLib.state === 'idle' || (stickerLib.state === 'failed' && Date.now() > stickerLib.retryAt)) loadStickerLibrary();
+    if (stickerLib.state === 'failed') return null;
+    return {recent: pickerCache.stickers?.recent, favorites: pickerCache.stickers?.favorites, packs: stickerLib.order.map(k => pickerCache.packs[k]?.stickers)};
+  }
+  async function loadStickerLibrary() {
+    stickerLib.state = 'loading';
+    const tell = () => stickerLib.changed?.();
+    try {
+      const r = pickerCache.stickers || (pickerCache.stickers = await api('api/unified/picker/stickers'));
+      stickerLib.order = r.packs.map(pack => pack.id); tell();
+      const queue = r.packs.filter(pack => !pickerCache.packs[pack.id]).slice(0, STICKER_PACKS_MAX);
+      const worker = async () => {
+        for (let pack = queue.shift(); pack; pack = queue.shift()) {
+          try { pickerCache.packs[pack.id] = await api('api/unified/picker/stickers/' + encodeURIComponent(pack.id)); tell(); } catch { /* that pack stays out; the rest still count */ }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      stickerLib.state = 'ready';
+    } catch {
+      // No Telegram (or it did not answer): no suggestions and no error; ask again a few minutes later.
+      pickerCache.stickers = null; stickerLib.state = 'failed'; stickerLib.retryAt = Date.now() + 5 * 60000;
+    }
+    tell();
+  }
   // Issue 471: with o.react the same panel picks a reaction for a message: emoji only, no text
   // box, tabs or delete key; o.pick(k) gets the emoji and o.allowed (a list, or null for any) narrows the choice.
   function picker(o) {

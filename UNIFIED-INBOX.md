@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.289
+## 0.2.0-unified.16.290
 
 - Your own LINE sticker packs in the Stickers tab (issue 907, on for everyone with LINE, no switch: James asked for
   it). Messenger asks the LINE bridge's stock provisioning routes for the packs the owner owns
@@ -112,6 +112,15 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   as the chat takes it, the file in Wizard chats). No LINE login or no answer from LINE: no LINE section, the tab is as
   before. Proof: tests/test_line_stickers.py, tests/line_stickers_browser.cjs on
   `LINE_STICKERS=on|none python tests/pickers_stage.py`.
+
+## 0.2.0-unified.16.289
+
+- Sticker suggestions while typing (issue 906), like Telegram and LINE: when the last thing in a chat's draft is one
+  emoji, or a word whose emoji (from Wizard's shared emoji keywords) the owner has stickers for, a row of his matching
+  stickers shows above the box: Recent first, then Favourites, then every installed pack. A tap sends that sticker the
+  way the Stickers tab does for the chat's network and takes the emoji or word out of the draft. Back, a tap outside,
+  sending or the token going away hides it; no Telegram account means no row and no error. Matching runs on the
+  device: the typed emoji or word is never sent anywhere. On for everyone (no switch).
 
 ## 0.2.0-unified.16.288
 
