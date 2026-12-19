@@ -135,12 +135,18 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   reload needed). Minutes without the box never take the saved chats away: past the 40 quick retries it keeps them on
   screen and retries every 15 s. On a box with push on, sign-out removes `sw.js` and with it this device's
   notifications (a signed-out phone gets none); Enable notifications turns them on again after signing in.
+- Reopening catches the copy up first: it keeps its change-feed position (`seq`) and, once the box answers, asks
+  `api/unified/updates?since=<saved seq>&hold=0` (again while an answer holds 400 rows) before the list reloads or the
+  live feed starts. Each touched chat's list row arrives with its new messages in that one answer, so a newer preview
+  never shows over the old messages; a saved chat it brings up to date is not downloaded again. A copy with no
+  position (older versions) or a `reset` answer loads the full list as before; a failed catch-up hands over to the
+  live feed from the same position.
 - Lock, sign-out, a setup or other-device answer, or another owner: the device copy, every `messenger-` cache (the
   shell and the photo copies) and the worker are wiped (`MessengerOffline.clear`, WizOffline `clear()`).
 - Tests: `tests/offline_copy.test.cjs` (which chats are kept and downloaded ahead, storage shrink),
   `tests/test_web.py` (sw.js), and the browser journey `tests/offline_stage.py` + `tests/offline_browser.cjs` (first
   open saves every recent chat, live and closed-time messages downloaded ahead and shown at once with the box slowed
-  to 4 s, airplane-mode cold reload under 1 s with the offline line, Back, owner change, sign-out clear).
+  to 4 s, a reopen tapped as the newer preview shows on a 300 ms link, airplane-mode cold reload under 1 s with the offline line, Back, owner change, sign-out clear).
 
 ## 0.2.0-unified.16.292
 

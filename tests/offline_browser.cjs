@@ -79,6 +79,24 @@ const ok = (name, cond, detail = '') => { results.push({name, ok: !!cond, detail
     await page.unroute('**/api/unified/people/**');
     await page.evaluate(() => window.MessengerUnified.back());
     await row(page, 'Friend 5').waitFor({timeout: 3000});
+
+    // 3b. The tester's reopen race: every box call 300 ms away (an ordinary phone link) and chat downloads 4 s away, so
+    // only the reopen's catch-up can bring the message. Tapped the moment the newer preview shows, the chat's first
+    // frame already has the new message (the preview and its messages arrive in one answer).
+    await sleep(600); // the copy is saved 400 ms after the last change
+    await page.close();
+    inject(6, 'reopen race 912');
+    await sleep(800);
+    page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/api/**', async r => { await sleep(/\/api\/unified\/people\//.test(r.request().url()) ? 4000 : 300); await r.continue().catch(() => {}); });
+    await page.goto(st.origin + '/');
+    await until('race preview', async () => (await row(page, 'Friend 7').textContent().catch(() => '')).includes('reopen race 912'), 15000);
+    await row(page, 'Friend 7').click();
+    const firstFrame = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done([...document.querySelectorAll('.u-thread-body .u-row')].some(el => el.textContent.includes('reopen race 912'))))));
+    ok('reopen: tapped as the newer preview shows, the first frame has the new message (300 ms link)', firstFrame);
+    await page.unroute('**/api/**');
+    await page.evaluate(() => window.MessengerUnified.back());
+    await row(page, 'Friend 7').waitFor({timeout: 3000});
     if (SHOTS) await page.screenshot({path: path.join(SHOTS, 'online.png')});
 
     // 4. Airplane mode, cold reload.

@@ -1,7 +1,7 @@
 // Issue 912: which chats this device keeps a copy of, and which it downloads ahead so opening one shows its new
 // messages at once (keptThreadIds, threadsAhead in static/unified.js).
 const {test} = require('node:test'), assert = require('node:assert/strict');
-const {keptThreadIds, threadsAhead, saveShrinking, aheadJoins, aheadRefused} = require('../static/unified.js');
+const {keptThreadIds, threadsAhead, saveShrinking, aheadJoins, aheadRefused, feedMore, caughtUpCopies} = require('../static/unified.js');
 
 const row = (id, ts) => ({id, last: {timestamp: ts}});
 const thread = (...ts) => ({messages: ts.map((t, i) => ({id: 'm' + i, timestamp: t}))});
@@ -74,4 +74,26 @@ test('a download that reaches back into the saved copy joins it; one with a gap 
 test('a chat the box refuses is skipped; no connection or a restarting box stops the downloads ahead', () => {
   for (const status of [403, 404, 410]) assert.equal(aheadRefused({status}), true, String(status));
   for (const e of [new TypeError('Failed to fetch'), {status: 500}, {status: 503}, {status: 408}, {status: 429}, null]) assert.equal(aheadRefused(e), false, JSON.stringify(e));
+});
+
+test('a catch-up keeps asking only while the feed answer is at its 400-row limit', () => {
+  const rows = n => Array.from({length: n}, (_, i) => ({id: 'm' + i}));
+  assert.equal(feedMore({messages: {a: rows(250), b: rows(150)}}), true);
+  assert.equal(feedMore({messages: {a: rows(399)}}), false);
+  assert.equal(feedMore({seq: 7, reset: true}), false);
+  assert.equal(feedMore(null), false);
+});
+
+test('after a catch-up a saved chat counts as current; one already behind its list row keeps its gap marked', () => {
+  const saved = (savedTs, ...ts) => ({...thread(...ts), stale: true, saved_ts: savedTs});
+  const threads = {current: saved(20, 10, 20, 60), behind: saved(20, 10, 20, 60), live: {...thread(5, 70)}, pend: saved(20, 20, 30)};
+  threads.pend.messages.push({id: 'p', timestamp: 99, pending: true});
+  // Before the answer, current's row knew 20 (its copy), behind's row already knew 40 (a gap the copy never filled).
+  caughtUpCopies(new Map([['current', 20], ['behind', 40], ['pend', 20]]), threads, ['current', 'behind', 'live', 'pend', 'gone']);
+  assert.equal(threads.current.saved_ts, 60);
+  assert.equal(threads.behind.saved_ts, 20, 'still downloaded ahead');
+  assert.equal(threads.live.saved_ts, undefined, 'a chat loaded this session is left alone');
+  assert.equal(threads.pend.saved_ts, 30, 'a send still waiting is not a received message');
+  const behind = threadsAhead([row('current', 60), row('behind', 60)], threads, new Map(), 10).map(p => p.id);
+  assert.deepEqual(behind, ['behind']);
 });

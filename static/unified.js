@@ -359,6 +359,18 @@
     }
     return -1;
   }
+  // Issue 912: whether a change-feed answer stopped at its row limit (unified.py `since`, 400), so more is waiting.
+  const FEED_ROWS = 400;
+  function feedMore(r) { return Object.values(r?.messages || {}).reduce((n, rows) => n + (rows?.length || 0), 0) >= FEED_ROWS; }
+  // Issue 912: after a catch-up from the copy's own feed position, a saved chat that wasn't already behind its list
+  // row (known: chat id -> the row's newest timestamp before the answer) holds every message up to now, so its saved_ts
+  // moves to its newest message and it is not downloaded again. A copy already behind keeps its gap marked.
+  function caughtUpCopies(known, threads, ids) {
+    for (const id of ids) {
+      const t = threads[id]; if (!t?.stale || (t.saved_ts || 0) < (known.get(id) || 0)) continue;
+      t.saved_ts = (t.messages || []).reduce((a, m) => m.pending || m.failed ? a : Math.max(a, m.timestamp || 0), t.saved_ts || 0);
+    }
+  }
   // Issue 912: whether a download of a chat's newest messages reaches back into its saved copy (no gap between them).
   function aheadJoins(t, rows) {
     const kept = (t.messages || []).filter(m => !m.pending && !m.failed && m.id);
@@ -1288,7 +1300,7 @@
     while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
     return {value: v.slice(0, a) + v.slice(b), caret: a};
   }
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2172,7 +2184,8 @@
   // Issue 912: it also paints on a cold open with no connection (paintSaved), keeps the ~50 most recent chats with
   // ~100 messages each (opened chats first, then the newest in the list), and belongs to one owner (savedOwner).
   const CACHE_KEY = 'messenger-unified-cache-v2', THREADS_KEPT = 50, MESSAGES_KEPT = 100;
-  let saveTimer = null, savedOrder = [], savedOwner = '';
+  // savedSeq: the change-feed position the copy was saved at, so a reopen catches up from it (catchUpSaved).
+  let saveTimer = null, savedOrder = [], savedOwner = '', savedSeq = 0;
   function persist() {
     syncBadge(); shareTargets(); clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -2180,13 +2193,13 @@
       const threads = Object.create(null);
       for (const id of ids) { const t = store.threads[id]; threads[id] = {person: t.person, has_more: true, messages: t.messages.filter(m => !m.pending && !m.failed).slice(-MESSAGES_KEPT).map(({retry, local, ...m}) => m)}; }
       // Storage full: fewer messages per chat (at last only the list) rather than nothing; blocked: still works online.
-      saveShrinking(kept => localStorage.setItem(CACHE_KEY, JSON.stringify({owner: savedOwner, lists: store.lists, threads: kept, order: savedOrder.slice(0, THREADS_KEPT)})), threads, [MESSAGES_KEPT, 50, 20, 0]);
+      saveShrinking(kept => localStorage.setItem(CACHE_KEY, JSON.stringify({owner: savedOwner, seq: store.seq || savedSeq, lists: store.lists, threads: kept, order: savedOrder.slice(0, THREADS_KEPT)})), threads, [MESSAGES_KEPT, 50, 20, 0]);
     }, 400);
   }
   function restore() {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (!c?.lists?.people) return false;
-      store.lists = {people: c.lists.people, groups: c.lists.groups || null}; savedOrder = c.order || []; savedOwner = c.owner || '';
+      store.lists = {people: c.lists.people, groups: c.lists.groups || null}; savedOrder = c.order || []; savedOwner = c.owner || ''; savedSeq = c.seq > 0 ? c.seq : 0;
       // saved_ts: the newest message the copy had, so a gap the change feed can't fill is still downloaded ahead.
       for (const [id, t] of Object.entries(c.threads || {})) store.threads[id] = {...t, stale: true, saved_ts: (t.messages || []).reduce((a, m) => Math.max(a, m.timestamp || 0), 0)};
       return true;
@@ -2221,7 +2234,7 @@
     if (n === badgeShown) return; badgeShown = n;
     try { Promise.resolve(window.WizardApp?.badge?.set?.(n)).catch(() => {}); } catch { /* standalone: no shell badge */ }
   }
-  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; savedOwner = ''; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } outboxClear(); try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
+  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; savedOwner = ''; savedSeq = 0; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } outboxClear(); try { window.MessengerOffline?.clear?.(); } catch { /* no offline shell */ } }
   let recent = [];
   let csrf = () => '';
   let feedCtl = null;
@@ -2335,6 +2348,36 @@
         finally { clearTimeout(giveUp); ctl.signal.removeEventListener('abort', stop); }
       } catch (e) { if (ctl.signal.aborted) return; await sleep(1500); }
     }
+  }
+  // Issue 912: a reopen catches the saved copy up from the feed position it was saved at, before anything else asks
+  // the box. The feed brings each touched chat's list row together with its new messages in one answer, so a newer
+  // preview never shows over the old messages (a fresh list brings previews only). Only then does the list reload and
+  // the live feed start. No saved position (an older copy) or a box that answers `reset`: the full load, as before.
+  let catchRun = 0, catching = false;
+  function catchUpSaved() {
+    const seq = savedSeq; savedSeq = 0;
+    if (!seq || !store.lists.people) return false;
+    const run = ++catchRun; store.seq = seq; catching = true;
+    copyCatchUp(run).finally(() => { if (run === catchRun) catching = false; });
+    return true;
+  }
+  async function copyCatchUp(run) {
+    const live = () => run === catchRun && s.ready && store.seq > 0;
+    try {
+      for (let i = 0; i < 25 && live(); i++) {
+        const one = new AbortController(), giveUp = setTimeout(() => one.abort(), 15000); // a dead connection never holds it
+        let r; try { r = await api('api/unified/updates?since=' + store.seq + '&hold=0', {signal: one.signal}); } finally { clearTimeout(giveUp); }
+        if (!live()) return;
+        const known = new Map([...(store.lists.people || []), ...(store.lists.groups || [])].map(p => [p.id, p.last?.timestamp || 0]));
+        apply(r);
+        if (r.reset) break;
+        caughtUpCopies(known, store.threads, Object.keys(r.messages || {}));
+        if (!feedMore(r)) break;
+      }
+    } catch { /* box restarting or the connection dropped: the live feed below carries on from the same position */ }
+    if (!live()) return;
+    feed();
+    if ((!s.person || split.on) && s.tab !== 'messenger') freshen(s.tab === 'groups' ? 'groups' : 'people', s.epoch);
   }
 
   // ---------- chat list ----------
@@ -9378,7 +9421,7 @@
   // (James, 27 Oct 2026). The list now does the same: one direct fetch on return, at most every 2 s.
   let woke = 0;
   function wake() {
-    if (!s.ready || Date.now() - woke < 2000) return; woke = Date.now();
+    if (!s.ready || catching || Date.now() - woke < 2000) return; woke = Date.now(); // issue 912: never over a catch-up
     if (store.seq) feed();
     if ((!s.person || split.on) && s.tab !== 'messenger') freshen(s.tab === 'groups' ? 'groups' : 'people', s.epoch);
   }
@@ -9539,10 +9582,11 @@
       s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog();
       outboxReplay(); // issue 913: sends kept on this phone go out now
       const painted = document.documentElement.dataset.inboxTab;
+      const caught = catchUpSaved(); // issue 912: the copy catches up from its feed position; the list reloads after
       if (!painted) resume();
       else if (openLinkedChat()) { /* Wizard inbox deep link */ }
-      else if (s.tab !== 'messenger') { if (s.person) openPerson(s.person); else freshen(s.tab === 'groups' ? 'groups' : 'people', s.epoch); }
-      resumeLogin(); if (store.seq) feed(); openFromHash();
+      else if (s.tab !== 'messenger') { if (s.person) openPerson(s.person); else if (!caught) freshen(s.tab === 'groups' ? 'groups' : 'people', s.epoch); }
+      resumeLogin(); if (store.seq && !caught) feed(); openFromHash();
       shareTargets(); Promise.resolve(window.WizardApp?.share?.check?.()).catch(() => {}); // a share that waited for unlock
       // Groups count toward the badge before the Groups tab is ever opened.
       if (!store.lists.groups) call('groups').then(r => { if (s.ready && !store.lists.groups) { store.lists.groups = r.groups || []; persist(); } }).catch(() => {});
