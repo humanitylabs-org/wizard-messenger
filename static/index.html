@@ -18,12 +18,14 @@
   <script src="qr.js" defer></script>
   <script src="connectors.js" defer></script>
   <script src="wizard-try-features.js" defer></script>
+  <script src="offline-kit.js" defer></script>
   <script src="unified.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <main id="messenger" aria-label="Messages">
     <nav id="inbox-tabs" aria-label="Inbox sections" hidden><button data-tab="people" aria-label="Inbox"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg><span>Inbox</span></button></nav>
+    <p id="offline-line" class="offline-line" role="status" hidden></p>
     <section id="unified-inbox" hidden></section>
     <section id="gate" class="gate" aria-labelledby="gate-title">
       <div class="setup-card">

@@ -371,9 +371,15 @@
   function gate(mode) {
     if (mode === 'locked' && trustedWizard && !state.sessionLocked) return recoverTrusted();
     if (mode === 'ready') { trustedTries = 0; bootTries = 0; state.retrying = false; state.updating = false; clearTimeout(trustedTimer); clearTimeout(bootTimer); }
+    // Issue 912: while this device's saved chats are on screen, opening and retrying stay behind them (a calm line
+    // says it is offline); only a real answer (locked, signed out, setup) replaces them with its screen.
+    if ((mode === 'opening' || mode === 'reconnect') && window.MessengerUnified?.savedShown?.()) { state.mode = mode; $('gate').hidden = true; savedLine(); renderActivity(); return; }
     const changed = state.mode !== mode;
     state.mode = mode; $('gate').hidden = false; $('workspace').hidden = true;
-    if (['first_open', 'other_device', 'enrollment_ready', 'setup_required', 'locked'].includes(mode)) window.MessengerUnified?.signout();
+    // Issue 912: a device that is not signed in (setup, another device, a new setup link) keeps no saved copy; locked keeps it for the unlock.
+    if (['first_open', 'other_device', 'enrollment_ready', 'setup_required', 'locked'].includes(mode)) window.MessengerUnified?.signout(mode !== 'locked');
+    if (mode === 'locked') lockedSeen(true); // issue 912: no saved chats on a cold open until Messages is unlocked
+    savedLine();
     const create = mode === 'setup_required', locked = mode === 'locked', enrollment = mode === 'enrollment_ready';
     $('gate-title').textContent = locked ? 'Unlock Messages' : 'Messages';
     // On a Wizard that vouches for its owner there is no Messenger password: Wizard sign-in is the lock.
@@ -398,7 +404,9 @@
     if (autoCreate && changed) setTimeout(() => { if (state.mode === 'setup_required' && trustedWizard && !state.setupFailed && !isBusy()) { state.autoCreated = true; $('setup-form').onsubmit({preventDefault() {}}); } }, 0);
   }
   function renderActivity() {
-    const active = !!state.operation, gateBusy = (active && (state.mode === 'opening' || (isBusy() && ['locked', 'setup_required'].includes(state.mode)))) || (state.retrying && state.mode === 'opening');
+    // Issue 912: over this device's saved chats the gate is hidden and the offline line speaks for it.
+    const savedUp = !!window.MessengerUnified?.savedShown?.();
+    const active = !!state.operation, gateBusy = !savedUp && ((active && (state.mode === 'opening' || (isBusy() && ['locked', 'setup_required'].includes(state.mode)))) || (state.retrying && state.mode === 'opening'));
     const listBusy = active && state.mode === 'ready' && !state.listLoaded && !state.reconnecting;
     const group = state.group, older = group && state.olderPending?.group === group;
     const historyBusy = state.mode === 'ready' && group && !isIncoming(dmById(group)) && !state.reconnecting && (older || state.chatOpening === group || (active && !cacheFor(group).loaded));
@@ -419,8 +427,21 @@
     $('setup-submit').textContent = create ? (state.setupFailed ? 'Try again' : 'Create address') : 'Unlock';
     $('setup-submit').disabled = create ? !trustedWizard && (passphraseLength(password) < 16 || password !== $('confirm-passphrase').value) : !password.length;
   }
+  // Issue 912: one quiet line over saved chats when Messages can't be reached (no Connecting screen).
+  const LOCKED_KEY = 'messenger.lockedSeen';
+  function lockedSeen(on) {
+    try { if (on === undefined) return !!localStorage.getItem(LOCKED_KEY); if (on) localStorage.setItem(LOCKED_KEY, '1'); else localStorage.removeItem(LOCKED_KEY); } catch { /* storage blocked */ }
+    return !!on;
+  }
+  function savedLine() {
+    const line = $('offline-line'); if (!line) return;
+    const saved = !!window.MessengerUnified?.savedShown?.(), offline = navigator.onLine === false;
+    const show = (saved && (offline || state.retrying || state.offline)) || (state.mode === 'ready' && offline);
+    line.hidden = !show; document.documentElement?.toggleAttribute?.('data-offline-line', show); // room for it under the last message
+    if (show) line.textContent = offline || state.offline ? 'Offline · showing saved chats' : state.updating ? 'Updating · showing saved chats' : 'Reconnecting · showing saved chats';
+  }
   function ready(identity) {
-    state.identity = identity; state.mode = 'ready'; state.retrying = false; state.updating = false; $('gate').hidden = true; $('workspace').hidden = false;
+    state.identity = identity; state.mode = 'ready'; state.retrying = false; state.updating = false; $('gate').hidden = true; $('workspace').hidden = false; savedLine(); lockedSeen(false);
     for (const id of ['passphrase', 'confirm-passphrase']) $(id).value = ''; // unlocked: nothing typed is pending any more
     syncUpdateHold();
     $('own-initial').textContent = (identity.display_name || 'M').slice(0, 1).toUpperCase(); renderActivity();
@@ -448,7 +469,8 @@
     if (!identity) { if (state.mode === 'ready') eraseView(); gate('setup_required'); return; }
     ready(identity);
     // A setup-only browser session is not a configured messaging account.
-    window.MessengerUnified?.authenticated();
+    let owner = ''; try { owner = publicAddress(identity) || ''; } catch { /* no address yet */ }
+    window.MessengerUnified?.authenticated(owner);
     state.contacts = (await api('api/contacts', {signal})).contacts || [];
     state.invites = (await api('api/invites', {signal})).invites || [];
     state.dms = (await api('api/dms', {signal})).dms || [];
@@ -1378,7 +1400,7 @@
         }
         if (session?.authenticated !== true || typeof session.csrf_token !== 'string' || !session.csrf_token) { disconnect(); return; }
         state.csrf = session.csrf_token; state.mediaTicket = mediaTicketOf(session); state.authenticated = true; state.sessionLocked = false; await snapshot(signal);
-        bootTries = 0; state.retrying = false; state.updating = false; if (state.mode === 'ready') trustedTries = 0;
+        bootTries = 0; state.retrying = false; state.updating = false; state.offline = false; savedLine(); if (state.mode === 'ready') trustedTries = 0;
       } catch (error) {
         if (error.name === 'AbortError') return;
         if (['session_unlock_required', 'remembered_unlock_unavailable', 'locked', 'vault_locked'].includes(error.code)) { if (trustedWizard && !(state.mode === 'locked' && state.sessionLocked)) recoverTrusted(); return; }
@@ -1397,9 +1419,10 @@
         const updating = error.code !== 'setup_link_required' && await checkUpdating();
         if (state.operation && state.operation !== mine) return;   // a newer open took over while we asked
         if (updating || transient(error) || (trustedWizard && error.code !== 'setup_link_required')) {
-          bootTries++; state.retrying = true; clearTimeout(bootTimer);
+          bootTries++; state.retrying = true; state.offline = error instanceof TypeError; clearTimeout(bootTimer);
           if (updating || bootTries <= 40) { gate('opening'); $('gate-description').textContent = updating ? UPDATING_TEXT : RESTARTING_TEXT; renderActivity(); }
-          else { if (state.mode !== 'reconnect') { cancelView(); gate('reconnect'); } $('gate-description').textContent = "Couldn't reach Messages yet. Still trying… or tap Try again."; }
+          // Issue 912: saved chats on screen stay there (the offline line says it); retries carry on every 15 s.
+          else { if (state.mode !== 'reconnect') { if (!window.MessengerUnified?.savedShown?.()) cancelView(); gate('reconnect'); } $('gate-description').textContent = "Couldn't reach Messages yet. Still trying… or tap Try again."; }
           bootTimer = setTimeout(() => boot(), updating || bootTries <= 40 ? Math.min(1000 * bootTries, 5000) : 15000); return;
         }
         bootTries = 0; state.retrying = false; disconnect(); if (error.code === 'setup_link_required') gate('first_open');
@@ -1425,9 +1448,47 @@
   }
   const transient = error => error.code === 'server_restarting' || error instanceof TypeError || (error.status >= 500 && error.status !== 501);
   function cancelView() { bootAnswers.clear(); window.MessengerUnified?.signout(); eraseView(); state.csrf = null; state.mediaTicket = ''; state.authenticated = false; }
-  addEventListener('online', () => { if (state.mode === 'reconnect' || state.mode === 'opening' || bootTries) { clearTimeout(bootTimer); clearTimeout(trustedTimer); boot(); } });
+  addEventListener('online', () => { savedLine(); if (state.mode === 'reconnect' || state.mode === 'opening' || bootTries) { clearTimeout(bootTimer); clearTimeout(trustedTimer); boot(); } });
   window.MessengerUnified?.mount({api, csrf: () => state.csrf, mediaTicket: () => state.mediaTicket, native: {open: openChat, close: () => { if (state.sheet) closeSheet(); if (state.group) leaveChat(); window.MessengerUnified?.returnNative?.(); }, newChat: () => openSheet('contact'), settings: () => openSheet('address'), address: () => { try { return state.identity ? publicAddress(state.identity) || '' : ''; } catch { return ''; } }}});
-  window.MessengerUnified?.paintSaved();
+  // Issue 912: Messenger's offline shell (wizard-ux WizOffline, replica prefix messenger-, worker sw.js from web.py):
+  // with no connection the page itself still opens, also from its home-screen pin, and paints the saved chats. A
+  // sandboxed window (opaque origin) has no worker. After a locked answer nothing is painted until the owner unlocks.
+  // One start at a time (offlineStart); a clear() while it starts wins (offlineGen).
+  let offlineKit = null, offlineStart = null, offlineGen = 0, offlineClearing = Promise.resolve();
+  const startOffline = () => offlineStart ||= (async gen => {
+    try {
+      if (!window.WizOffline || !navigator.serviceWorker || !isSecureContext || self.origin === 'null') return;
+      // sw.js also carries the push handlers on a box with push on (web.py offline_worker), so it may replace the push
+      // worker; any other worker on this scope is left be.
+      const base = new URL('./', location.href).href, ours = [new URL('sw.js', base).href, new URL('push-service-worker.js', base).href];
+      const other = await navigator.serviceWorker.getRegistration(base);
+      if (other && other.scope === base && [other.active, other.waiting, other.installing].some(w => w && !ours.includes(w.scriptURL))) return;
+      if (gen !== offlineGen) return;
+      offlineKit = window.WizOffline.create({prefix: 'messenger-', base: './', worker: 'sw.js'});
+      // The page loaded the Wizard's shared files before the worker took control: ask for them once more through it,
+      // so the very first open already keeps them for no connection.
+      offlineKit.started.then(() => {
+        for (const e of performance.getEntriesByType('resource')) {
+          const u = new URL(e.name);
+          if (u.origin === location.origin && /^\/wizard-os-home\/(core|kit)\//.test(u.pathname)) fetch(u.href, {credentials: 'same-origin'}).catch(() => {});
+        }
+      }, () => {});
+    } catch { /* no offline shell: opens online as before */ }
+  })(offlineGen);
+  startOffline();
+  // Sign-out, Lock or another owner: this device's replica goes (WizOffline clear), and the worker with it, so the next
+  // open saves a fresh shell.
+  // The kit's online/offline listeners outlive clear() and then read its closed database: that one refusal is expected.
+  let offlineCleared = false;
+  addEventListener('unhandledrejection', e => { if (offlineCleared && /connection is closing/i.test(e.reason?.message || '')) e.preventDefault(); });
+  // restart: signed in again on this page (the same or another owner); the shell starts once the old one is gone.
+  // On a box with push on, sw.js also carries the push handlers, so sign-out stops this device's notifications too.
+  window.MessengerOffline = {
+    clear() { offlineGen++; offlineStart = null; const kit = offlineKit; offlineKit = null; if (!kit) return; offlineCleared = true; offlineClearing = kit.clear().then(() => kit.started).then(r => r?.unregister()).catch(() => {}); },
+    restart() { offlineClearing.then(startOffline); }
+  };
+  if (!lockedSeen() && window.MessengerUnified?.paintSaved()) { $('gate').hidden = true; savedLine(); } // issue 912: saved chats in the first frame
+  addEventListener('offline', savedLine);
   $('reconnect').onclick = () => { trustedTries = 0; bootTries = 0; state.retrying = false; clearTimeout(bootTimer); clearTimeout(trustedTimer); boot(true); };
   refreshPasskey(); refreshPhoneVault();
   boot();

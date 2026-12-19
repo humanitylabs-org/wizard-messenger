@@ -176,7 +176,7 @@ def gateway_origins(origins):
 # them for a year (immutable) and a release (new bytes, new key) is picked up on the next open; index.html itself is
 # revalidated every open (no-cache + ETag). Text is sent gzip-encoded when the browser accepts it, compressed once
 # per file version. A module-level cache: the owner Unix hop copies the ViewServer's attributes, not its methods.
-STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/jsqr.js':'jsqr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
+STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/jsqr.js':'jsqr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/offline-kit.js':'offline-kit.js','/offline-sw.js':'offline-sw.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
 IMMUTABLE='public, max-age=31536000, immutable'
 _STATIC_CACHE={}
 _STATIC_LOCK=threading.Lock()
@@ -219,6 +219,35 @@ def versioned_page(body,root):
         except OSError: return m.group(0)
         return m.group(1)+m.group(2)+b'?v='+version.encode()+m.group(3)
     return re.sub(rb'((?:src|href)=")([A-Za-z0-9._-]+)(")',tag,body)
+
+
+# Issue 912: Messenger's offline shell, the shared wizard-ux WizOffline worker (static/offline-sw.js, vendored byte for
+# byte). The page files it keeps are listed here and its version is their content keys, worked out when served, so a
+# release (new bytes) installs a new shell and no generated file has to follow every edit. Release-stamped files
+# (?v=<key>, issue 482) still come from the browser's own cache; only with no connection does the worker answer.
+OFFLINE_SHELL=['index.html','app.css','app.js','boot-early.js','unified.js','unified.css','qr.js','connectors.js',
+               'wizard-try-features.js','offline-kit.js','offline-sw.js']
+# The Wizard's shared app client and the shell files Messenger loads from it: network first, the last copy kept for
+# when there is no connection (the worker's data rule). Not part of the install, so a Messenger opened on its raw port
+# (no /wizard-os-home/ there) still gets its offline shell.
+OFFLINE_SHARED=['/wizard-os-home/core/'+name for name in ('app-capture.js','app-client.js','app-identity.js',
+                'browser-boundary-client.js','composer-input.js','attach-chip.css','attach-chip.js','context-menu.css',
+                'context-menu.js','chat-topic-emojis.js','chat-topic-emojis-data.js')]+\
+               ['/wizard-os-home/kit/wizard-ui.css','/wizard-os-home/kit/wizard-tokens.css']
+
+def offline_worker(root,push=False):
+    """The service worker script (sw.js) for the files under root, or None when a shell file is missing. push: the box
+    runs the opt-in push notifications, whose handlers this worker then carries (one worker owns the app's scope)."""
+    keys=[]
+    for name in OFFLINE_SHELL:
+        try: keys.append(name+'='+static_asset(root/name)[2])
+        except OSError: return None
+    config={'prefix':'messenger-','version':hashlib.sha256('\n'.join(keys).encode()).hexdigest()[:20],
+            'shell':['./',*OFFLINE_SHELL],'data':OFFLINE_SHARED,'assets':[],'onlineOnly':[],
+            'stamped':{'param':'v','pattern':'^[0-9a-f]{16}$','copies':[]}}
+    return ('/* Messenger offline shell (issue 912). Never reloads or navigates a client. */\nself.WIZ_OFFLINE_CONFIG = '
+            +json.dumps(config,sort_keys=True)+';\nimportScripts("./offline-sw.js");\n'
+            +('importScripts("./push-service-worker.js");\n' if push else '')).encode()
 
 
 def first_setup_needs_link(service):
@@ -1492,6 +1521,11 @@ class ViewHandler(Handler):
             if self.service.push is None:
                 return self._reply(404, {'ok': False})
             return self._headers(200, self.service.push.script(), 'application/javascript; charset=utf-8')
+        if path == '/sw.js':
+            self.pending_cookie = None
+            script = offline_worker(self.service.static_root, getattr(self.service, 'push', None) is not None)
+            if script is None: return self._reply(404, {'ok': False})
+            return self._headers(200, script, 'application/javascript; charset=utf-8', "default-src 'self'", 'no-cache')
         allowed=STATIC_FILES
         if path not in allowed: return self._handle('GET')
         self.pending_cookie=None
