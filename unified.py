@@ -4132,9 +4132,9 @@ class UnifiedInbox:
 
     def send_receipt(self, person_id, client_id, payload):
         """Issue 913: the client id is the send's idempotency key (the Matrix transaction id), kept with what it
-        carried. A resend of the same id (a phone's saved send, a lost answer) goes on; the same id with a different
-        message is refused, so a resent id can never post something else. Uploads are named by a fresh id on every
-        try, so only whether there was one counts."""
+        carried. An id already delivered answers with its stored message (above, nothing is posted again); one not
+        delivered yet goes on when it carries the same message and is refused with a different one, so a resent id can
+        never post something else. Uploads are named by a fresh id on every try, so only whether there was one counts."""
         digest = hashlib.sha256(json.dumps([payload.get('text') or '', payload.get('reply_to') or None, payload.get('pick'),
                                             bool(payload.get('upload_id') or payload.get('upload_ids'))],
                                            sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -4156,7 +4156,6 @@ class UnifiedInbox:
         client_id = payload.get('client_id')
         if not isinstance(client_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', client_id):
             fail('invalid_client_id', 'Missing message id')
-        self.send_receipt(person_id, client_id, payload)
         with self.store.db() as db:
             done = db.execute('SELECT m.id FROM message m JOIN identity i ON i.id=m.identity_id WHERE m.client_id=? AND i.person_id=?', (client_id, person_id)).fetchone()
         if done:
@@ -4166,6 +4165,7 @@ class UnifiedInbox:
             if caption:
                 rows.append(self.row(caption[0]))
             return {'state': 'sent', 'event_id': done[0], 'message': self.row(done[0]), 'messages': rows}
+        self.send_receipt(person_id, client_id, payload)
         person, identity = self.channel(person_id, payload.get('identity_id'))
         identity, routed = self.live_channel(identity)
         agent = self.as_agent(payload)

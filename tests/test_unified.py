@@ -770,17 +770,21 @@ class SignalMvpTests(unittest.TestCase):
         self.assertEqual(first['message']['client_id'], 'c-1234567890')
 
     def test_a_resent_id_with_a_different_message_is_refused(self):
-        # Issue 913: a phone's saved send replays its client id; that id can never post something else.
-        self.inbox.mx = Mock(return_value={'event_id': '$sent'})
+        # Issue 913: a phone's saved send replays its client id; that id can never post something else. Not delivered
+        # yet (the first try was cut off): a different message under it is refused, the same one goes once.
+        self.inbox.mx = Mock(side_effect=[OSError('cut'), {'event_id': '$sent'}])
         route = '/api/unified/people/%s/send' % self.pid
-        self.inbox.dispatch('POST', route, {'text': 'hello', 'client_id': 'c-913-saved'})
+        with self.assertRaises(OSError):
+            self.inbox.dispatch('POST', route, {'text': 'hello', 'client_id': 'c-913-saved'})
         with self.assertRaises(EngineError) as err:
             self.inbox.dispatch('POST', route, {'text': 'hello again', 'client_id': 'c-913-saved'})
         self.assertEqual((err.exception.code, err.exception.status), ('send_id_reused', 409))
         self.assertEqual(self.inbox.mx.call_count, 1)
-        again = self.inbox.dispatch('POST', route, {'text': 'hello', 'client_id': 'c-913-saved'})
-        self.assertEqual(again['state'], 'sent')
-        self.assertEqual(self.inbox.mx.call_count, 1)
+        sent = self.inbox.dispatch('POST', route, {'text': 'hello', 'client_id': 'c-913-saved'})
+        self.assertEqual((sent['message']['original'], self.inbox.mx.call_count), ('hello', 2))
+        # Delivered: the id answers with its stored message and posts nothing, whatever the resend carries.
+        again = self.inbox.dispatch('POST', route, {'text': 'hello again', 'client_id': 'c-913-saved'})
+        self.assertEqual((again['message']['id'], self.inbox.mx.call_count), (sent['message']['id'], 2))
 
     def test_a_send_cut_off_before_it_was_stored_resends_the_same_transaction(self):
         # Issue 913: the box reached Matrix but the answer was lost before the row was kept; the phone's resend
