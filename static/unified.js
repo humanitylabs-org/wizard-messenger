@@ -6869,7 +6869,7 @@
     storeObject(EMOJI_USAGE, emojiUsage(emojiUsageNow(), k, Date.now()));
     recent = [k, ...recent.filter(x => x !== k)].slice(0, 8); // the reaction strip leads with the same recent picks
   }
-  const pickerCache = {stickers: null, packs: Object.create(null), gifs: Object.create(null)};
+  const pickerCache = {stickers: null, line: null, packs: Object.create(null), gifs: Object.create(null)};
   const pickURL = (pid, full) => ticketed('api/unified/picker/media/' + encodeURIComponent(pid) + (full ? '?kind=full' : ''));
   // Issue 471: with o.react the same panel picks a reaction for a message: emoji only, no text
   // box, tabs or delete key; o.pick(k) gets the emoji and o.allowed (a list, or null for any) narrows the choice.
@@ -7097,15 +7097,17 @@
       body.append(packs, grid);
       const paintPack = async (pack, chip) => {
         for (const c of packs.children) c.classList.toggle('on', c === chip);
+        // Issue 907: a LINE pack comes from the LINE route; its cache key never meets a Telegram short name.
+        const key = (pack.line ? 'line:' : '') + pack.id, route = pack.line ? 'api/unified/picker/line-stickers/' : 'api/unified/picker/stickers/';
         const mine = ++state.gen; grid.replaceChildren(loading());
         try {
-          const r = pickerCache.packs[pack.id] || (pickerCache.packs[pack.id] = await api('api/unified/picker/stickers/' + encodeURIComponent(pack.id)).catch(e => { delete pickerCache.packs[pack.id]; throw e; }));
+          const r = pickerCache.packs[key] || (pickerCache.packs[key] = await api(route + encodeURIComponent(pack.id)).catch(e => { delete pickerCache.packs[key]; throw e; }));
           if (mine !== state.gen) return;
           const g = node('div', 'u-sticker-grid'); for (const it of r.stickers) g.append(tile(it, 'sticker'));
           grid.replaceChildren(node('h3', 'u-pick-head', r.title), g);
         } catch (e) { if (mine === state.gen) failed(grid, e, () => paintPack(pack, chip)); }
       };
-      const paintMine = (r, chip) => {
+      const paintMine = (r, chip, others) => {
         for (const c of packs.children) c.classList.toggle('on', c === chip);
         state.gen++; grid.replaceChildren();
         for (const [title, list] of [['Recent', r.recent], ['Favorites', r.favorites]]) {
@@ -7113,17 +7115,36 @@
           const g = node('div', 'u-sticker-grid'); for (const it of list) g.append(tile(it, 'sticker'));
           grid.append(node('h3', 'u-pick-head', title), g);
         }
-        if (!grid.childElementCount) grid.append(node('p', 'u-pick-empty', r.packs.length ? 'Choose a sticker pack above.' : 'Stickers you use or add in Telegram show here.'));
+        if (!grid.childElementCount) grid.append(node('p', 'u-pick-empty', r.packs.length || others ? 'Choose a sticker pack above.' : 'Stickers you use or add in Telegram show here.'));
       };
+      // Issue 907 (switch line-stickers): the owner's LINE packs. Without the switch, a LINE login or an answer the
+      // list is empty and the tab stays as it was; an empty answer is asked again next time.
+      const linePacks = () => pickerCache.line || (pickerCache.line = api('api/unified/picker/line-stickers')
+        .then(r => (Array.isArray(r?.packs) ? r.packs : []), () => []).then(list => { if (!list.length) pickerCache.line = null; return list; }));
       const load = async () => {
         grid.replaceChildren(loading());
+        const lines = linePacks();
+        let r = null, error = null;
         try {
-          const r = pickerCache.stickers || (pickerCache.stickers = await api('api/unified/picker/stickers').catch(e => { pickerCache.stickers = null; throw e; }));
-          if (gen !== state.gen) return;
-          const mineChip = button('Recent', () => paintMine(r, mineChip), 'u-pack');
-          packs.replaceChildren(mineChip, ...r.packs.map(pack => { const c = button(pack.title, () => paintPack(pack, c), 'u-pack'); return c; }));
-          paintMine(r, mineChip);
-        } catch (e) { if (gen === state.gen) failed(grid, e, load); }
+          r = pickerCache.stickers || (pickerCache.stickers = await api('api/unified/picker/stickers').catch(e => { pickerCache.stickers = null; throw e; }));
+        } catch (e) { error = e; }
+        const line = (await lines).map(p => ({...p, line: true}));
+        if (gen !== state.gen) return;
+        if (error && !line.length) return failed(grid, error, load);
+        const chips = [], lineChips = line.map(pack => { const c = button(pack.title, () => paintPack(pack, c), 'u-pack'); return c; });
+        let mineChip = null;
+        if (r) {
+          mineChip = button('Recent', () => paintMine(r, mineChip, line.length), 'u-pack');
+          chips.push(mineChip, ...r.packs.map(pack => { const c = button(pack.title, () => paintPack(pack, c), 'u-pack'); return c; }));
+        }
+        if (line.length) {
+          // One heading per source, only once LINE packs exist (no LINE: the row is exactly as before).
+          if (r) chips.unshift(node('span', 'u-pack-src', 'Telegram'));
+          chips.push(node('span', 'u-pack-src', 'LINE'), ...lineChips);
+        }
+        packs.replaceChildren(...chips);
+        if (r) paintMine(r, mineChip, line.length);
+        else paintPack(line[0], lineChips[0]);
       };
       load();
     }

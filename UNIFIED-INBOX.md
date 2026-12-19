@@ -100,6 +100,19 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.289
+
+- Your own LINE sticker packs in the Stickers tab (issue 907, switch `line-stickers`, off by default, reason
+  experimental: it reads LINE's sticker shop through the unofficial LINE connection). With it on, Messenger asks the
+  LINE bridge's stock provisioning routes for the packs the owner owns (`GET /v3/image_pack/list`, kept 10 minutes)
+  and, when a pack is opened, its stickers (`GET /v3/image_pack/import`, which puts LINE's files on the box's own
+  homeserver; kept per pack in `unified/line-stickers.json`, so that happens once). The pack row gets TELEGRAM and LINE
+  headings only once LINE packs exist. In a LINE chat a LINE sticker is an `m.sticker` with
+  `fi.mau.bridged_sticker {network: line}`, which the LINE bridge sends as a native LINE sticker (STKPKGID/STKID);
+  elsewhere it goes the issue 855 way (sticker or picture as the chat takes it, the file in Wizard chats). No switch,
+  no LINE login or no answer from LINE: no LINE section, the tab is as before. Proof: tests/test_line_stickers.py,
+  tests/line_stickers_browser.cjs on `LINE_STICKERS=on|off|none python tests/pickers_stage.py`.
+
 ## 0.2.0-unified.16.288
 
 - A Wizard-chat voice note the media server deleted (issue 886, after 30 days) says "🎤 No longer available (over 30

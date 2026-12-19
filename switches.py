@@ -67,6 +67,14 @@ SWITCHES = (
                     'inside this chat". People using other Marmot apps (White Noise) see no name for you.',
      'default': False, 'reason': 'experimental',
      'issues': ['humanitylabs-org/wizard-messenger#885']},
+    # Issue 907: unified.py line_packs/line_pack, static/unified.js stickerTab.
+    {'id': 'line-stickers', 'name': 'Your LINE stickers',
+     'description': 'The Stickers tab also shows the sticker packs you own on LINE, under their own LINE heading next to '
+                    'your Telegram packs. In a LINE chat a sticker you pick arrives as a normal LINE sticker; in other '
+                    'chats it goes as a sticker or picture. It uses your LINE sign-in in Messages; nothing leaves your '
+                    'Wizard except to LINE itself.',
+     'default': False, 'reason': 'experimental',
+     'issues': ['humanitylabs-org/wizard-messenger#907']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
