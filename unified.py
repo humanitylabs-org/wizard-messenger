@@ -4915,6 +4915,10 @@ class UnifiedInbox:
             raise
 
     def picker_route(self, suffix, q):
+        if suffix == ['line-stickers']:
+            return {'packs': self.line_packs()}
+        if len(suffix) == 2 and suffix[0] == 'line-stickers':
+            return self.line_pack(suffix[1])
         if suffix == ['stickers']:
             r = self.provision('/wizard/stickers', timeout=55)
             packs = [{'id': self.short(p.get('short_name'), 80), 'title': self.short(p.get('title') or p.get('short_name'), 80), 'count': p.get('count') if isinstance(p.get('count'), int) else 0}
@@ -4940,8 +4944,119 @@ class UnifiedInbox:
                 return self.media_blob(ready['url'], ready['info'].get('mimetype') or 'application/octet-stream', pick['kind'])
             if not pick['thumb']:
                 fail('not_found', 'No preview', 404)
-            return self.media_blob(pick['thumb'], pick['thumb_mime'], 'preview')
+            # A LINE sticker's preview is the homeserver's still thumbnail of the sticker file itself (issue 907).
+            return self.media_blob(pick['thumb'], pick['thumb_mime'], 'preview', thumb=pick.get('network') == 'line')
         fail('not_found', 'No such picker route', 404)
+
+    # ---------- Issue 907: the owner's own LINE sticker packs, on for everyone with LINE ----------
+    # The pinned LINE bridge lists the packs the owner owns on LINE (stock provisioning GET /v3/image_pack/list) and
+    # loads a pack's stickers into this box's homeserver (GET /v3/image_pack/import?pack_url=...), both through the
+    # owner's existing LINE login. A LINE sticker sent with its fi.mau.bridged_sticker reference becomes a native LINE
+    # sticker in a LINE chat. Without a LINE login or an answer from LINE the list is simply empty.
+    LINE_LIST_SECONDS = 600
+    LINE_RETRY_SECONDS = 60  # a missing answer is asked again after a minute, not on every picker open
+    LINE_PACKS_KEPT = 200
+
+    def line_provision(self, path, query=None, timeout=55):
+        connectors = getattr(self, 'connectors', None)
+        if connectors is None:
+            fail('connector_not_configured', 'LINE is not connected', 409)
+        return connectors.request('line', path, query=query, timeout=timeout)
+
+    @staticmethod
+    def line_pack_url(product):
+        return 'https://store.line.me/stickershop/product/' + product
+
+    def line_packs(self):
+        """[{id, title}] of the owner's LINE sticker packs (not LINE emoji), newest answer kept 10 minutes."""
+        held = self.__dict__.get('_line_list')
+        if held and time.time() < held[0]:
+            return held[1]
+        try:
+            listed = self.line_provision('/image_pack/list', timeout=20)
+        except Exception as error:  # no LINE account, signed out, LINE refused: the tab has no LINE section
+            if not held or held[1]:
+                print('line stickers: no pack list (%s)' % type(error).__name__, flush=True)
+            self._line_list = (time.time() + self.LINE_RETRY_SECONDS, [])
+            return []
+        packs = []
+        for meta in listed if isinstance(listed, list) else []:
+            bridged = meta.get('fi.mau.bridged_pack') if isinstance(meta, dict) else None
+            found = re.fullmatch(r'https://store\.line\.me/stickershop/product/([0-9]{1,20})', str((bridged or {}).get('url', '')))
+            if not found or 'sticker' not in (meta.get('usage') or ['sticker']):
+                continue
+            packs.append({'id': found.group(1), 'title': self.short(meta.get('display_name'), 80) or 'LINE stickers'})
+        self._line_list = (time.time() + self.LINE_LIST_SECONDS, packs)
+        return packs
+
+    def line_store(self):
+        return Path(self.root) / 'line-stickers.json'
+
+    def line_held(self):
+        held = self.__dict__.get('_line_packs')
+        if held is None:
+            try:
+                held = json.loads(self.line_store().read_text())
+                held = held if isinstance(held, dict) else {}
+            except (OSError, ValueError):
+                held = {}
+            self._line_packs = held
+        return held
+
+    @classmethod
+    def line_parse(cls, product, answer):
+        """The stickers of one imported LINE pack, in LINE's order; each one's file is already on this homeserver."""
+        url = cls.line_pack_url(product)
+        images = answer.get('images') if isinstance(answer, dict) else None
+        stickers = []
+        for image in (images or {}).values() if isinstance(images, dict) else []:
+            info = image.get('info') if isinstance(image, dict) and isinstance(image.get('info'), dict) else {}
+            bridged = info.get('fi.mau.bridged_sticker') if isinstance(info.get('fi.mau.bridged_sticker'), dict) else {}
+            sid = str(bridged.get('id', ''))
+            if not (MXC.fullmatch(image.get('url') or '') and re.fullmatch(r'[0-9]{1,20}', sid)
+                    and bridged.get('network') == 'line' and bridged.get('pack_url') == url):
+                continue
+            item = {'id': sid, 'url': image['url'], 'mime': cls.short(info.get('mimetype') or 'image/png', 80)}
+            for k in ('w', 'h', 'size'):
+                if isinstance(info.get(k), int) and 0 < info[k] < 10 ** 9:
+                    item[k] = info[k]
+            stickers.append(item)
+        stickers.sort(key=lambda s: int(s['id']))
+        meta = answer.get('pack') if isinstance(answer, dict) and isinstance(answer.get('pack'), dict) else {}
+        return {'title': cls.short(meta.get('display_name'), 80) or 'LINE stickers', 'stickers': stickers}
+
+    def line_pack(self, product):
+        if not re.fullmatch(r'[0-9]{1,20}', product):
+            fail('not_found', 'No such sticker pack', 404)
+        held = self.line_held()
+        pack = held.get(product)
+        if not pack:
+            try:
+                answer = self.line_provision('/image_pack/import', query={'pack_url': self.line_pack_url(product)})
+            except EngineError:
+                fail('upstream_unavailable', 'LINE did not send that pack. Try again.', 503)
+            pack = self.line_parse(product, answer)
+            if not pack['stickers']:
+                fail('upstream_unavailable', 'LINE did not send that pack. Try again.', 503)
+            # Kept on the box, so LINE's files are loaded into the homeserver once per pack.
+            while len(held) >= self.LINE_PACKS_KEPT:
+                held.pop(next(iter(held)))
+            held[product] = pack
+            tmp = self.line_store().with_suffix('.tmp')
+            tmp.write_text(json.dumps(held))
+            os.replace(tmp, self.line_store())
+        picks = self.__dict__.setdefault('picks', {})
+        if len(picks) > self.PICKS_MAX:
+            picks.clear()
+        items = []
+        for s in pack['stickers']:
+            key = 'line-' + s['id']
+            info = {'mimetype': s['mime'], **{k: s[k] for k in ('w', 'h', 'size') if k in s},
+                    'fi.mau.bridged_sticker': {'network': 'line', 'id': s['id'], 'pack_url': self.line_pack_url(product)}}
+            picks[key] = {'kind': 'sticker', 'network': 'line', 'doc': s['id'], 'thumb': s['url'], 'thumb_mime': s['mime'],
+                          'emoji': '', 'mime': s['mime'], 'ready': {'url': s['url'], 'info': info, 'emoji': ''}}
+            items.append({'id': key, 'emoji': '', 'thumb': True, 'mime': s['mime'], **{k: s[k] for k in ('w', 'h') if k in s}})
+        return {'id': product, 'title': pack['title'], 'stickers': items}
 
     def picker_prepare(self, key):
         pick = self.__dict__.get('picks', {}).get(key)
@@ -4966,10 +5081,10 @@ class UnifiedInbox:
             fail('pick_expired', 'Pick it again', 409)
         ready = self.picker_prepare(key)
         info = dict(ready['info'])
-        if identity and identity['network'] != 'telegram':
+        if identity and identity['network'] != pick.get('network', 'telegram'):
             return self.pick_elsewhere(pick, ready, info, identity)
         if pick['kind'] == 'sticker':
-            # fi.mau.bridged_sticker lets the bridge forward the original Telegram sticker (no reupload).
+            # fi.mau.bridged_sticker lets the bridge forward the original Telegram (or LINE, issue 907) sticker.
             return 'm.sticker', {'body': ready['emoji'] or 'Sticker', 'url': ready['url'], 'info': info}
         info.update({'fi.mau.gif': True, 'fi.mau.loop': True, 'fi.mau.autoplay': True, 'fi.mau.hide_controls': True, 'fi.mau.no_audio': True})
         name = 'gif.' + {'video/mp4': 'mp4', 'video/webm': 'webm', 'image/gif': 'gif'}.get(info.get('mimetype'), 'mp4')

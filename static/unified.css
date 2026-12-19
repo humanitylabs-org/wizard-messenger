@@ -1118,6 +1118,8 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-pack-row { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
 .u-pack { flex: 0 0 auto; max-width: 160px; min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--raised); color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .u-pack.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+/* Issue 907: the source heading (Telegram, LINE) in front of each network's packs. */
+.u-pack-src { flex: 0 0 auto; align-self: center; padding: 0 2px 0 6px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .u-sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
 .u-pick-tile.sticker { aspect-ratio: 1; margin: 0; background: none; }
 .u-pick-tile.sticker img { object-fit: contain; }

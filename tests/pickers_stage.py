@@ -109,6 +109,43 @@ inbox.ingest(bram, metas['!bram'], ev('$b1', 'see you at the party', BRAM))
 inbox.ingest(zoe, metas['!zoe'], ev('$z1', 'did you see the cat video?', ZOE))
 token, session = server.auth.create()
 state = {'port': port, 'origin': origin, 'cookie': token, 'zoe': zoe['person_id'], 'bram': bram['person_id'], 'data': tmp, 'sends': SENDS}
+# Issue 907: LINE_STICKERS=on adds a LINE chat and the LINE bridge's stock image_pack routes (two owned packs).
+# LINE_STICKERS=none: the same chat with no LINE login (the bridge refuses).
+LINE = os.environ.get('LINE_STICKERS')
+if LINE:
+    from unittest.mock import Mock
+    from engine import EngineError
+    LINE_PACKS = {'11537': ('Brown & Cony', ['white', 'gold', 'brown', 'pink', 'gray', 'teal']), '789': ('Moving Sally', ['yellow', 'lime', 'olive'])}
+    for pid, (_, cs) in LINE_PACKS.items():
+        for n, c in enumerate(cs):
+            seed('mxc://messenger.internal/ln%s_%d' % (pid, n), ff('ln%s_%d.png' % (pid, n), '-f', 'lavfi', '-i', 'color=c=%s:s=370x320' % c,
+                 '-vf', 'drawbox=x=120:y=90:w=130:h=140:color=black@0.7:t=fill', '-frames:v', '1'), 'image/png')
+    LINE_CALLS = os.path.join(OUT, 'line_calls.jsonl'); open(LINE_CALLS, 'w').close()
+    def line_request(network, path, method='GET', body=None, txn_id='', query=None, timeout=15):
+        with open(LINE_CALLS, 'a') as f:
+            f.write(json.dumps({'network': network, 'path': path, 'query': query}) + '\n')
+        if LINE == 'none':
+            raise EngineError('connector_not_configured', 'LINE is disabled', 409)
+        url = 'https://store.line.me/stickershop/product/'
+        if path == '/image_pack/list':
+            return [{'display_name': t, 'usage': ['sticker'], 'fi.mau.bridged_pack': {'network': 'line', 'url': url + pid}} for pid, (t, _) in LINE_PACKS.items()]
+        if path == '/image_pack/import':
+            pid = query['pack_url'].rsplit('/', 1)[1]
+            title, cs = LINE_PACKS[pid]
+            return {'pack': {'display_name': title}, 'images': {'line_%d' % (52000000 + n): {
+                'url': 'mxc://messenger.internal/ln%s_%d' % (pid, n), 'body': title,
+                'info': {'mimetype': 'image/png', 'w': 370, 'h': 320, 'size': 2000,
+                         'fi.mau.bridged_sticker': {'network': 'line', 'id': str(52000000 + n), 'pack_url': url + pid}}} for n in range(len(cs))}}
+        raise AssertionError('unexpected LINE call ' + path)
+    inbox.connectors = Mock(request=line_request)
+    AIKO = '@line_u1:messenger.internal'
+    aiko = inbox.store.identity('line', '!aiko', 'Aiko')
+    metas['!aiko'] = {'network': 'line', 'kind': 'person', 'label': 'Aiko', 'names': {AIKO: 'Aiko'}}
+    with inbox.store.db() as db:
+        db.execute('INSERT OR REPLACE INTO room_meta VALUES (?,?)', ('!aiko', json.dumps(metas['!aiko'])))
+    inbox.rooms['!aiko'] = metas['!aiko']
+    inbox.ingest(aiko, metas['!aiko'], ev('$a1', 'おはよう! sticker please', AIKO))
+    state.update(aiko=aiko['person_id'], line_calls=LINE_CALLS)
 open(os.path.join(OUT, 'state.json'), 'w').write(json.dumps(state))
 print('ready', flush=True)
 server.serve_forever()
