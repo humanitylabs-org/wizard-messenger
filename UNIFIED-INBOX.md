@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.292
+## 0.2.0-unified.16.293
 
 - Stickers ready ahead (issue 917, on for everyone). The Telegram bridge's sticker list and each pack, and the LINE
   pack list, are kept on the box (`stickers-cache.json`) and answered at once, also right after a restart; a copy
@@ -114,6 +114,9 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   the suggestion strip, swapping in the box's answer when it changed; a page left open asks the box again once its
   last ask is a minute old, so a pack added on Telegram shows without a reload. Proof: `wizardpickers_test.go`, tests/test_sticker_cache.py,
   tests/sticker_cache_browser.cjs on `STICKER_SLOW=8 LINE_STICKERS=on python tests/pickers_stage.py`.
+
+## 0.2.0-unified.16.292
+
 - Send with no connection (issue 913) is approved and on for everyone: the switch `offline-sends` is gone (a stored
   on or off value is ignored and cleared on the next switches write). A text or voice note sent in a chat is kept on
   the phone (IndexedDB `messenger-outbox`, the voice note's audio included) before its first try, under its client
