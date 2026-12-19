@@ -2182,7 +2182,7 @@
     if (n === badgeShown) return; badgeShown = n;
     try { Promise.resolve(window.WizardApp?.badge?.set?.(n)).catch(() => {}); } catch { /* standalone: no shell badge */ }
   }
-  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } }
+  function wipeCache() { clearTimeout(saveTimer); savedOrder = []; try { photoCache.clear(); } catch { /* not started */ } try { viewCopies.clear(); } catch { /* not started */ } try { for (const b of videoBlobs.values()) URL.revokeObjectURL(b); videoBlobs.clear(); } catch { /* none kept */ } try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('messenger-unified-cache-v1'); } catch { /* nothing stored */ } outboxClear(); }
   let recent = [];
   let csrf = () => '';
   let feedCtl = null;
@@ -3731,6 +3731,7 @@
       if (!switchState.shown && typeof globalThis.Translator?.create === 'function') await syncSwitches();
       const r = await call('people/' + id + '?limit=60' + deviceQuery());
       store.threads[id] = {person: r.person, messages: r.messages.map(m => pendingReactions(id, m)), has_more: r.has_more, next_cursor: r.next_cursor, warning: r.history_warning, notices: r.notices || []};
+      outboxAdopt(id); // issue 913: its kept sends stay in the chat until the box has them
       store.typing[id] = r.typing || [];
       if (!store.seq) { store.seq = r.seq || 0; feed(); }
       persist();
@@ -4174,7 +4175,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = peerRead(p, m), delivered = !read && switchState.on['delivered-ticks'] === true && peerDelivered(p, m);
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.offline, !!m.discard, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -4439,11 +4440,13 @@
     b.append(meta);
     if (m.mentioned && !m.outgoing) { row.classList.add('u-mentioned'); b.prepend(node('span','u-mention-notice','@ You were mentioned')); }
     row.append(b);
+    if (m.outgoing && m.offline && !m.failed) row.append(node('span', 'u-saved-offline', SAVED_OFFLINE)); // issue 913
     if (m.failed) {
       // Issue 541: a failed row from the box reached the bridge but its network never took it; Retry sends it again from the box.
       const undelivered = !m.retry && typeof m.failed === 'string';
       row.append(button(m.failed === true ? 'Not sent · Tap to retry' : (undelivered ? 'Not delivered · ' : 'Not sent · ') + m.failed + ' · Retry',
         () => m.retry ? m.retry() : undelivered ? resend(m) : null, 'u-retry link'));
+      if (m.discard) row.append(button('Discard', () => m.discard(), 'u-retry link')); // issue 913: a kept send
       if (m.saveRecording) row.append(button('Save recording', () => m.saveRecording(), 'u-voice-save link'));
     }
     if (m.reactions?.length) {
@@ -6790,7 +6793,9 @@
       const keep = own?.active && own.recording && own.phase === 'recording' && own.appId === 'messenger' && own.meta?.micSession === voiceTapSession ? own.id : null;
       // Old shells have no stop-only salvage. Do not call attach as a fallback (it may start a mic).
       voiceRecoveryWork = Promise.resolve().then(() => capture.settle ? capture.settle(keep) : capture.pending?.() || []).then(async takes => {
+        const held = await outboxTakes(); // issue 913: a note the outbox is sending is not an unsent one
         for (const take of takes) {
+          if (held.has(take.id)) continue;
           if (take.meta?.captureRecovery?.resumable) continue; // uncertain native custody must never be acknowledged
           if (take.durationMs <= 600 || !take.blob?.size) { await capture.ack(take.id).catch(() => {}); continue; }
           // Preserve destination: an unidentifiable orphan stays safely in shared custody, never sends to this chat.
@@ -7604,11 +7609,16 @@
     if (job.file) m.media = {filename: job.file.name, size: job.file.bytes, mime: job.file.blob.type || 'application/octet-stream'};
     if (job.video) { m.local = job.video.local; m.poster = job.video.url || null; m.media = {w: job.video.w, h: job.video.h, duration: job.video.duration, mime: job.video.blob.type || 'video/mp4'}; }
     if (job.voice) { m.saveRecording = () => saveVoiceRecording(job.voice.blob, job.voice.take); m.local = job.voice.url; m.media = {voice: true, duration: job.voice.duration, waveform: job.voice.waveform.map(v => Math.round(v / 10.24))}; }
-    t.messages.push(m); store.pending++; hold();
+    // Issue 913 (switch offline-sends): a text or voice note is kept on this phone before its first try.
+    const kept = outboxKeep(id, m, job);
+    if (kept && !job.failed && outboxParks(null)) m.offline = true; // Saved at once, also behind an earlier one
+    t.messages.push(m); if (!job.failed) { store.pending++; hold(); }
     if (s.person === id) paintThread(true);
     const run = async () => {
-      m.pending = true; m.failed = false; if (s.person === id) paintThread();
+      m.pending = true; m.failed = false; m.discard = null; if (s.person === id) paintThread();
       try {
+        // No connection: it says Saved at once and waits for the connection instead of spinning.
+        if (kept && await kept && outboxParks(null)) throw Object.assign(new Error('offline'), {code: 'device_offline'});
         let upload_id, upload_ids, media, thumb_upload_id;
         // Issue 481: a file the composer saved to the chat's draft is sent from that copy on the box (draft_id plus a
         // draft: ref); only a file that never reached the draft goes up from this phone here.
@@ -7654,6 +7664,7 @@
         const r = await call('people/' + id + '/send', job.pick ? {pick: job.pick.id, client_id, reply_to: job.reply?.id || null, identity_id: job.identity_id || null}
           : {text: job.text || '', client_id, reply_to: job.reply?.id || null, identity_id: job.identity_id || null, upload_id, upload_ids, media, thumb_upload_id, ...(draft_id ? {draft_id} : {}), ...(job.closeDraft ? {close_draft: job.closeDraft} : {})});
         job.taken?.();
+        if (m.kept) outboxSent(m);
         if (r.message) mergeMessages(id, r.messages || [r.message]);
         job.onDelivered?.();
         if (job.voice?.take) WizardApp.capture.ack(job.voice.take).catch(() => {}); // sent: release the shared recorder's kept copy
@@ -7662,6 +7673,8 @@
       } catch (e) {
         // Issue 481: the draft copy is gone (the draft was removed elsewhere, or a later Retry): upload from this phone.
         if (e?.code === 'draft_attachment_gone' && !job.noDraft) { job.noDraft = true; return run(); }
+        // Issue 913: a kept send waits for the connection with no time limit, then goes again with the same client id.
+        if (m.kept && outboxParks(e)) { await outboxWait(m, id); return run(); }
         // Messenger restarting (release, update) or the network dropped: the send is idempotent on client_id,
         // so wait for the app to answer again and resend once per tick, for up to two minutes, before showing Retry.
         // The update hold stays on while waiting: the send is still in flight.
@@ -7671,11 +7684,13 @@
           return run();
         }
         m.waited = 0; job.taken?.();
-        m.pending = false; m.failed = offline(e) ? 'Messages was restarting' : sendReason(e?.message, '') || true; m.retry = () => { store.pending++; hold(); queues[id] = (queues[id] || Promise.resolve()).then(run); };
+        m.pending = false; m.failed = offline(e) ? 'Messages was restarting' : sendReason(e?.message, '') || true;
         store.pending--; hold(); // failed: no longer blocks updates
+        // Issue 913: a kept send the network refused stays in the chat with Retry and Discard, also after a reload.
+        if (m.kept) outboxFailed(id, m);
         // Refused by Messenger (never sent): the message goes back into the box, so the bubble leaves the thread.
         // Anything else keeps its Retry bubble, which resends with the same client id (never a second copy).
-        if (job.onFailure?.(e) === true) { t.messages = t.messages.filter(x => x !== m); }
+        else if (job.onFailure?.(e) === true) { t.messages = t.messages.filter(x => x !== m); }
       }
       if (s.person === id) paintThread();
     };
@@ -7693,7 +7708,110 @@
       } else job.photos = still;
       for (const f of files) queueSend(id, {text: '', file: f, identity_id: job.identity_id, saved: job.saved});
     };
+    m.retry = () => { store.pending++; hold(); queues[id] = (queues[id] || Promise.resolve()).then(run); }; // Retry: same client id
+    // Issue 913: a kept send the network refused before this page was opened comes back as it was left.
+    if (job.failed) { Object.assign(m, {pending: false, failed: job.failed}); outboxFailed(id, m); if (s.person === id) paintThread(); return; }
     queues[id] = (queues[id] || Promise.resolve()).then(run);
+  }
+  // Issue 913 (switch offline-sends): sends written with no connection are kept on this phone and go out by themselves
+  // when it returns, in order, never twice. A text or voice note is stored (IndexedDB messenger-outbox, the voice
+  // note's audio included) before its first try, keyed by its client id, which the box treats as the send's
+  // transaction id and keeps a receipt for (a lost answer resends the same id; a changed message under it is refused).
+  // While there is no connection the bubble says Saved; it is tried again on reconnect, when Messages comes back to the
+  // front and every 30 s. On the next open the kept sends are put back in their chats and go out. A send the network
+  // refused stays with Retry and Discard. Photos, files, stickers and drafts' own Send keep the ordinary path.
+  // The queue's unit sandboxes have no switches: there nothing is kept.
+  const SAVED_OFFLINE = 'Saved · sends when you’re back online', OUTBOX_USED = 'messenger.outbox';
+  const outboxLive = new Map(); // client id -> {id, m, row} for the kept sends on this page
+  function outboxOn() {
+    if (typeof switchState === 'undefined' || typeof indexedDB === 'undefined') return false;
+    return switchState.on['offline-sends'] === true;
+  }
+  function outboxStore(mode, work) {
+    outboxStore.db ||= new Promise((resolve, reject) => {
+      const r = indexedDB.open('messenger-outbox', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('sends', {keyPath: 'client_id'});
+      r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); r.onblocked = () => reject(new Error('Storage blocked'));
+    });
+    return outboxStore.db.then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction('sends', mode); let out;
+      const req = work(tx.objectStore('sends')); if (req) req.onsuccess = () => { out = req.result; };
+      tx.oncomplete = () => resolve(out); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error('Storage unavailable'));
+    }));
+  }
+  // Nothing is opened on a phone that never kept a send (with the switch off nothing changes).
+  const outboxUsed = () => { try { return localStorage.getItem(OUTBOX_USED) === '1'; } catch { return false; } };
+  const outboxRows = () => outboxUsed() ? outboxStore('readonly', st => st.getAll()).then(rows => (rows || []).sort((a, b) => a.at - b.at)).catch(() => []) : Promise.resolve([]);
+  const outboxSave = row => outboxStore('readwrite', st => st.put(row));
+  const outboxForget = clientId => { outboxLive.delete(clientId); return outboxUsed() ? outboxStore('readwrite', st => st.delete(clientId)).catch(() => {}) : Promise.resolve(); };
+  // Resolves true once the send is on the phone's storage (false: storage unavailable, it goes the ordinary way).
+  function outboxKeep(id, m, job) {
+    const plain = !job.photo && !job.photos && !job.file && !job.video && !job.pick && !job.closeDraft && !job.saved;
+    if (!plain || !(job.text || job.voice?.blob) || !(job.restored || outboxOn())) return null;
+    const r = job.reply;
+    const row = {client_id: m.client_id, person: id, at: job.restored?.at || Date.now(), network: m.network, text: job.text || '', identity_id: job.identity_id || null,
+      reply: r ? {id: r.id, sender: r.sender, outgoing: r.outgoing, original: r.original, msgtype: r.msgtype, media: r.media?.voice ? {voice: true} : null} : null,
+      voice: job.voice ? {blob: job.voice.blob, take: job.voice.take || null, duration: job.voice.duration || 0, waveform: job.voice.waveform || []} : null,
+      failed: job.failed || null};
+    m.kept = true; outboxLive.set(m.client_id, {id, m, row});
+    if (job.restored) return Promise.resolve(true);
+    try { localStorage.setItem(OUTBOX_USED, '1'); } catch { /* no flag: still kept for this page */ }
+    return outboxSave(row).then(() => true, () => { m.kept = false; outboxLive.delete(m.client_id); return false; });
+  }
+  // No connection on the phone, or the box can't be reached (restarting, gateway): wait, never give up.
+  const outboxParks = e => navigator.onLine === false || e?.code === 'device_offline' || offline(e) || [502, 503, 504].includes(e?.status);
+  function outboxWait(m, id) {
+    if (!m.offline) { m.offline = true; if (s.person === id) paintThread(); }
+    const live = outboxLive.get(m.client_id); // a Retry after a refusal: it is an ordinary kept send again
+    if (live?.row.failed) { live.row.failed = null; outboxSave(live.row).catch(() => {}); }
+    store.pending--; hold(); // saved on the phone: an update may go ahead meanwhile
+    const ms = navigator.onLine !== false && (m.waited || 0) < 24 ? 5000 : 30000; m.waited = (m.waited || 0) + 1;
+    return new Promise(resolve => {
+      const wake = () => { clearTimeout(timer); removeEventListener('online', wake); document.removeEventListener('visibilitychange', seen); store.pending++; hold(); resolve(); };
+      const seen = () => { if (!document.hidden) wake(); };
+      const timer = setTimeout(wake, ms);
+      addEventListener('online', wake); document.addEventListener('visibilitychange', seen);
+    });
+  }
+  function outboxSent(m) { m.offline = false; m.kept = false; outboxForget(m.client_id); }
+  function outboxFailed(id, m) {
+    m.offline = false;
+    const live = outboxLive.get(m.client_id);
+    if (live) { live.row.failed = typeof m.failed === 'string' ? m.failed : 'Not sent'; outboxSave(live.row).catch(() => {}); }
+    m.discard = () => outboxDiscard(id, m);
+  }
+  async function outboxDiscard(id, m) {
+    if (!await ask({title: 'Discard this message?', body: 'It is not sent.', yes: 'Discard', no: 'Keep'})) return;
+    const take = outboxLive.get(m.client_id)?.row.voice?.take;
+    await outboxForget(m.client_id);
+    if (take) WizardApp.capture?.ack(take).catch(() => {}); // the recorder's kept copy of a note the owner discarded
+    const t = store.threads[id]; if (t) t.messages = t.messages.filter(x => x !== m);
+    if (s.person === id) paintThread();
+  }
+  // A chat fetched again from the box keeps the kept sends that the box doesn't have yet.
+  function outboxAdopt(id) {
+    const t = store.threads[id]; if (!t) return;
+    for (const {id: pid, m} of outboxLive.values()) if (pid === id && !t.messages.some(x => x === m || x.client_id === m.client_id)) t.messages.push(m);
+  }
+  // The voice notes the outbox holds: never offered again as an Unsent voice note.
+  const outboxTakes = () => outboxRows().then(rows => new Set(rows.map(r => r.voice?.take).filter(Boolean)));
+  // Next open: every kept send goes back into its chat, oldest first, and is sent (or shows Retry and Discard).
+  async function outboxReplay() {
+    for (const row of await outboxRows()) {
+      if (outboxLive.has(row.client_id)) continue;
+      const id = row.person;
+      if (!store.threads[id]) {
+        const p = ['people', 'groups'].map(k => store.lists[k]?.find(x => x.id === id)).find(Boolean);
+        store.threads[id] = {person: p || {id, display_name: '', identities: [{network: row.network}]}, messages: [], has_more: true, stale: true};
+      }
+      let voice = null;
+      if (row.voice?.blob) { const url = URL.createObjectURL(row.voice.blob); localAudio.set(url, row.voice.blob); voice = {...row.voice, url}; }
+      queueSend(id, {client_id: row.client_id, text: row.text, identity_id: row.identity_id, reply: row.reply, voice, failed: row.failed, restored: row});
+    }
+  }
+  function outboxClear() {
+    outboxLive.clear();
+    if (outboxUsed()) outboxStore('readwrite', st => st.clear()).catch(() => {});
   }
   // A send Messenger refused comes back as the chat's draft: into the open box (with its photos and files) when that
   // box is empty, else as the server draft so it is there on every device. Returns true when nothing was lost.
@@ -9346,6 +9464,7 @@
     },
     authenticated() {
       if (s.ready) return; s.ready = true; restore(); loadContacts(); loadLabelCatalog();
+      outboxReplay(); // issue 913: sends kept on this phone go out now
       const painted = document.documentElement.dataset.inboxTab;
       if (!painted) resume();
       else if (openLinkedChat()) { /* Wizard inbox deep link */ }

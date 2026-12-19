@@ -67,6 +67,14 @@ SWITCHES = (
                     'inside this chat". People using other Marmot apps (White Noise) see no name for you.',
      'default': False, 'reason': 'experimental',
      'issues': ['humanitylabs-org/wizard-messenger#885']},
+    # Issue 913: static/unified.js outbox (IndexedDB messenger-outbox), unified.py send_receipt.
+    {'id': 'offline-sends', 'name': 'Send with no connection',
+     'description': 'A message or voice note you send with no signal is saved on this phone and shows "Saved · sends '
+                    'when you\'re back online". It goes out by itself, in order, when the connection returns, while '
+                    'Messages is open or the next time you open it, and never twice. A send the network refuses stays '
+                    'in the chat with Retry and Discard.',
+     'default': False, 'reason': 'experimental',
+     'issues': ['humanitylabs-org/wizard-messenger#913']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
