@@ -2658,6 +2658,7 @@ class UnifiedInbox:
         self._draft_sends, self._draft_sends_lock = {}, threading.Lock()  # issue 757: client_id -> closed draft
         self._resynced = {}  # issue 757: room -> when its bridge re-sync was last asked
         self.sync_lock = threading.Lock()
+        self._sticker_lock, self._sticker_busy = threading.RLock(), set()  # issue 917: the box's sticker copy
         self.warm_queue = queue.Queue(maxsize=200)
         self.photo_queue = queue.Queue(maxsize=1000)
         self.switches = SwitchStore(Path(data) / 'switches.json')
@@ -2748,6 +2749,7 @@ class UnifiedInbox:
                 self.warm_photo_now(*item)
         for n in range(2):
             threading.Thread(target=photos, name='photo-warm-%d' % n, daemon=True).start()
+        self.sticker_warm_start()
         if getattr(self, 'connectors', None) is not None:
             # Issue 544: one Notifications alert when a network starts or stops refusing (always on).
             import account_alerts
@@ -4901,7 +4903,7 @@ class UnifiedInbox:
     # The Telegram bridge (plumbing/telegram-bridge/pickers.patch) lists recent/favourite stickers, installed packs,
     # saved GIFs and @gif search results with previews on the private homeserver. mxc URIs stay on the box: the view
     # gets opaque pick ids and a media proxy. Picking prepares the whole file once; sending is the normal send call.
-    PICKS_MAX = 5000
+    PICKS_MAX = 20000  # every installed pack's stickers stay pickable (issue 917: up to 60 packs are kept ahead)
 
     @staticmethod
     def short(value, n):
@@ -4944,14 +4946,14 @@ class UnifiedInbox:
         if len(suffix) == 2 and suffix[0] == 'line-stickers':
             return self.line_pack(suffix[1])
         if suffix == ['stickers']:
-            r = self.provision('/wizard/stickers', timeout=55)
+            r = self.sticker_answer(self.STICKER_LIST, self.STICKER_FRESH_SECONDS)
             packs = [{'id': self.short(p.get('short_name'), 80), 'title': self.short(p.get('title') or p.get('short_name'), 80), 'count': p.get('count') if isinstance(p.get('count'), int) else 0}
                      for p in (r.get('packs') or []) if isinstance(p, dict) and re.fullmatch(r'[A-Za-z0-9_]{1,80}', str(p.get('short_name', '')))]
             return {'recent': self.picker_items(r.get('recent'), 'sticker'), 'favorites': self.picker_items(r.get('favorites'), 'sticker'), 'packs': packs}
         if len(suffix) == 2 and suffix[0] == 'stickers':
             if not re.fullmatch(r'[A-Za-z0-9_]{1,80}', suffix[1]):
                 fail('not_found', 'No such sticker pack', 404)
-            r = self.provision('/wizard/stickers/' + suffix[1], timeout=55)
+            r = self.sticker_answer(self.STICKER_LIST + '/' + suffix[1], self.STICKER_PACK_FRESH_SECONDS)
             return {'id': suffix[1], 'title': self.short(r.get('title') or suffix[1], 80), 'stickers': self.picker_items(r.get('stickers'), 'sticker')}
         if suffix == ['gifs']:
             query = {'q': (q('q', '') or '')[:120].strip()}
@@ -4960,7 +4962,7 @@ class UnifiedInbox:
             r = self.provision('/wizard/gifs', query=query, timeout=55)
             return {'items': self.picker_items(r.get('items'), 'gif'), 'next': self.short(r.get('next_offset') or '', 64)}
         if len(suffix) == 2 and suffix[0] == 'media':
-            pick = self.__dict__.get('picks', {}).get(suffix[1])
+            pick = self.pick_get(suffix[1])
             if not pick:
                 fail('not_found', 'Pick it again', 404)
             if q('kind') == 'full':
@@ -4968,8 +4970,7 @@ class UnifiedInbox:
                 return self.media_blob(ready['url'], ready['info'].get('mimetype') or 'application/octet-stream', pick['kind'])
             if not pick['thumb']:
                 fail('not_found', 'No preview', 404)
-            # A LINE sticker's preview is the homeserver's still thumbnail of the sticker file itself (issue 907).
-            return self.media_blob(pick['thumb'], pick['thumb_mime'], 'preview', thumb=pick.get('network') == 'line')
+            return self.pick_preview(pick)
         fail('not_found', 'No such picker route', 404)
 
     # ---------- Issue 907: the owner's own LINE sticker packs, on for everyone with LINE ----------
@@ -4992,17 +4993,29 @@ class UnifiedInbox:
         return 'https://store.line.me/stickershop/product/' + product
 
     def line_packs(self):
-        """[{id, title}] of the owner's LINE sticker packs (not LINE emoji), newest answer kept 10 minutes."""
+        """[{id, title}] of the owner's LINE sticker packs (not LINE emoji). Issue 917: the last answer is kept on the
+        box (also across a restart) and answered at once; after 10 minutes it is asked again in the background."""
         held = self.__dict__.get('_line_list')
-        if held and time.time() < held[0]:
+        if held is None:
+            saved = self.sticker_held().get('line') or {}
+            held = self._line_list = (saved.get('at', 0) + self.LINE_LIST_SECONDS, saved.get('packs') or [])
+        if time.time() < held[0]:
             return held[1]
+        if held[1]:
+            self.sticker_later('line-list', self.line_list_fetch)
+            return held[1]
+        return self.line_list_fetch()
+
+    def line_list_fetch(self):
+        held = self.__dict__.get('_line_list') or (0, [])
         try:
             listed = self.line_provision('/image_pack/list', timeout=20)
         except Exception as error:  # no LINE account, signed out, LINE refused: the tab has no LINE section
-            if not held or held[1]:
+            if held[1] or not self.__dict__.get('_line_list'):
                 print('line stickers: no pack list (%s)' % type(error).__name__, flush=True)
-            self._line_list = (time.time() + self.LINE_RETRY_SECONDS, [])
-            return []
+            # A kept list stays shown while LINE does not answer; it is asked again after a minute.
+            self._line_list = (time.time() + self.LINE_RETRY_SECONDS, held[1])
+            return held[1]
         packs = []
         for meta in listed if isinstance(listed, list) else []:
             bridged = meta.get('fi.mau.bridged_pack') if isinstance(meta, dict) else None
@@ -5011,6 +5024,9 @@ class UnifiedInbox:
                 continue
             packs.append({'id': found.group(1), 'title': self.short(meta.get('display_name'), 80) or 'LINE stickers'})
         self._line_list = (time.time() + self.LINE_LIST_SECONDS, packs)
+        with self._sticker_lock:
+            self.sticker_held()['line'] = {'at': time.time(), 'packs': packs}
+            self.sticker_save()
         return packs
 
     def line_store(self):
@@ -5082,8 +5098,171 @@ class UnifiedInbox:
             items.append({'id': key, 'emoji': '', 'thumb': True, 'mime': s['mime'], **{k: s[k] for k in ('w', 'h') if k in s}})
         return {'id': product, 'title': pack['title'], 'stickers': items}
 
-    def picker_prepare(self, key):
+    # ---------- Issue 917: the sticker library kept on the box and downloaded ahead ----------
+    # The bridge reads the whole library from Telegram and passes every preview through its transfer path, which took
+    # 10-20 s on every open. Its answers (the list and each pack) and the LINE pack list are kept in
+    # stickers-cache.json and answered at once, also right after a restart; a stale one is asked again in the
+    # background. A warm-up loop at start and every few minutes refreshes the list, keeps every installed pack
+    # (Telegram and owned LINE packs) and downloads their previews into media-cache, one at a time.
+    STICKER_LIST = '/wizard/stickers'
+    STICKER_FRESH_SECONDS = 180  # an open after this is answered from the copy and asked again in the background
+    STICKER_PACK_FRESH_SECONDS = 6 * 3600  # a pack changes rarely; the warm-up also refreshes one whose count changed
+    STICKER_WARM_FIRST = 20  # seconds after start, so the inbox comes up first
+    STICKER_WARM_SECONDS = 300  # a pack added on Telegram shows within this
+    STICKER_WARM_PACKS = 60  # the same cap as the page's suggestion library
+    STICKER_WARM_PAUSE = 0.2  # after each preview actually downloaded, so warming never crowds out chats
+
+    def sticker_store(self):
+        return self.root / 'stickers-cache.json'
+
+    def sticker_held(self):
+        """{'tg': {bridge path: {'at', 'raw'}}, 'line': {'at', 'packs'}}, read from disk once."""
+        with self._sticker_lock:
+            held = self.__dict__.get('_stickers')
+            if held is None:
+                try:
+                    held = json.loads(self.sticker_store().read_text())
+                except (OSError, ValueError):
+                    held = {}
+                held = held if isinstance(held, dict) else {}
+                tg = held.get('tg') if isinstance(held.get('tg'), dict) else {}
+                held['tg'] = {k: v for k, v in tg.items() if isinstance(v, dict) and isinstance(v.get('raw'), dict) and isinstance(v.get('at'), (int, float))}
+                line = held.get('line')
+                if not (isinstance(line, dict) and isinstance(line.get('packs'), list) and isinstance(line.get('at'), (int, float))):
+                    held.pop('line', None)
+                self._stickers = held
+            return held
+
+    def sticker_save(self):
+        with self._sticker_lock:
+            tmp = self.sticker_store().with_name('stickers-cache.json.tmp')
+            tmp.write_text(json.dumps(self.sticker_held()))
+            os.replace(tmp, self.sticker_store())
+
+    def sticker_answer(self, path, fresh):
+        """The bridge's answer for path from the box's copy (asked again in the background once older than fresh);
+        only the very first time, or with Telegram gone, is the bridge asked while the owner waits."""
+        held = self.sticker_held()['tg'].get(path)
+        if held is None or not self.telegram_configured():
+            return self.sticker_fetch(path)
+        if time.time() - held['at'] > fresh:
+            self.sticker_later(path, lambda: self.sticker_fetch(path))
+        return held['raw']
+
+    def sticker_fetch(self, path):
+        raw = self.provision(path, timeout=55)
+        raw = raw if isinstance(raw, dict) else {}
+        with self._sticker_lock:
+            tg = self.sticker_held()['tg']
+            tg[path] = {'at': time.time(), 'raw': raw}
+            if path == self.STICKER_LIST:  # a pack the owner removed on Telegram is not kept
+                names = {self.STICKER_LIST + '/' + str(p.get('short_name')) for p in raw.get('packs') or [] if isinstance(p, dict)}
+                for gone in [k for k in tg if k != path and k not in names]:
+                    del tg[gone]
+            self.sticker_save()
+        return raw
+
+    def sticker_later(self, key, job):
+        """Run job in the background once at a time per key (an open never waits on a refresh)."""
+        with self._sticker_lock:
+            if key in self._sticker_busy:
+                return
+            self._sticker_busy.add(key)
+
+        def run():
+            try:
+                job()
+            except Exception as error:  # Telegram or LINE did not answer: the kept copy stays
+                print('stickers: refresh %s failed (%s)' % (key, type(error).__name__), flush=True)
+            finally:
+                with self._sticker_lock:
+                    self._sticker_busy.discard(key)
+        threading.Thread(target=run, name='sticker-refresh', daemon=True).start()
+
+    def pick_get(self, key):
+        """A pick by id; after a restart (picks live in memory) they are rebuilt from the box's sticker copy, so a
+        preview or a send never says "Pick it again" for a sticker the page still shows."""
+        if not isinstance(key, str):
+            return None
         pick = self.__dict__.get('picks', {}).get(key)
+        if pick is None and (key.startswith('sticker-') or key.startswith('line-')):
+            self.picks_restore()
+            pick = self.__dict__.get('picks', {}).get(key)
+        return pick
+
+    def picks_restore(self):
+        with self._sticker_lock:
+            answers = [entry['raw'] for entry in self.sticker_held()['tg'].values()]
+        for raw in answers:
+            for field in ('recent', 'favorites', 'stickers'):
+                self.picker_items(raw.get(field), 'sticker')
+        for product in list(self.line_held()):
+            self.line_pack(product)
+
+    def pick_preview(self, pick):
+        # A LINE sticker's preview is the homeserver's still thumbnail of the sticker file itself (issue 907).
+        return self.media_blob(pick['thumb'], pick['thumb_mime'], 'preview', thumb=pick.get('network') == 'line')
+
+    def sticker_warm_start(self):
+        def loop():
+            self.stop.wait(self.STICKER_WARM_FIRST)
+            while not self.stop.is_set():
+                try:
+                    self.sticker_warm()
+                except Exception as error:
+                    print('stickers: warm-up stopped (%s)' % type(error).__name__, flush=True)
+                self.stop.wait(self.STICKER_WARM_SECONDS)
+        threading.Thread(target=loop, name='sticker-warm', daemon=True).start()
+
+    def sticker_warm(self):
+        """One warm-up round: the Telegram list, every installed pack that is missing, stale or changed, the owner's
+        LINE packs, and every preview of those into media-cache."""
+        keys = []
+        if self.telegram_configured():
+            try:
+                listed = self.sticker_fetch(self.STICKER_LIST)
+            except Exception as error:
+                print('stickers: no Telegram list (%s)' % type(error).__name__, flush=True)
+                listed = {}
+            keys += [item['id'] for field in ('recent', 'favorites') for item in self.picker_items(listed.get(field), 'sticker')]
+            packs = [p for p in listed.get('packs') or [] if isinstance(p, dict) and re.fullmatch(r'[A-Za-z0-9_]{1,80}', str(p.get('short_name', '')))]
+            for pack in packs[:self.STICKER_WARM_PACKS]:
+                if self.stop.is_set():
+                    return
+                path = self.STICKER_LIST + '/' + pack['short_name']
+                held = self.sticker_held()['tg'].get(path)
+                stale = (held is None or time.time() - held['at'] > self.STICKER_PACK_FRESH_SECONDS
+                         or (isinstance(pack.get('count'), int) and pack['count'] != len(held['raw'].get('stickers') or [])))
+                try:
+                    raw = self.sticker_fetch(path) if stale else held['raw']
+                except Exception as error:
+                    print('stickers: pack not kept (%s)' % type(error).__name__, flush=True)
+                    continue
+                keys += [item['id'] for item in self.picker_items(raw.get('stickers'), 'sticker')]
+        if getattr(self, 'connectors', None) is not None:
+            for pack in self.line_list_fetch():
+                if self.stop.is_set():
+                    return
+                try:
+                    keys += [item['id'] for item in self.line_pack(pack['id'])['stickers']]  # imports a pack not yet kept
+                except Exception as error:
+                    print('stickers: LINE pack not kept (%s)' % type(error).__name__, flush=True)
+        for key in keys:
+            pick = self.__dict__.get('picks', {}).get(key)
+            if self.stop.is_set():
+                return
+            if not pick or not pick.get('thumb'):
+                continue
+            started = time.time()
+            try:
+                self.pick_preview(pick)
+            except Exception:
+                continue
+            if time.time() - started > 0.05:  # it was downloaded, not already in the cache
+                self.stop.wait(self.STICKER_WARM_PAUSE)
+
+    def picker_prepare(self, key):
+        pick = self.pick_get(key)
         if not pick:
             fail('pick_expired', 'Pick it again', 409)
         if not pick.get('ready'):
@@ -5100,7 +5279,7 @@ class UnifiedInbox:
 
     def pick_content(self, key, identity=None):
         """(event type, content) for a picked sticker or GIF."""
-        pick = self.__dict__.get('picks', {}).get(key) if isinstance(key, str) else None
+        pick = self.pick_get(key)
         if not pick:
             fail('pick_expired', 'Pick it again', 409)
         ready = self.picker_prepare(key)
@@ -5146,7 +5325,7 @@ class UnifiedInbox:
     def send_marmot_pick(self, identity, key, client_id):
         """Issue 855: a Telegram GIF or sticker in a Wizard chat: the file itself as one attachment named gif.* or
         sticker.*, so both Wizards show it as a GIF or sticker."""
-        pick = self.__dict__.get('picks', {}).get(key) if isinstance(key, str) else None
+        pick = self.pick_get(key)
         if not pick:
             fail('pick_expired', 'Pick it again', 409)
         ready = self.picker_prepare(key)
