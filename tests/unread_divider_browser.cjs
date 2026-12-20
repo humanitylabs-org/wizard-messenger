@@ -1,7 +1,7 @@
 // "N new messages" divider (Miguel, 6 Nov 2026: opening a chat with unread messages didn't show where to start
 // reading). WhatsApp/Telegram/Beeper behaviour: the read position is taken when the chat opens, one divider sits
-// right before the first unread incoming message, the chat opens parked on it, and the chat is marked read only once
-// the owner has scrolled to the bottom. The divider stays until he leaves the chat.
+// right before the first unread incoming message, the chat opens parked on it, and (issue 928) what is on screen is
+// read at once; the whole chat once the owner has scrolled to the bottom. The divider stays until he leaves the chat.
 // Stage: tests/unread_divider_stage.py (synthetic chats, real ViewServer + store). Every read/unread POST is answered
 // here and recorded, so the stage stays unread for each run; the feed is answered here too so a test can inject a
 // new message.
@@ -101,10 +101,10 @@ async function scenario(browser, viewport) {
   assert.equal(v.bottom, false, tag + ' Lena: not scrolled to the bottom');
   assert.equal(v.fontSize, '12px'); assert.equal(v.overflow, false);
   await page.waitForTimeout(1200);
-  assert.equal(readsFor(t, st.lena).length, 0, tag + ' Lena: no read call while parked at the divider');
-  check('Lena parks at "25 new messages", no read while parked');
+  assert.equal(readsFor(t, st.lena).length, 1, tag + ' Lena: one read while parked, up to what is on screen (issue 928)');
+  check('Lena parks at "25 new messages", reads only what is on screen');
   await toBottom(page);
-  assert.equal(readsFor(t, st.lena).length, 1, tag + ' Lena: read fires once at the bottom');
+  assert.equal(readsFor(t, st.lena).length, 2, tag + ' Lena: read fires once more at the bottom');
   v = await look(page); assert.equal(v.count, 1, tag + ' Lena: divider stays after reading'); assert.equal(v.label, '25 new messages');
   if (!t.phone) assert.equal(await rowUnread(t, 'Lena'), false, tag + ' Lena: list row no longer unread');
   check('read fires at the bottom, divider stays, row clears');
@@ -116,7 +116,7 @@ async function scenario(browser, viewport) {
   await page.waitForTimeout(2200);
   v = await look(page);
   assert.equal(v.count, 1, tag + ' new message: still one divider'); assert.equal(v.after, 26, tag + ' new message: divider did not move'); assert.equal(v.label, '25 new messages');
-  assert.equal(readsFor(t, st.lena).length, 2, tag + ' new message at the bottom: read follows');
+  assert.equal(readsFor(t, st.lena).length, 3, tag + ' new message at the bottom: read follows');
   check('new message at the bottom: no new divider, read follows');
   await leave(t);
   if (t.phone) assert.equal(await rowUnread(t, 'Lena'), false, tag + ' Lena: list row no longer unread after Back');
@@ -137,14 +137,15 @@ async function scenario(browser, viewport) {
   // 4. Dan: 150 unread, older than the first page: older pages load until the first unread.
   await open(t, 'Dan', 3000); v = await look(page);
   assert.equal(v.label, '150 new messages'); assert.equal(v.after, 150, tag + ' Dan: first unread reached through older pages');
-  assert.ok(v.visible && v.offset < v.height * 0.25, tag + ' Dan: divider parked near the top'); assert.equal(readsFor(t, st.dan).length, 0);
+  assert.ok(v.visible && v.offset < v.height * 0.25, tag + ' Dan: divider parked near the top'); assert.ok(readsFor(t, st.dan).length <= 1, tag + ' Dan: at most the on-screen read');
   check('150 unread beyond the first page: older pages load, parks'); await leave(t);
   // 5. Group, 6. merged WhatsApp+Telegram (the server count, not the newest read mark), 7. Wizard chat.
   for (const [name, id, n] of [['Family', st.family, 18], ['Mia', st.mia, 12], ['Noor', st.noor, 20]]) {
     await open(t, name); v = await look(page);
     assert.equal(v.count, 1, tag + ' ' + name + ': one divider'); assert.equal(v.label, n + ' new messages'); assert.equal(v.after, n, tag + ' ' + name + ': rows after divider');
-    if (!v.bottom) { assert.equal(readsFor(t, id).length, 0, tag + ' ' + name + ': no read while parked'); await toBottom(page); }
-    assert.equal(readsFor(t, id).length, 1, tag + ' ' + name + ': read once at the bottom');
+    const parked = !v.bottom;
+    if (parked) { assert.equal(readsFor(t, id).length, 1, tag + ' ' + name + ': only the on-screen read while parked'); await toBottom(page); }
+    assert.equal(readsFor(t, id).length, parked ? 2 : 1, tag + ' ' + name + ': read once at the bottom');
     check(name + ': ' + n + ' new messages, read at the bottom'); await leave(t);
   }
   // 8. Mark as unread (thread ⋯) on Cora: reopening shows the divider before the last incoming message.

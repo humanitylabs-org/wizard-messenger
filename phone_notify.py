@@ -15,6 +15,10 @@ Android channel, and a tap opens the item's link: this Wizard's Messenger at `#c
   A failed post is dropped, never retried into a flood.
 - A LINE message the bridge couldn't decrypt ("[Unable to decrypt LINE message.]") never notifies by itself: it
   asks signin_alerts to look at LINE's state, which posts one "LINE needs you to sign in again" (issue 637).
+- Reading a chat (in Messenger, Mark all read, the inbox feed's read, or on the network's own app) marks the items it
+  posted for that chat, up to the read point, read in Notifications (issue 928): the Notifications count goes down and
+  the Wizard phone app takes the shown note off the shade. Ids are the ones `notify` answered, kept in memory
+  (POSTED_MAX); a box restart forgets them, which only leaves older items as they were.
 - The link needs this Wizard's own https address, which the box can't see: the view tells it (`POST
   api/unified/phone-notify` {base}) once per page. Until then the item has no link and a tap opens
   Messenger itself.
@@ -38,6 +42,7 @@ TEXT_MAX = 200
 MAX_AGE_MS = 10 * 60 * 1000
 QUEUE_MAX = 100
 SENT_MAX = 500
+POSTED_MAX = 500
 CHAT_QUIET_S = 60
 CHAT_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 OPEN = re.compile(r'signin=[a-z]{1,32}')  # issue 637: what a note's tap opens in Messenger besides a chat
@@ -100,7 +105,7 @@ def message_note(store, message_id, now_ms=None):
         # Issue 637: a message LINE's bridge couldn't decrypt is no news by itself; signin_alerts tells the owner once.
         return {'key': row['id'], 'locked': row['network']}
     text = preview(dict(row, status_chat=False))
-    return {'key': row['id'], 'chat': row['person_id'], 'title': clip(row['display_name'] or 'Messages', TITLE_MAX),
+    return {'key': row['id'], 'chat': row['person_id'], 'ts': row['timestamp'], 'title': clip(row['display_name'] or 'Messages', TITLE_MAX),
             'message': clip(text, TEXT_MAX) or 'New message', 'priority': 'default'}
 
 
@@ -115,30 +120,57 @@ def arguments(note, base):
     return args
 
 
-def post(args, url=NOTIFY_URL, timeout=10):
-    """One MCP tools/call to the Notifications app. True when it took the item."""
+def tool_call(name, args, url=NOTIFY_URL, timeout=10):
+    """One MCP tools/call to the Notifications app: its answer's text, or None when it refused."""
     body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-                       'params': {'name': 'notify', 'arguments': args}}).encode()
+                       'params': {'name': name, 'arguments': args}}).encode()
     req = Request(url, data=body, method='POST', headers={'Content-Type': 'application/json',
                                                           'Accept': 'application/json, text/event-stream'})
     with urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed box-internal URL
         text = r.read(65536).decode('utf-8', 'replace')
-    return '"result"' in text and '"isError":true' not in text.replace(' ', '')
+    if '"result"' not in text or '"isError":true' in text.replace(' ', ''):
+        return None
+    return text
+
+
+def item_id(text):
+    """The Notifications item id a `notify` answer names ({"result": {"content": [{"text": "{\"id\": ...}"}]}}), or ''."""
+    try:
+        for part in json.loads(text).get('result', {}).get('content') or []:
+            got = json.loads(part.get('text') or '{}').get('id')
+            if isinstance(got, str) and 0 < len(got) <= 128:
+                return got
+    except (ValueError, AttributeError, TypeError):
+        pass
+    return ''
+
+
+def post(args, url=NOTIFY_URL, timeout=10):
+    """Post one item. The item's id when Notifications names it, True when it took the item without one, else False."""
+    text = tool_call('notify', args, url, timeout)
+    return (item_id(text) or True) if text is not None else False
+
+
+def mark_read(ids, url=NOTIFY_URL, timeout=10):
+    """Issue 928: the owner read these items' chat. True when Notifications took the marks."""
+    return tool_call('notifications_mark', {'ids': list(ids), 'read': True}, url, timeout) is not None
 
 
 class Notifier:
     """One worker thread and a bounded queue, so the sync thread never waits on Notifications."""
 
-    def __init__(self, unified, send=None, clock=None):
+    def __init__(self, unified, send=None, clock=None, mark=None):
         self.unified = unified
         self.send = send or post
+        self.mark = mark or mark_read
+        self.posted = []  # (chat id, message timestamp, Notifications item id) of posted notes, newest last (issue 928)
         self.clock = clock or time.monotonic
         self.queue = queue.Queue(maxsize=QUEUE_MAX)
         self.sent = []
         self.chat_posted = {}  # chat id -> clock() of its last posted note (issue 580)
         self.lock = threading.Lock()
         self.thread = None
-        self.stats = {'posted': 0, 'failed': 0, 'dropped': 0, 'quiet': 0}
+        self.stats = {'posted': 0, 'failed': 0, 'dropped': 0, 'quiet': 0, 'cleared': 0}
 
     def base(self):
         try:
@@ -198,7 +230,10 @@ class Notifier:
             item = self.queue.get()
             if item is None:
                 return
-            self.deliver(*item)
+            if item[0] == 'read':
+                self.clear(item[1], item[2])
+            else:
+                self.deliver(*item)
 
     def deliver(self, note, base=None):
         try:
@@ -206,6 +241,42 @@ class Notifier:
         except Exception:
             ok = False
         self.stats['posted' if ok else 'failed'] += 1
+        if isinstance(ok, str) and note.get('chat'):
+            with self.lock:
+                self.posted = (self.posted + [(note['chat'], note.get('ts') or 0, ok)])[-POSTED_MAX:]
+        return ok
+
+    def read(self, chat, upto):
+        """Issue 928: the chat was read up to `upto` (ms): its posted notes up to there are marked read, off the
+        caller's thread. Returns whether there was anything to mark."""
+        if not chat or not isinstance(upto, int):
+            return False
+        with self.lock:
+            if not any(c == chat and ts <= upto for c, ts, _ in self.posted):
+                return False
+            if self.thread is None or not self.thread.is_alive():
+                self.thread = threading.Thread(target=self.run, name='phone-notify', daemon=True)
+                self.thread.start()
+        try:
+            self.queue.put_nowait(('read', chat, upto))
+            return True
+        except queue.Full:
+            self.stats['dropped'] += 1
+            return False
+
+    def clear(self, chat, upto):
+        with self.lock:
+            ids = [i for c, ts, i in self.posted if c == chat and ts <= upto]
+        if not ids:
+            return False
+        try:
+            ok = self.mark(ids)
+        except Exception:
+            ok = False
+        if ok:
+            with self.lock:
+                self.posted = [p for p in self.posted if p[2] not in ids]
+            self.stats['cleared'] += len(ids)
         return ok
 
 
@@ -224,6 +295,12 @@ def incoming(unified, message_id):
         signin_alerts.check_soon(unified)
         return False
     return notifier(unified).add(note)
+
+
+def chat_read(unified, chat, upto):
+    """The owner read `chat` up to `upto` (ms, the newest incoming message read): its notes leave the phone."""
+    n = getattr(unified, 'phone_notifier', None)
+    return bool(n) and n.read(chat, upto)
 
 
 def dispatch(unified, method, payload):
