@@ -4416,6 +4416,15 @@
     if (typeof markLocal === 'function') markLocal(view.id);
     unreadById[view.id] = 0; syncBadge(); if (split.on && s.tab !== 'messenger') drawList();
     queueRead(view.id, last?.timestamp || 0, true);
+    if (typeof clearPhoneNotes === 'function') clearPhoneNotes(view.id);
+  }
+  // Issue 928: the whole chat is read, so its notes leave the phone's shade now (the Wizard phone app matches the note's
+  // link, the same #chat= link the box gives it; reads short of the bottom clear through Notifications instead).
+  function clearPhoneNotes(id) {
+    let link = ''; try { link = new URL('./', location.href).href + '#chat=' + id; } catch { return; }
+    for (const w of [window, window.parent]) {
+      try { if (typeof w?.WizardOSNative?.clearThread === 'function') { w.WizardOSNative.clearThread(link); return; } } catch { /* another origin */ }
+    }
   }
   // Issue 928 (James, 20 Dec 2026: "the ones that I've seen are immediately marked as read as soon as the pixels have
   // touched my screen"): short of the bottom, the newest incoming message on screen is the read point. Measured on the

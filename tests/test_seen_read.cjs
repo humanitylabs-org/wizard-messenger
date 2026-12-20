@@ -143,3 +143,16 @@ test('leaving the chat, hiding the page and coming back online flush the waiting
   assert.match(src, /outboxReplay\(\); flushReads\(\);/);
   assert.match(fn('paintThread'), /seenSoon\(\);/);
 });
+
+test('a whole chat read clears its notes on the phone at once, through the phone app\'s own call', () => {
+  const got = [];
+  const env = {URL, location: {href: 'https://box.example.ts.net/messenger/index.html?x=1#chat=old'}, window: {WizardOSNative: {clearThread: l => { got.push(l); return 1; }}}};
+  env.window.parent = env.window;
+  vm.createContext(env);
+  vm.runInContext(fn('clearPhoneNotes') + '; clearPhoneNotes("abc")', env);
+  assert.deepEqual(got, ['https://box.example.ts.net/messenger/#chat=abc'], 'the link the box gives the note');
+  const none = {URL, location: {href: 'https://box/messenger/'}, window: {}}; none.window.parent = {get WizardOSNative() { throw new Error('cross-origin'); }};
+  vm.createContext(none);
+  assert.doesNotThrow(() => vm.runInContext(fn('clearPhoneNotes') + '; clearPhoneNotes("abc")', none), 'a browser without the phone app');
+  assert.match(fn('markRead'), /clearPhoneNotes\(view\.id\)/);
+});

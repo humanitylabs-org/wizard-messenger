@@ -112,7 +112,8 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   the box (offline, opened from the saved copy) is kept in localStorage `messenger-read-due-v1` and sent on reconnect.
   Reading a chat (here, Mark all read, the inbox feed, or on the network's own app) also marks the items Messenger
   posted to Notifications for it, up to the read point, read (`phone_notify` `chat_read`, MCP `notifications_mark`), so
-  the Notifications count drops and the phone can take the note away. Guards: `tests/test_seen_read.cjs`,
+  the Notifications count drops and the Wizard phone app takes the note off the shade (wizard-ux); a whole chat read
+  also asks the phone app to clear that chat's note at once (`clearPhoneNotes`, `WizardOSNative.clearThread(<#chat= link>)`). Guards: `tests/test_seen_read.cjs`,
   `tests/test_phone_notify.py`; journey `tests/seen_read_browser.cjs` on `tests/unread_divider_stage.py`.
 
 ## 0.2.0-unified.16.296
