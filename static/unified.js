@@ -1316,6 +1316,17 @@
   try { localStorage.removeItem('messenger.plainMedia'); localStorage.removeItem('messenger.openChat'); } catch { /* no storage */ }
   const onDevice = new Map(); // message id -> {original, text}: translated on this device (issue 199), never sent to the box
   const deviceText = m => { const t = onDevice.get(m.id); return t && t.original === m.original ? t.text : null; };
+  // Issue 923: a box translation is kept by message id too. The thread often swaps a message's object while its
+  // translation is on the way (a change-feed update, the fresh fetch over a saved copy), so the answer is never written
+  // only to the object captured at tap time: adoptTranslation puts it on whichever object the thread holds now.
+  const boxTranslated = new Map(); // message id -> {original, text}
+  function keepTranslation(m, text) { boxTranslated.set(m.id, {original: m.original, text}); m.translated = text; adoptEverywhere(m.id); }
+  function adoptTranslation(m) {
+    const t = m && !m.translated && boxTranslated.get(m.id);
+    if (t && t.original === m.original) m.translated = t.text;
+    return m;
+  }
+  function adoptEverywhere(id) { for (const t of Object.values(store.threads || {})) for (const m of t?.messages || []) if (m.id === id) adoptTranslation(m); }
   // Issue 204 (on for everyone): auto-translate chats translate on this device when the browser has a
   // built-in translator. The box is told (?translate=device) so it queues nothing for Tinfoil; a message the device
   // can't translate goes to the box's one-message route instead.
@@ -1334,7 +1345,7 @@
         if (local) onDevice.set(m.id, {original: m.original, text: local.text});
         else {
           const r = await call('messages/' + encodeURIComponent(m.id) + '/translate', {}).catch(() => null);
-          if (r?.translated) m.translated = r.translated; else if (r?.error) m.translation_error = r.error;
+          if (r?.translated) keepTranslation(m, r.translated); else if (r?.error) m.translation_error = r.error;
         }
         if (view.id === id) paintThread();
       }).catch(() => {});
@@ -4250,6 +4261,7 @@
     const noticeLine = n => { const key = 'notice:' + n.id; if (!els.has(key)) els.set(key, node('p', 'u-sysline', n.text)); return els.get(key); };
     posts.forEach((m, i) => {
       if (i < wa || i > wb) return;
+      adoptTranslation(m);
       while (notices.length && notices[0].timestamp <= m.timestamp) { const n = notices.shift(); if (i > wa || !wa) kids.push(noticeLine(n)); }
       const label = dayLabel(m.timestamp);
       if (label !== day) { day = label; kids.push(node('p', 'u-day', label)); }
@@ -5119,9 +5131,14 @@
   // painted before any await: a spinner + "Translating…" (disabled, so a second tap starts nothing), then the
   // translation, or the error with Retry. Each message has its own state, so one slow translation holds no other tap.
   const translating = new Map(); // message id -> 'busy' | error text
+  // Issue 923: the box's model still downloading answers `preparing: true`; the app asks again by itself after these
+  // waits (still showing Translating…) and shows the error with Retry only once they are spent.
+  const TRANSLATE_PREPARING_WAITS = [3000, 6000, 12000, 24000];
   function translate(m) {
     if (translating.get(m.id) === 'busy') return;
-    if (shown[m.id] === 'translated' || m.translated || deviceText(m)) { translating.delete(m.id); shown[m.id] = shown[m.id] === 'translated' ? 'original' : 'translated'; paintThread(); return; }
+    adoptTranslation(m);
+    // Issue 923: flip only when there is a translation of the current text to show; otherwise fetch it.
+    if (m.translated || deviceText(m)) { translating.delete(m.id); shown[m.id] = shown[m.id] === 'translated' ? 'original' : 'translated'; paintThread(); return; }
     translating.set(m.id, 'busy'); paintThread();
     (async () => {
       try {
@@ -5129,10 +5146,15 @@
         const local = await deviceTranslate(m.original, 'en', globalThis, {warm: true});
         if (local) onDevice.set(m.id, {original: m.original, text: local.text});
         else {
-          const r = await call('messages/' + encodeURIComponent(m.id) + '/translate', {});
+          let r;
+          for (let i = 0; ; i++) {
+            r = await call('messages/' + encodeURIComponent(m.id) + '/translate', {});
+            if (!r?.preparing || r?.translated || i >= TRANSLATE_PREPARING_WAITS.length) break;
+            await new Promise(ok => setTimeout(ok, TRANSLATE_PREPARING_WAITS[i]));
+          }
           if (r?.error) throw new Error(r.error);
           if (!r?.translated) throw new Error('Could not translate this message.');
-          m.translated = r.translated;
+          keepTranslation(m, r.translated);
         }
         translating.delete(m.id); shown[m.id] = 'translated';
       } catch (e) { translating.set(m.id, restartError(e) ? RESTARTING : sayError(e, 'Could not translate this message.')); }

@@ -100,6 +100,18 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.295
+
+- Translate shows its result on the first tap (issue 923, a fix, on for everyone). A box translation is kept on the
+  page by message id and put on whichever copy of the message the chat holds (a change-feed update or the fresh
+  fetch over a saved copy often replaces it while the request runs, and the answer used to land on the old copy:
+  "Translating…", then the original with no error). Translate only flips to the translation when one exists for the
+  message's current text, otherwise it asks again. The box's `messages/<id>/translate` bumps the message's `seq`
+  when it stores a translation (other open views get it from the change feed) and answers `preparing: true` while
+  its model downloads; the page then asks again by itself after 3, 6, 12 and 24 s before showing the error with
+  Retry. Auto-translate chats keep their box answers the same way. Proof: tests/translate_replaced_browser.cjs
+  (phone, 1440 and 900 px), tests/test_translate_adopt.cjs, tests/test_unified.py.
+
 ## 0.2.0-unified.16.294
 
 - Stickers ready ahead (issue 917, on for everyone). The Telegram bridge's sticker list and each pack, and the LINE
