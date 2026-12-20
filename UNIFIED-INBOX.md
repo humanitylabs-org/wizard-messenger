@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.297
+## 0.2.0-unified.16.298
 
 - Picked photos and videos are in the message box at once, with upload progress (issue 931, a fix, on for everyone).
   Two picked phone videos showed nothing for seconds (each video's first frame was drawn, one after another, before
@@ -112,6 +112,8 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   A send made while its files still go up to the draft shows that progress on its bubble (`draftProgress`). Guards:
   `tests/test_tray_upload_progress.cjs`, `tests/test_draft_attachment_recovery.cjs`; journey
   `tests/video_pick_progress_browser.cjs` on `tests/agent_drafts_stage.py` (a real throttled line that can be cut).
+
+## 0.2.0-unified.16.297
 
 - Seen messages count as read the moment they are on screen, like Telegram (issue 928, a fix, on for everyone). A chat
   marked read only at the bottom, and since issue 912 it opens parked at the first unread, so open, glance, Back read
