@@ -5,7 +5,7 @@ and there is no MCP tool. Each picked chat gets the optional note first, then ev
 the same send path as the composer (`UnifiedInbox._send`):
 
 - `{"ids": [...]}` is one message of a unified thread; several ids are one album (the view sends the album's photos
-  in their order), which goes as one album again (a Matrix gallery; LINE's own photo group).
+  in their order), which goes as one album again (a Matrix gallery on Telegram; one image per photo elsewhere).
 - `{"text": "..."}` is a line from the text-only Wizard (Marmot) tab, sent as text.
 
 Media is sent from the owner's copy on this box, never as a link back to the first chat: a bridged chat reuses the

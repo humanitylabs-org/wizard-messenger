@@ -100,6 +100,20 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.296
+
+- Photos sent together reach every chat network, not only Telegram (wizard-os issue 1769, a fix, on for everyone). An
+  album went as one Matrix image carrying the other photos only in `org.wizard.gallery`, which only our patched
+  Telegram bridge reads: an 8-photo album to WhatsApp arrived as its first photo while Messages showed all 8 as sent
+  (the bridge's one SUCCESS marked every tile). Now every bridge but Telegram's (`GALLERY_NETWORKS`) gets one Matrix
+  image per photo, in order, the way LINE already did (`send_photo_group`, deterministic `<client_id>.pNN`
+  transactions, rows stored after every receipt), each marked `org.wizard.album {id, index, count}` (LINE keeps
+  `org.wizard.line.album`), which Messages reads back on its own sent photos so they stay one album in order. Each
+  photo has its own send answer: the album keeps its clock while any photo waits, and refused photos show
+  "Not delivered · 2 of 8 photos · … · Retry", which sends only those photos again (`albumStatus` in unified.js).
+  Guards: `tests/test_photo_groups_every_network.py`, `tests/test_album_send_status.cjs`; journey
+  `tests/album_delivery_stage.py` + `tests/album_delivery_browser.cjs` (a stand-in for the stock WhatsApp bridge).
+
 ## 0.2.0-unified.16.295
 
 - Translate shows its result on the first tap (issue 923, a fix, on for everyone). A box translation is kept on the
