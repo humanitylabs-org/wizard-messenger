@@ -65,15 +65,17 @@ class ForwardTests(unittest.TestCase):
         out = self.forward(items, [self.carol['person_id'], self.group['person_id']], note='Look at this')
         self.assertEqual([r['state'] for r in out['results']], ['sent', 'sent'])
         puts = self.puts()
-        self.assertEqual(len(puts), 8, 'note + 3 items, in each of 2 chats, each once')
-        for room, sends in (('!carol', puts[:4]), ('!lunch', puts[4:])):
+        # WhatsApp (Carol) gets one image per photo (wizard-os issue 1769); the Telegram group one gallery event.
+        self.assertEqual(len(puts), 9, 'note + 3 items, in each of 2 chats, each once')
+        for room, sends in (('!carol', puts[:5]), ('!lunch', puts[5:])):
             self.assertTrue(all(self.inbox.room(room) in c[1] for c in sends), [c[1] for c in sends])
-            note, text, album, voice = [c[2] for c in sends]
+            note, text, *photos, voice = [c[2] for c in sends]
             self.assertEqual(note['body'], 'Look at this')
             self.assertEqual(text['body'], 'See you at 9')
             # One album, the box's own files (same mxc: full quality, never a link to the first chat).
-            self.assertEqual([g['url'] for g in album['org.wizard.gallery']], ['mxc://box/p1', 'mxc://box/p2'])
-            self.assertEqual(album['org.wizard.gallery'][0]['info']['w'], 4000)
+            album = photos[0].get('org.wizard.gallery') or photos
+            self.assertEqual([g['url'] for g in album], ['mxc://box/p1', 'mxc://box/p2'])
+            self.assertEqual(album[0]['info']['w'], 4000)
             self.assertEqual(voice['msgtype'], 'm.audio')
             self.assertIn('org.matrix.msc3245.voice', voice)
             self.assertEqual(voice['url'], 'mxc://box/voice')

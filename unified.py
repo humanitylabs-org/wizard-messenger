@@ -423,7 +423,14 @@ def confirming_networks(data):
 # Explicit per-part photo-group markers our patched bridges add ({id, index, count}).
 # LINE: plumbing/line-own-read-sync.patch maps LINE's GID/GSEQ/GTOTAL (issue 187), both ways since issue 188.
 NATIVE_ALBUM_MARKERS = {'signal': 'org.wizard.signal.album', 'line': 'org.wizard.line.album'}
-NATIVE_ALBUM_PREFIXES = tuple(network + ':' for network in NATIVE_ALBUM_MARKERS)
+# Bridges that read org.wizard.gallery and send a whole album as one post (our patched Telegram bridge). Every other
+# bridge reads only a message's own image, so an album sent as one gallery event reached WhatsApp as its first photo
+# while Messages showed all of them as sent (wizard-os issue 1769). There each photo goes as its own Matrix image.
+GALLERY_NETWORKS = frozenset(('telegram',))
+# The marker on each photo of such a send ({id, index, count}); LINE's bridge reads its own marker instead. Stock
+# bridges ignore it; Messages reads it back on its own sent photos so they stay one album in order.
+SENT_ALBUM_MARKER = 'org.wizard.album'
+NATIVE_ALBUM_PREFIXES = tuple(network + ':' for network in sorted(MATRIX_NETWORKS - GALLERY_NETWORKS))
 # Networks whose bridge rejects a photo that carries a caption (beeper/line declares Caption: CapLevelRejected, so the
 # whole message failed and nothing arrived, issue 186). The words go as their own text message right after the photos.
 CAPTIONLESS_PHOTOS = frozenset(('line',))
@@ -3105,6 +3112,8 @@ class UnifiedInbox:
         # GID/GSEQ/GTOTAL since issue 187). Only that network's marker counts.
         marker = NATIVE_ALBUM_MARKERS.get(identity['network'])
         group = content.get(marker) if marker else None
+        if group is None and outgoing and identity['network'] in MATRIX_NETWORKS - GALLERY_NETWORKS and SENT_ALBUM_MARKER in content:
+            marker, group = SENT_ALBUM_MARKER, content.get(SENT_ALBUM_MARKER)  # a photo of an album sent from Messages (issue 1769)
         media_mxc = media.get('mxc') if isinstance(media, dict) else None
         if (marker and msgtype == 'm.image' and isinstance(media, dict)
                 and isinstance(media_mxc, str) and MXC.fullmatch(media_mxc)
@@ -4239,9 +4248,9 @@ class UnifiedInbox:
             msgtype, content, media = self.media_content(upload, body, {} if gallery else payload, self.video_thumb(person_id, upload, payload))
         else:
             content = {'msgtype': 'm.text', 'body': body}
-        if gallery and identity['network'] == 'line':
+        if gallery and identity['network'] not in GALLERY_NETWORKS:
             metadata = payload.get('media') if isinstance(payload.get('media'), list) else []
-            return self.send_line_group(identity, gallery, upload_ids, body, mentions, reply_to, client_id, metadata, caption)
+            return self.send_photo_group(identity, gallery, upload_ids, body, mentions, reply_to, client_id, metadata, caption)
         if gallery:
             metadata = payload.get('media') if isinstance(payload.get('media'), list) else []
             items = [self.media_content(u, body if i == 0 else '', {'media': metadata[i] if i < len(metadata) else {}})[1]
@@ -4350,8 +4359,9 @@ class UnifiedInbox:
                 room = self.room(live['address'])
                 if 'm.in_reply_to' in (content.get('m.relates_to') or {}):
                     content.pop('m.relates_to', None)  # it quotes a line of the signed-out room
-            # A LINE photo sent again goes alone: its old photo group on LINE is gone.
+            # A photo of a photo group sent again goes alone: its old group on the network is gone.
             content.pop(NATIVE_ALBUM_MARKERS.get('line'), None)
+            content.pop(SENT_ALBUM_MARKER, None)
             client_id = message['client_id'] or secrets.token_hex(8)
             txn = '%s.r%s' % (client_id, secrets.token_hex(4))
             kind = 'm.sticker' if message['msgtype'] == 'm.sticker' else 'm.room.message'
@@ -4385,13 +4395,14 @@ class UnifiedInbox:
         self.store.add_message(event, identity, self.owner, True, body, stamp, client_id=txn, mentions=mentions)
         db.execute('UPDATE message SET client_id=COALESCE(client_id,?) WHERE id=?', (txn, event))  # sync may have stored it first
 
-    def send_line_group(self, identity, gallery, upload_ids, body, mentions, reply_to, client_id, metadata, caption=None):
-        """Issue 188 (on for everyone since its switch-default): the LINE bridge reads no org.wizard.gallery, so only the first photo
-        of a multi-photo send reached LINE. Here each photo is its own Matrix image, sent in order and marked with
-        org.wizard.line.album {id, index, count}; the patched bridge turns the marker into LINE's own GID/GSEQ/GTOTAL
-        photo group (and retries a photo alone if LINE refuses the group). An older bridge still delivers every photo,
-        in order. Transactions are deterministic, so a retry after a partial send repeats nothing; rows are stored
-        once every photo has its receipt."""
+    def send_photo_group(self, identity, gallery, upload_ids, body, mentions, reply_to, client_id, metadata, caption=None):
+        """Photos sent together to a network whose bridge reads no org.wizard.gallery (all but GALLERY_NETWORKS): only the
+        first photo used to arrive (LINE, issue 188; WhatsApp and the rest, wizard-os issue 1769). Here each photo is its
+        own Matrix image, sent in order and marked {id, index, count}: org.wizard.line.album on LINE, whose patched
+        bridge turns it into LINE's own GID/GSEQ/GTOTAL photo group (and retries a photo alone if LINE refuses the
+        group); SENT_ALBUM_MARKER elsewhere, which stock bridges ignore. Each photo then gets its own send answer from
+        the bridge, so a photo the network refused shows as not delivered with Retry. Transactions are deterministic,
+        so a retry after a partial send repeats nothing; rows are stored once every photo has its receipt."""
         group_id = str(int(hashlib.sha256(client_id.encode()).hexdigest()[:15], 16))  # numeric, like LINE's ids
         count, room = len(gallery), self.room(identity['address'])
         sent = []
@@ -4402,7 +4413,7 @@ class UnifiedInbox:
                 content.update(mention_content(body, mentions))
                 if reply_to:
                     content['m.relates_to'] = {'m.in_reply_to': {'event_id': reply_to}}
-            content[NATIVE_ALBUM_MARKERS['line']] = {'id': group_id, 'index': i, 'count': count}
+            content[NATIVE_ALBUM_MARKERS['line'] if identity['network'] == 'line' else SENT_ALBUM_MARKER] = {'id': group_id, 'index': i, 'count': count}
             txn = client_id if i == 0 else '%s.p%02d' % (client_id, i)
             sent.append((self.mx(room + '/send/m.room.message/' + txn, 'PUT', content)['event_id'], txn, media, content))
         said = self.send_caption(identity, client_id, *caption) if caption else None
@@ -4414,7 +4425,7 @@ class UnifiedInbox:
             for i, (event, txn, media, content) in enumerate(sent):
                 self.store.add_message(event, identity, self.owner, True, body if i == 0 else '', stamp,
                                        msgtype='m.image', media=dict(media, album_index=i, album_count=count),
-                                       reply_to=reply_to if i == 0 else None, client_id=txn, album='line:' + group_id,
+                                       reply_to=reply_to if i == 0 else None, client_id=txn, album=identity['network'] + ':' + group_id,
                                        mentions=mentions if i == 0 else None)
             if said:
                 self.store_caption(db, identity, said, caption, stamp + 1)
@@ -4457,7 +4468,7 @@ class UnifiedInbox:
         while hi < len(timeline) and same(timeline[hi]):
             hi += 1
         rows = [self.row(row['id']) for row in timeline[lo:hi]]
-        if message['network'] in NATIVE_ALBUM_MARKERS and all('album_index' in (r.get('media') or {}) for r in rows):
+        if (message['album'] or '').startswith(NATIVE_ALBUM_PREFIXES) and all('album_index' in (r.get('media') or {}) for r in rows):
             rows.sort(key=lambda r: r['media']['album_index'])
         return rows
 

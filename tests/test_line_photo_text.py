@@ -84,8 +84,9 @@ class LinePhotoTextTests(unittest.TestCase):
                 self.stage(ident['person_id'])
                 result = self.inbox.send(ident['person_id'], self.album('', client_id='photos_' + network))
                 self.assertEqual(result['state'], 'sent')
-                # LINE gets one image per photo (issue 188 photo groups), the others one gallery event.
-                self.assertEqual(len(self.puts), 2 if network == 'line' else 1, 'photo sends only, no text message')
+                # One image per photo everywhere but Telegram, whose patched bridge sends the one gallery event as an
+                # album (issue 188 for LINE, wizard-os issue 1769 for the rest).
+                self.assertEqual(len(self.puts), 1 if network == 'telegram' else 2, 'photo sends only, no text message')
                 self.assertEqual([r['msgtype'] for r in result['messages']], ['m.image', 'm.image'])
 
     def test_other_networks_keep_the_caption_on_the_photos(self):
@@ -95,8 +96,9 @@ class LinePhotoTextTests(unittest.TestCase):
                 ident = self.inbox.store.identity(network, '!room-' + network, network + ' friend')
                 self.stage(ident['person_id'])
                 self.inbox.send(ident['person_id'], self.album('Two from the trip', client_id='caption_' + network))
-                self.assertEqual(len(self.puts), 1)
+                self.assertEqual(len(self.puts), 1 if network == 'telegram' else 2)
                 self.assertEqual(self.puts[0][1]['body'], 'Two from the trip')
+                self.assertTrue(all(c['body'] != 'Two from the trip' for _, c in self.puts[1:]), 'the words once, on photo 1')
 
     def test_text_failure_then_retry_sends_only_what_is_missing(self):
         self.stage(self.pid)

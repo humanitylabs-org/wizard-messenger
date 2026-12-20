@@ -4208,12 +4208,13 @@
     for (const post of posts) if (post.photos && !sending.has(post)) {
       // Explicit native ordinals, never event-ID or time-window guesses. Telegram
       // retains its existing timeline order. Incomplete/delayed albums stay usable.
-      if ((post.network === 'signal' || post.network === 'line') && post.photos.every(p => Number.isInteger(p.media?.album_index))) {
+      if (post.network !== 'telegram' && post.photos.every(p => Number.isInteger(p.media?.album_index))) {
         post.photos.sort((a, b) => a.media.album_index - b.media.album_index);
       }
       const photos = post.photos;
       Object.assign(post, photos[0], {photos});
       post.deleted = photos.every(p => p.deleted);
+      Object.assign(post, albumStatus(photos));
       // Keep every distinct caption, in tile order, rather than silently taking
       // the first. Canonical per-part originals remain untouched for the viewer.
       post.original = [...new Set(photos.filter(p => !p.deleted).map(p => p.original).filter(Boolean))].join('\n\n');
@@ -4228,6 +4229,18 @@
       post.reactions = [...reactions.values()];
     }
     return posts;
+  }
+  // Wizard-os issue 1769: the photos of a group sent to WhatsApp (and every bridge without albums) are each their own
+  // message, which the network takes or refuses on its own. The album shows as sent only when every photo went out:
+  // still sending while any photo waits, and "Not delivered" with Retry for the photos that were refused.
+  function albumStatus(photos) {
+    const live = photos.filter(p => !p.deleted), bad = live.filter(p => p.failed);
+    const out = {sending: live.some(p => p.sending), failed: null, resendParts: null};
+    if (!bad.length) return out;
+    const why = typeof bad[0].failed === 'string' ? bad[0].failed : 'Not sent';
+    out.failed = bad.length < live.length ? bad.length + ' of ' + live.length + ' photos · ' + why : why;
+    out.resendParts = bad.map(p => p.id);
+    return out;
   }
   // Issue 598: a bubble drawn out of the window drops its pictures and videos, so the page frees their decoded frames
   // (an animated LINE sticker holds every frame) instead of keeping them until the chat closes.
@@ -5915,10 +5928,13 @@
     if (m.resending) return;
     const pid = view.id; m.resending = true; paintThread();
     try {
-      const r = await call('messages/' + encodeURIComponent(m.id) + '/retry', {});
-      const t = store.threads[pid], gone = new Set(r.replaced || []);
-      if (t) for (let i = t.messages.length - 1; i >= 0; i--) if (gone.has(t.messages[i].id)) t.messages.splice(i, 1);
-      mergeMessages(pid, r.messages?.length ? r.messages : [r.message]);
+      // An album's refused photos (issue 1769) go again one by one; a single message is its own id.
+      for (const part of m.resendParts || [m.id]) {
+        const r = await call('messages/' + encodeURIComponent(part) + '/retry', {});
+        const t = store.threads[pid], gone = new Set(r.replaced || []);
+        if (t) for (let i = t.messages.length - 1; i >= 0; i--) if (gone.has(t.messages[i].id)) t.messages.splice(i, 1);
+        mergeMessages(pid, r.messages?.length ? r.messages : [r.message]);
+      }
     } catch (e) { m.resending = false; error(e); }
     if (s.person === pid) paintThread();
   }
