@@ -395,6 +395,14 @@ button { touch-action: manipulation; }
 .u-attach-strip .u-attach-failed { border-color: var(--err); }
 .u-attach-strip:has(.u-attach-failed) { flex-shrink: 0; max-width: 60%; } /* keep the photo and its Retry in view next to the note */
 .u-attach-strip .u-attach-retry { flex: none; min-width: 0; min-height: 0; padding: .25rem .625rem; border: 0; border-radius: 1rem; background: var(--err); color: white; font-size: .75rem; font-weight: 600; cursor: pointer; }
+/* Issue 931: a video picked a moment ago shows by name with a spinner (in the icon's place) until its first frame is
+   drawn; the play badge steps aside while a spinner shows; a file going up only on Send says so on the chip. */
+.u-attach-strip .ch-att:not(.ch-attimg) > .ch-attspin { position: static; order: -1; flex: none; margin: 0 .5rem; border-color: var(--line); border-top-color: var(--accent); }
+.u-attach-strip .u-attach-preparing:not(.ch-attimg) .ic,
+.u-attach-strip .u-attach-preparing:not(.ch-attimg) .u-attach-play,
+.u-attach-strip .u-attach-video.up.ch-attimg .u-attach-play { display: none; }
+.u-attach-strip .u-attach-video:not(.ch-attimg) { max-width: 15rem; } /* room for "Uploads when you send" next to the name */
+.u-attach-strip .ch-attimg .u-attach-later { position: absolute; left: .3125rem; right: 2rem; top: .3125rem; font-size: .625rem; line-height: 1.2; color: white; background: color-mix(in srgb, black 55%, transparent); padding: .125rem .25rem; border-radius: .375rem; pointer-events: none; z-index: 1; }
 .u-attach-strip .ch-attimg .u-attach-retry { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; }
 .u-recording { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 2px 0 4px; }
 .u-rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: u-pulse 1s infinite; }

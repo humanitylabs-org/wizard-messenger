@@ -102,6 +102,17 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.297
 
+- Picked photos and videos are in the message box at once, with upload progress (issue 931, a fix, on for everyone).
+  Two picked phone videos showed nothing for seconds (each video's first frame was drawn, one after another, before
+  any was staged) and no chip ever showed its upload. Now a video is staged like a photo (`pickedVideo`): by name with
+  its size and a spinner, its first frame and length filled in afterwards (`prepareVideoSoon`, one at a time), and its
+  draft upload starts at once. Draft uploads report progress (`draftRaw` over `xhrSend`) into Wizard's shared attach
+  chip in place (`trayChip`, `paintTrayItem`: percent and bar, "Reconnecting" during the automatic retries, Retry and
+  Remove after). A file over 25 MB says "Uploads when you send"; the network's size limit no longer holds up the box.
+  A send made while its files still go up to the draft shows that progress on its bubble (`draftProgress`). Guards:
+  `tests/test_tray_upload_progress.cjs`, `tests/test_draft_attachment_recovery.cjs`; journey
+  `tests/video_pick_progress_browser.cjs` on `tests/agent_drafts_stage.py` (a real throttled line that can be cut).
+
 - Seen messages count as read the moment they are on screen, like Telegram (issue 928, a fix, on for everyone). A chat
   marked read only at the bottom, and since issue 912 it opens parked at the first unread, so open, glance, Back read
   nothing. Now the newest incoming message at least half on screen is the chat's read point, measured on the frame a

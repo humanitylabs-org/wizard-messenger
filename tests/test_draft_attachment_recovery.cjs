@@ -14,7 +14,7 @@ async function fixture(saved = []) {
   let slow = false;
   let row = saved === null ? null : {id: 'synthetic-draft', person_id: 'alice', identity_id: 'signal-alice', revision: 1, text: 'Keep this caption', state: 'draft', attachments: saved};
   let next = 0, writes = 0, failPut = new Set(), lost = 0, flaky = 0, failGet = new Set(), holdPut = null, holdGet = null, failDelete = false;
-  const counts = {puts: 0, deletes: 0, draftDeletes: 0, sends: 0}, errors = [], requests = [];
+  const counts = {puts: 0, deletes: 0, draftDeletes: 0, sends: 0}, errors = [], requests = [], trayPaints = [];
   const s = {person: 'alice', drafts: {}, draftIndex: {}, bindDraft: null};
   const view = {id: 'alice', attach: null}, ui = {form: {isConnected: true}, draft: {value: '', focus() {}}, channel: {value: 'signal-alice', options: [{value: 'signal-alice'}]}, grow() {}, paintBar() {}, paintVia() {}};
   const bad = (code) => Object.assign(new Error(code), {code});
@@ -55,6 +55,7 @@ async function fixture(saved = []) {
   const context = vm.createContext({view, ui, s, saveDrafts() {}, draftsFor: (rows, id) => rows.filter(d => d.person_id === id), Blob, File: class extends Blob { constructor(b, name, o) { super(b, o); this.name = name; } },
     URL: {createObjectURL: () => 'blob:synthetic', revokeObjectURL() {}},
     uid: () => String(++next), api, draftRaw, csrf: () => 'synthetic', error: e => errors.push(e.message),
+    paintTrayItem: it => trayPaints.push({name: it.name, waiting: !!it.waiting, uploading: !!it.uploading}), // issue 931: chip progress in place
     fetch: async url => { const id = url.split('/').pop(); if (holdGet) { const gate = holdGet; holdGet = null; await gate.promise; }
       return {ok: !failGet.has(id), blob: async () => new Blob(['synthetic'], {type: 'image/png'})}; },
     preparePhoto: async f => ({blob: f, albumBlob: f, url: 'blob:synthetic', w: 1, h: 1}),
@@ -72,7 +73,7 @@ async function fixture(saved = []) {
   view.sd = context.sd;
   await new Promise(r => setTimeout(r, 10));
   const item = name => ({key: name, name, bytes: 3, file: true, blob: new Blob(['abc'], {type: 'application/pdf'})});
-  return {sd: context.sd, ui, view, item, counts, errors, requests, row: () => copy(row), failPut, failGet,
+  return {sd: context.sd, ui, view, item, counts, errors, requests, trayPaints, row: () => copy(row), failPut, failGet,
     loseAnswers(n) { lost = n; }, flaky(n) { flaky = n; }, slow() { slow = true; },
     holdPut() { return holdPut = {...defer(), entered: defer()}; }, holdGet() { return holdGet = defer(); },
     failDelete(v) { failDelete = v; }, remoteAttachments(a) { row.attachments = a; row.revision++; },
@@ -240,6 +241,14 @@ test('passing trouble retries by itself, then stops and asks for Retry', async (
   assert.equal(f.counts.puts, 4, 'one try plus three automatic retries'); assert.equal(f.sd.uploadError, true); assert.equal(it.uploadFailed, true);
   assert.deepEqual(f.errors, [], 'no error toast for passing trouble: the photo carries Retry');
   f.flaky(0); await f.sd.retry(); assert.equal(f.sd.uploadError, false); assert.equal(f.row().attachments.length, 1);
+});
+// Issue 931: the chip shows the upload while it runs, says when it waits to try again, and never stays busy after.
+test('a chip is uploading while its file goes up, waiting between retries, and neither once it ends', async () => {
+  const f = await fixture(), it = f.item('c.jpg'); f.flaky(1); await f.select(it);
+  assert.deepEqual(f.trayPaints.filter(p => p.name === 'c.jpg').map(p => p.waiting), [true, false], 'waits once, then goes again');
+  assert.ok(f.trayPaints.every(p => p.uploading), 'still uploading while it waits'); assert.equal(it.uploading, false); assert.equal(it.waiting, false);
+  const g = await fixture(), bad = g.item('d.jpg'); g.flaky(99); await g.select(bad);
+  assert.equal(bad.uploadFailed, true); assert.equal(bad.uploading, false, 'a failed upload is not shown as still going'); assert.equal(bad.waiting, false);
 });
 test('a refusal from Messenger is not retried by itself', async () => {
   const f = await fixture(), it = f.item('big.pdf'); f.failPut.add(it.name); await f.select(it);
