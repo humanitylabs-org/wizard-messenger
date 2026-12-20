@@ -207,6 +207,24 @@
     return (limit.label || 'This chat') + ' takes ' + (kind === 'video' ? 'videos' : 'files') + ' up to ' + (limit.max_words || sizeWords(limit.max)) + '. ' + (name || 'This one') + ' is ' + sizeWords(size) + '.';
   }
   const sendProgress = frac => Number.isFinite(frac) ? 'Sending ' + Math.max(0, Math.min(100, Math.floor(frac * 100))) + '%' : '';
+  // Issue 931: what Wizard's shared attach chip shows for one tray item. A video without its first frame yet is a named
+  // chip (name and size, never an empty square); a draft upload under way paints its percent and bar; the automatic
+  // retries after a dropped connection show as reconnecting. blank: the picture a photo still being prepared shows.
+  function trayChip(it, blank = '') {
+    const named = !!it.file || (!!it.video && !it.url);
+    return {key: it.key, name: it.name || (it.video ? 'Video' : 'Photo'), bytes: it.bytes, kind: named ? 'file' : 'image',
+      preview: named ? '' : it.url || (it.preparing ? blank : ''), uploading: !!it.uploading && !it.sid, sent: it.sent || 0, total: it.total || 0,
+      ...(it.waiting ? {state: 'reconnecting'} : {})};
+  }
+  // Issue 931: how far the draft copies one send waits for have gone up (0..1), or null when none is going up.
+  function draftProgress(items) {
+    let sent = 0, total = 0, going = false;
+    for (const x of items || []) {
+      const size = x.total || x.bytes || x.blob?.size || 0; total += size;
+      if (x.sid) sent += size; else if (x.uploading) { going = true; sent += Math.min(x.sent || 0, size); }
+    }
+    return going && total > 0 ? sent / total : null;
+  }
   function sendJobs(attach, text, {reply = null, identity_id = null, apart = false} = {}) {
     const a = attach || [], photos = a.filter(x => !x.file && !x.video), videos = a.filter(x => x.video), files = a.filter(x => x.file && !x.video);
     const jobs = [], words = apart ? '' : text;
@@ -1327,7 +1345,7 @@
   }
   // A read the box refused (gone chat, bad input) is dropped; one that never arrived (offline, box away) is kept.
   const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -4628,7 +4646,7 @@
     if (ctx.multi) { const via = node('span', 'u-via'); via.append(netBadge(m.network, 'u-via-icon')); via.title = 'via ' + netLabel(m.network); meta.append(via); }
     if (m.edited && !m.deleted) meta.append(node('span', 'u-edited', 'edited'));
     meta.append(node('time', '', new Date(m.timestamp).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
-    if (m.outgoing && m.pending && (m.msgtype === 'm.file' || m.msgtype === 'm.video')) { const pr = node('span', 'u-send-progress', m.progress == null ? '' : sendProgress(m.progress)); pr.dataset.progress = m.client_id || m.id; pr.setAttribute('aria-live', 'polite'); meta.append(pr); }
+    if (m.outgoing && m.pending && (m.msgtype === 'm.file' || m.msgtype === 'm.video' || (m.msgtype === 'm.image' && !m.pickPreview))) { const pr = node('span', 'u-send-progress', m.progress == null ? '' : sendProgress(m.progress)); pr.dataset.progress = m.client_id || m.id; pr.setAttribute('aria-live', 'polite'); meta.append(pr); }
     // Issue 541: `sending` = the box has it, the network has not confirmed it yet: a clock, never a tick.
     if (m.outgoing) meta.append(m.failed ? node('span', 'u-status-ic fail', '!') : m.pending || m.sending || m.resending ? node('span', 'u-status-ic clock', '◷') : node('span', 'u-status-ic' + (ctx.read ? ' read' : ctx.delivered ? ' delivered' : ''), ctx.read || ctx.delivered ? '✓✓' : '✓'));
     b.append(meta);
@@ -6038,13 +6056,20 @@
   const SD_UPLOAD_WAIT_MS = [1000, 3000, 6000]; // issue 463: waits before each automatic upload retry (3 retries)
   const SD_UPLOAD_PARALLEL = 3; // issue 481: draft attachment uploads running side by side
   const SD_SEND_HOLD_MS = 300000; // issue 481: longest a sent draft is kept for its send to take the files
+  // Issue 931: each tray item's chip on screen, so its upload progress paints in place (never a rebuild per event),
+  // and the sending bubble of a send waiting for that upload (it.bubble) follows along.
+  const trayChips = new WeakMap();
+  function paintTrayItem(it) { const el = trayChips.get(it); if (el?.isConnected) window.WizardApp?.attachChip?.paint?.(el, trayChip(it)); it.bubble?.(); }
   // Issue 463: no answer, a dropped connection, a 5xx or a non-JSON (gateway) answer is passing trouble (transient):
   // the box may even have stored the file. Only an answer from Messenger itself is a refusal.
-  async function draftRaw(path, method, blob, query) {
+  // Issue 931: progress(sent, total) while the file goes up (XHR upload events; fetch reports none), so its chip
+  // shows how far it is.
+  async function draftRaw(path, method, blob, query, progress) {
     let response;
+    const url = path + '?' + new URLSearchParams(query), headers = {'Content-Type': blob.type || 'application/octet-stream', 'X-Messenger-CSRF': csrf(), Accept: 'application/json'};
     try {
-      response = await fetch(path + '?' + new URLSearchParams(query), {method, credentials: 'same-origin', cache: 'no-store',
-        headers: {'Content-Type': blob.type || 'application/octet-stream', 'X-Messenger-CSRF': csrf(), Accept: 'application/json'}, body: blob});
+      response = progress && typeof XMLHttpRequest !== 'undefined' ? await xhrSend(url, method, blob, headers, progress)
+        : await fetch(url, {method, credentials: 'same-origin', cache: 'no-store', headers, body: blob});
     } catch { throw Object.assign(new Error('Could not attach that file'), {transient: true}); }
     let env = null; try { env = await response.json(); } catch { /* gateway errors are not JSON */ }
     if (!response.ok || !env?.ok) {
@@ -6052,6 +6077,18 @@
       e.transient = !env || response.status >= 500; throw e;
     }
     return env.result;
+  }
+  // A fetch-like answer ({ok, status, json()}) for one request sent with XMLHttpRequest; a dropped connection rejects.
+  function xhrSend(url, method, body, headers, progress) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open(method, url); x.withCredentials = true;
+      for (const [k, v] of Object.entries(headers)) x.setRequestHeader(k, v);
+      x.upload.onprogress = e => { if (e.lengthComputable) progress(e.loaded, e.total); };
+      x.onload = () => resolve({ok: x.status >= 200 && x.status < 300, status: x.status, json: async () => JSON.parse(x.responseText)});
+      x.onerror = x.onabort = x.ontimeout = () => reject(new TypeError('Failed to fetch'));
+      x.send(body);
+    });
   }
   const draftsFor = (rows, id) => rows.filter(d => d.person_id === id && d.state === 'draft').sort((a, b) => draftShows(b) - draftShows(a) || (b.updated || 0) - (a.updated || 0)); // a draft with words or files first (issue 505)
   // One drafts request at a time, shared by the Inbox's draft labels and the open chat's composer poll; nothing
@@ -6312,39 +6349,48 @@
       const keep = it => it.sending || (alive() && sd.epoch === epoch);
       const one = async it => {
         // Issue 485: a photo picked a moment ago goes up as soon as it is prepared (false: removed or unreadable).
-        if (it.ready && !await it.ready) return;
+        // Issue 931: a video goes up at once; its first frame is only for the chip and the send's thumbnail.
+        if (it.ready && !it.video && !await it.ready) return;
         // Issue 524: a file over 25 MB is not copied into the draft (drafts hold 25 MB each); Send uploads it once.
         if (!keep(it) || it.removed || it.sid || it.big) return;
         // Issue 463: one key per staged file, kept across retries, so a retry of an upload the box already stored
         // gets that saved attachment back instead of a second copy. Passing trouble retries by itself a few times.
         it.upkey = it.upkey || 'u' + uid();
-        for (let tries = 0; ; tries++) {
-          try {
-            const row = await ensure();
-            // append=1: the box adds this keyed file to the open draft without the revision fence, so uploads
-            // running side by side never refuse each other.
-            const r = await draftRaw('api/drafts/' + row.id + '/attachments', 'PUT', it.blob, {revision: row.revision, name: it.name || 'Attachment', mime: it.blob.type || 'application/octet-stream', key: it.upkey, append: 1});
-            const atts = r.draft.attachments || [];
-            if (!sd.row || sd.row.id !== r.draft.id || r.draft.revision >= sd.row.revision) sd.row = r.draft;
-            it.sid = (atts.find(a => a.key === it.upkey) || atts[atts.length - 1]).id; it.draft = r.draft.id;
-            if (it.sending) closedDrafts.add(r.draft.id); // already sent: never listed as a waiting draft again
-            it.uploadFailed = false;
-            return;
-          } catch (e) {
-            if (!keep(it)) return;
-            if (e.transient && tries < SD_UPLOAD_WAIT_MS.length && !it.removed) {
-              await new Promise(r => setTimeout(r, SD_UPLOAD_WAIT_MS[tries]));
-              if (!keep(it) || it.removed || it.sid) return;
-              continue;
+        // Issue 931: the chip shows the upload from its first byte (percent and bar), in place as it goes.
+        const going = on => { it.uploading = on; it.waiting = false; if (on) { it.uploadFailed = false; it.sent = 0; it.total = it.blob.size; } if (alive()) ui.paintBar(); it.bubble?.(); };
+        const moved = (sent, total) => { it.sent = sent; it.total = total; paintTrayItem(it); };
+        going(true);
+        try {
+          for (let tries = 0; ; tries++) {
+            try {
+              const row = await ensure();
+              // append=1: the box adds this keyed file to the open draft without the revision fence, so uploads
+              // running side by side never refuse each other.
+              const r = await draftRaw('api/drafts/' + row.id + '/attachments', 'PUT', it.blob, {revision: row.revision, name: it.name || 'Attachment', mime: it.blob.type || 'application/octet-stream', key: it.upkey, append: 1}, moved);
+              const atts = r.draft.attachments || [];
+              if (!sd.row || sd.row.id !== r.draft.id || r.draft.revision >= sd.row.revision) sd.row = r.draft;
+              it.sid = (atts.find(a => a.key === it.upkey) || atts[atts.length - 1]).id; it.draft = r.draft.id;
+              if (it.sending) closedDrafts.add(r.draft.id); // already sent: never listed as a waiting draft again
+              it.uploadFailed = false;
+              return;
+            } catch (e) {
+              if (!keep(it)) return;
+              if (e.transient && tries < SD_UPLOAD_WAIT_MS.length && !it.removed) {
+                it.waiting = true; paintTrayItem(it); // issue 931: "Reconnecting" while it waits to try again
+                await new Promise(r => setTimeout(r, SD_UPLOAD_WAIT_MS[tries]));
+                if (!keep(it) || it.removed || it.sid) return;
+                it.waiting = false; it.sent = 0; paintTrayItem(it);
+                continue;
+              }
+              it.uploadFailed = true;
+              if (it.sending) return; // its send uploads it from this phone instead
+              if (e.code === 'draft_changed' || e.code === 'draft_exists') {
+                try { sd.conflict = (await fetchDrafts(true)).find(d => d.id === sd.row?.id || d.person_id === id) || null; } catch { /* next poll */ }
+              } else if (alive() && !e.transient) error(e);
+              return;
             }
-            it.uploadFailed = true;
-            if (it.sending) return; // its send uploads it from this phone instead
-            if (e.code === 'draft_changed' || e.code === 'draft_exists') {
-              try { sd.conflict = (await fetchDrafts(true)).find(d => d.id === sd.row?.id || d.person_id === id) || null; } catch { /* next poll */ }
-            } else if (alive() && !e.transient) error(e);
-            return;
           }
-        }
+        } finally { going(false); }
       };
       return attachmentWork(async () => {
         const todo = [...items];
@@ -6758,9 +6804,13 @@
         bar.append(q, iconButton('close', 'Cancel', () => { if (view.edit) { draft.value = s.drafts[id] || ''; grow(); } view.reply = view.edit = null; paintBar(); }));
       }
       // Each staged photo or file is Wizard's one attachment chip, the same chip Chats' composer shows (WizardApp.attachChip).
-      if (a.length) { const strip = node('div', 'u-attach-strip'); for (const it of a) { const chip = WizardApp.attachChip.node({key: it.key, name: it.name || (it.video ? 'Video' : 'Photo'), bytes: it.bytes, kind: it.file ? 'file' : 'image', preview: it.file ? '' : it.url || (it.preparing ? BLANK_PHOTO : '')}, {onRemove: () => { it.removed = true; if (it.url) URL.revokeObjectURL(it.url); if (it.pickUrl && it.pickUrl !== it.url) URL.revokeObjectURL(it.pickUrl); if (it.local) URL.revokeObjectURL(it.local); if (it.view) URL.revokeObjectURL(it.view); view.attach = (view.attach || []).filter(x => x !== it); if (!view.attach.length) view.attach = null; paintBar(); grow(); view.sd?.detach(it); }});
+      if (a.length) { const strip = node('div', 'u-attach-strip'); for (const it of a) { const chip = WizardApp.attachChip.node(trayChip(it, BLANK_PHOTO), {onRemove: () => { it.removed = true; if (it.url) URL.revokeObjectURL(it.url); if (it.pickUrl && it.pickUrl !== it.url) URL.revokeObjectURL(it.pickUrl); if (it.local) URL.revokeObjectURL(it.local); if (it.view) URL.revokeObjectURL(it.view); view.attach = (view.attach || []).filter(x => x !== it); if (!view.attach.length) view.attach = null; paintBar(); grow(); view.sd?.detach(it); }});
+        trayChips.set(it, chip);
         // Issue 485: a photo still being prepared shows the picked file, dimmed, with Wizard's chip spinner.
-        if (it.preparing) { chip.classList.add('u-attach-preparing'); chip.setAttribute('aria-busy', 'true'); const spin = node('i', 'ch-attspin'); spin.setAttribute('aria-hidden', 'true'); chip.append(spin); }
+        // Issue 931: a video too, by name until its first frame is drawn (an upload under way has the chip's own spinner).
+        if (it.preparing) { chip.classList.add('u-attach-preparing'); chip.setAttribute('aria-busy', 'true'); if (!chip.querySelector('.ch-attspin')) { const spin = node('i', 'ch-attspin'); spin.setAttribute('aria-hidden', 'true'); chip.append(spin); } }
+        // Issue 931: a file over 25 MB goes up only when sent; its chip says so instead of looking stuck.
+        if (it.big && !it.sid) { const small = chip.querySelector('.nm small'); if (small) small.textContent = 'Uploads when you send'; else chip.append(node('span', 'u-attach-later', 'Uploads when you send')); }
         // Issue 402: a staged video shows its first frame (the chip's picture) with a play badge and its length.
         if (it.video) { chip.classList.add('u-attach-video'); chip.prepend(node('span', 'u-attach-play', '▶')); if (it.duration) chip.append(node('span', 'u-attach-dur', fmtDur(it.duration))); }
         // Issue 354: tapping a staged photo opens it full size (Wizard's viewer, else Messenger's own), never the Remove button.
@@ -6839,17 +6889,38 @@
       });
       return it;
     };
-    const addFiles = async (picked, asFile = false) => { if (!picked.length) return; const room = 10 - (view.attach?.length || 0); if (picked.length > room) toast('Up to 10 attachments at a time');
-      const now = [], videos = [];
+    // Issue 931: a picked video is in the box at once too, by name (with its size and a spinner), and its draft upload
+    // starts at once; its first frame and length are drawn in the background, one video at a time, and fill in its chip.
+    const pickedVideo = (f, big) => {
+      const local = URL.createObjectURL(new Blob([f], {type: f.type || 'video/mp4'}));
+      const it = {video: true, preparing: true, blob: f, local, url: '', thumb: null, key: 'a' + uid(), name: f.name || 'Video', bytes: f.size, big};
+      const shown = () => s.person === id && form.isConnected && (view.attach || []).includes(it);
+      it.ready = afterPaint().then(() => prepareVideoSoon(() => it.removed ? null : prepareVideo(f, local))).then(done => {
+        it.preparing = false;
+        if (done && !it.removed) Object.assign(it, {url: done.url, thumb: done.thumb, thumbW: done.thumbW, thumbH: done.thumbH, w: done.w, h: done.h, duration: done.duration});
+        else if (done?.url) URL.revokeObjectURL(done.url);
+        if (shown()) paintBar();
+        return true; // a video this browser can't draw still goes, without a preview
+      });
+      return it;
+    };
+    const addFiles = (picked, asFile = false) => { if (!picked.length) return; const room = 10 - (view.attach?.length || 0); if (picked.length > room) toast('Up to 10 attachments at a time');
+      const now = [];
       for (const f of picked.slice(0, Math.max(0, room))) { let kind = attachKind(f, asFile); const big = f.size > BIG_UPLOAD;
-        // Issue 524: the chat's own network decides how big a file or video may be (Telegram 2 GB), said before any
-        // upload; a photo over 25 MB goes as a file, the way the networks take one that big.
+        // Issue 524: a photo over 25 MB goes as a file, the way the networks take one that big.
         if (big && kind === 'photo') kind = 'file';
-        if (big) { const why = overLimit(f.name || (kind === 'video' ? 'This video' : 'This file'), f.size, kind, await uploadLimit(kind)); if (why) { toast(why, 5000); continue; } }
-        if (kind === 'photo') now.push(pickedPhoto(f)); else if (kind === 'video') videos.push(f); else now.push({file: true, blob: f, key: 'a' + uid(), name: f.name || 'File', bytes: f.size, big}); }
-      const stage = items => { if (s.person !== id || !items.length) return; view.attach = [...(view.attach || []), ...items]; view.paintBar(); view.grow(); view.draft.focus(); if (view.sd) view.sd.uploading = view.sd.attach(items); };
-      stage(now);
-      try { const ready = []; for (const f of videos) ready.push({...await prepareVideo(f), key: 'a' + uid(), name: f.name || 'Video', bytes: f.size, big: f.size > BIG_UPLOAD}); stage(ready); } catch (e) { error(e); } };
+        const it = kind === 'photo' ? pickedPhoto(f) : kind === 'video' ? pickedVideo(f, big) : {file: true, blob: f, key: 'a' + uid(), name: f.name || 'File', bytes: f.size, big};
+        now.push(it);
+        // Issue 524: the chat's own network decides how big a file or video may be (Telegram 2 GB), said before any
+        // upload. Issue 931: asked without holding up the box; one it refuses leaves the box with the reason.
+        if (big) uploadLimit(kind).then(limit => {
+          const why = overLimit(f.name || (kind === 'video' ? 'This video' : 'This file'), f.size, kind, limit);
+          if (!why || it.sending || it.removed) return;
+          toast(why, 5000); it.removed = true; if (it.local) URL.revokeObjectURL(it.local);
+          if ((view.attach || []).includes(it)) { view.attach = view.attach.filter(x => x !== it); if (!view.attach.length) view.attach = null; if (s.person === id) { view.paintBar(); view.grow(); } view.sd?.detach(it); }
+        });
+      }
+      if (s.person !== id || !now.length) return; view.attach = [...(view.attach || []), ...now]; view.paintBar(); view.grow(); view.draft.focus(); if (view.sd) view.sd.uploading = view.sd.attach(now); };
     // Issue 524: what this chat's network takes (the box reads the bridge's own limit), asked once per channel.
     const limits = {};
     const uploadLimit = async kind => {
@@ -6912,7 +6983,7 @@
       const visual = a.some(x => !x.file || x.video);
       const apart = !!(visual && text && !reviewed && (p.identities || []).find(i => i.id === channel.value)?.network === 'line');
       // Issue 485: a photo sent the moment it was picked shows the picked file in its sending bubble.
-      for (const it of a) if (it.preparing && !it.url) it.url = it.pickUrl = URL.createObjectURL(it.source);
+      for (const it of a) if (it.preparing && !it.url && it.source) it.url = it.pickUrl = URL.createObjectURL(it.source);
       const jobs = sendJobs(a, text, {reply, identity_id: channel.value, apart});
       // Issue 481: these files keep uploading to the draft, and their sends take them from there.
       for (const it of a) it.sending = true;
@@ -7754,6 +7825,7 @@
   }
   // Issue 485: photos are prepared two at a time (page-wide), in the order they were picked. Until its picture is read,
   // a picked photo's chip is an empty tile (BLANK_PHOTO, one clear pixel); afterPaint() waits for the next frame.
+  const prepareVideoSoon = limiter(1); // issue 931: one picked video's first frame at a time
   const preparePhotoSoon = limiter(2), BLANK_PHOTO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const afterPaint = () => new Promise(resolve => { const t = setTimeout(resolve, 100); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); resolve(); }, 0)); });
   async function preparePhoto(f) {
@@ -7777,9 +7849,10 @@
   // Issue 402: a picked video is staged as a video: this phone draws its first frame (long edge 800, JPEG) and reads its
   // size and length, all from the file itself. A video this browser can't decode (an HEVC .mov on some phones) still
   // goes as a video, only without a preview; the box sends whatever it has.
-  async function prepareVideo(f) {
+  // local: the Blob view to read (issue 931: the tray's own, made when the video was picked).
+  async function prepareVideo(f, local = URL.createObjectURL(new Blob([f], {type: f.type || 'video/mp4'}))) {
     // A Blob view of the file (no copy): only its bytes play here, never its name.
-    const local = URL.createObjectURL(new Blob([f], {type: f.type || 'video/mp4'})), v = node('video'), out = {video: true, blob: f, local, url: '', thumb: null};
+    const v = node('video'), out = {video: true, blob: f, local, url: '', thumb: null};
     v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
     const once = (ok, ms) => new Promise(resolve => { const t = setTimeout(() => resolve(false), ms); const done = r => { clearTimeout(t); v.onloadeddata = v.onseeked = v.onerror = null; resolve(r); }; v.onerror = () => done(false); if (ok === 'loaded') v.onloadeddata = () => done(true); else v.onseeked = () => done(true); });
     try {
@@ -7906,7 +7979,20 @@
           }
           if (s.person === id) paintThread();
         }
-        if (job.saved && !job.noDraft) await Promise.resolve(job.saved).catch(() => {});
+        // Issue 931: a video sent before its first frame was drawn waits for it here (its thumbnail and size).
+        if (job.video?.ready) {
+          await job.video.ready;
+          m.poster = job.video.url || null; m.media = {w: job.video.w, h: job.video.h, duration: job.video.duration, mime: job.video.blob.type || 'video/mp4'};
+          if (s.person === id) paintThread();
+        }
+        if (job.saved && !job.noDraft) {
+          // Issue 931: while its files still go up to the draft, the sending bubble shows how far they are.
+          const mine = [...(job.photos || []), job.photo, job.file, job.video].filter(Boolean);
+          const tick = () => { const frac = draftProgress(mine); if (frac != null) showProgress(m, frac); };
+          for (const x of mine) x.bubble = tick;
+          tick();
+          try { await Promise.resolve(job.saved).catch(() => {}); } finally { for (const x of mine) if (x.bubble === tick) x.bubble = null; }
+        }
         const put = async (it, kind, blob, name) => {
           const ref = job.saved && !job.noDraft && (!draft_id || draft_id === it.draft) ? draftRef(it, kind, blob) : null;
           if (ref) { draft_id = it.draft; return ref; }
