@@ -30,6 +30,14 @@ test('every photo refused reads as the album refused; deleted photos do not coun
   assert.deepEqual(all.resendParts, ['$p0', '$p1']);
   assert.equal(albumStatus([part(0), part(1, {failed: 'x', deleted: true})]).failed, null);
 });
+test('a gallery album (one transport event for all tiles) is retried once, not once per tile', () => {
+  const tile = i => part(i, {id: i ? '$al#photo:0' + i : '$al', source_event: '$al', album: 'matrix:$al', network: 'telegram', failed: 'Telegram did not accept it'});
+  const s = albumStatus([tile(0), tile(1), tile(2)]);
+  assert.deepEqual(s.resendParts, ['$al']);
+  assert.equal(s.failed, 'Telegram did not accept it');
+  const mixed = albumStatus([part(0, {source_event: '$p0', failed: 'x'}), part(1, {failed: 'x'})]);
+  assert.deepEqual(mixed.resendParts, ['$p0', '$p1']);
+});
 test('a resend goes through each refused photo', () => {
   const r = src.slice(src.indexOf('  async function resend('), src.indexOf('  async function del('));
   assert.match(r, /for \(const part of m\.resendParts \|\| \[m\.id\]\)/);

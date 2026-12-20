@@ -4239,7 +4239,9 @@
     if (!bad.length) return out;
     const why = typeof bad[0].failed === 'string' ? bad[0].failed : 'Not sent';
     out.failed = bad.length < live.length ? bad.length + ' of ' + live.length + ' photos · ' + why : why;
-    out.resendParts = bad.map(p => p.id);
+    // One retry per transport event: a gallery album's tiles share one event (source_event), retried once as a whole.
+    const events = new Set();
+    out.resendParts = bad.filter(p => !events.has(p.source_event || p.id) && events.add(p.source_event || p.id)).map(p => p.id);
     return out;
   }
   // Issue 598: a bubble drawn out of the window drops its pictures and videos, so the page frees their decoded frames
