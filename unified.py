@@ -3973,9 +3973,12 @@ class UnifiedInbox:
         if row['translated']:
             return {'id': message_id, 'translated': row['translated'], 'error': None}
         translated, error = self.translator.translate(row['original'], 'en', row['language']) if row['language'] else self.translator.translate(row['original'], 'en')
+        if isinstance(error, Preparing):
+            # Issue 923: the box's own model is still downloading; the page asks again by itself.
+            return {'id': message_id, 'translated': None, 'error': str(error), 'preparing': True}
         if not error:
-            with self.store.db() as db:
-                db.execute('UPDATE message SET translated=?, translation_error=NULL WHERE id=?', (translated, message_id))
+            # Issue 923: a stored translation bumps the message's seq, so every open view gets it from the change feed.
+            self.store.bump(message_id, ',translated=?,translation_error=NULL', (translated,))
         return {'id': message_id, 'translated': None if error else translated, 'error': error}
 
     # ---------- sending ----------

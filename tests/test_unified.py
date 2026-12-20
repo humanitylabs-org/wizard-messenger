@@ -610,6 +610,23 @@ class UnifiedTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.inbox.dispatch('POST', '/api/unified/messages/$out/translate', {})
 
+    def test_tap_translate_bumps_seq_and_says_preparing(self):
+        # Issue 923: a stored translation reaches every open view through the change feed, and a model still
+        # downloading answers preparing: true (the page asks again by itself) without storing anything.
+        from unittest.mock import Mock
+        from unified import Preparing
+        self.inbox.store.add_message('$in', self.a, 'alice', False, 'สวัสดีครับ', 11)
+        self.inbox.translator.translate = Mock(return_value=('สวัสดีครับ', Preparing('Getting the translator ready')))
+        seq = self.inbox.store.seq
+        waiting = self.inbox.dispatch('POST', '/api/unified/messages/$in/translate', {})
+        self.assertEqual(waiting, {'id': '$in', 'translated': None, 'error': 'Getting the translator ready', 'preparing': True})
+        self.assertEqual(self.inbox.store.seq, seq)
+        self.inbox.translator.translate = Mock(return_value=('Hello', None))
+        done = self.inbox.dispatch('POST', '/api/unified/messages/$in/translate', {})
+        self.assertEqual(done, {'id': '$in', 'translated': 'Hello', 'error': None})
+        feed = self.inbox.updates(seq, 0)
+        self.assertEqual([m['translated'] for m in feed['messages'][self.a['person_id']]], ['Hello'])
+
     def test_chat_list_cost_follows_chats_not_messages(self):
         store = PeopleStore(Path(self.tmp.name) / 'speed.db')
         ids = [store.identity('telegram', '!p%d' % n, 'P%d' % n) for n in range(100)]
