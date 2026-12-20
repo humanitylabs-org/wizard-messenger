@@ -7956,6 +7956,7 @@
     // Issue 913: a text or voice note is kept on this phone before its first try.
     const kept = outboxKeep(id, m, job);
     if (kept && !job.failed && outboxParks(null)) m.offline = true; // Saved at once, also behind an earlier one
+    sendsLive.set(client_id, {id, m}); // issue 934: back in the chat each time the chat is replaced, until the box has it
     t.messages.push(m); if (!job.failed) { store.pending++; hold(); }
     if (s.person === id) paintThread(true);
     const run = async () => {
@@ -8022,6 +8023,7 @@
           : {text: job.text || '', client_id, reply_to: job.reply?.id || null, identity_id: job.identity_id || null, upload_id, upload_ids, media, thumb_upload_id, ...(draft_id ? {draft_id} : {}), ...(job.closeDraft ? {close_draft: job.closeDraft} : {})});
         job.taken?.();
         if (m.kept) outboxSent(m);
+        sendsLive.delete(client_id);
         if (r.message) mergeMessages(id, r.messages || [r.message]);
         job.onDelivered?.();
         if (job.voice?.take) WizardApp.capture.ack(job.voice.take).catch(() => {}); // sent: release the shared recorder's kept copy
@@ -8046,8 +8048,11 @@
         // Issue 913: a kept send the network refused stays in the chat with Retry and Discard, also after a reload.
         if (m.kept) outboxFailed(id, m);
         // Refused by Messenger (never sent): the message goes back into the box, so the bubble leaves the thread.
-        // Anything else keeps its Retry bubble, which resends with the same client id (never a second copy).
-        else if (job.onFailure?.(e) === true) { t.messages = t.messages.filter(x => x !== m); }
+        // Anything else keeps its Retry bubble, which resends with the same client id (never a second copy), and
+        // Discard (issue 934: also a photo or file send this phone doesn't keep).
+        // Issue 934: the chat as it is now; opening it again may have replaced the copy this send started on.
+        else if (job.onFailure?.(e) === true) { sendsLive.delete(client_id); const now = store.threads[id]; if (now) now.messages = now.messages.filter(x => x !== m); }
+        else m.discard = () => sendDiscard(id, m);
       }
       if (s.person === id) paintThread();
     };
@@ -8080,6 +8085,7 @@
   // The queue's unit sandboxes have no indexedDB: there nothing is kept.
   const SAVED_OFFLINE = 'Saved · sends when you’re back online', OUTBOX_USED = 'messenger.outbox';
   const outboxLive = new Map(); // client id -> {id, m, row} for the kept sends on this page
+  const sendsLive = new Map(); // issue 934: client id -> {id, m} for every send on this page the box doesn't have yet
   function outboxAvailable() {
     return typeof indexedDB !== 'undefined';
   }
@@ -8141,13 +8147,23 @@
     const take = outboxLive.get(m.client_id)?.row.voice?.take;
     await outboxForget(m.client_id);
     if (take) WizardApp.capture?.ack(take).catch(() => {}); // the recorder's kept copy of a note the owner discarded
+    dropSend(id, m);
+  }
+  // Issue 934: a failed send this phone doesn't keep (a photo, a file, a send from a draft) leaves only when discarded.
+  async function sendDiscard(id, m) {
+    if (!await ask({title: 'Discard this message?', body: 'It is not sent.', yes: 'Discard', no: 'Keep'})) return;
+    dropSend(id, m);
+  }
+  function dropSend(id, m) {
+    sendsLive.delete(m.client_id);
     const t = store.threads[id]; if (t) t.messages = t.messages.filter(x => x !== m);
     if (s.person === id) paintThread();
   }
-  // A chat fetched again from the box keeps the kept sends that the box doesn't have yet.
+  // A chat fetched again from the box keeps the sends that the box doesn't have yet: the kept ones and (issue 934)
+  // every send still on its way or failed on this page, of any kind, so a photo send never leaves the chat meanwhile.
   function outboxAdopt(id) {
     const t = store.threads[id]; if (!t) return;
-    for (const {id: pid, m} of outboxLive.values()) if (pid === id && !t.messages.some(x => x === m || x.client_id === m.client_id)) t.messages.push(m);
+    for (const live of [outboxLive, sendsLive]) for (const {id: pid, m} of live.values()) if (pid === id && !t.messages.some(x => x === m || x.client_id === m.client_id)) t.messages.push(m);
   }
   // The voice notes the outbox holds: never offered again as an Unsent voice note.
   const outboxTakes = () => outboxRows().then(rows => new Set(rows.map(r => r.voice?.take).filter(Boolean)));
@@ -8166,7 +8182,7 @@
     }
   }
   function outboxClear() {
-    outboxLive.clear();
+    outboxLive.clear(); sendsLive.clear();
     if (outboxUsed()) outboxStore('readwrite', st => st.clear()).catch(() => {});
   }
   // A send Messenger refused comes back as the chat's draft: into the open box (with its photos and files) when that
