@@ -28,7 +28,7 @@ test('a feed reset re-parks a chat that was being read, and reloads the desktop 
 test('reading one chat never stops another chat with the same newest timestamp from being marked read', () => {
   const calls = [];
   const env = {calls, document: {hidden: false}, split: {on: false}, s: {tab: 'groups'}, unreadById: {}, syncBadge() {}, drawList() {},
-    listKey: () => 'groups', nearBottom: () => true, call: (p, b) => { calls.push(p); return Promise.resolve(); }};
+    listKey: () => 'groups', nearBottom: () => true, queueRead: id => { calls.push('people/' + id + '/read'); }};
   const at = 1793980000000;
   const thread = id => ({person: {id, last_read_ts: at - 9e5}, messages: [{id: id + '-1', timestamp: at, outgoing: false}]});
   env.store = {threads: {a: thread('a'), b: thread('b')}, lists: {groups: [{id: 'a', unread: 3, last_read_ts: at - 9e5}, {id: 'b', unread: 4, last_read_ts: at - 9e5}]}};
@@ -42,7 +42,7 @@ test('issue 674: a reaction or mention the box marks read_due reads once, with n
   const at = 1793980000000;
   const ident = {id: 'a-i', network: 'telegram', read_due: null};
   const env = {calls, document: {hidden: false}, split: {on: false}, s: {tab: 'people'}, unreadById: {}, syncBadge() {}, drawList() {},
-    listKey: () => 'people', nearBottom: () => true, call: (p, b) => { calls.push([p, b.timestamp]); return Promise.resolve(); }};
+    listKey: () => 'people', nearBottom: () => true, queueRead: (id, ts) => { calls.push(['people/' + id + '/read', ts]); }};
   env.store = {threads: {a: {person: {id: 'a', last_read_ts: at}, messages: [{id: 'in', timestamp: at, outgoing: false}, {id: 'mine', timestamp: at + 5, outgoing: true}]}},
     lists: {people: [{id: 'a', unread: 0, last_read_ts: at, identities: [ident]}]}};
   env.view = {id: 'a', scroll: {}, unread: {settled: true}};

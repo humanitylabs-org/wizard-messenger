@@ -1300,7 +1300,34 @@
     while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
     return {value: v.slice(0, a) + v.slice(b), caret: a};
   }
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick};
+  // Issue 928: read the way Telegram does. The newest incoming message the owner has actually seen (its bubble at least
+  // half on screen, or filling half the screen) is the chat's read point; photos of one album count with the album's
+  // bubble. 0 = nothing incoming seen. Never a message below the screen.
+  function seenUpTo(messages, visibleIds) {
+    const seen = new Set(visibleIds || []), albums = new Set();
+    for (const m of messages || []) if (m?.album && seen.has(m.id)) albums.add(m.album);
+    let ts = 0;
+    for (const m of messages || []) {
+      if (!m || m.outgoing || m.pending || m.local || typeof m.timestamp !== 'number') continue;
+      if (seen.has(m.id) || (m.album && albums.has(m.album))) ts = Math.max(ts, m.timestamp);
+    }
+    return ts;
+  }
+  // How many incoming messages stay unread after read point ts (the chat's own count until the box answers).
+  const unreadAfter = (messages, ts) => (messages || []).filter(m => m && !m.outgoing && !m.pending && !m.deleted && m.id && m.timestamp > ts).length;
+  // A row counts as seen when at least half of it is inside the visible box, or it covers half of that box.
+  function rowSeen(top, bottom, boxTop, boxBottom) {
+    const shown = Math.min(bottom, boxBottom) - Math.max(top, boxTop);
+    return shown > 0 && (shown >= (bottom - top) / 2 || shown >= (boxBottom - boxTop) / 2);
+  }
+  // Reads waiting to reach the box: {chat id: read point}. Only ever moves forward; kept on the device until sent.
+  function readsMerge(due, id, ts) {
+    if (typeof id !== 'string' || !id || typeof ts !== 'number' || !(ts >= 0)) return due;
+    return {...due, [id]: Math.max(ts, typeof due?.[id] === 'number' ? due[id] : 0)};
+  }
+  // A read the box refused (gone chat, bad input) is dropped; one that never arrived (offline, box away) is kept.
+  const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1553,7 +1580,7 @@
     if (updateHold && updateHold.reason !== reason) { updateHold.h.release(); updateHold = null; }
     if (reason && !updateHold) updateHold = {reason, h: window.WizardApp.update.hold(reason)};
   }
-  function inChat(on) { if (on) document.documentElement.dataset.inChat = ''; else delete document.documentElement.dataset.inChat; syncKeys(); }
+  function inChat(on) { if (typeof flushReads === 'function') flushReads(); if (on) document.documentElement.dataset.inChat = ''; else delete document.documentElement.dataset.inChat; syncKeys(); }
   // ---------- keyboard (Wizard app-key contract, 16.15; ⌥ anchor 16.18) ----------
   // Gmail-style keys, each held with left ⌥ (16.18: Wizard's one anchor): j/k = next/previous chat in the order the
   // list shows, r = reply (focus the open chat's composer), / = search chats, n = new chat (on the compose button). Each key is a real control marked
@@ -4184,7 +4211,7 @@
     scroll.oncontextmenu = e => { if (!view.selection?.active && e.target.closest('.u-message') && !e.target.closest('.u-textsel') && !e.target.closest('.u-text')) e.preventDefault(); }; // issue 591: a hold on words selects them
     scroll.onscroll = () => {
       const gap = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight, near = gap < 80 && !view.win?.end;
-      view.bottom = near; view.pill.hidden = near; if (near) markRead(); if (scroll.scrollTop < 400) older(); else if (gap < 400 && view.win?.end) newer();
+      view.bottom = near; view.pill.hidden = near; if (near) markRead(); else seenSoon(); if (scroll.scrollTop < 400) older(); else if (gap < 400 && view.win?.end) newer();
     };
     const pill = iconButton('down', 'Scroll to newest', () => { if (view.win?.end) { view.win = null; paintThread(true); } else scroll.scrollTo({top: scroll.scrollHeight, behavior: 'smooth'}); }, 'u-down'); pill.hidden = true;
     const wrap = node('div', 'u-thread-body'); wrap.append(scroll, pill); root.append(wrap);
@@ -4346,7 +4373,8 @@
       const jump = button('@',() => { const target = mentioned[cursor++ % mentioned.length]; jumpTo(target.id); },'u-jump-mention u-badge');
       jump.setAttribute('aria-label','Jump to mentions of you'); head.append(jump);
     }
-    if (follow || park) markRead();
+    if (follow) markRead();
+    seenSoon();
   }
   // Issue 598: the reader nears an edge of the drawn window: draw the next page there (older ones already loaded
   // first, then from the box) and let the far edge go.
@@ -4387,7 +4415,52 @@
     if (row) row.unread = 0;
     if (typeof markLocal === 'function') markLocal(view.id);
     unreadById[view.id] = 0; syncBadge(); if (split.on && s.tab !== 'messenger') drawList();
-    call('people/' + view.id + '/read', {timestamp: last?.timestamp || 0}).catch(() => {});
+    queueRead(view.id, last?.timestamp || 0, true);
+  }
+  // Issue 928 (James, 20 Dec 2026: "the ones that I've seen are immediately marked as read as soon as the pixels have
+  // touched my screen"): short of the bottom, the newest incoming message on screen is the read point. Measured on the
+  // frame a paint lands in and on every scroll; it marks the chat read up to there at once on this device (the rest stays
+  // counted) and goes to the box within READ_SETTLE_MS, at once when the owner leaves the chat or the page hides.
+  const READ_SETTLE_MS = 400, READS_KEY = 'messenger-read-due-v1';
+  let readsDue = (() => { try { const v = JSON.parse(localStorage.getItem(READS_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } })();
+  let readsTimer = 0, seenFrame = 0;
+  function saveReads() { try { if (Object.keys(readsDue).length) localStorage.setItem(READS_KEY, JSON.stringify(readsDue)); else localStorage.removeItem(READS_KEY); } catch { /* private mode: sent from memory */ } }
+  function queueRead(id, ts, now) {
+    readsDue = readsMerge(readsDue, id, ts); saveReads();
+    clearTimeout(readsTimer); readsTimer = setTimeout(flushReads, now ? 0 : READ_SETTLE_MS);
+  }
+  // Every waiting read goes to the box; one that can't arrive (offline, no box yet) stays kept until the next flush.
+  function flushReads() {
+    clearTimeout(readsTimer); readsTimer = 0;
+    if (!s.ready || navigator.onLine === false || !Object.keys(readsDue).length) return;
+    const due = readsDue; readsDue = {}; saveReads();
+    for (const [id, ts] of Object.entries(due)) {
+      call('people/' + encodeURIComponent(id) + '/read', {timestamp: ts}).catch(e => { if (readKept(e)) { readsDue = readsMerge(readsDue, id, ts); saveReads(); } });
+    }
+  }
+  function seenSoon() { if (!seenFrame) seenFrame = requestAnimationFrame(() => { seenFrame = 0; noteSeen(); }); }
+  function noteSeen() {
+    const t = store.threads[view.id], sc = view.scroll; if (!t || document.hidden || !sc?.isConnected) return;
+    if (view.unread && !view.unread.settled) return; // the chat still moves to where reading starts
+    if (nearBottom()) { markRead(); return; }
+    const box = sc.getBoundingClientRect(), ids = [];
+    for (const row of sc.querySelectorAll('.u-row.incoming[data-id]')) {
+      const r = row.getBoundingClientRect();
+      if (rowSeen(r.top, r.bottom, box.top, box.bottom)) ids.push(row.dataset.id);
+    }
+    readUpTo(view.id, t, seenUpTo(t.messages, ids));
+  }
+  function readUpTo(id, t, ts) {
+    const row = store.lists[listKey(t.person)]?.find(x => x.id === id), left = unreadAfter(t.messages, ts);
+    // Only a read point that leaves fewer unread goes out. Not the newest read mark: in a merged chat one account can
+    // be read past messages another account still counts.
+    const before = [row?.unread, unreadById[id]].find(v => typeof v === 'number');
+    if (!ts || (typeof before === 'number' ? left >= before : ts <= Math.max(t.person.last_read_ts || 0, row?.last_read_ts || 0))) return;
+    const mark = Math.max(ts, t.person.last_read_ts || 0, row?.last_read_ts || 0);
+    t.person.last_read_ts = mark; if (row) { row.last_read_ts = mark; row.unread = left; }
+    markLocal(id);
+    unreadById[id] = left; syncBadge(); if (split.on && s.tab !== 'messenger') drawList();
+    queueRead(id, ts);
   }
   const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
   // Bubble text, built as nodes (never innerHTML): @mention chips, links, and the light formatting the networks
@@ -9519,12 +9592,14 @@
   }
   function switchTab(tab) { view.selection?.clear(); if (s.overlay) closeOverlay(); s.tab = tab; s.person = null; view.id = null; s.search = null; s.epoch++; inChat(false); document.documentElement.dataset.inboxTab = tab; $('unified-inbox').hidden = tab === 'messenger'; delete $('unified-inbox').dataset.label; for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.setAttribute('aria-selected', String(el.dataset.tab === tab)); if (tab !== 'messenger') renderList(); }
   function refresh() { store.lists = {people: null, groups: null}; if ((!s.person || split.on) && s.tab !== 'messenger') renderList(); }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); wake(); loadContacts(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); wake(); loadContacts(); } else flushReads(); });
+  addEventListener('pagehide', () => flushReads()); // issue 928: leaving the page sends the read point reached
   // Coming back (phone unlocked, app reopened, network back): drop whatever poll was in flight and catch up now.
   // An open chat re-fetches itself when shown, so it looked instant while the list waited for the feed to catch up
   // (James, 27 Oct 2026). The list now does the same: one direct fetch on return, at most every 2 s.
   let woke = 0;
   function wake() {
+    flushReads(); // issue 928: reads kept while offline go out first
     if (!s.ready || catching || Date.now() - woke < 2000) return; woke = Date.now(); // issue 912: never over a catch-up
     if (store.seq) feed();
     if ((!s.person || split.on) && s.tab !== 'messenger') freshen(s.tab === 'groups' ? 'groups' : 'people', s.epoch);
@@ -9680,11 +9755,11 @@
       if (s.ready) return;
       // Issue 912: another owner's copy is never shown or kept (an owner change on this device).
       if (!s.saved || !store.lists.people) restore();
-      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
+      if (owner && savedOwner && savedOwner !== owner) { wipeCache(); readsDue = {}; saveReads(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
       if (owner) savedOwner = owner;
       window.MessengerOffline?.restart?.(); // signed in again on this page (sign-out or another owner dropped the shell)
       s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog();
-      outboxReplay(); // issue 913: sends kept on this phone go out now
+      outboxReplay(); flushReads(); // issue 913: sends kept on this phone go out now; issue 928: so do reads
       const painted = document.documentElement.dataset.inboxTab;
       const caught = catchUpSaved(); // issue 912: the copy catches up from its feed position; the list reloads after
       if (!painted) resume();

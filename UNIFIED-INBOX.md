@@ -100,6 +100,21 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.297
+
+- Seen messages count as read the moment they are on screen, like Telegram (issue 928, a fix, on for everyone). A chat
+  marked read only at the bottom, and since issue 912 it opens parked at the first unread, so open, glance, Back read
+  nothing. Now the newest incoming message at least half on screen is the chat's read point, measured on the frame a
+  paint lands in and on every scroll (`noteSeen`, `seenUpTo` in unified.js): the chat is read up to there at once on the
+  device (the rest keeps its count) and `people/<id>/read {timestamp}` goes out within 0.4 s, at once on Back, leaving
+  the chat or hiding the page. The box already reads each account up to the newest incoming message at or before it
+  and sends the network that message's m.read, so nothing below the screen is read anywhere. A read that can't reach
+  the box (offline, opened from the saved copy) is kept in localStorage `messenger-read-due-v1` and sent on reconnect.
+  Reading a chat (here, Mark all read, the inbox feed, or on the network's own app) also marks the items Messenger
+  posted to Notifications for it, up to the read point, read (`phone_notify` `chat_read`, MCP `notifications_mark`), so
+  the Notifications count drops and the phone can take the note away. Guards: `tests/test_seen_read.cjs`,
+  `tests/test_phone_notify.py`; journey `tests/seen_read_browser.cjs` on `tests/unread_divider_stage.py`.
+
 ## 0.2.0-unified.16.296
 
 - Photos sent together reach every chat network, not only Telegram (wizard-os issue 1769, a fix, on for everyone). An

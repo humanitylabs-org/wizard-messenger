@@ -3494,6 +3494,7 @@ class UnifiedInbox:
         moved = bool(current) and stamp > current[0]
         if moved:
             self.store.touch_identity(identity['id'], last_read_ts=stamp)
+            self.phone_notes_read(identity.get('person_id'), stamp)
         stats = self.read_sync_stats()
         entry = stats.setdefault(identity['network'], {'seen': 0, 'cleared': 0, 'last': 0})
         entry['seen'] += 1
@@ -5891,6 +5892,7 @@ class UnifiedInbox:
                 continue
             if fresh:
                 self.store.touch_identity(identity['id'], last_read_ts=row[1])
+                self.phone_notes_read(person['id'], row[1])
             if due:
                 self.store.clear_read_due(identity['id'], due)
             if identity['network'] in MATRIX_NETWORKS:
@@ -5923,6 +5925,8 @@ class UnifiedInbox:
             for identity_id, _, _, _, ts, _ in rows:
                 db.execute('UPDATE identity SET last_read_ts=MAX(last_read_ts,?),seq=? WHERE id=?',
                            (ts, self.store.next_seq(), identity_id))
+        for _, _, _, _, ts, person_id in rows:
+            self.phone_notes_read(person_id, ts)
         receipts = []
         for _, network, address, message_id, _, _ in rows:
             if network in MATRIX_NETWORKS:
@@ -5981,6 +5985,15 @@ class UnifiedInbox:
         if waiting and sent:
             import draft_watch
             draft_watch.closed(self, waiting[0], 'sent', waiting[1])
+
+    def phone_notes_read(self, person_id, upto):
+        """Issue 928: the chat was read up to `upto`: the notes Messenger posted for it are marked read in
+        Notifications, so they leave the phone. Best effort, never in the way of the read itself."""
+        try:
+            import phone_notify
+            phone_notify.chat_read(self, person_id, upto)
+        except Exception:
+            pass
 
     def phone_notify_incoming(self, message_id):
         """Issue 308: a new live incoming message goes to Notifications, so it shows on the phone as a Messenger

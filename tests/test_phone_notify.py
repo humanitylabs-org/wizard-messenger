@@ -36,8 +36,10 @@ class FakeNotifications:
                 if fail:
                     answer = {'jsonrpc': '2.0', 'id': body.get('id'), 'result': {'isError': True, 'content': []}}
                 else:
-                    answer = {'jsonrpc': '2.0', 'id': body.get('id'),
-                              'result': {'content': [{'type': 'text', 'text': '{"sent": true}'}]}}
+                    # notify names the item it filed (the real front: {"sent": true, "id": <ntfy id>, ...}).
+                    text = json.dumps({'sent': True, 'id': 'n%d' % len(outer.calls)} if body['params']['name'] == 'notify'
+                                      else {'ok': True, 'changed': len(body['params']['arguments'].get('ids') or [])})
+                    answer = {'jsonrpc': '2.0', 'id': body.get('id'), 'result': {'content': [{'type': 'text', 'text': text}]}}
                 raw = json.dumps(answer).encode()
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
@@ -50,7 +52,10 @@ class FakeNotifications:
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
     def args(self):
-        return [c['params']['arguments'] for c in self.calls]
+        return [c['params']['arguments'] for c in self.calls if c['params']['name'] == 'notify']
+
+    def marks(self):
+        return [c['params']['arguments'] for c in self.calls if c['params']['name'] == 'notifications_mark']
 
     def close(self):
         self.httpd.shutdown()
@@ -71,6 +76,7 @@ class PhoneNotify(unittest.TestCase):
         self.now = 1000.0
         self.inbox.phone_notifier = phone_notify.Notifier(self.inbox, send=lambda args: phone_notify.post(args, self.fake.url),
                                                           clock=lambda: self.now)
+        self.inbox.phone_notifier.mark = lambda ids: phone_notify.mark_read(ids, self.fake.url)
         self.n = 0
 
     def on(self):
@@ -248,6 +254,83 @@ class PhoneNotify(unittest.TestCase):
     def test_the_switch_is_gone(self):
         from switches import SWITCHES
         self.assertNotIn('phone-notifications', [s['id'] for s in SWITCHES])
+
+    # Issue 928: reading a chat marks the items Messenger posted for it read in Notifications (the phone app then
+    # takes them off the shade, and the count goes down). Only up to the read point, only that chat.
+    def wait_marks(self, n):
+        until = time.time() + 5
+        while len(self.fake.marks()) < n and time.time() < until:
+            time.sleep(0.02)
+        time.sleep(0.1)
+        return self.fake.marks()
+
+    def other_chat(self):
+        b = self.inbox.store.identity('telegram', '!b', 'Bob')
+        self.inbox.rooms['!b'] = {'telegram': True, 'kind': 'person', 'label': 'Bob', 'names': {ME: 'Bob'}}
+        return b
+
+    def test_reading_the_chat_marks_its_notes_read(self):
+        now = int(time.time() * 1000)
+        self.message('one', ts=now - 5000)
+        self.now += phone_notify.CHAT_QUIET_S
+        self.message('two', ts=now - 1000)
+        self.assertEqual(len(self.wait(2)), 2)
+        self.inbox.dispatch('POST', '/api/unified/people/' + self.a['person_id'] + '/read', {'timestamp': now})
+        self.assertEqual(self.wait_marks(1), [{'ids': ['n1', 'n2'], 'read': True}])
+        self.assertEqual(self.inbox.phone_notifier.stats['cleared'], 2)
+        # Read again: nothing left to mark.
+        self.inbox.dispatch('POST', '/api/unified/people/' + self.a['person_id'] + '/read', {'timestamp': now + 1})
+        self.assertEqual(self.wait_marks(2), [{'ids': ['n1', 'n2'], 'read': True}])
+
+    def test_a_read_short_of_the_newest_keeps_the_newer_note(self):
+        now = int(time.time() * 1000)
+        self.message('seen', ts=now - 5000)
+        self.now += phone_notify.CHAT_QUIET_S
+        self.message('below the screen', ts=now - 1000)
+        self.assertEqual(len(self.wait(2)), 2)
+        self.inbox.dispatch('POST', '/api/unified/people/' + self.a['person_id'] + '/read', {'timestamp': now - 5000})
+        self.assertEqual(self.wait_marks(1), [{'ids': ['n1'], 'read': True}])
+        self.inbox.dispatch('POST', '/api/unified/people/' + self.a['person_id'] + '/read', {'timestamp': now - 1000})
+        self.assertEqual(self.wait_marks(2)[1], {'ids': ['n2'], 'read': True})
+
+    def test_another_chat_and_mark_all_read(self):
+        now = int(time.time() * 1000)
+        self.message('for alice', ts=now - 3000)
+        b = self.other_chat()
+        self.inbox.ingest(b, self.inbox.rooms['!b'], {'event_id': '$b1', 'type': 'm.room.message', 'sender': ME,
+                          'origin_server_ts': now - 2000, 'content': {'msgtype': 'm.text', 'body': 'for bob'}}, live=True)
+        self.assertEqual(len(self.wait(2)), 2)
+        self.inbox.dispatch('POST', '/api/unified/people/' + b['person_id'] + '/read', {'timestamp': now})
+        self.assertEqual(self.wait_marks(1), [{'ids': ['n2'], 'read': True}])  # Alice's note stays
+        self.inbox.read_all({'timestamp': now})
+        self.assertEqual(self.wait_marks(2)[1], {'ids': ['n1'], 'read': True})
+
+    def test_read_on_the_network_app_clears_too(self):
+        now = int(time.time() * 1000)
+        self.message('one', ts=now - 3000)
+        self.assertEqual(len(self.wait(1)), 1)
+        self.inbox.note_owner_read(self.inbox.store.identity('telegram', '!a', 'Alice'), now - 3000)
+        self.assertEqual(self.wait_marks(1), [{'ids': ['n1'], 'read': True}])
+
+    def test_a_failed_mark_keeps_the_ids_for_the_next_read(self):
+        now = int(time.time() * 1000)
+        self.message('one', ts=now - 3000)
+        self.assertEqual(len(self.wait(1)), 1)
+        notifier = self.inbox.phone_notifier
+        notifier.mark = lambda ids: False
+        self.assertTrue(notifier.read(self.a['person_id'], now))
+        time.sleep(0.3)
+        self.assertEqual(len(notifier.posted), 1)
+        self.assertEqual(notifier.stats['cleared'], 0)
+        self.assertFalse(notifier.read('someone-else', now))
+        self.assertFalse(notifier.read(self.a['person_id'], now - 10000))  # nothing posted that early
+
+    def test_item_id_from_the_notify_answer(self):
+        answer = json.dumps({'result': {'content': [{'type': 'text', 'text': json.dumps({'sent': True, 'id': 'abc123'})}]}})
+        self.assertEqual(phone_notify.item_id(answer), 'abc123')
+        self.assertEqual(phone_notify.item_id('{"result": {"content": [{"type": "text", "text": "{\\"sent\\": true}"}]}}'), '')
+        self.assertEqual(phone_notify.item_id('not json'), '')
+
 
 if __name__ == '__main__':
     unittest.main()
