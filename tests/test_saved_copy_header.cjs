@@ -63,8 +63,28 @@ test('when Wizard stops drawing the header (full screen) Messenger shows its own
   assert.ok(!t.attrs.has('data-frame-head'), 'stale frame mark cleared: its own top bar shows');
 });
 
-test('the box answering re-runs the hand-off even when the saved list is already painted', () => {
+// authenticated() as unified.js has it, with stand-ins for what it calls; syncBar is a spy.
+function answer({painted}) {
   const body = slice('    authenticated(owner', '    // Issue 912: Back works');
-  const at = body.indexOf('s.ready = true;'), sync = body.indexOf('syncBar()', at);
-  assert.ok(at >= 0 && sync > at && body.slice(at, sync).split('\n').length <= 2, 'syncBar() right after s.ready = true');
+  let synced = 0;
+  const noop = () => {};
+  const ctx = {
+    s: {ready: false, saved: true, tab: 'people', person: null, epoch: 1}, store: {lists: {people: [], groups: []}, seq: 5},
+    savedOwner: '', readsDue: {}, document: {documentElement: {dataset: painted ? {inboxTab: 'all'} : {}}},
+    window: {}, Promise,
+    syncBar: () => { synced++; }, restore: noop, wipeCache: noop, saveReads: noop, loadContacts: noop, loadLabelCatalog: noop,
+    outboxReplay: noop, flushReads: noop, catchUpSaved: () => true, resume: noop, openLinkedChat: () => false, openPerson: noop,
+    freshen: noop, resumeLogin: noop, feed: noop, openFromHash: noop, shareTargets: noop, call: () => Promise.resolve({}), persist: noop,
+    $: () => ({replaceChildren: noop}),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`this.api = {\n${body}};`, ctx);
+  ctx.api.authenticated('owner');
+  return {ready: ctx.s.ready, synced: () => synced};
+}
+
+test('the box answering re-runs the hand-off even when the saved list is already painted', () => {
+  const a = answer({painted: true});
+  assert.equal(a.ready, true);
+  assert.ok(a.synced() >= 1, 'syncBar() ran when the box answered over the painted saved copy');
 });
