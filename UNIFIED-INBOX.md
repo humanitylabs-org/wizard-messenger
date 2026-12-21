@@ -100,6 +100,22 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.300
+
+- Messages shows one header again when it reopens from this phone's saved copy (issue 937, a fix, on for everyone).
+  The header's title "Messages" is not set here: Wizard names the window from its launcher names, the title-bar
+  hand-off has no title field, and wizard.md `name:` must stay `Messenger` (the App Index refuses any other name for
+  the id, issue 742). Boxes set up before 10 Dec had no `messenger: "Messages"` launcher name and showed the Store
+  name; wizard-ux#3191 (merged 21 Dec, Refs issue 937) gives them the shipped default, so every box reads "Messages".
+  The saved copy (issue 912) paints before the box answers, and only a list the box had answered handed Search and New
+  message to Wizard's header, so Wizard's header showed with no buttons and Messenger's own top bar under it; the box's
+  answer never re-ran the hand-off when the list was already painted. Now the saved copy hands them over too
+  (`wantOwnHead`), `authenticated()` re-runs `syncBar()`, and leaving Wizard's frame (full screen) clears the
+  `data-frame-head` mark so Messenger's own bar shows there instead of no header. Under the browser boundary Wizard's
+  title bar refuses every hand-off until `WizardApp.ready()` has answered, and the saved copy paints before that:
+  app.js now calls `MessengerUnified.hostReady()` on that answer, which sends the hand-off again. Unit:
+  tests/test_saved_copy_header.cjs.
+
 ## 0.2.0-unified.16.299
 
 - A photo send (and any send this phone doesn't keep in its outbox) no longer leaves the chat until it is sent (issue
