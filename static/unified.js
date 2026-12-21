@@ -1723,7 +1723,8 @@
   function wantOwnHead(framed) {
     if (!framed && frameOn()) return false; // issue 2544: Wizard's frame is the one header
     const inbox = $('unified-inbox');
-    return !!(s.ready && inbox && !inbox.hidden && ['list', 'search'].includes(inbox.dataset.view) && !s.person && !('privateView' in document.documentElement.dataset));
+    // Issue 937: the saved copy (issue 912, painted before the box answers) is the same list, so it hands over too.
+    return !!((s.ready || s.saved) && inbox && !inbox.hidden && ['list', 'search'].includes(inbox.dataset.view) && !s.person && !('privateView' in document.documentElement.dataset));
   }
   // wizard-ux issue 2544 (Wizard's switch wizard/app-frame, off by default): Wizard draws this app's only header; it
   // says so through the Appearance context (app-client.js sets html[data-wz-frame]). On the Messages list Messenger
@@ -1760,7 +1761,7 @@
       let pending; try { pending = Promise.resolve(tb.set(tools, onBarTool)); } catch { pending = Promise.resolve(false); }
       pending.then(ok => ok === true, () => false).then(ok => {
         if (gen !== bar.gen) return;
-        if (own) { document.documentElement.toggleAttribute('data-own-head', ok); if (!ok) { bar.key = null; try { tb.set(null, onBarTool); } catch { /* the header stays as it was */ } } return; }
+        if (own) { document.documentElement.toggleAttribute('data-own-head', ok); document.documentElement.toggleAttribute('data-frame-head', false); if (!ok) { bar.key = null; try { tb.set(null, onBarTool); } catch { /* the header stays as it was */ } } return; }
         document.documentElement.toggleAttribute('data-own-head', false);
         document.documentElement.toggleAttribute('data-frame-head', framed && ok);
         if (!ok) bar.key = null; // try again on the next change (a host that connects late)
@@ -9869,7 +9870,7 @@
       if (owner && savedOwner && savedOwner !== owner) { wipeCache(); readsDue = {}; saveReads(); Object.assign(store, {lists: {people: null, groups: null}, threads: Object.create(null)}); s.person = null; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
       if (owner) savedOwner = owner;
       window.MessengerOffline?.restart?.(); // signed in again on this page (sign-out or another owner dropped the shell)
-      s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog();
+      s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog(); syncBar(); // issue 937: the header follows, painted or not
       outboxReplay(); flushReads(); // issue 913: sends kept on this phone go out now; issue 928: so do reads
       const painted = document.documentElement.dataset.inboxTab;
       const caught = catchUpSaved(); // issue 912: the copy catches up from its feed position; the list reloads after
