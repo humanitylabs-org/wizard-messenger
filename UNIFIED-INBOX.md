@@ -103,6 +103,10 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 ## 0.2.0-unified.16.300
 
 - Messages shows one header again when it reopens from this phone's saved copy (issue 937, a fix, on for everyone).
+  The header's title "Messages" is not set here: Wizard names the window from its launcher names, the title-bar
+  hand-off has no title field, and wizard.md `name:` must stay `Messenger` (the App Index refuses any other name for
+  the id, issue 742). Boxes set up before 10 Dec had no `messenger: "Messages"` launcher name and showed the Store
+  name; wizard-ux#3191 (merged 21 Dec, Refs issue 937) gives them the shipped default, so every box reads "Messages".
   The saved copy (issue 912) paints before the box answers, and only a list the box had answered handed Search and New
   message to Wizard's header, so Wizard's header showed with no buttons and Messenger's own top bar under it; the box's
   answer never re-ran the hand-off when the list was already painted. Now the saved copy hands them over too
