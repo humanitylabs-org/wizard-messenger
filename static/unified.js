@@ -9863,6 +9863,10 @@
       s.saved = true; resume(); return true;
     },
     savedShown: () => !!s.saved && !s.ready,
+    // Issue 937: under the browser boundary Wizard's title bar refuses every hand-off until WizardApp.ready() has its
+    // answer (app-client.js transportReady), and the saved copy paints before that: app.js calls this once it has it,
+    // so the hand-off is sent again instead of staying refused (two headers) until the box answers.
+    hostReady() { bar.key = null; syncBar(); },
     authenticated(owner = '') {
       if (s.ready) return;
       // Issue 912: another owner's copy is never shown or kept (an owner change on this device).

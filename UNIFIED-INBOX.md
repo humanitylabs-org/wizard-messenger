@@ -107,7 +107,9 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   message to Wizard's header, so Wizard's header showed with no buttons and Messenger's own top bar under it; the box's
   answer never re-ran the hand-off when the list was already painted. Now the saved copy hands them over too
   (`wantOwnHead`), `authenticated()` re-runs `syncBar()`, and leaving Wizard's frame (full screen) clears the
-  `data-frame-head` mark so Messenger's own bar shows there instead of no header. Unit:
+  `data-frame-head` mark so Messenger's own bar shows there instead of no header. Under the browser boundary Wizard's
+  title bar refuses every hand-off until `WizardApp.ready()` has answered, and the saved copy paints before that:
+  app.js now calls `MessengerUnified.hostReady()` on that answer, which sends the hand-off again. Unit:
   tests/test_saved_copy_header.cjs.
 
 ## 0.2.0-unified.16.299

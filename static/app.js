@@ -164,7 +164,8 @@
   }
   if (toGateway()) return;
   if (!window.WizardApp) throw new Error('Messages requires the shared WizardApp client');
-  window.WizardApp.ready({name: 'messenger', version: '0.2.0-unified.16.35'});
+  // Issue 937: the header hand-off sent before this answer was refused; send it again now.
+  Promise.resolve(window.WizardApp.ready({name: 'messenger', version: '0.2.0-unified.16.35'})).then(() => window.MessengerUnified?.hostReady?.(), () => {});
 
   const $ = id => document.getElementById(id);
   const state = {
