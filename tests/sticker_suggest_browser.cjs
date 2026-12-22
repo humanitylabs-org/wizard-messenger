@@ -86,7 +86,7 @@ async function waitSends(n0, n, tag) {
     const box = page.locator('.u-composer textarea');
     await typed(page, '');
     await tap(t, box);
-    const t0 = Date.now(); await page.keyboard.insertText('ha 😂');
+    const t0 = Date.now(); await page.keyboard.insertText('😂');
     if (OFF) {
       await page.waitForTimeout(1500);
       assert.equal(await page.locator('.u-sticker-suggest').count(), 0, tag + ' before: no suggestion strip');
@@ -106,7 +106,7 @@ async function waitSends(n0, n, tag) {
     let got = await waitSends(n0, 1, tag + ' suggested sticker');
     assert.match(got[0].path, /\/send\/m\.sticker\//, tag + ' a real Telegram sticker (m.sticker)');
     assert.equal(got[0].body.info['fi.mau.bridged_sticker'].id, '1101', tag + ' the 😂 sticker from Dogs');
-    assert.equal(await box.inputValue(), 'ha', tag + ' 😂 left the draft, the rest stayed');
+    assert.equal(await box.inputValue(), '', tag + ' 😂 left the draft, the box is empty');
     assert.equal(await strip(page).count(), 0, tag + ' strip hidden after sending');
     assert.ok(await box.evaluate(e => document.activeElement === e), tag + ' the box kept focus');
     // Recent first.
@@ -119,7 +119,7 @@ async function waitSends(n0, n, tag) {
     assert.equal(await page.locator('.u-composer textarea').count(), 1, tag + ' still in the chat after Back');
     assert.equal(await box.inputValue(), '😀', tag + ' Back left the draft as typed');
     // A tap outside closes it.
-    await typed(page, 'ok 😼'); await strip(page).waitFor({timeout: 1000});
+    await typed(page, '😼'); await strip(page).waitFor({timeout: 1000});
     // (a pointerdown on the chat itself: a real tap there could land on a bubble and open its menu)
     await page.locator('.u-thread-body').dispatchEvent('pointerdown', {bubbles: true, pointerType: t.phone ? 'touch' : 'mouse'}); await page.waitForTimeout(150);
     assert.equal(await strip(page).count(), 0, tag + ' a tap outside closed the strip');
@@ -136,7 +136,7 @@ async function waitSends(n0, n, tag) {
     await open(t, 'Bram');
     await typed(page, ''); // a draft kept on the box from an earlier run goes first
     await tap(t, page.locator('.u-composer textarea'));
-    await page.keyboard.insertText('I love');
+    await page.keyboard.insertText('love');
     await strip(page).waitFor({timeout: 3000});
     assert.deepEqual(await tiles(page), ['😻', '❤️', '😍'], tag + ' "love": favourite first, then the Dogs hearts');
     if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({path: path.join(SHOTS, `word-${tag}.png`)}); }
@@ -145,8 +145,30 @@ async function waitSends(n0, n, tag) {
     got = await waitSends(n0, 1, tag + ' WhatsApp sticker');
     assert.ok(/\/send\/m\.(sticker|room\.message)\//.test(got[0].path) && got[0].body.url, tag + ' sent as a sticker or image ' + got[0].path);
     assert.equal(got[0].body.info?.['fi.mau.bridged_sticker'], undefined, tag + ' no Telegram reference off Telegram');
-    assert.equal(await page.locator('.u-composer textarea').inputValue(), 'I', tag + ' the word left the draft');
+    assert.equal(await page.locator('.u-composer textarea').inputValue(), '', tag + ' the word left the draft');
     assert.ok(posts.every(x => !x.text || !/love|😂/.test(x.text)), tag + ' the trigger was never sent as text');
+    // Issue 940: mid-sentence words never bring the strip up, typed key by key as a person types.
+    for (const sentence of ['I love this', 'love this', "haha I love it, that's so funny and happy and so on", 'ok 😂']) {
+      await typed(page, ''); await tap(t, page.locator('.u-composer textarea'));
+      for (let i = 0; i < sentence.length; i++) {
+        if (/[\uD800-\uDBFF]/.test(sentence[i])) { await page.keyboard.insertText(sentence.slice(i, i + 2)); i++; }
+        else await page.keyboard.type(sentence[i]);
+        if (!/\S\s+\S/.test(sentence.slice(0, i + 1))) continue; // the first word on its own may ask, as before
+        await page.waitForTimeout(40);
+        assert.equal(await strip(page).count(), 0, `${tag} no strip mid-sentence at "${sentence.slice(0, i + 1)}"`);
+      }
+      await page.waitForTimeout(400);
+      assert.equal(await strip(page).count(), 0, `${tag} no strip after "${sentence}"`);
+    }
+    // Deleting back to one word brings it back; Escape puts it away.
+    await typed(page, ''); await tap(t, page.locator('.u-composer textarea'));
+    await page.keyboard.type('love this'); await page.waitForTimeout(300);
+    assert.equal(await strip(page).count(), 0, tag + ' "love this": no strip');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
+    await strip(page).waitFor({timeout: 1000});
+    assert.deepEqual(await tiles(page), ['😻', '❤️', '😍'], tag + ' back to "love": the strip is back');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    assert.equal(await strip(page).count(), 0, tag + ' Escape closed it');
     await typed(page, '');
     assert.ok(await page.evaluate(() => { const c = document.querySelector('.u-composer'); return c.scrollWidth <= c.clientWidth + 1; }), tag + ' no sideways overflow');
     assert.deepEqual(errors, [], tag + ' page errors');

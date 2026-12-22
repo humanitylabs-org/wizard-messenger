@@ -5,19 +5,18 @@ const {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare} = re
 
 test('one emoji at the end of the draft asks for stickers', () => {
   assert.deepEqual(stickerTrigger('😂', 2), {kind: 'emoji', emoji: '😂', token: '😂', start: 0, end: 2});
-  assert.equal(stickerTrigger('ha ha 😂').emoji, '😂');
   assert.equal(stickerTrigger('❤️').emoji, '❤️');
   assert.equal(stickerTrigger('👍🏽').emoji, '👍🏽'); // a skin tone is still one emoji
   assert.equal(stickerTrigger('👩‍❤️‍👨').emoji, '👩‍❤️‍👨'); // a ZWJ family is one emoji
   assert.equal(stickerTrigger('🇯🇵').emoji, '🇯🇵');
-  assert.equal(stickerTrigger('😂 '), null, 'a space after the emoji puts it away, as on Telegram');
+  assert.equal(stickerTrigger('😂 ').emoji, '😂', 'a trailing space still leaves one emoji in the draft');
 });
 
 test('two emoji, an emoji mid-draft, a selection elsewhere or digits ask for nothing', () => {
   assert.equal(stickerTrigger('😂😂'), null);
   assert.equal(stickerTrigger('😂 and 2'), null);
   assert.equal(stickerTrigger('😂 later', 2), null, 'caret after the emoji but words follow');
-  assert.equal(stickerTrigger('😂 later', 8).word, 'later', 'the last word is what counts');
+  assert.equal(stickerTrigger('😂 later', 8), null, 'two tokens: nothing (issue 940)');
   assert.equal(stickerTrigger('123'), null);
   assert.equal(stickerTrigger('#'), null);
   assert.equal(stickerTrigger(''), null);
@@ -25,11 +24,22 @@ test('two emoji, an emoji mid-draft, a selection elsewhere or digits ask for not
 });
 
 test('a word of two or more letters at the end asks for its emoji', () => {
-  assert.deepEqual(stickerTrigger('I love', 6), {kind: 'word', word: 'love', token: 'love', start: 2, end: 6});
+  assert.deepEqual(stickerTrigger('love', 4), {kind: 'word', word: 'love', token: 'love', start: 0, end: 4});
   assert.equal(stickerTrigger('HAHA').word, 'haha');
   assert.equal(stickerTrigger('a'), null, 'one letter is not a word');
   assert.equal(stickerTrigger('love,'), null, 'punctuation ends the word');
   assert.equal(stickerTrigger('@ann'), null, 'a mention is not a word');
+});
+
+test('issue 940: only a draft that is nothing but one word or emoji asks for stickers', () => {
+  assert.equal(stickerTrigger('love').kind, 'word');
+  assert.equal(stickerTrigger('love').word, 'love');
+  assert.equal(stickerTrigger('😂').kind, 'emoji');
+  assert.deepEqual(stickerTrigger('  love ', 7), {kind: 'word', word: 'love', token: 'love', start: 2, end: 6});
+  for (const v of ['I love', 'love you', 'this is so funny haha', 'ok 😂', "haha I love it, that's so funny and happy", '😂 love'])
+    assert.equal(stickerTrigger(v), null, JSON.stringify(v));
+  assert.equal(stickerTrigger('love', 2), null, 'caret inside the word');
+  assert.equal(stickerTrigger('  love', 1), null, 'caret before the word');
 });
 
 const DATA = [['❤️', 'red heart', ['heart', 'love'], 0], ['😍', 'smiling face with heart-eyes', ['eye', 'love'], 0], ['😂', 'face with tears of joy', ['haha', 'lol'], 0],
@@ -57,8 +67,9 @@ test('matches come recent first, then favourites, then packs, each sticker once'
 });
 
 test('sending takes the trigger out of the draft and keeps the rest', () => {
-  assert.deepEqual(dropTrigger('ha 😂', stickerTrigger('ha 😂')), {value: 'ha', caret: 2});
+  assert.deepEqual(dropTrigger('ha 😂', {token: '😂', start: 3, end: 5}), {value: 'ha', caret: 2});
+  assert.deepEqual(dropTrigger('  love ', stickerTrigger('  love ')), {value: '', caret: 0}, 'only spaces left: an empty box');
   assert.deepEqual(dropTrigger('😂', stickerTrigger('😂')), {value: '', caret: 0});
-  assert.deepEqual(dropTrigger('I love', stickerTrigger('I love')), {value: 'I', caret: 1});
+  assert.deepEqual(dropTrigger('I love', {token: 'love', start: 2, end: 6}), {value: 'I', caret: 1});
   assert.deepEqual(dropTrigger('changed', {token: 'love', start: 2, end: 6}), {value: 'changed', caret: 7}, 'a draft that changed meanwhile stays');
 });
