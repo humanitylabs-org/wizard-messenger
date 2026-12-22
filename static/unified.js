@@ -1281,15 +1281,16 @@
   const stickerBare = k => reactionBare(k).replace(EMOJI_TONE_RE, '');
   const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[#*0-9]\u20E3|[#*0-9]\uFE0F\u20E3|[\u200D\uFE0F\u20E3])+$/u;
   const graphemes = v => typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(v)].length : (v.match(/\p{Extended_Pictographic}/gu) || []).length + Math.ceil((v.match(/\p{Regional_Indicator}/gu) || []).length / 2);
-  // The token that asks for stickers: the last thing typed before the caret, when the caret sits at its end. One emoji
-  // (Telegram), or one word of 2+ letters (LINE). {kind, start, end, emoji | word}, or null.
+  // The token that asks for stickers: the whole draft, trimmed, when it is one emoji (Telegram) or one word of 2+
+  // letters (LINE) and the caret sits at or after its end. Issue 940: any other text in the draft (a sentence being
+  // written) asks for nothing. {kind, start, end, emoji | word}, or null.
   function stickerTrigger(value, caret) {
     const v = String(value || ''), at = Math.max(0, Math.min(caret ?? v.length, v.length));
-    if (v.slice(at).trim()) return null; // the last thing in the draft, as Telegram and LINE do
-    const before = v.slice(0, at), m = /(\S+)$/.exec(before); if (!m) return null;
-    const token = m[1], start = at - token.length;
-    if (EMOJI_ONLY.test(token) && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(token) && graphemes(token) === 1) return {kind: 'emoji', emoji: token, token, start, end: at};
-    if (/^\p{L}{2,}$/u.test(token)) return {kind: 'word', word: token.toLocaleLowerCase(), token, start, end: at};
+    const m = /^\s*(\S+)\s*$/.exec(v); if (!m) return null;
+    const token = m[1], start = v.indexOf(token), end = start + token.length;
+    if (at < end) return null; // the caret inside or before the token: still typing it elsewhere
+    if (EMOJI_ONLY.test(token) && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(token) && graphemes(token) === 1) return {kind: 'emoji', emoji: token, token, start, end};
+    if (/^\p{L}{2,}$/u.test(token)) return {kind: 'word', word: token.toLocaleLowerCase(), token, start, end};
     return null;
   }
   // A word's emoji: those whose keywords in Wizard's shared emoji data (Emojibase rows [emoji, label, tags, group])
@@ -1316,7 +1317,8 @@
     const v = String(value || ''); let a = t.start, b = t.end;
     if (v.slice(a, b) !== t.token) return {value: v, caret: v.length};
     while (a > 0 && v[a - 1] === ' ' && (b >= v.length || v[b] === ' ')) a--;
-    return {value: v.slice(0, a) + v.slice(b), caret: a};
+    const rest = v.slice(0, a) + v.slice(b);
+    return rest.trim() ? {value: rest, caret: a} : {value: '', caret: 0}; // issue 940: only spaces left, an empty box
   }
   // Issue 928: read the way Telegram does. The newest incoming message the owner has actually seen (its bubble at least
   // half on screen, or filling half the screen) is the chat's read point; photos of one album count with the album's

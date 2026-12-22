@@ -100,6 +100,13 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.301
+
+- Sticker suggestions show only when the draft is nothing but one word or one emoji (issue 940, a fix, on for
+  everyone): a blank box where the owner types "love" or 😂 to find a sticker. Writing a sentence ("I love this",
+  "ok 😂", ten words full of emoji keywords) never brings the row up after the first word; deleting back to one word
+  brings it back. Spaces around the word still count, and sending a suggested sticker leaves an empty box.
+
 ## 0.2.0-unified.16.300
 
 - Messages shows one header again when it reopens from this phone's saved copy (issue 937, a fix, on for everyone).
