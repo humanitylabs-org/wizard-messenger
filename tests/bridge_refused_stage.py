@@ -91,6 +91,20 @@ for network, (room, name) in CHATS.items():
     inbox.ingest(ident, meta, {'event_id': '$hi-' + network, 'type': 'm.room.message', 'sender': '@%s_1:messenger.internal' % network,
                                'origin_server_ts': t, 'content': {'msgtype': 'm.text', 'body': 'see you at 3?'}})
     people[network] = ident['person_id']
+# Issue 945: Rob is one person on Telegram and Instagram (a merged chat); his newest message came on Telegram.
+rob = {}
+for network, room in (('instagram', '!rob-ig'), ('telegram', '!rob-tg')):
+    ident = inbox.store.identity(network, room, 'Rob')
+    meta = {'network': network, 'kind': 'person', 'label': 'Rob', 'names': {'@%s_rob:messenger.internal' % network: 'Rob'}, 'v': 99}
+    with inbox.store.db() as db:
+        db.execute('INSERT OR REPLACE INTO room_meta VALUES (?,?)', (room, json.dumps(meta)))
+    inbox.rooms[room] = meta
+    t += 60000
+    inbox.ingest(ident, meta, {'event_id': '$rob-' + network, 'type': 'm.room.message', 'sender': '@%s_rob:messenger.internal' % network,
+                               'origin_server_ts': t, 'content': {'msgtype': 'm.text', 'body': 'hi from Rob on ' + network}})
+    rob[network] = ident
+inbox.store.attach_identity(rob['telegram']['id'], rob['instagram']['person_id'])
+people['rob'] = rob['instagram']['person_id']
 token, session = server.auth.create()
 log = data / 'instagram' / bridge_health.BRIDGE_ERROR_LOG
 account_alerts.watch(inbox, every=2)  # what ConnectorInbox.start() runs on a box, every minute

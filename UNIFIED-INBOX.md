@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.303
+## 0.2.0-unified.16.304
 
 - Formatting people send on Telegram (and Signal) shows in the bubble (issue 946, a fix, on for everyone): italic,
   bold, underline, strikethrough, inline code, code blocks, quotes, the sender's own links, and spoilers (painted over
@@ -110,6 +110,15 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   (`richText` in static/unified.js), never as HTML. The stored words stay plain, so the chat list, notifications,
   search, copy and quotes are unchanged; WhatsApp, whose body keeps `*x*` / `_x_`, still renders through its markers.
   Messages that arrived before this version show their formatting after an edit.
+
+## 0.2.0-unified.16.303
+
+- The "isn’t working right now, messages won’t be delivered" bar names only the network the reply goes out on
+  (issue 945, a fix, on for everyone). In a chat that joins one person across networks (Telegram and Instagram), with
+  Instagram down and replies going by Telegram, the bar becomes a quiet line, "Instagram isn’t working right now ·
+  replies go by Telegram". Picking Instagram in "Replying on ▾" (or replying to an Instagram message) brings the
+  warning back at once; picking Telegram again turns it back into the quiet line. Single-network chats and the
+  Notifications alerts (issue 544) are unchanged.
 
 ## 0.2.0-unified.16.302
 
