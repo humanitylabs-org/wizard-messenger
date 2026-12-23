@@ -1175,10 +1175,17 @@
   // Issue 544: the bar in an open chat when one of its networks stopped working for the owner's account (always
   // on, approved). providers: /api/unified/connectors' list.
   // name: the chat's own word for a network (Instagram, not the bridge's "Instagram DMs").
-  function networkDownText(networks, providers, name = n => n) {
-    const down = (providers || []).filter(p => p && p.state === 'degraded' && (networks || []).includes(p.network)).map(p => name(p.network));
-    if (!down.length) return '';
-    return down.join(' and ') + (down.length > 1 ? ' aren’t' : ' isn’t') + ' working right now, messages won’t be delivered';
+  // Issue 945: reply is the network the next reply goes out on. Only that network being down is the warning ("messages
+  // won't be delivered"); another network of a merged chat being down is a quiet line saying where replies go.
+  // Returns {text, quiet}; text '' means no bar.
+  // The network of the chat's identity iid (where a reply to it goes), '' when the chat has no such identity.
+  const identityNetwork = (p, iid) => ((p && p.identities) || []).find(i => i.id === iid)?.network || '';
+  function networkDownText(networks, providers, name = n => n, reply = '') {
+    const down = (providers || []).filter(p => p && p.state === 'degraded' && (networks || []).includes(p.network)).map(p => p.network);
+    if (!down.length) return {text: '', quiet: false};
+    const words = list => list.map(name).join(' and ') + (list.length > 1 ? ' aren’t' : ' isn’t') + ' working right now';
+    if (!reply || down.includes(reply)) return {text: words(reply ? [reply] : down) + ', messages won’t be delivered', quiet: false};
+    return {text: words(down) + ' · replies go by ' + name(reply), quiet: true};
   }
   // Issue 585: what Mark all read clears. lists: the People and Groups rows; natives: private
   // Messenger rows (an invite is a request, not a message, so it stays). Returns the unread rows, how many chats that
@@ -1347,7 +1354,7 @@
   }
   // A read the box refused (gone chat, bad input) is dropped; one that never arrived (offline, box away) is kept.
   const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -6776,6 +6783,7 @@
       const i = (p.identities || []).find(x => x.id === channel.value) || p.identities?.[0]; if (!i) return;
       via.replaceChildren(node('span', 'u-via-lead', 'Replying on'), netBadge(i.network, 'u-via-icon'), node('strong', '', netLabel(i.network)), node('span', 'u-via-caret', '▾'));
       via.setAttribute('aria-label', 'Replying on ' + netLabel(i.network) + '. Change');
+      paintNetDown(); // issue 945: the network-down bar follows the reply network
     };
     // Issue 858: a saved copy of the chat opened first; the box's fresh answer moves a reply nobody chose yet.
     view.freshReply = q => { const was = replyChannel(p), now = replyChannel(q); if (now === was || channel.value !== was || view.reply || ![...channel.options].some(o => o.value === now)) return; channel.value = now; paintVia(); };
@@ -8393,8 +8401,9 @@
   }
   function paintNetDown() {
     for (const bar of document.querySelectorAll('.u-net-down')) {
-      const text = networkDownText(networksOf(bar.person || {}), accountsSeen, netLabel);
-      bar.hidden = !text; bar.textContent = text;
+      const p = bar.person || {}, iid = bar.parentNode?.querySelector('.u-channel')?.value || replyChannel(p);
+      const said = networkDownText(networksOf(p), accountsSeen, netLabel, identityNetwork(p, iid));
+      bar.hidden = !said.text; bar.textContent = said.text; bar.classList.toggle('quiet', said.quiet);
     }
   }
   function addContactBar(root, p) {

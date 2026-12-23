@@ -962,6 +962,8 @@ html.u-splitting, html.u-splitting * { cursor: col-resize !important; user-selec
 .u-addcontact[hidden] { display: none; }
 .u-net-down { flex: 0 0 auto; padding: .5rem 1rem; background: color-mix(in srgb, var(--warn) 16%, var(--raised)); border-bottom: 1px solid var(--line); color: var(--ink); font-size: .875rem; line-height: 1.35; }
 .u-net-down[hidden] { display: none; }
+/* Issue 945: another network of a merged chat is down, replies go by a working one: a quiet note, not the warning. */
+.u-net-down.quiet { background: none; border-bottom: 0; padding: .25rem 1rem; text-align: center; font-size: .8125rem; opacity: .7; }
 .u-addcontact-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-addcontact-add { flex: 0 0 auto; min-height: 2.25rem; padding: 0 .875rem; border: 0; border-radius: 1.125rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 .u-addcontact-add:disabled { opacity: .6; }
