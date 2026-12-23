@@ -1600,7 +1600,7 @@
     if (updateHold && updateHold.reason !== reason) { updateHold.h.release(); updateHold = null; }
     if (reason && !updateHold) updateHold = {reason, h: window.WizardApp.update.hold(reason)};
   }
-  function inChat(on) { if (typeof flushReads === 'function') { leaveSeen(); flushReads(); } if (on) document.documentElement.dataset.inChat = ''; else delete document.documentElement.dataset.inChat; syncKeys(); }
+  function inChat(on) { if (typeof flushReads === 'function') flushReads(); if (on) document.documentElement.dataset.inChat = ''; else delete document.documentElement.dataset.inChat; syncKeys(); }
   // ---------- keyboard (Wizard app-key contract, 16.15; ⌥ anchor 16.18) ----------
   // Gmail-style keys, each held with left ⌥ (16.18: Wizard's one anchor): j/k = next/previous chat in the order the
   // list shows, r = reply (focus the open chat's composer), / = search chats, n = new chat (on the compose button). Each key is a real control marked
@@ -3865,7 +3865,7 @@
     savedOrder = [id, ...savedOrder.filter(x => x !== id)];
     // Issue 773: a chat whose box said it can't post (its account was signed out) asks the box again on every open:
     // signing in again since must bring the message box back, not the saved copy.
-    if (cached) { paintThread(true); if (!cached.stale && !cantPost(cached.person)) { await landUnread(id); persist(); return; } }
+    if (cached) { paintThread(true); if (!cached.stale && !cantPost(cached.person)) { await landUnread(id); persist(); return; } settleFromCopy(id); }
     else view.scroll.append(skeleton(6, 'bubbles'));
     if (!s.ready) { if (cached) landUnread(id); else view.scroll.replaceChildren(node('p', 'u-empty', "This chat isn't saved on this phone yet")); return; } // issue 912: saved copy, no box yet
     try {
@@ -3920,6 +3920,16 @@
     if (!fresh.length) return null;
     if (fresh.length === incoming.length && more) return undefined;
     return {id: fresh[0].id, n: fresh.length};
+  }
+  // Issue 928 (reopened, James, 23 Dec 2026: "still not seeing a chat update as read after I open it and go back"): a
+  // copy saved on this device that holds the first unread opens there at once, as a fresh copy does, instead of waiting
+  // for the box (seconds on a phone over the network): until a chat has settled nothing on it is read, so a glance and
+  // Back read nothing. The box's answer then repaints it in place. A copy too short to hold the first unread waits.
+  function settleFromCopy(id) {
+    const t = store.threads[id], u = view.unread;
+    if (!s.ready || !t?.stale || !u || u.settled || view.id !== id || firstUnread(t, u) === undefined) return false;
+    landUnread(id);
+    return true;
   }
   const UNREAD_PAGES = 5; // at most 300 older messages fetched to reach the first unread
   async function landUnread(id) {
@@ -4471,30 +4481,14 @@
   function seenSoon() { if (!seenFrame) seenFrame = requestAnimationFrame(() => { seenFrame = 0; noteSeen(); }); }
   function noteSeen() {
     const t = store.threads[view.id], sc = view.scroll; if (!t || document.hidden || !sc?.isConnected) return;
-    const bottom = nearBottom(), ids = [];
-    if (bottom) ids.push(...t.messages.map(m => m.id));
-    else {
-      const box = sc.getBoundingClientRect();
-      for (const row of sc.querySelectorAll('.u-row.incoming[data-id]')) {
-        const r = row.getBoundingClientRect();
-        if (rowSeen(r.top, r.bottom, box.top, box.bottom)) ids.push(row.dataset.id);
-      }
+    if (view.unread && !view.unread.settled) return; // the chat still moves to where reading starts
+    if (nearBottom()) { markRead(); return; }
+    const box = sc.getBoundingClientRect(), ids = [];
+    for (const row of sc.querySelectorAll('.u-row.incoming[data-id]')) {
+      const r = row.getBoundingClientRect();
+      if (rowSeen(r.top, r.bottom, box.top, box.bottom)) ids.push(row.dataset.id);
     }
-    const ts = seenUpTo(t.messages, ids);
-    // Issue 928 (reopened, James, 23 Dec 2026: "still not seeing a chat update as read after I open it and go back"):
-    // a chat drawn from the copy saved on this device settles where reading starts only once the box answers, seconds
-    // on a phone over the network. What is on screen until then is kept, and is the read point if the owner leaves
-    // first (leaveSeen); once it settles, reading goes on from where the chat moved to.
-    if (view.unread && !view.unread.settled) { view.early = ts ? {id: view.id, ts} : null; return; }
-    view.early = null;
-    if (bottom) { markRead(); return; }
-    readUpTo(view.id, t, ts);
-  }
-  // Leaving a chat (Back, another chat or tab, the page hidden or closed) before the box answered: what was on screen is read.
-  function leaveSeen() {
-    const e = view.early, t = e && store.threads[e.id]; view.early = null; if (!t) return;
-    readUpTo(e.id, t, e.ts);
-    if (!unreadAfter(t.messages, e.ts)) clearPhoneNotes(e.id);
+    readUpTo(view.id, t, seenUpTo(t.messages, ids));
   }
   function readUpTo(id, t, ts) {
     const row = store.lists[listKey(t.person)]?.find(x => x.id === id), left = unreadAfter(t.messages, ts);
@@ -9722,8 +9716,8 @@
   }
   function switchTab(tab) { view.selection?.clear(); if (s.overlay) closeOverlay(); s.tab = tab; s.person = null; view.id = null; s.search = null; s.epoch++; inChat(false); document.documentElement.dataset.inboxTab = tab; $('unified-inbox').hidden = tab === 'messenger'; delete $('unified-inbox').dataset.label; for (const el of $('inbox-tabs').querySelectorAll('[data-tab]')) el.setAttribute('aria-selected', String(el.dataset.tab === tab)); if (tab !== 'messenger') renderList(); }
   function refresh() { store.lists = {people: null, groups: null}; if ((!s.person || split.on) && s.tab !== 'messenger') renderList(); }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); wake(); loadContacts(); } else { leaveSeen(); flushReads(); } });
-  addEventListener('pagehide', () => { leaveSeen(); flushReads(); }); // issue 928: leaving the page sends the read point reached
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); wake(); loadContacts(); } else flushReads(); });
+  addEventListener('pagehide', () => flushReads()); // issue 928: leaving the page sends the read point reached
   // Coming back (phone unlocked, app reopened, network back): drop whatever poll was in flight and catch up now.
   // An open chat re-fetches itself when shown, so it looked instant while the list waited for the feed to catch up
   // (James, 27 Oct 2026). The list now does the same: one direct fetch on return, at most every 2 s.

@@ -3,6 +3,7 @@
 // again (the phone app coming back), and the box takes seconds to answer the chat itself. Open it, glance, leave before
 // the box answered: what was on screen is read on the box (real read code, no stand-in), and the list row says so.
 // Leaving = Back on a phone, Escape or another chat on the desktop, or a notification's #chat= link then Back.
+// And a long unread run (Lena, 25 new) opens at its first unread from the copy at once: only what is on screen is read.
 // Stage: AGENT_STAGE_DIR=<dir> python tests/unread_divider_stage.py <port> &  then
 //   AGENT_STAGE_DIR=<dir> WIZARD_WEB_DIR=<wizard-ux>/web node tests/seen_read_slow_box_browser.cjs [outdir]
 // Needs a stage that writes messages on request (incoming.json); each round adds one new message to Cora.
@@ -30,7 +31,7 @@ async function setup(browser, viewport) {
   // A box far away: only the chat's own GET is slow. Reads go through to the real box code.
   await ctx.route(/\/api\/unified\/people\//, async r => {
     const u = r.request().url();
-    if (r.request().method() === 'POST' && /\/read$/.test(u)) t.reads.push(r.request().postDataJSON().timestamp);
+    if (r.request().method() === 'POST' && /\/read$/.test(u)) t.reads.push({id: decodeURIComponent(u.split('/').slice(-2)[0]), ts: r.request().postDataJSON().timestamp});
     if (t.slow && r.request().method() === 'GET' && /\/people\/[^/?]+\?limit=/.test(u)) await new Promise(res => setTimeout(res, SLOW_MS));
     return r.continue();
   });
@@ -40,8 +41,16 @@ async function setup(browser, viewport) {
   await page.locator('.u-person').first().waitFor({timeout: 20000});
   return Object.assign(t, {ctx, page, errors});
 }
-const boxUnread = async page => (await page.evaluate(async () => (await (await fetch('api/unified/people')).json()).result.people)).find(p => p.display_name === 'Cora').unread;
-const badge = page => page.evaluate(() => { const r = [...document.querySelectorAll('.u-person')].find(e => e.textContent.includes('Cora')); return r ? (r.querySelector('.u-badge')?.textContent || '').trim() : null; });
+const boxUnread = async (page, name = 'Cora') => (await page.evaluate(async () => (await (await fetch('api/unified/people')).json()).result.people)).find(p => p.display_name === name).unread;
+const badge = (page, name = 'Cora') => page.evaluate(n => { const r = [...document.querySelectorAll('.u-person')].find(e => e.textContent.includes(n)); return r ? (r.querySelector('.u-badge')?.textContent || '').trim() : null; }, name);
+const thread = (page, id) => page.evaluate(async id => (await (await fetch('api/unified/people/' + id + '?limit=200')).json()).result, id);
+const onScreen = page => page.evaluate(() => {
+  const sc = document.querySelector('.u-timeline'), box = sc.getBoundingClientRect();
+  return [...sc.querySelectorAll('.u-row.incoming[data-id]')].filter(e => {
+    const r = e.getBoundingClientRect(), shown = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+    return shown > 0 && shown >= r.height / 2;
+  }).map(e => e.dataset.id);
+});
 const shows = (page, text) => page.waitForFunction(x => [...document.querySelectorAll('.u-row.incoming')].some(e => e.textContent.includes(x)), text, {timeout: 20000});
 
 async function round(t, tag, how) {
@@ -65,7 +74,7 @@ async function round(t, tag, how) {
   else await page.keyboard.press('Escape');
   assert.ok(Date.now() - at < SLOW_MS, tag + ' ' + how + ': left before the box answered');
   await page.waitForTimeout(700);
-  assert.equal(t.reads.length, 1, tag + ' ' + how + ': one read sent on leaving');
+  assert.equal(t.reads.filter(r => r.id === st.cora).length, 1, tag + ' ' + how + ': one read sent');
   if (how !== 'other chat') assert.equal(await badge(page), '', tag + ' ' + how + ': the list row is read');
   t.slow = false;
   await page.waitForTimeout(SLOW_MS);
@@ -74,11 +83,40 @@ async function round(t, tag, how) {
   return tag + ' ' + how + ': glance ' + GLANCE_MS + ' ms with the box ' + SLOW_MS + ' ms away, leave: read on the box, row read';
 }
 
+// Lena: 25 new after 30 read, taller than the screen. Saved copy, slow box: it opens on the divider at once (not the
+// bottom first), and a glance + Back reads only the messages that were on screen; the rest stay counted.
+async function longRun(t) {
+  const {page} = t, th = await thread(page, st.lena), incoming = th.messages.filter(m => !m.outgoing);
+  const tsOf = id => th.messages.find(m => m.id === id)?.timestamp, newest = incoming[incoming.length - 1].timestamp;
+  assert.equal(await boxUnread(page, 'Lena'), 25, 'a fresh stage: Lena starts with 25 unread');
+  await page.locator('.u-person', {hasText: 'Lena'}).first().tap(); await page.locator('.u-thread-body .u-row').first().waitFor();
+  await page.waitForTimeout(1500); await page.locator('.u-back').first().click(); await page.waitForTimeout(800); // her chat is saved on the phone
+  const first = (await boxUnread(page, 'Lena'));
+  t.slow = true; t.reads.length = 0;
+  await page.reload(); await page.locator('.u-person').first().waitFor(); await page.waitForTimeout(1200);
+  await page.locator('.u-person', {hasText: 'Lena'}).first().tap();
+  await page.locator('.u-unread-divider').waitFor({timeout: 1500}); // from the copy: no wait on the box
+  await page.waitForTimeout(GLANCE_MS);
+  const seen = await onScreen(page), point = Math.max(...seen.map(tsOf));
+  await page.locator('.u-back').first().click();
+  await page.waitForTimeout(700);
+  assert.ok(point < newest, 'parked on the divider, the newest is below the screen');
+  assert.equal(t.reads.filter(r => r.id === st.lena).pop()?.ts, point, 'read up to the newest message that was on screen');
+  t.slow = false; await page.waitForTimeout(SLOW_MS);
+  const left = incoming.filter(m => m.timestamp > point).length;
+  assert.ok(left > 0 && left < first, 'some read, the rest unread: ' + left);
+  assert.equal(await boxUnread(page, 'Lena'), left, 'the box counts the rest');
+  assert.equal(await badge(page, 'Lena'), String(left), 'and so does the list');
+  await page.screenshot({path: path.join(OUT, 'slow-box-long-run.png')});
+  return '390x844 25 new, saved copy, box ' + SLOW_MS + ' ms away: opens on the divider, Back reads ' + (first - left) + ', ' + left + ' stay unread';
+}
+
 (async () => {
   const browser = await chromium.launch(), done = [];
   for (const [viewport, hows] of [[{width: 390, height: 844}, ['list', 'notification']], [{width: 1440, height: 900}, ['list', 'other chat']], [{width: 900, height: 800}, ['list']]]) {
     const t = await setup(browser, viewport), tag = viewport.width + 'x' + viewport.height;
     for (const how of hows) done.push(await round(t, tag, how));
+    if (t.phone) done.push(await longRun(t));
     assert.deepEqual(t.errors, [], tag + ' page errors');
     await t.ctx.close();
   }

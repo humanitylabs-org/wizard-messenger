@@ -137,8 +137,8 @@ test('a send that fails is kept for later, one the box refuses is dropped', asyn
 });
 
 test('leaving the chat, hiding the page and coming back online flush the waiting reads', () => {
-  assert.match(src, /function inChat\(on\) \{ if \(typeof flushReads === 'function'\) \{ leaveSeen\(\); flushReads\(\); \}/);
-  assert.match(src, /else \{ leaveSeen\(\); flushReads\(\); \} \}\);\n  addEventListener\('pagehide', \(\) => \{ leaveSeen\(\); flushReads\(\); \}\);/);
+  assert.match(src, /function inChat\(on\) \{ if \(typeof flushReads === 'function'\) flushReads\(\);/);
+  assert.match(src, /else flushReads\(\); \}\);\n  addEventListener\('pagehide', \(\) => flushReads\(\)\);/);
   assert.match(fn('wake'), /flushReads\(\);/);
   assert.match(src, /outboxReplay\(\); flushReads\(\);/);
   assert.match(fn('paintThread'), /seenSoon\(\);/);
@@ -157,60 +157,48 @@ test('a whole chat read clears its notes on the phone at once, through the phone
   assert.match(fn('markRead'), /clearPhoneNotes\(view\.id\)/);
 });
 
-// Issue 928 reopened (James, 23 Dec 2026): a chat drawn from the copy saved on the phone waits for the box before it
-// settles; Back before the box answered used to read nothing. What was on screen meanwhile is read on leaving.
-function chatPage({settled = false, bottom = false, rows = []} = {}) {
-  const env = page(), cleared = [], marked = [];
-  const t = {person: {id: 'a', last_read_ts: 1}, messages: [msg('m1', 2), msg('m2', 3), msg('m3', 4)]};
-  const sc = {isConnected: true, getBoundingClientRect: () => ({top: 0, bottom: 800}),
-    querySelectorAll: () => rows.map(([id, top, h]) => ({dataset: {id}, getBoundingClientRect: () => ({top, bottom: top + h})}))};
-  Object.assign(env, {t, cleared, marked, document: {hidden: false}, seenUpTo, rowSeen, nearBottom: () => bottom,
-    markRead: () => marked.push('all'), clearPhoneNotes: id => cleared.push(id),
-    view: {id: 'a', scroll: sc, unread: {settled}}});
-  env.store.threads.a = t;
-  vm.runInContext([fn('noteSeen'), fn('leaveSeen')].join('\n'), env);
+// Issue 928 reopened (James, 23 Dec 2026): a chat opened from the copy saved on the phone waited for the box before it
+// settled where reading starts, and nothing is read before that, so a glance and Back read nothing. A copy that holds
+// the first unread now settles at once, with no call to the box.
+const afn = name => { const a = src.indexOf('  async function ' + name + '('); assert(a > 0, name); return src.slice(a, src.indexOf('\n  }\n', a) + 4); };
+function openCopy({stale = true, ready = true, count = 2, has_more = false, settled = false} = {}) {
+  const painted = [], calls = [];
+  const t = {stale, has_more, next_cursor: has_more ? 'c' : null, person: {last_read_ts: 1}, messages: [msg('m1', 1), msg('m2', 2), msg('mine', 3, {outgoing: true}), msg('m3', 4)]};
+  const env = {painted, calls, s: {ready}, store: {threads: {a: t}}, view: {id: 'a', unread: {count, ts: 1, settled, parked: false, from: null, n: 0}},
+    paintThread: b => painted.push(b), deviceQuery: () => '', UNREAD_PAGES: 5,
+    call: p => { calls.push(p); return Promise.reject(new Error('offline')); }, fetchOlder: async () => { calls.push('older'); return false; }};
+  vm.createContext(env);
+  vm.runInContext([fn('firstUnread'), afn('landUnread'), fn('settleFromCopy')].join('\n'), env);
   return env;
 }
 
-test('before the box answers, what is on screen is kept, not sent; leaving reads it', () => {
-  const env = chatPage({rows: [['m1', 0, 100], ['m2', 300, 100], ['m3', 790, 100]]});
-  vm.runInContext('noteSeen()', env);
-  assert.deepEqual(JSON.parse(JSON.stringify(env.view.early)), {id: 'a', ts: 3}, 'm3 only peeks in: not seen');
-  assert.deepEqual(env.calls, []); assert.equal(env.stored.k, undefined, 'nothing marked while the chat may still move');
-  env.view.id = null; // Back: the chat is gone from the view before the leave runs
-  vm.runInContext('leaveSeen(); flushReads()', env);
-  assert.deepEqual(env.calls, [['people/a/read', 3]], 'read up to what was on screen, at once');
-  assert.equal(env.store.lists.people[0].unread, 1, 'the list row shows the one below the screen');
-  assert.deepEqual(env.cleared, [], 'one still unread: its note stays');
-  assert.equal(env.view.early, null);
-  vm.runInContext('leaveSeen(); flushReads()', env);
-  assert.equal(env.calls.length, 1, 'once');
+test('a saved copy holding the first unread settles at once, without the box', () => {
+  const env = openCopy();
+  assert.equal(vm.runInContext('settleFromCopy("a")', env), true);
+  assert.equal(env.view.unread.settled, true);
+  assert.equal(env.view.unread.from, 'm2', 'the divider sits on the first of the 2 unread');
+  assert.equal(env.view.unread.n, 2);
+  assert.deepEqual(env.painted, [true], 'painted parked on the divider');
+  assert.deepEqual(env.calls, [], 'no wait on the box');
+  assert.equal(vm.runInContext('settleFromCopy("a")', env), false, 'once');
 });
 
-test('at the bottom before the box answers, leaving reads the whole chat and clears its notes', () => {
-  const env = chatPage({bottom: true});
-  vm.runInContext('noteSeen(); leaveSeen(); flushReads()', env);
-  assert.deepEqual(env.calls, [['people/a/read', 4]]);
-  assert.equal(env.store.lists.people[0].unread, 0);
-  assert.deepEqual(env.cleared, ['a']);
-  assert.deepEqual(env.marked, [], 'the bottom read waits for the box like before');
+test('a copy too short for the first unread, a fresh copy, another chat or no box yet are left as before', () => {
+  const short = openCopy({count: 9, has_more: true});
+  assert.equal(vm.runInContext('settleFromCopy("a")', short), false, 'older messages are needed: it waits for the box');
+  assert.equal(short.view.unread.settled, false);
+  assert.deepEqual(short.calls, []);
+  assert.equal(vm.runInContext('settleFromCopy("a")', openCopy({stale: false})), false, 'a fresh copy settles on its own path');
+  assert.equal(vm.runInContext('settleFromCopy("a")', openCopy({ready: false})), false, 'before the box is there, the saved-copy path settles it');
+  const other = openCopy(); other.view.id = 'b';
+  assert.equal(vm.runInContext('settleFromCopy("a")', other), false);
+  const none = openCopy({count: 0});
+  assert.equal(vm.runInContext('settleFromCopy("a")', none), true, 'nothing unread: settled with no divider');
+  assert.equal(none.view.unread.from, null);
 });
 
-test('once the chat settled, reading goes on as before and nothing kept is read on leaving', () => {
-  const env = chatPage({rows: [['m1', 0, 100], ['m2', 300, 100]]});
-  vm.runInContext('noteSeen()', env);
-  env.view.unread.settled = true;
-  env.view.scroll.querySelectorAll = () => [{dataset: {id: 'm1'}, getBoundingClientRect: () => ({top: 0, bottom: 100})}];
-  vm.runInContext('noteSeen()', env);
-  assert.equal(env.view.early, null, 'the early point is dropped: the chat moved to where reading starts');
-  env.timer();
-  assert.deepEqual(env.calls, [['people/a/read', 2]]);
-  vm.runInContext('leaveSeen(); flushReads()', env);
-  assert.deepEqual(env.calls, [['people/a/read', 2]], 'not the dropped early point');
-  const bottom = chatPage({settled: true, bottom: true});
-  vm.runInContext('noteSeen()', bottom);
-  assert.deepEqual(bottom.marked, ['all'], 'the bottom of a settled chat reads all, as before');
-  const none = chatPage({rows: []});
-  vm.runInContext('noteSeen(); leaveSeen(); flushReads()', none);
-  assert.deepEqual(none.calls, [], 'nothing incoming on screen: nothing read');
+test('openPerson settles a saved copy right after painting it, before asking the box', () => {
+  const open = afn('openPerson');
+  assert.match(open, /if \(cached\) \{ paintThread\(true\); if \(!cached\.stale && !cantPost\(cached\.person\)\) \{ await landUnread\(id\); persist\(\); return; \} settleFromCopy\(id\); \}/);
+  assert.ok(open.indexOf('settleFromCopy(id)') < open.indexOf("call('people/' + id"), 'before the box call');
 });

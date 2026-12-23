@@ -102,13 +102,14 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 
 ## 0.2.0-unified.16.302
 
-- A chat opened and left before the box answered is read (issue 928 reopened, a fix, on for everyone): James opened a
-  chat with a new message on his phone, saw it and went Back, and the chat stayed unread with its notification still
-  there. A chat drawn from the copy saved on the phone only settles where reading starts once the box answers (seconds
-  over the network), and both reads waited for that, so leaving first read nothing. What is on screen meanwhile is now
-  the read point when the owner leaves (Back, another chat or tab, the page hidden or closed): the list row updates at
-  once and the read reaches the box, which also marks the chat's notifications read. Once the box answers, reading goes
-  on from the new-messages divider as before. Journey: tests/seen_read_slow_box_browser.cjs.
+- A chat opened from the copy saved on the phone is read right away (issue 928 reopened, a fix, on for everyone): James
+  opened a chat with a new message on his phone, saw it and went Back, and the chat stayed unread with its notification
+  still there. A chat drawn from the saved copy only settled where reading starts once the box answered (seconds over
+  the network), and nothing is read before that, so a glance and Back read nothing. A saved copy that holds the first
+  unread now opens on it at once, as a fresh copy does: what is on screen is read straight away (the list row updates,
+  the read reaches the box, which marks the chat's notifications read), and a long unread run opens on its divider
+  instead of the bottom, so only the messages on screen are read. A copy too short to hold the first unread still
+  waits for the box. Journey: tests/seen_read_slow_box_browser.cjs.
 
 ## 0.2.0-unified.16.301
 
