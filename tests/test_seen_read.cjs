@@ -3,7 +3,7 @@
 // and a read that can't reach the box yet is kept on the device and sent later.
 // Browser proof: tests/seen_read_browser.cjs on tests/unread_divider_stage.py.
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs');
-const {seenUpTo, unreadAfter, rowSeen, readsMerge, readKept} = require('../static/unified.js');
+const {seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, copyBehind} = require('../static/unified.js');
 const src = fs.readFileSync(require('node:path').join(__dirname, '../static/unified.js'), 'utf8');
 const fn = name => { const a = src.indexOf('  function ' + name + '('); assert(a > 0, name); const b = src.indexOf('\n  }\n', a); return src.slice(a, b + 4); };
 
@@ -161,10 +161,11 @@ test('a whole chat read clears its notes on the phone at once, through the phone
 // settled where reading starts, and nothing is read before that, so a glance and Back read nothing. A copy that holds
 // the first unread now settles at once, with no call to the box.
 const afn = name => { const a = src.indexOf('  async function ' + name + '('); assert(a > 0, name); return src.slice(a, src.indexOf('\n  }\n', a) + 4); };
-function openCopy({stale = true, ready = true, count = 2, has_more = false, settled = false} = {}) {
+function openCopy({stale = true, ready = true, count = 2, has_more = false, settled = false, rowLast = 4, row = true} = {}) {
   const painted = [], calls = [];
   const t = {stale, has_more, next_cursor: has_more ? 'c' : null, person: {last_read_ts: 1}, messages: [msg('m1', 1), msg('m2', 2), msg('mine', 3, {outgoing: true}), msg('m3', 4)]};
-  const env = {painted, calls, s: {ready}, store: {threads: {a: t}}, view: {id: 'a', unread: {count, ts: 1, settled, parked: false, from: null, n: 0}},
+  const lists = {people: row ? [{id: 'a', unread: count, last: {timestamp: rowLast}}] : [], groups: []};
+  const env = {painted, calls, s: {ready}, copyBehind, store: {threads: {a: t}, lists}, view: {id: 'a', unread: {count, ts: 1, settled, parked: false, from: null, n: 0}},
     paintThread: b => painted.push(b), deviceQuery: () => '', UNREAD_PAGES: 5,
     call: p => { calls.push(p); return Promise.reject(new Error('offline')); }, fetchOlder: async () => { calls.push('older'); return false; }};
   vm.createContext(env);
@@ -192,13 +193,26 @@ test('a copy too short for the first unread, a fresh copy, another chat or no bo
   assert.equal(vm.runInContext('settleFromCopy("a")', openCopy({ready: false})), false, 'before the box is there, the saved-copy path settles it');
   const other = openCopy(); other.view.id = 'b';
   assert.equal(vm.runInContext('settleFromCopy("a")', other), false);
+  const behind = openCopy({rowLast: 9});
+  assert.equal(vm.runInContext('settleFromCopy("a")', behind), false, 'a message came after the copy: the count would land on read ones, wait');
+  assert.equal(behind.view.unread.settled, false);
+  assert.equal(vm.runInContext('settleFromCopy("a")', openCopy({row: false})), false, 'no list row to check the copy against: wait');
   const none = openCopy({count: 0});
   assert.equal(vm.runInContext('settleFromCopy("a")', none), true, 'nothing unread: settled with no divider');
   assert.equal(none.view.unread.from, null);
 });
 
 test('openPerson settles a saved copy right after painting it, before asking the box', () => {
-  const open = afn('openPerson');
-  assert.match(open, /if \(cached\) \{ paintThread\(true\); if \(!cached\.stale && !cantPost\(cached\.person\)\) \{ await landUnread\(id\); persist\(\); return; \} settleFromCopy\(id\); \}/);
-  assert.ok(open.indexOf('settleFromCopy(id)') < open.indexOf("call('people/' + id"), 'before the box call');
+  const open = afn('openPerson'), at = open.indexOf('settleFromCopy(id)');
+  assert.ok(at > open.indexOf('paintThread(true)'), 'after the copy is painted');
+  assert.ok(at < open.indexOf("call('people/' + id"), 'before the box call');
+});
+
+test('a copy is behind its list row when the row knows a newer message', () => {
+  const t = {messages: [msg('a', 1), msg('b', 5), msg('p', 9, {pending: true})]};
+  assert.equal(copyBehind({last: {timestamp: 5}}, t), false);
+  assert.equal(copyBehind({last: {timestamp: 4}}, t), false);
+  assert.equal(copyBehind({last: {timestamp: 6}}, t), true, 'a pending send of mine is not the box\'s newest');
+  assert.equal(copyBehind({}, t), false);
+  assert.equal(copyBehind({last: {timestamp: 1}}, {}), true);
 });

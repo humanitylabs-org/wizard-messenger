@@ -55,6 +55,17 @@ const shows = (page, text) => page.waitForFunction(x => [...document.querySelect
 
 async function round(t, tag, how) {
   const {page} = t, text = 'Fresh news ' + tag + ' ' + how;
+  if (how === 'behind') { // the message comes after the page closed: the saved copy is behind, the chat waits for the box
+    await page.goto('about:blank'); push(text); await page.waitForTimeout(1200);
+    t.slow = true; t.reads.length = 0;
+    await page.goto(st.origin + '/#chat=' + st.cora);
+    await shows(page, text);
+    await page.waitForTimeout(GLANCE_MS); await page.locator('.u-back').first().click(); await page.waitForTimeout(700);
+    assert.equal(t.reads.filter(r => r.id === st.cora).length, 1, tag + ' behind: read once the box brought the message');
+    t.slow = false; await page.waitForTimeout(SLOW_MS);
+    assert.equal(await boxUnread(page), 0, tag + ' behind: the box has it read');
+    return tag + ' copy behind the box (message after the page closed): waits for the box, then reads what shows';
+  }
   push(text);
   await page.waitForFunction(() => { const r = [...document.querySelectorAll('.u-person')].find(e => e.textContent.includes('Cora')); return r && r.querySelector('.u-badge'); }, null, {timeout: 15000});
   await page.waitForTimeout(1500); // saved on this device
@@ -113,7 +124,7 @@ async function longRun(t) {
 
 (async () => {
   const browser = await chromium.launch(), done = [];
-  for (const [viewport, hows] of [[{width: 390, height: 844}, ['list', 'notification']], [{width: 1440, height: 900}, ['list', 'other chat']], [{width: 900, height: 800}, ['list']]]) {
+  for (const [viewport, hows] of [[{width: 390, height: 844}, ['list', 'notification', 'behind']], [{width: 1440, height: 900}, ['list', 'other chat']], [{width: 900, height: 800}, ['list']]]) {
     const t = await setup(browser, viewport), tag = viewport.width + 'x' + viewport.height;
     for (const how of hows) done.push(await round(t, tag, how));
     if (t.phone) done.push(await longRun(t));

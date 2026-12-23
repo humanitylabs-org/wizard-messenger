@@ -405,8 +405,10 @@
   }
   // Issue 912: chats whose messages are downloaded ahead: among the n newest, those with no copy yet or whose list row
   // knows a message newer than the copy. tried: chat id -> the row's newest timestamp already fetched for.
+  const newestIn = t => (t?.messages || []).reduce((a, m) => m.pending ? a : Math.max(a, m.timestamp || 0), 0);
+  // Issue 928: the list row knows a message newer than the chat's copy (it came after the copy was saved).
+  const copyBehind = (row, t) => (row?.last?.timestamp || 0) > newestIn(t);
   function threadsAhead(rows, threads, tried, n) {
-    const newestIn = t => (t?.messages || []).reduce((a, m) => m.pending ? a : Math.max(a, m.timestamp || 0), 0);
     return [...rows].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0)).slice(0, n)
       .filter(p => { const ts = p.last?.timestamp || 0, t = threads[p.id]; return tried.get(p.id) !== ts && (!t || (t.stale ? t.saved_ts ?? newestIn(t) : newestIn(t)) < ts); });
   }
@@ -1347,7 +1349,7 @@
   }
   // A read the box refused (gone chat, bad input) is dropped; one that never arrived (offline, box away) is kept.
   const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3924,10 +3926,11 @@
   // Issue 928 (reopened, James, 23 Dec 2026: "still not seeing a chat update as read after I open it and go back"): a
   // copy saved on this device that holds the first unread opens there at once, as a fresh copy does, instead of waiting
   // for the box (seconds on a phone over the network): until a chat has settled nothing on it is read, so a glance and
-  // Back read nothing. The box's answer then repaints it in place. A copy too short to hold the first unread waits.
+  // Back read nothing. The box's answer then repaints it in place. A copy too short to hold the first unread, or behind
+  // its list row (a message came after it was saved: the count would land on read messages), waits for the box.
   function settleFromCopy(id) {
-    const t = store.threads[id], u = view.unread;
-    if (!s.ready || !t?.stale || !u || u.settled || view.id !== id || firstUnread(t, u) === undefined) return false;
+    const t = store.threads[id], u = view.unread, row = ['people', 'groups'].map(k => store.lists[k]?.find(x => x.id === id)).find(Boolean);
+    if (!s.ready || !t?.stale || !u || u.settled || view.id !== id || !row || copyBehind(row, t) || firstUnread(t, u) === undefined) return false;
     landUnread(id);
     return true;
   }
