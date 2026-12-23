@@ -11,6 +11,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import copy
 import hashlib
+from html.parser import HTMLParser
 import hmac
 import json
 import mimetypes
@@ -2301,6 +2302,9 @@ class PeopleStore:
             if media and media.get('mentions'):
                 if not r['mentions']:
                     r['mentions'] = [{k: v for k, v in x.items() if k in ('text', 'me', 'net', 'acc', 'id', 'name', 'start', 'end')} for x in media['mentions'] if isinstance(x, dict)]
+            if media and isinstance(media.get('format'), list):
+                r['format'] = [{k: v for k, v in x.items() if k in ('kind', 'start', 'end', 'href')} for x in media['format']
+                               if isinstance(x, dict) and x.get('kind') in FORMAT_KINDS][:FORMAT_MAX]
             if media and media.get('links'):
                 r['links'] = [{k: v for k, v in l.items() if k in ('url', 'title', 'desc', 'site', 'w', 'h')} | {'image': bool(l.get('mxc'))} for l in media['links']]
             if media and media.get('links') and not media.get('mxc'):
@@ -2631,6 +2635,140 @@ def substitute_mentions(body, pills, resolve):
         return body, []
     out.append(body[at:])
     return ''.join(out), mentions
+
+
+# Issue 946: Telegram (and Signal) send formatting only as formatted_body HTML; the plain body has no markers. The box
+# turns that HTML into style ranges over the plain body, from this allowlist only; the view draws them as elements.
+FORMAT_TAGS = {'em': 'i', 'i': 'i', 'strong': 'b', 'b': 'b', 'u': 'u', 'ins': 'u', 'del': 's', 's': 's', 'strike': 's',
+               'code': 'code', 'pre': 'pre', 'blockquote': 'quote'}
+FORMAT_KINDS = frozenset(FORMAT_TAGS.values()) | {'spoiler', 'link'}
+FORMAT_MAX = 200
+
+
+class _FormatRuns(HTMLParser):
+    """formatted_body -> runs [(text, styles, pill)]; styles = ((element no, kind, href), ...). Anything outside the
+    allowlist is transparent (its words kept, no style); <mx-reply> fallbacks are dropped; a user pill or custom emoji
+    is a gap whose words the plain body may spell differently."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.runs, self.stack, self.skip, self.count = [], [], 0, 0
+
+    def handle_starttag(self, tag, attrs):
+        if self.skip or tag == 'mx-reply':
+            self.skip += tag == 'mx-reply'
+            return
+        if tag == 'br':
+            return self.handle_data('\n')
+        if tag == 'img':
+            return self.runs.append(['', (), True])
+        attrs, style, pill = dict(attrs), None, False
+        kind = FORMAT_TAGS.get(tag)
+        if tag == 'span' and 'data-mx-spoiler' in attrs:
+            kind = 'spoiler'
+        if kind == 'code' and any(s and s[1] == 'pre' for _, s, _ in self.stack):
+            kind = None  # <pre><code> is one code block
+        href = attrs.get('href') or ''
+        if tag == 'a' and href.startswith('https://matrix.to/') and not any(p for _, _, p in self.stack):
+            pill = True
+            self.runs.append(['', tuple(s for _, s, _ in self.stack if s), True])
+        elif tag == 'a' and re.match(r'(?i)(https?|mailto):', href):
+            kind = 'link'
+        if kind:
+            self.count += 1
+            style = (self.count, kind, href if kind == 'link' else '')
+        self.stack.append((tag, style, pill))
+
+    def handle_endtag(self, tag):
+        if self.skip:
+            self.skip -= tag == 'mx-reply'
+            return
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        if self.skip or not data:
+            return
+        styles = tuple(s for _, s, _ in self.stack if s)
+        if any(p for _, _, p in self.stack):
+            self.runs[-1][0] += data  # the pill's own words
+        elif self.runs and not self.runs[-1][2] and self.runs[-1][1] == styles:
+            self.runs[-1][0] += data
+        else:
+            self.runs.append([data, styles, False])
+
+
+def _align(runs, body, at, budget):
+    """Start offset in `body` of each run (None for pills), or None when the words do not line up. A pill's words are
+    taken as written when the body has them there; otherwise the pill is a gap of any length (bridges may spell a
+    mention differently in the plain body)."""
+    def go(ri, at, gap):
+        budget[0] -= 1
+        if budget[0] < 0:
+            return None
+        if ri == len(runs):
+            return [] if gap or at == len(body) else None
+        text, _, pill = runs[ri]
+        if pill:
+            rest = go(ri + 1, at + len(text), gap) if text and body.startswith(text, at) else None
+            rest = rest if rest is not None else go(ri + 1, at, True)
+            return None if rest is None else [None] + rest
+        i = body.find(text, at) if gap else (at if body.startswith(text, at) else -1)
+        while i >= 0:
+            rest = go(ri + 1, i + len(text), False)
+            if rest is not None:
+                return [i] + rest
+            i = body.find(text, i + 1) if gap else -1
+        return None
+    return go(0, at, False)
+
+
+def format_spans(content, body):
+    """[(start, end, kind, href)] over `body` (code points) for the content's HTML formatting, or [] unless the HTML's
+    words are exactly the plain body (user pills aside). WhatsApp keeps *x* markers in its body, so its messages never
+    match and keep the view's marker rendering."""
+    if not isinstance(content, dict) or not isinstance(body, str) or not body:
+        return []
+    html_body = content.get('formatted_body')
+    if content.get('format') != 'org.matrix.custom.html' or not isinstance(html_body, str) or '<' not in html_body:
+        return []
+    parser = _FormatRuns()
+    try:
+        parser.feed(html_body)
+        parser.close()
+    except Exception:
+        return []
+    runs = [r for r in parser.runs if r[0] or r[2]]
+    if not any(r[1] for r in runs) or len(runs) > 400:
+        return []
+    begin = 2 if content.get('msgtype') == 'm.emote' and body.startswith('* ') else 0
+    starts = _align(runs, body, begin, [2000])
+    if starts is None:
+        return []
+    ranges, end = {}, begin
+    for n, ((text, styles, _), i) in enumerate(zip(runs, starts)):
+        # A pill stands for whatever lies between the words around it.
+        i, j = (i, i + len(text)) if i is not None else (end, next((k for k in starts[n + 1:] if k is not None), len(body)))
+        for style in styles:
+            ranges[style] = (ranges.get(style, (i, 0))[0], j)
+        end = j
+    return [(s, e, kind, href) for (_, kind, href), (s, e) in sorted(ranges.items())][:FORMAT_MAX]
+
+
+def with_format(content, body, media):
+    """`media` with the content's style ranges over `body` (the words as stored, after mention names were swapped in:
+    a pill matches whatever stands in its place), in UTF-16 offsets like mentions. A message with no formatting keeps
+    none (an edit that drops it clears it)."""
+    spans = format_spans(content, body)
+    if isinstance(media, dict) and 'format' in media:
+        media = {k: v for k, v in media.items() if k != 'format'} or None
+    if not spans:
+        return media
+    u16 = lambda i: len(body[:i].encode('utf-16-le')) // 2
+    out = [dict({'kind': kind, 'start': u16(s), 'end': u16(e)}, **({'href': href} if href else {})) for s, e, kind, href in spans]
+    return dict(media or {}, format=out)
 
 
 def drop_agent_chat_files(root):
@@ -3175,6 +3313,7 @@ class UnifiedInbox:
         # A caption edit on a photo/video keeps the media.
         old = json.loads(row['media']) if row['media'] else {}
         old.pop('mentions', None)
+        old.pop('format', None)
         body, media = self.with_mentions(identity, meta, new, body, old)
         return self.store.bump(target, ',original=?,media=?,translated=NULL,translation_error=NULL' + flag(body), (body, dump(media)))
 
@@ -3199,7 +3338,15 @@ class UnifiedInbox:
 
     # ---------- mentions ----------
     def with_mentions(self, identity, meta, content, body, media):
-        """Swap bridge ghost names in @mentions for the best name Messenger knows; keep where they are."""
+        """Swap bridge ghost names in @mentions for the best name Messenger knows; keep where they are. Issue 946: also
+        keep the message's formatting (bold, italic, spoilers...) as style ranges over the final words."""
+        new_body, new_media = self.mention_names(identity, meta, content, body, media)
+        try:
+            return new_body, with_format(content, new_body, new_media)
+        except Exception:
+            return new_body, new_media  # a malformed optional extension never stalls a room's sync
+
+    def mention_names(self, identity, meta, content, body, media):
         if not body or not isinstance(content, dict):
             return body, media
         try:

@@ -100,6 +100,17 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.304
+
+- Formatting people send on Telegram (and Signal) shows in the bubble (issue 946, a fix, on for everyone): italic,
+  bold, underline, strikethrough, inline code, code blocks, quotes, the sender's own links, and spoilers (painted over
+  until tapped). These bridges put formatting only in the event's `formatted_body`; the box turns it into style ranges
+  over the plain words (`format_spans` in unified.py, kept beside mentions in the message's data and made again on every
+  edit), only when the HTML's words are exactly the plain body, and the bubble draws them from a fixed list of elements
+  (`richText` in static/unified.js), never as HTML. The stored words stay plain, so the chat list, notifications,
+  search, copy and quotes are unchanged; WhatsApp, whose body keeps `*x*` / `_x_`, still renders through its markers.
+  Messages that arrived before this version show their formatting after an edit.
+
 ## 0.2.0-unified.16.303
 
 - The "isn’t working right now, messages won’t be delivered" bar names only the network the reply goes out on

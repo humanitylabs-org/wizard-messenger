@@ -1099,6 +1099,13 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-message.outgoing .u-mention.me { background: color-mix(in srgb, currentColor 30%, transparent); }
 .u-text code { padding: 0 0.25em; border-radius: 0.3em; font-family: var(--wz-font-mono, monospace); font-size: 0.9em; background: color-mix(in srgb, currentColor 12%, transparent); }
 .u-text .u-code-block { display: block; margin: 0.2em 0; padding: 0.4em 0.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Issue 946: the sender's formatting from Telegram/Signal. A quote or code block sits on its own lines between the
+   body's own line breaks (inline-block, so those breaks add no empty line). A spoiler is painted over until tapped. */
+.u-text .u-fmt-block { display: inline-block; width: 100%; box-sizing: border-box; vertical-align: top; }
+.u-text .u-fmt-quote { padding: 0.1em 0 0.1em 0.6em; border-left: 0.2em solid color-mix(in srgb, currentColor 45%, transparent); }
+.u-text .u-spoiler { border-radius: 0.3em; transition: background-color 0.2s, color 0.2s; }
+.u-text .u-spoiler:not(.shown) { color: var(--ink-3); background-color: var(--ink-3); cursor: pointer; -webkit-user-select: none; user-select: none; }
+.u-text .u-spoiler:not(.shown) * { color: inherit; background: none; text-decoration-color: transparent; }
 /* Emoji / GIFs / Stickers (Miguel, 5 Nov 2026): one smiley in the message box opens a tabbed panel above it. */
 .u-field { position: relative; }
 .u-field textarea { padding-right: 46px; }
