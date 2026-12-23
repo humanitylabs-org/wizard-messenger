@@ -4335,7 +4335,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = peerRead(p, m), delivered = !read && switchState.on['delivered-ticks'] === true && peerDelivered(p, m);
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.mentioned, m.reactions, m.pending, m.failed, m.offline, !!m.discard, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.format, m.mentioned, m.reactions, m.pending, m.failed, m.offline, !!m.discard, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -4541,16 +4541,58 @@
     }
     parent.append(text.slice(at));
   }
-  function richText(cls, text, m) {
-    const p = node('p', cls); let at = 0;
-    for (const k of mentionMarks(text || '', m)) {
-      if (k.start < at) continue;
-      inline(p, text.slice(at, k.start), 0);
-      const chip = node(k.id ? 'a' : 'span', 'u-mention' + (k.me ? ' me' : ''), k.label); if (k.me) chip.title = 'Mentions you';
-      if (k.id) { chip.href = 'https://matrix.to/#/' + encodeURIComponent(k.id); chip.target = '_blank'; chip.rel = 'noopener noreferrer'; }
-      p.append(chip); at = k.end;
+  function mentionChip(k) {
+    const chip = node(k.id ? 'a' : 'span', 'u-mention' + (k.me ? ' me' : ''), k.label); if (k.me) chip.title = 'Mentions you';
+    if (k.id) { chip.href = 'https://matrix.to/#/' + encodeURIComponent(k.id); chip.target = '_blank'; chip.rel = 'noopener noreferrer'; }
+    return chip;
+  }
+  // Issue 946: the sender's formatting (Telegram, Signal: the box's style ranges from formatted_body), drawn as
+  // elements from this list only; the words stay plain text everywhere else (list, notifications, copy, quotes).
+  const FORMAT_TAGS = {b: ['strong', ''], i: ['em', ''], u: ['u', ''], s: ['s', ''], code: ['code', 'u-code'], pre: ['code', 'u-code-block u-fmt-block'],
+    quote: ['span', 'u-fmt-quote u-fmt-block'], spoiler: ['span', 'u-spoiler'], link: ['a', '']};
+  function formatSpans(text, m) {
+    const out = [];
+    for (const f of Array.isArray(m?.format) ? m.format : []) {
+      if (!Object.hasOwn(FORMAT_TAGS, f?.kind) || !Number.isInteger(f.start) || !Number.isInteger(f.end) || f.start < 0 || f.end <= f.start || f.end > text.length) continue;
+      if (f.kind === 'link' && !/^(https?:|mailto:)/i.test(f.href || '')) continue;
+      out.push({kind: f.kind, start: f.start, end: f.end, href: f.href, n: out.length});
     }
-    inline(p, (text || '').slice(at), 0);
+    return out.sort((a, b) => a.start - b.start || b.end - a.end || a.n - b.n);
+  }
+  function formatNode(f) {
+    const [tag, cls] = FORMAT_TAGS[f.kind], el = node(tag, cls);
+    if (f.kind === 'link') { el.href = f.href; if (/^https?:/i.test(f.href)) { el.target = '_blank'; el.rel = 'noopener noreferrer'; } }
+    if (f.kind === 'spoiler') {
+      el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-label', 'Spoiler, tap to show');
+      const show = e => { if (el.classList.contains('shown')) return; e.preventDefault(); e.stopPropagation(); el.classList.add('shown'); el.removeAttribute('role'); el.removeAttribute('aria-label'); el.removeAttribute('tabindex'); };
+      el.addEventListener('click', show); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') show(e); });
+    }
+    return el;
+  }
+  function richText(cls, text, m) {
+    const p = node('p', cls); let at = 0; text = text || '';
+    const marks = mentionMarks(text, m).filter(k => k.start >= at && (at = k.end, true)), spans = formatSpans(text, m);
+    if (!spans.length) {
+      at = 0;
+      for (const k of marks) { inline(p, text.slice(at, k.start), 0); p.append(mentionChip(k)); at = k.end; }
+      inline(p, text.slice(at), 0);
+      return p;
+    }
+    // Cut the text wherever a style or a chip starts or ends; keep the elements still open around each piece.
+    const cuts = [...new Set([0, text.length, ...spans.flatMap(f => [f.start, f.end]), ...marks.flatMap(k => [k.start, k.end])])].sort((a, b) => a - b);
+    const open = [];
+    for (let c = 0; c < cuts.length - 1; c++) {
+      const a = cuts[c], b = cuts[c + 1], mark = marks.find(k => k.start <= a && b <= k.end);
+      if (mark && a !== mark.start) continue;
+      const active = spans.filter(f => f.start <= a && b <= f.end);
+      let same = 0; while (same < open.length && same < active.length && open[same].f === active[same]) same++;
+      open.length = same;
+      for (const f of active.slice(same)) { const el = formatNode(f); (open.at(-1)?.el || p).append(el); open.push({f, el}); }
+      const box = open.at(-1)?.el || p;
+      if (mark) box.append(mentionChip(mark));
+      else if (active.some(f => f.kind === 'code' || f.kind === 'pre' || f.kind === 'link')) box.append(text.slice(a, b));
+      else inline(box, text.slice(a, b), 0);
+    }
     return p;
   }
   // The sender's own link preview (what WhatsApp/Telegram/Signal showed them), as a tidy card.
