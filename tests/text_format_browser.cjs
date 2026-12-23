@@ -60,7 +60,7 @@ const [W, H] = (process.env.VIEWPORT || '412x860').split('x').map(Number), SHOT 
   assert.equal(links.text, 'Hi @Miguel, see the docs and https://aiwizards.com/mac');
   assert.equal(links.tags.a.length, 2); assert.ok(links.tags.a.includes('docs'));
   out.hrefs = await page.locator('.u-row .u-text a:not(.u-mention)').evaluateAll(as => as.map(a => a.href));
-  assert.ok(out.hrefs.includes('https://aiwizards.com/docs'));
+  assert.deepEqual(out.hrefs, ['https://aiwizards.com/docs', 'https://aiwizards.com/mac']);
   // Quotes and code blocks.
   const quote = at('Quote of the day');
   assert.deepEqual(quote.tags.quote, ['Stay hungry, stay foolish.']); assert.deepEqual(quote.tags.pre, ['print("hi")']);
