@@ -100,7 +100,7 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
-## 0.2.0-unified.16.302
+## 0.2.0-unified.16.303
 
 - Formatting people send on Telegram (and Signal) shows in the bubble (issue 946, a fix, on for everyone): italic,
   bold, underline, strikethrough, inline code, code blocks, quotes, the sender's own links, and spoilers (painted over
@@ -110,6 +110,19 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   (`richText` in static/unified.js), never as HTML. The stored words stay plain, so the chat list, notifications,
   search, copy and quotes are unchanged; WhatsApp, whose body keeps `*x*` / `_x_`, still renders through its markers.
   Messages that arrived before this version show their formatting after an edit.
+
+## 0.2.0-unified.16.302
+
+- A chat opened from the copy saved on the phone is read right away (issue 928 reopened, a fix, on for everyone): James
+  opened a chat with a new message on his phone, saw it and went Back, and the chat stayed unread with its notification
+  still there. A chat drawn from the saved copy only settled where reading starts once the box answered (seconds over
+  the network), and nothing is read before that, so a glance and Back read nothing. A saved copy that holds the first
+  unread now opens on it at once, as a fresh copy does: what is on screen is read straight away (the list row updates,
+  the read reaches the box, which marks the chat's notifications read), and a long unread run opens on its divider
+  instead of the bottom, so only the messages on screen are read. A copy too short to hold the first unread still
+  waits for the box, and so does a copy behind its list row (a message came after it was saved). A reaction or
+  mention the chat's answer from the box knows before the list row does still sends its read (issue 674).
+  Journey: tests/seen_read_slow_box_browser.cjs.
 
 ## 0.2.0-unified.16.301
 
