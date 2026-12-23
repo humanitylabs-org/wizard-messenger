@@ -100,6 +100,16 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.302
+
+- A chat opened and left before the box answered is read (issue 928 reopened, a fix, on for everyone): James opened a
+  chat with a new message on his phone, saw it and went Back, and the chat stayed unread with its notification still
+  there. A chat drawn from the copy saved on the phone only settles where reading starts once the box answers (seconds
+  over the network), and both reads waited for that, so leaving first read nothing. What is on screen meanwhile is now
+  the read point when the owner leaves (Back, another chat or tab, the page hidden or closed): the list row updates at
+  once and the read reaches the box, which also marks the chat's notifications read. Once the box answers, reading goes
+  on from the new-messages divider as before. Journey: tests/seen_read_slow_box_browser.cjs.
+
 ## 0.2.0-unified.16.301
 
 - Sticker suggestions show only when the draft is nothing but one word or one emoji (issue 940, a fix, on for
