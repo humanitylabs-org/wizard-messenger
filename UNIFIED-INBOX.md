@@ -109,7 +109,9 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
   unread now opens on it at once, as a fresh copy does: what is on screen is read straight away (the list row updates,
   the read reaches the box, which marks the chat's notifications read), and a long unread run opens on its divider
   instead of the bottom, so only the messages on screen are read. A copy too short to hold the first unread still
-  waits for the box. Journey: tests/seen_read_slow_box_browser.cjs.
+  waits for the box, and so does a copy behind its list row (a message came after it was saved). A reaction or
+  mention the chat's answer from the box knows before the list row does still sends its read (issue 674).
+  Journey: tests/seen_read_slow_box_browser.cjs.
 
 ## 0.2.0-unified.16.301
 

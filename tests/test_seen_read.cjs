@@ -216,3 +216,15 @@ test('a copy is behind its list row when the row knows a newer message', () => {
   assert.equal(copyBehind({}, t), false);
   assert.equal(copyBehind({last: {timestamp: 1}}, {}), true);
 });
+
+test('a reaction the box answer knows but the list row does not yet still reads, once', () => {
+  const calls = [], at = 1793980000000;
+  const env = {calls, document: {hidden: false}, split: {on: false}, s: {tab: 'groups'}, unreadById: {}, syncBadge() {}, drawList() {},
+    listKey: () => 'groups', nearBottom: () => true, queueRead: (id, ts) => { calls.push([id, ts]); }};
+  env.store = {threads: {g: {person: {id: 'g', last_read_ts: at, identities: [{id: 'g-i', read_due: '$react'}]}, messages: [msg('in', at)]}},
+    lists: {groups: [{id: 'g', unread: 0, last_read_ts: at, identities: [{id: 'g-i', read_due: null}]}]}};
+  env.view = {id: 'g', scroll: {}, unread: {settled: true}};
+  vm.runInNewContext(fn('markRead') + '; markRead(); store.lists.groups[0].identities[0].read_due = "$react"; markRead();', env);
+  assert.equal(JSON.stringify(calls), JSON.stringify([['g', at]]), 'one read for the reaction; the row catching up later sends no second');
+  assert.equal(env.store.threads.g.person.identities[0].read_due, null);
+});

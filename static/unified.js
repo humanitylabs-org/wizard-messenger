@@ -4438,8 +4438,10 @@
     // The thread's own person record has no read mark; the list row's is the server's.
     const mark = Math.max(t.person.last_read_ts || 0, row?.last_read_ts || 0);
     // Issue 674: a reaction to my message or an @mention the network still shows as unseen (the box's read_due) reads
-    // too, also with no newer incoming message, once per due event.
-    const idents = (row || t.person).identities || [], due = idents.map(i => i.read_due).filter(Boolean).join(',');
+    // too, also with no newer incoming message, once per due event. The list row and the chat's own answer from the box
+    // can each be the one that already has it (issue 928: a chat read from its saved copy reads again on the answer).
+    const idents = [...(row?.identities || []), ...(t.person.identities || [])];
+    const due = [...new Set(idents.map(i => i.read_due).filter(Boolean))].join(',');
     // Keyed by chat: two chats can share a newest timestamp (Telegram's are whole seconds), and the second must still read.
     const reading = view.id + ' ' + last?.timestamp + ' ' + due;
     if ((!last || (last.timestamp <= mark && !counted)) && !due || view.reading === reading) return;
