@@ -1060,6 +1060,13 @@
     return choice.kind === 'unread' ? 'unread' : 'filter';
   }
   // The folded rows under All (AI chats' Snoozed and Archived): how many chats each holds. A row shows only above zero.
+  // Issue 952: what the + at the end of the tab bar does. At the limit it explains the limit; when the filter on screen
+  // is already a tab (or there is nothing to save: only All or Unread on) it opens the New tab choices; otherwise it
+  // saves the filter on screen as a tab at once.
+  function plusAction(count, max, saved, worth) {
+    if (count >= max) return 'limit';
+    return saved || !worth ? 'menu' : 'save';
+  }
   function foldedCounts(rows) {
     let snoozed = 0, archived = 0;
     for (const p of rows || []) { if (p?.archived) archived++; else if (p?.snoozed) snoozed++; }
@@ -1356,7 +1363,7 @@
   }
   // A read the box refused (gone chat, bad input) is dropped; one that never arrived (offline, box away) is kept.
   const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2840,11 +2847,12 @@
     return true;
   }
   // The +: the view on screen becomes a tab; with only All or Unread on, the Filter choices open to build one; at the
-  // limit it says so.
+  // limit it says so. Issue 952: with a saved tab's filter on screen and room left, the choices open to build another.
+  function ownSaved(v) { const key = ownKey(v.nets, v.kind, v.value); return ownTabs.list.some(t => ownKey(t.nets, t.kind, t.value) === key); }
   function addOwnTab(plus) {
-    const v = ownNow(), key = ownKey(v.nets, v.kind, v.value);
-    if (ownTabs.list.length >= OWN_TABS_MAX && !ownTabs.list.some(t => ownKey(t.nets, t.kind, t.value) === key)) { toast('Up to ' + OWN_TABS_MAX + ' tabs, so the bar never scrolls. Hold a tab to remove it.', 2600); return; }
-    if (!saveNowAsTab()) filterBarMenu(plus, {build: true});
+    const v = ownNow(), act = plusAction(ownTabs.list.length, OWN_TABS_MAX, ownSaved(v), ownWorth(v));
+    if (act === 'limit') { toast('Up to ' + OWN_TABS_MAX + ' tabs, so the bar never scrolls. Hold a tab to remove it.', 2600); return; }
+    if (act === 'save') saveNowAsTab(); else filterBarMenu(plus, {build: true});
   }
   function ownTabMenu(t, b) {
     const list = ownTabs.list, i = list.findIndex(x => x.id === t.id); if (i < 0) return;
@@ -2935,7 +2943,7 @@
     if (build) {
       const v = ownNow(), h = node('div', 'u-fm-h'); h.setAttribute('role', 'presentation'); h.append(node('span', 'u-fm-ht', 'New tab: pick what it shows'));
       body.append(h);
-      if (ownWorth(v)) {
+      if (ownWorth(v) && !ownSaved(v)) {
         const save = button('', () => { closeOverlay(); saveNowAsTab(); }, 'u-fm-row u-fm-save'); save.setAttribute('role', 'menuitem');
         const ic = node('span', 'u-fm-ic'); ic.setAttribute('aria-hidden', 'true'); ic.append(icon('plus'));
         save.append(ic, node('span', 'u-fm-nm', 'Save “' + ownName(v) + '” as a tab'));

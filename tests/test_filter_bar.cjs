@@ -49,3 +49,13 @@ test('each label gets its own colour dot, the same one for the same name', () =>
   assert.equal(many.size, 14, 'more labels than tones still get one each');
   assert.equal(labelTones([]).size, 0);
 });
+
+test('issue 952: the + opens New tab on a saved tab while there is room, keeps the limit and the shortcut', () => {
+  const {plusAction} = U;
+  assert.equal(plusAction(1, 3, true, true), 'menu', 'Direct on screen and already a tab: the choices open');
+  assert.equal(plusAction(1, 3, false, true), 'save', 'an unsaved filter is saved at once');
+  assert.equal(plusAction(0, 3, false, false), 'menu', 'only All or Unread on: the choices open');
+  assert.equal(plusAction(3, 3, true, true), 'limit', 'at the limit, also on a saved tab');
+  assert.equal(plusAction(3, 3, false, true), 'limit');
+  assert.equal(plusAction(3, 3, false, false), 'limit');
+});

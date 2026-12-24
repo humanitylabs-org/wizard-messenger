@@ -205,6 +205,39 @@ const assertFits = (S, what) => {
     assert.deepEqual(await menuItems(r), ['Rename', 'Move left', 'Move right', 'Remove']);
     await r.page.keyboard.press('Escape');
     assert.deepEqual(r.errors, []); await r.ctx.close();
+
+    // Issue 952: with a saved tab on screen and room for another, + opens New tab (no "already a tab"); Groups joins
+    // Direct, which stays once. At the cap + still explains the limit; an unsaved filter is still saved at once.
+    for (const size of [{}, {w: 1440, h: 900}, {w: 900, h: 800}]) {
+      box.tabs = [];
+      r = await open(browser, size);
+      const add = r.app.locator('.u-ml-tabs .u-ml-add');
+      await tile(r, 'Direct'); await r.page.waitForTimeout(600); await plus(r);
+      S = await bar(r); assert.ok(names(S).includes('Direct'), JSON.stringify(names(S)));
+      assert.equal(await r.frame().evaluate(() => !!document.querySelector('.u-fmenu')), false, 'an unsaved filter is saved at once');
+      await r.page.waitForTimeout(2800);
+      await plus(r);
+      assert.equal(await add.getAttribute('aria-expanded'), 'true', '+ on a saved tab opens the New tab menu ' + await toastText(r));
+      assert.doesNotMatch(await toastText(r), /already a tab/);
+      const menu = await r.frame().evaluate(() => ({heads: [...document.querySelectorAll('.u-fmenu .u-fm-ht')].map(h => h.textContent), saves: document.querySelectorAll('.u-fmenu .u-fm-save').length}));
+      assert.equal(menu.heads[0], 'New tab: pick what it shows', JSON.stringify(menu));
+      assert.equal(menu.saves, 0, 'no "Save Direct as a tab" row for a tab that is already saved');
+      await r.app.locator('.u-fmenu .u-fm-row', {hasText: 'Groups'}).click(); await r.page.waitForTimeout(500);
+      S = await bar(r);
+      assert.deepEqual(names(S).filter(n => n === 'Direct' || n === 'Groups'), ['Direct', 'Groups'], JSON.stringify(names(S)));
+      assert.deepEqual(box.tabs.map(t => t.name), ['Direct', 'Groups']);
+      assert.ok(S.tabs.find(t => t.text === 'Groups').on, 'the new Groups tab is lit');
+      if (!size.w) await r.page.screenshot({path: path.join(out, 'saved-plus.png')});
+      // A third, then + on a saved tab at the cap: the limit, nothing saved.
+      await tile(r, 'Medium'); await r.page.waitForTimeout(600); await plus(r);
+      assert.equal(box.tabs.length, 3);
+      await r.page.waitForTimeout(2800);
+      await tapTab(r, 'Direct'); await plus(r);
+      assert.match(await toastText(r), /Up to 3 tabs/);
+      assert.equal(await add.getAttribute('aria-expanded'), 'false');
+      assert.equal(box.tabs.length, 3);
+      assert.deepEqual(r.errors, []); await r.ctx.close();
+    }
     console.log('filter tabs: all asks hold; shots in ' + out);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
