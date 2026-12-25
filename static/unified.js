@@ -3291,7 +3291,7 @@
   // "Inside" is the visible boxes only (actions list, emoji strip, emoji grid), not the panel's empty width beside them.
   // closest() also works for a control the tap itself just replaced (the emoji ＋ swaps the strip for the emoji panel).
   function outsideCloses(layer, panel) {
-    const inside = t => !!t?.closest?.('.u-actions,.u-quick,.u-react-picker');
+    const inside = t => !!t?.closest?.('.u-actions,.u-quick,.u-react-picker,.u-peek');
     layer.addEventListener('pointerdown', e => { if (inside(e.target)) return; e.preventDefault(); swallowRelease(); closeOverlay(); });
     layer.addEventListener('click', e => { if (!inside(e.target)) closeOverlay(); });
   }
@@ -3412,7 +3412,6 @@
     // A real message object (from a cached or freshly fetched thread) draws through the chat view's own bubble(),
     // with every tap and the loop/autoplay observers switched off: the card is read-only and media never autoplays.
     const paintMessages = (messages, faces) => {
-      if (!card.isConnected) return; // the menu closed while a background fetch was still on its way
       const posts = peekSlice(messages);
       msgs.replaceChildren();
       if (!posts.length) { msgs.append(node('p', 'u-empty u-peek-empty', 'No messages yet')); return; }
@@ -3429,14 +3428,18 @@
     // The row's own last-message summary has no `original`/`photos` shape bubble() expects, so the instant paint is
     // a plain text line (the same words the list row already shows); real bubbles take over once a thread is ready.
     const fallback = () => {
-      if (!card.isConnected) return;
       msgs.replaceChildren();
       const who = group && p.last && !p.last.outgoing && p.last.sender ? nameOf(p.last.sender) + ': ' : '';
       msgs.append(node('p', 'u-text u-peek-fallback', p.last ? who + snippet(p.last) : 'No messages yet'));
     };
     const cached = store.threads[p.id];
     if (cached?.messages?.length) paintMessages(cached.messages, cached.person?.faces);
-    else { fallback(); call('people/' + encodeURIComponent(p.id) + '?limit=6' + deviceQuery()).then(r => paintMessages(r.messages, r.person?.faces)).catch(() => {}); }
+    else {
+      fallback();
+      // The menu can close (outside tap, Back, Esc) before the box answers; a stale answer must never repaint a
+      // card that is no longer on screen.
+      call('people/' + encodeURIComponent(p.id) + '?limit=6' + deviceQuery()).then(r => { if (card.isConnected) paintMessages(r.messages, r.person?.faces); }).catch(() => {});
+    }
     card.addEventListener('click', e => { e.stopPropagation(); closeOverlay(); openPerson(p.id, p); });
     return card;
   }
