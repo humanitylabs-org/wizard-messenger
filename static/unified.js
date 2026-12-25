@@ -746,12 +746,14 @@
   // Issue 285: + opens a small attach menu like Telegram's paperclip, because one bare file input sends an Android
   // WebView straight to the photo gallery (it reads only the first accept type) with no camera and no files.
   // Camera shows only on touch screens.
-  function attachChoices(coarse = false) {
+  // `wizard`: this Wizard offers its picker of files already on it (wizard-os issue 1856); those come after the device's own.
+  function attachChoices(coarse = false, wizard = false) {
     const out = [];
     // Issue 582: Photo or video first, then Camera (touch screens only), then File, like the WizardOS Chats attach menu.
     out.push({id: 'photo', label: 'Photo or video', icon: 'image', accept: 'image/*,video/*', multiple: true});
     if (coarse) out.push({id: 'camera', label: 'Camera', icon: 'camera', accept: 'image/*', capture: 'environment', multiple: false});
     out.push({id: 'file', label: 'File', icon: 'file', accept: '*/*', multiple: true});
+    if (wizard) out.push({id: 'chats', label: 'From AI chats', icon: 'newmsg', from: 'chats'}, {id: 'wizard-files', label: 'From Wizard Files', icon: 'file', from: 'files'});
     return out;
   }
   // Points the one hidden input at a choice, then opens it (still inside the tap, so the browser allows it).
@@ -3312,7 +3314,7 @@
   // one Chats' + opens (wizard-ux core/context-menu.js + .css: opaque skin panel, round icon tiles, no dimming, Back and
   // an outside tap close it). It is loaded from the shell the way the shared app client loads the attachment chip, ahead
   // of the first tap; until it is there (or when Messenger runs without Wizard around it) Messenger's own menu stands in.
-  const ATTACH_TILES = {photo: 'picture', camera: 'camera', file: 'file'};
+  const ATTACH_TILES = {photo: 'picture', camera: 'camera', file: 'file', chats: 'chat', 'wizard-files': 'folder'};
   let shellMenuLoad = null, shellMenuReady = null;
   function shellMenu() {
     if (shellMenuLoad) return shellMenuLoad;
@@ -3327,16 +3329,28 @@
       document.head.append(css, js);
     }).then(menu => { shellMenuReady = menu; return menu; }));
   }
-  function attachMenu(anchor, input) {
-    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // Wizard's own picker (wizard-os issue 1856; Wizard's switch wizard/quick-file-share). Asked again whenever a chat's
+  // box is drawn and as + is pressed, so the menu itself opens at once. The file picked there arrives through
+  // receiveShare with this chat as its target: into the message box, never sent.
+  let wizardPick = false;
+  function checkWizardPick() {
+    const pick = window.WizardApp?.share?.pick;
+    if (typeof pick === 'function') Promise.resolve(pick({check: true})).then(on => { wizardPick = on === true; }, () => { wizardPick = false; });
+  }
+  function takeAttachChoice(input, choice, id) {
+    if (!choice.from) return aimPicker(input, choice);
+    Promise.resolve(window.WizardApp.share.pick({from: choice.from, target: id})).then(ok => { if (!ok) toast('Couldn’t open your Wizard’s files', 2600); }, error);
+  }
+  function attachMenu(anchor, input, id) {
+    const choices = attachChoices(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, wizardPick);
     anchor.setAttribute('aria-expanded', 'true');
     const shut = () => anchor.setAttribute('aria-expanded', 'false');
     if (shellMenuReady) {
       shellMenuReady.open({anchor, label: 'Attach', stay: true, onClose: shut,
-        items: attachChoices(coarse).map(c => ({label: c.label, icon: ATTACH_TILES[c.id], action: () => { shut(); aimPicker(input, c); }}))});
+        items: choices.map(c => ({label: c.label, icon: ATTACH_TILES[c.id], action: () => { shut(); takeAttachChoice(input, c, id); }}))});
       return;
     }
-    actionMenu(anchor, 'Attach', attachChoices(coarse).map(c => ({label: c.label, icon: c.icon, run: () => aimPicker(input, c)})),
+    actionMenu(anchor, 'Attach', choices.map(c => ({label: c.label, icon: c.icon, run: () => takeAttachChoice(input, c, id)})),
       {cls: 'u-attach-menu', flip: true, onClose: () => anchor.setAttribute('aria-expanded', 'false')});
   }
   function actionMenu(card, title, actions, opts = {}) {
@@ -6857,7 +6871,7 @@
     const reviewed = reviewedOf(p), telegramOnly = (p.identities || []).some(i => bridged(i.network)), canAttach = telegramOnly || (p.identities || []).some(i => i.network === 'messenger');
     const draft = node('textarea'); draft.rows = 1; draft.placeholder = reviewed ? 'Message in English' : 'Message'; draft.setAttribute('aria-label', 'Message'); draft.maxLength = 16384; draft.value = s.drafts[id] || '';
     const file = node('input'); file.type = 'file'; file.multiple = true; file.hidden = true; // any file: photos go as photos, the rest as files (James, 26 Oct 2026)
-    const attach = iconButton('plus', 'Attach photos or files', () => attachMenu(attach, file), 'u-attach'); attach.hidden = !canAttach; attach.setAttribute('aria-haspopup', 'menu');
+    const attach = iconButton('plus', 'Attach photos or files', () => attachMenu(attach, file, id), 'u-attach'); attach.hidden = !canAttach; attach.addEventListener('pointerdown', checkWizardPick); checkWizardPick(); attach.setAttribute('aria-haspopup', 'menu');
     if (canAttach) shellMenu(); // issue 592: Wizard's attach menu is ready before the first tap
     const send = iconButton('send', reviewed ? 'Preview send' : 'Send', () => submit(), 'u-send');
     const mic = iconButton('mic', 'Record voice message', () => record(), 'u-mic'); mic.hidden = !canAttach; // issue 847: Wizard chats too

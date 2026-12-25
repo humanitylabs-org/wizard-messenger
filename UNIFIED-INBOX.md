@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.306
+
+- The + menu can attach files that are already on this Wizard (wizard-os issue 1856, off until Wizard's switch "Send
+  chat files in fewer taps", `wizard/quick-file-share`, is on): From AI chats and From Wizard Files open Wizard's own
+  picker (`WizardApp.share.pick`), and the file tapped there lands in this chat's message box like any other
+  attachment, waiting for Send. Messenger never sees the lists, only the picked file. On an older Wizard, or with the
+  switch off, the menu is unchanged.
+
 ## 0.2.0-unified.16.305
 
 - Messages tabs: with a saved tab on screen (say Direct) and room for another, + opens the New tab choices instead of
