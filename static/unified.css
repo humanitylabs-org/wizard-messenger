@@ -424,11 +424,15 @@ button { touch-action: manipulation; }
 .u-act.danger { color: #ff8a8a; }
 /* Issue 957: hold-menu preview card. Opaque, capped height so the menu below stays reachable; its own messages are
    read-only (no scroll, no selection, no taps) and only the header name is announced to assistive tech. */
-.u-peek { display: flex; flex-direction: column; gap: 8px; max-height: 45vh; padding: 10px 14px; border-radius: 16px;
+.u-menu:has(> .u-peek) { max-height: calc(100% - 24px); }
+.u-menu > .u-peek ~ * { flex: 0 0 auto; }
+.u-peek { display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; min-height: 0; max-height: 45vh; padding: 10px 14px; border-radius: 16px;
   background: var(--wz-panel, var(--panel-solid)); box-shadow: 0 8px 24px color-mix(in srgb, black 50%, transparent); align-self: stretch; overflow: hidden; }
 .u-peek-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .u-peek-name { color: var(--wz-text, var(--ink)); font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.u-peek-msgs { display: flex; flex-direction: column; gap: 6px; overflow: hidden; user-select: none; -webkit-user-select: none; pointer-events: none; }
+/* Anchored to the newest message: what does not fit is cut from the top, oldest first. */
+.u-peek-msgs { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; flex: 1 1 auto; min-height: 0; overflow: hidden; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.u-peek-msgs > * { flex: 0 0 auto; }
 .u-peek-msgs .u-row { margin-top: 0; }
 .u-peek-fallback, .u-peek-empty { color: var(--ink-2); font-size: .875rem; margin: 0; }
 .u-toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); text-align: center; line-height: 1.4; z-index: 90; margin: 0; padding: 10px 16px; border-radius: 20px; background: linear-gradient(var(--panel-raised-tint), var(--panel-raised-tint)) var(--panel-solid); color: var(--wz-text, var(--ink)); font-size: 0.875rem; box-shadow: 0 6px 18px color-mix(in srgb, var(--wz-base, var(--bg)) 45%, transparent); }

@@ -13,17 +13,23 @@ const person = {id: 'ann', display_name: 'Ann Lee', identities: [{id: 'ann-i', n
   labels: [], unread: 3, muted: false, low_priority: false, last: {text: 'See you at six', timestamp: now - min, outgoing: false}, language: '', peer_read_ts: 0};
 const MESSAGES = [{id: '$m1', identity_id: 'ann-i', network: 'telegram', sender: 'Ann Lee', outgoing: false, original: 'On my way', timestamp: now - 2 * min, timeline_order: 1, reactions: [], msgtype: 'm.text'},
   {id: '$m2', identity_id: 'ann-i', network: 'telegram', sender: 'Ann Lee', outgoing: false, original: 'See you at six', timestamp: now - min, timeline_order: 2, reactions: [], msgtype: 'm.text'}];
+// A group with ordinary long messages, more than the card can hold: the newest must be the one that stays in view.
+const long = who => (who + ' has a long story about the weekend, the train, the weather and who brings which dish. ').repeat(6);
+const group = {id: 'fam', display_name: 'Family', identities: [{id: 'fam-i', network: 'whatsapp', kind: 'group', label: 'Family'}],
+  labels: [], unread: 40, muted: false, low_priority: false, last: {text: 'Dinner at eight', sender: 'Sis', timestamp: now - 2 * min, outgoing: false}, language: '', peer_read_ts: 0, faces: {Sis: 'v1'}};
+const FAMILY = [['$g1', 'Mum', long('Mum')], ['$g2', 'Dad', long('Dad')], ['$g3', 'Sis', 'Dinner at eight']].map(([id, sender, original], i) =>
+  ({id, identity_id: 'fam-i', network: 'whatsapp', sender, outgoing: false, original, timestamp: now - (4 - i) * min, timeline_order: i + 1, reactions: [], msgtype: 'm.text'}));
 
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   await ctx.addInitScript(() => {
-    const noop = () => {};
+    const noop = () => {}; window.buzz = 0; navigator.vibrate = () => { window.buzz++; return true; };
     window.WizardApp = {ready: noop, update: {hold: () => ({release: noop})}, back: {register: noop}, on: noop, nav: {}, toast: noop, badge: {set: noop}};
     const mark = () => { const r = document.documentElement; if (!r) return false; r.dataset.wzHosted = ''; return true; };
     if (!mark()) new MutationObserver((_, o) => { if (mark()) o.disconnect(); }).observe(document, {childList: true});
   });
-  const page = await ctx.newPage(), errors = [], reads = [], threadFetches = [];
+  const page = await ctx.newPage(), errors = [], reads = [], threadFetches = [], faces = [];
   page.on('pageerror', e => errors.push(e.message));
   const ownKey = '11'.repeat(32), identity = {account_id: ownKey, npub: L.encodePublic(ownKey), display_name: 'Owner'};
   await page.route('https://messenger.test/**', async route => {
@@ -37,7 +43,10 @@ const MESSAGES = [{id: '$m1', identity_id: 'ann-i', network: 'telegram', sender:
     if (p === 'api/invites') return ok({invites: []});
     if (p === 'api/dms') return ok({dms: []});
     if (p === 'api/unified/people') return ok({people: [person], seq: 5});
-    if (p === 'api/unified/groups') return ok({groups: [], seq: 5});
+    if (p === 'api/unified/groups') return ok({groups: [group], seq: 5});
+    if (p === 'api/unified/people/fam/read') { reads.push(await req.postDataJSON()); return ok({}); }
+    if (p === 'api/unified/people/fam/avatar') { faces.push('fam'); return route.fulfill({status: 404, body: ''}); }
+    if (p === 'api/unified/people/fam') { await new Promise(r => setTimeout(r, 1800)); return ok({person: group, messages: FAMILY, has_more: false, next_cursor: null, seq: 5, typing: []}); }
     if (p === 'api/unified/people/ann/read') { reads.push(await req.postDataJSON()); return ok({}); }
     if (p === 'api/unified/people/ann') { threadFetches.push(url.searchParams.get('limit')); await new Promise(r => setTimeout(r, 1800)); return ok({person, messages: MESSAGES, has_more: false, next_cursor: null, seq: 5, typing: []}); }
     if (p.startsWith('api/unified/updates')) { await new Promise(r => setTimeout(r, 20000)); return ok({seq: 5}); }
@@ -87,6 +96,53 @@ const MESSAGES = [{id: '$m1', identity_id: 'ann-i', network: 'telegram', sender:
   await page.locator('.u-row[data-id="$m2"]').waitFor({timeout: 8000});
   assert.equal(await page.locator('.u-peek').count(), 0, 'opening the chat closes the menu');
 
+  assert.equal(reads.length > 0, true, 'opening the chat is what marks it read'); reads.length = 0;
+
+  // Long messages, held the way a short touch-and-hold (Samsung, 0.3 s) arrives: contextmenu before our own timer.
+  await page.locator('button[aria-label="Back"], button[aria-label^="Back"]').first().tap();
+  const fam = page.locator('.u-person', {hasText: 'Family'}); await fam.waitFor({timeout: 20000});
+  const fb = await fam.boundingBox(), fx = fb.x + fb.width / 2, fy = fb.y + fb.height / 2;
+  await page.evaluate(() => { window.buzz = 0; });
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: fx, y: fy}]});
+  await page.waitForTimeout(300);
+  await fam.evaluate((e, [x, y]) => e.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: x, clientY: y})), [fx, fy]);
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  await page.waitForTimeout(100);
+  assert.equal(await peek.count(), 1, 'the lifting finger neither closes the card nor opens the chat');
+  assert.equal(await page.evaluate(() => window.buzz), 1, 'one short vibration');
+  const first = await page.locator('.u-actions').boundingBox();
+  await page.locator('.u-peek-msgs .u-row[data-id="$g3"]').waitFor({timeout: 8000}); await page.waitForTimeout(100);
+  const cardBox = await peek.boundingBox(), newest = await peek.locator('.u-row[data-id="$g3"] .u-message').boundingBox(), menu = await page.locator('.u-actions').boundingBox();
+  assert.ok(newest.y >= cardBox.y && newest.y + newest.height <= cardBox.y + cardBox.height, 'the newest message is whole inside the card ' + JSON.stringify({cardBox, newest}));
+  assert.ok(cardBox.height <= 844 * .45 + 1, 'the card is capped');
+  assert.ok(menu.y >= cardBox.y + cardBox.height && menu.y + menu.height <= 844, 'the whole menu stays under the card, on screen');
+  const headBox = await peek.locator('.u-peek-head').boundingBox();
+  assert.ok(headBox.y >= cardBox.y && headBox.height > 20, 'the chat name is still shown above the messages');
+  assert.ok(faces.length > 0, 'a sender picture is asked for under the held chat');
+  await page.screenshot({path: path.join(out, 'peek-long.png')});
+  console.log(JSON.stringify({menuBefore: first.y, menuAfter: menu.y}));
+  await page.touchscreen.tap(380, 836);
+  await peek.waitFor({state: 'detached', timeout: 3000});
+  assert.deepEqual(reads, [], 'a tap outside closes it and marks nothing read');
+
+  // Ann's chat was opened, so this device has a copy: the card is drawn from it at once, without asking the box.
+  const hold = async () => {
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: hx, y: hy}]}); await page.waitForTimeout(600);
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await peek.waitFor({timeout: 3000});
+  };
+  const asked = threadFetches.length;
+  await hold();
+  assert.equal(await peek.locator('.u-row[data-id="$m2"]').count(), 1, 'drawn from the copy');
+  assert.equal(threadFetches.length, asked, 'nothing asked for');
+  await page.keyboard.press('Escape');
+  // A message newer than that copy arrives: the card leads with it, never with the old copy as if it were current.
+  person.last = {text: 'Running late', timestamp: now, outgoing: false};
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
+  await page.locator('.u-person', {hasText: 'Running late'}).waitFor({timeout: 30000});
+  MESSAGES.push({...MESSAGES[1], id: '$m3', original: 'Running late', timestamp: now, timeline_order: 3});
+  await hold();
+  if (!await peek.locator('.u-row[data-id="$m3"]').count()) assert.match(await peek.locator('.u-peek-fallback').innerText(), /Running late/, 'the row\'s newest line first');
+  await peek.locator('.u-row[data-id="$m3"]').waitFor({timeout: 8000});
   assert.deepEqual(errors, [], 'no page errors');
   await browser.close();
   console.log(JSON.stringify({threadFetches}, null, 2));

@@ -105,7 +105,8 @@ Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new m
 - Holding (or right-clicking) a chat in the list shows a read-only peek card above the hold menu: avatar, name,
   network badge and the newest few messages, drawn by the chat's own bubble renderer, media as thumbnails that never
   autoplay (issue 957, James, 20 Dec 2026). It paints at once from a cached thread or the row's own last message, then
-  fills in from the box if nothing was cached. Peeking marks nothing read and sends no read receipt: tap the card to
+  fills in from the box if nothing current was cached. The newest message always stays in view: longer ones are cut
+  from the top. Peeking marks nothing read and sends no read receipt: tap the card to
   open the chat, tap outside, Back or Esc to close it. Switch: none (ships on for everyone).
 
 ## 0.2.0-unified.16.306

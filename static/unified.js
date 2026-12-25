@@ -1367,7 +1367,9 @@
   const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
   // Issue 957: the hold-menu peek card shows only the newest few real messages, oldest first, never a deleted one.
   function peekSlice(messages, max = 3) { return (messages || []).filter(m => m && !m.deleted).slice(-max); }
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
+  // Where a menu whose height went from `before` to `now` belongs: its bottom edge stays put, 12 px inside the box.
+  const grownTop = (top, before, now, room) => Math.max(12, Math.min(top + before - now, room - now - 12));
+  if (typeof module !== 'undefined') module.exports = {grownTop, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3282,8 +3284,10 @@
     el.addEventListener('selectstart', e => { if (live()) e.preventDefault(); });
     el.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); });
     el.addEventListener('pointerup', cancel); el.addEventListener('pointercancel', cancel); el.addEventListener('pointerleave', cancel);
-    // Android fires contextmenu during a touch long-press too: the timer has already opened the menu then.
-    el.addEventListener('contextmenu', e => { if (!live()) return; e.preventDefault(); if (el.dataset.held) return; cancel(); open(); });
+    // Android fires contextmenu during a touch long-press too: the timer has already opened the menu then. With a short
+    // touch-and-hold delay (Samsung's 0.3 s) it comes before the timer: the same hold, so the same buzz and the same
+    // swallowed finger lift (issue 957). A mouse right-click never has the timer running.
+    el.addEventListener('contextmenu', e => { if (!live()) return; e.preventDefault(); if (el.dataset.held) return; if (timer) { navigator.vibrate?.(10); swallowRelease(); } cancel(); open(); });
     if (opts.keys) el.addEventListener('keydown', e => { if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) || !live()) return; e.preventDefault(); e.stopPropagation(); open(); });
   }
   // One small action menu under a held row; used by Chats/Groups rows here and the Messenger tab's rows (app.js).
@@ -3389,7 +3393,20 @@
     outsideCloses(layer, panel);
     $('messenger').append(layer);
     placeMenu(panel, card, opts.side === 'right', opts.flip);
+    if (opts.peek) keepMenuStill(panel);
     (panel.querySelector('button.checked') || panel.querySelector('button:not([disabled])'))?.focus(); hold();
+  }
+  // Issue 957: the peek card grows once its messages arrive. It grows upward, so the menu items under it stay where the
+  // finger is heading; only when there is no room above do they move down, and never off the screen.
+  function keepMenuStill(panel) {
+    if (typeof ResizeObserver !== 'function') return;
+    let before = panel.offsetHeight;
+    const watch = new ResizeObserver(() => {
+      if (!panel.isConnected) { watch.disconnect(); return; }
+      const now = panel.offsetHeight; if (now === before) return;
+      panel.style.top = grownTop(panel.offsetTop, before, now, $('messenger').clientHeight) + 'px'; before = now;
+    });
+    watch.observe(panel);
   }
   const muteAction = (muted, run) => ({label: muted ? 'Unmute' : 'Mute', icon: muted ? 'bell' : 'belloff', run});
   // Priority (Miguel, 2 Nov 2026): Normal, Medium (listed, never pings) or Low (out of the Inbox). One choice.
@@ -3402,9 +3419,9 @@
   // whatever this phone already has (a cached thread, else the row's own last-message summary) and never waits on the
   // network; a background fetch then fills in real bubbles if nothing was cached. Nothing it does marks the chat read
   // or tells the bridge anything: it never touches view.id, s.person or markRead, so the unread count never moves.
-  function peekCard(p) {
+  function peekCard(p, open) {
     const card = node('div', 'u-peek'); card.setAttribute('aria-hidden', 'true'); // the row behind already names the chat for assistive tech
-    const group = (p.identities || []).some(i => i.kind === 'group') || listKey(p) === 'groups';
+    const group = listKey(p) === 'groups';
     const head = node('div', 'u-peek-head');
     head.append(netAvatar(p, 'small', 'list'), node('strong', 'u-peek-name', p.display_name));
     const msgs = node('div', 'u-peek-msgs');
@@ -3416,7 +3433,7 @@
       msgs.replaceChildren();
       if (!posts.length) { msgs.append(node('p', 'u-empty u-peek-empty', 'No messages yet')); return; }
       for (const m of posts) {
-        const row = safeBubble(m, 'single', {group, faces});
+        const row = safeBubble(m, 'single', {group, faces, id: p.id});
         for (const el of row.querySelectorAll('button, a')) el.tabIndex = -1;
         for (const box of row.querySelectorAll('.u-media.gif, .u-media.sticker')) {
           loopSeen?.unobserve(box);
@@ -3433,14 +3450,16 @@
       msgs.append(node('p', 'u-text u-peek-fallback', p.last ? who + snippet(p.last) : 'No messages yet'));
     };
     const cached = store.threads[p.id];
-    if (cached?.messages?.length) paintMessages(cached.messages, cached.person?.faces);
-    else {
-      fallback();
+    // A saved copy older than the row's own last message would leave the newest out, so it is not shown as current.
+    const current = cached?.messages?.length && !copyBehind(p, cached);
+    if (current) paintMessages(cached.messages, cached.person?.faces);
+    else fallback();
+    if (!current && !p.native) { // a chat only this device holds has no copy on the box to ask for
       // The menu can close (outside tap, Back, Esc) before the box answers; a stale answer must never repaint a
       // card that is no longer on screen.
       call('people/' + encodeURIComponent(p.id) + '?limit=6' + deviceQuery()).then(r => { if (card.isConnected) paintMessages(r.messages, r.person?.faces); }).catch(() => {});
     }
-    card.addEventListener('click', e => { e.stopPropagation(); closeOverlay(); openPerson(p.id, p); });
+    card.addEventListener('click', e => { e.stopPropagation(); closeOverlay(); open(); });
     return card;
   }
   function chatMenu(p, card) {
@@ -3454,7 +3473,7 @@
       ...draftReadyItems(p, draftWatch.watched.has(p.id), watchChat),
       ...draftReplyItems(p, draftReplyState(p.id), askDraft),
       ...blockItems(p),
-    ], p.native ? {} : {peek: peekCard(p)});
+    ], {peek: peekCard(p, () => p.native ? openNative(p.group_id, card) : openPerson(p.id, p))});
   }
   // Issue 511: Report spam & block / Block & delete, last in a one-to-one chat's menu.
   function blockItems(p) {
@@ -4712,7 +4731,7 @@
   function bubble(m, pos, ctx) {
     // Direction comes only from message.outgoing: own messages sit right in the accent colour and never carry a name.
     const row = node('div', 'u-row' + (m.outgoing ? ' outgoing' : ' incoming') + ' pos-' + pos + (ctx.group && !m.outgoing ? ' in-group' : '')); row.dataset.id = m.id; row.dataset.direction = m.outgoing ? 'out' : 'in';
-    if (ctx.group && !m.outgoing && (pos === 'last' || pos === 'single')) { const who = nameOf(m.sender), tag = ctx.faces?.[who]; const face = withPicture(avatar(who || '?', 'tiny u-row-av'), pictureURL(view.id, tag, who), 'message:' + view.id + ':' + m.id); face.title = who; row.append(face); }
+    if (ctx.group && !m.outgoing && (pos === 'last' || pos === 'single')) { const who = nameOf(m.sender), tag = ctx.faces?.[who]; const face = withPicture(avatar(who || '?', 'tiny u-row-av'), pictureURL(ctx.id || view.id, tag, who), 'message:' + (ctx.id || view.id) + ':' + m.id); face.title = who; row.append(face); }
     const b = node('article', 'u-message' + (m.outgoing ? ' outgoing' : '') + (m.deleted ? ' deleted' : '') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : ''));
     const visual = !m.deleted && ['m.image', 'm.sticker', 'm.video'].includes(m.msgtype);
     if (visual && !m.original) b.classList.add('bare');
