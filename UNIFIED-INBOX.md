@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.307
+
+- Holding (or right-clicking) a chat in the list shows a read-only peek card above the hold menu: avatar, name,
+  network badge and the newest few messages, drawn by the chat's own bubble renderer, media as thumbnails that never
+  autoplay (issue 957, James, 20 Dec 2026). It paints at once from a cached thread or the row's own last message, then
+  fills in from the box if nothing was cached. Peeking marks nothing read and sends no read receipt: tap the card to
+  open the chat, tap outside, Back or Esc to close it. Switch: none (ships on for everyone).
+
 ## 0.2.0-unified.16.306
 
 - The + menu can attach files that are already on this Wizard (wizard-os issue 1856, off until Wizard's switch "Send

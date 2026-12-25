@@ -1365,7 +1365,9 @@
   }
   // A read the box refused (gone chat, bad input) is dropped; one that never arrived (offline, box away) is kept.
   const readKept = e => !(e && typeof e.status === 'number' && e.status >= 400 && e.status < 500);
-  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept};
+  // Issue 957: the hold-menu peek card shows only the newest few real messages, oldest first, never a deleted one.
+  function peekSlice(messages, max = 3) { return (messages || []).filter(m => m && !m.deleted).slice(-max); }
+  if (typeof module !== 'undefined') module.exports = {stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3358,6 +3360,7 @@
     const layer = node('div', 'u-overlay u-menu-layer'); layer.id = 'u-overlay';
     const panel = node('div', 'u-menu ' + (opts.side === 'right' ? 'right' : 'left') + (opts.cls ? ' ' + opts.cls : '')); panel.setAttribute('role', 'menu'); panel.setAttribute('aria-label', title);
     s.menuClosed = opts.onClose || null;
+    if (opts.peek) panel.append(opts.peek); // issue 957: the preview card sits above the quick strip and the actions
     const pick = k => {
       if (opts.quick.mine !== k) rememberEmoji(k); else recent = [k, ...recent.filter(x => x !== k)].slice(0, 8);
       closeOverlay(); opts.quick.pick(k);
@@ -3394,6 +3397,49 @@
   const PRIORITIES = [['normal', 'Normal'], ['medium', 'Medium'], ['low', 'Low']];
   const priorityAction = (p, card, side) => ({label: 'Priority: ' + PRIORITIES.find(x => x[0] === priorityOf(p))[1], icon: 'lowpri',
     run: () => actionMenu(card, 'Priority', PRIORITIES.map(([v, t]) => ({label: t, icon: priorityOf(p) === v ? 'check' : 'none', checked: priorityOf(p) === v, run: () => setPriority(p, v)})), side ? {side} : {})});
+  // Issue 957 (James, 20 Dec 2026: "on iPhone I know you can long press a messenger and preview the message without
+  // opening it"): the hold menu's preview card, read-only and anchored to the newest message. It paints at once from
+  // whatever this phone already has (a cached thread, else the row's own last-message summary) and never waits on the
+  // network; a background fetch then fills in real bubbles if nothing was cached. Nothing it does marks the chat read
+  // or tells the bridge anything: it never touches view.id, s.person or markRead, so the unread count never moves.
+  function peekCard(p) {
+    const card = node('div', 'u-peek'); card.setAttribute('aria-hidden', 'true'); // the row behind already names the chat for assistive tech
+    const group = (p.identities || []).some(i => i.kind === 'group') || listKey(p) === 'groups';
+    const head = node('div', 'u-peek-head');
+    head.append(netAvatar(p, 'small', 'list'), node('strong', 'u-peek-name', p.display_name));
+    const msgs = node('div', 'u-peek-msgs');
+    card.append(head, msgs);
+    // A real message object (from a cached or freshly fetched thread) draws through the chat view's own bubble(),
+    // with every tap and the loop/autoplay observers switched off: the card is read-only and media never autoplays.
+    const paintMessages = (messages, faces) => {
+      if (!card.isConnected) return; // the menu closed while a background fetch was still on its way
+      const posts = peekSlice(messages);
+      msgs.replaceChildren();
+      if (!posts.length) { msgs.append(node('p', 'u-empty u-peek-empty', 'No messages yet')); return; }
+      for (const m of posts) {
+        const row = safeBubble(m, 'single', {group, faces});
+        for (const el of row.querySelectorAll('button, a')) el.tabIndex = -1;
+        for (const box of row.querySelectorAll('.u-media.gif, .u-media.sticker')) {
+          loopSeen?.unobserve(box);
+          const v = box.querySelector('video'); if (v) { v.autoplay = false; v.removeAttribute('autoplay'); v.pause(); }
+        }
+        msgs.append(row);
+      }
+    };
+    // The row's own last-message summary has no `original`/`photos` shape bubble() expects, so the instant paint is
+    // a plain text line (the same words the list row already shows); real bubbles take over once a thread is ready.
+    const fallback = () => {
+      if (!card.isConnected) return;
+      msgs.replaceChildren();
+      const who = group && p.last && !p.last.outgoing && p.last.sender ? nameOf(p.last.sender) + ': ' : '';
+      msgs.append(node('p', 'u-text u-peek-fallback', p.last ? who + snippet(p.last) : 'No messages yet'));
+    };
+    const cached = store.threads[p.id];
+    if (cached?.messages?.length) paintMessages(cached.messages, cached.person?.faces);
+    else { fallback(); call('people/' + encodeURIComponent(p.id) + '?limit=6' + deviceQuery()).then(r => paintMessages(r.messages, r.person?.faces)).catch(() => {}); }
+    card.addEventListener('click', e => { e.stopPropagation(); closeOverlay(); openPerson(p.id, p); });
+    return card;
+  }
   function chatMenu(p, card) {
     actionMenu(card, p.display_name, [
       muteAction(p.muted, () => p.native ? p.setMuted() : setMuted(p, !p.muted)),
@@ -3405,7 +3451,7 @@
       ...draftReadyItems(p, draftWatch.watched.has(p.id), watchChat),
       ...draftReplyItems(p, draftReplyState(p.id), askDraft),
       ...blockItems(p),
-    ]);
+    ], p.native ? {} : {peek: peekCard(p)});
   }
   // Issue 511: Report spam & block / Block & delete, last in a one-to-one chat's menu.
   function blockItems(p) {
