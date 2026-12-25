@@ -425,12 +425,12 @@ button { touch-action: manipulation; }
 /* Issue 957: hold-menu preview card. Opaque, capped height so the menu below stays reachable; its own messages are
    read-only (no scroll, no selection, no taps) and only the header name is announced to assistive tech. */
 .u-peek { display: flex; flex-direction: column; gap: 8px; max-height: 45vh; padding: 10px 14px; border-radius: 16px;
-  background: #2b2b30; box-shadow: 0 8px 24px color-mix(in srgb, black 50%, transparent); align-self: stretch; overflow: hidden; }
+  background: var(--wz-panel, var(--panel-solid)); box-shadow: 0 8px 24px color-mix(in srgb, black 50%, transparent); align-self: stretch; overflow: hidden; }
 .u-peek-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.u-peek-name { color: #fff; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-peek-name { color: var(--wz-text, var(--ink)); font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-peek-msgs { display: flex; flex-direction: column; gap: 6px; overflow: hidden; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .u-peek-msgs .u-row { margin-top: 0; }
-.u-peek-fallback, .u-peek-empty { color: var(--ink-2); font-size: 14px; margin: 0; }
+.u-peek-fallback, .u-peek-empty { color: var(--ink-2); font-size: .875rem; margin: 0; }
 .u-toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); text-align: center; line-height: 1.4; z-index: 90; margin: 0; padding: 10px 16px; border-radius: 20px; background: linear-gradient(var(--panel-raised-tint), var(--panel-raised-tint)) var(--panel-solid); color: var(--wz-text, var(--ink)); font-size: 0.875rem; box-shadow: 0 6px 18px color-mix(in srgb, var(--wz-base, var(--bg)) 45%, transparent); }
 /* photo viewer */
 .u-save { display: grid; place-items: center; color: #fff; }
@@ -601,8 +601,7 @@ html[data-color-scheme=light] {
 }
 html[data-color-scheme=light] .u-day { background: rgba(242,243,245,.95); }
 html[data-color-scheme=light] .u-overlay, html[data-color-scheme=light] .sheet-layer { background: rgba(0,0,0,.4); }
-html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions, html[data-color-scheme=light] .u-peek { background: white; box-shadow: 0 8px 24px color-mix(in srgb, black 18%, transparent); }
-html[data-color-scheme=light] .u-peek-name { color: var(--ink); }
+html[data-color-scheme=light] .u-quick, html[data-color-scheme=light] .u-actions { background: white; box-shadow: 0 8px 24px color-mix(in srgb, black 18%, transparent); }
 html[data-color-scheme=light] .u-toast { background: #2a2b30; color: #fff; }
 html[data-color-scheme=light] .u-acct-cta, html[data-color-scheme=light] .c-link, html[data-color-scheme=light] .u-person.unread .u-when,
 html[data-color-scheme=light] .u-snippet.typing, html[data-color-scheme=light] .u-message .u-translate { color: var(--link); }
