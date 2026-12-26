@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.308
+
+- The hold-menu peek card (issue 957) now fills its capped height with as many recent messages as fit and scrolls
+  back through them with normal touch momentum (issue 960, James, 26 Dec 2026): it loads at least the last 30 when
+  it opens and fetches more once the top is reached, without marking anything read. Scrolling never closes the
+  card, opens the chat, selects text or moves the chat list behind it; a tap that didn't move still opens the chat
+  at that message (or at the bottom), the same as a tap on the fallback line. Switch: none (James asked for it;
+  ships on for everyone).
+
 ## 0.2.0-unified.16.307
 
 - Holding (or right-clicking) a chat in the list shows a read-only peek card above the hold menu: avatar, name,

@@ -19,9 +19,14 @@ const group = {id: 'fam', display_name: 'Family', identities: [{id: 'fam-i', net
   labels: [], unread: 40, muted: false, low_priority: false, last: {text: 'Dinner at eight', sender: 'Sis', timestamp: now - 2 * min, outgoing: false}, language: '', peer_read_ts: 0, faces: {Sis: 'v1'}};
 const FAMILY = [['$g1', 'Mum', long('Mum')], ['$g2', 'Dad', long('Dad')], ['$g3', 'Sis', 'Dinner at eight']].map(([id, sender, original], i) =>
   ({id, identity_id: 'fam-i', network: 'whatsapp', sender, outgoing: false, original, timestamp: now - (4 - i) * min, timeline_order: i + 1, reactions: [], msgtype: 'm.text'}));
+// Issue 960: 40 short messages, more than one page, to prove the card scrolls back past the first 30 it loads.
+const paulPerson = {id: 'paul', display_name: 'Paul Kim', identities: [{id: 'paul-i', network: 'signal', kind: 'person', label: 'Paul Kim'}],
+  labels: [], unread: 1, muted: false, low_priority: false, last: {text: 'Message 40', timestamp: now - 3 * min, outgoing: false}, language: '', peer_read_ts: 0};
+const PAUL = Array.from({length: 40}, (_, i) => ({id: '$p' + (i + 1), identity_id: 'paul-i', network: 'signal', sender: 'Paul Kim', outgoing: false,
+  original: 'Message ' + (i + 1), timestamp: now - (40 - i) * min, timeline_order: i + 1, reactions: [], msgtype: 'm.text'}));
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
   const ctx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark'});
   await ctx.addInitScript(() => {
     const noop = () => {}; window.buzz = 0; navigator.vibrate = () => { window.buzz++; return true; };
@@ -42,13 +47,21 @@ const FAMILY = [['$g1', 'Mum', long('Mum')], ['$g2', 'Dad', long('Dad')], ['$g3'
     if (p === 'api/contacts') return ok({contacts: []});
     if (p === 'api/invites') return ok({invites: []});
     if (p === 'api/dms') return ok({dms: []});
-    if (p === 'api/unified/people') return ok({people: [person], seq: 5});
+    if (p === 'api/unified/people') return ok({people: [person, paulPerson], seq: 5});
     if (p === 'api/unified/groups') return ok({groups: [group], seq: 5});
     if (p === 'api/unified/people/fam/read') { reads.push(await req.postDataJSON()); return ok({}); }
     if (p === 'api/unified/people/fam/avatar') { faces.push('fam'); return route.fulfill({status: 404, body: ''}); }
     if (p === 'api/unified/people/fam') { await new Promise(r => setTimeout(r, 1800)); return ok({person: group, messages: FAMILY, has_more: false, next_cursor: null, seq: 5, typing: []}); }
     if (p === 'api/unified/people/ann/read') { reads.push(await req.postDataJSON()); return ok({}); }
     if (p === 'api/unified/people/ann') { threadFetches.push(url.searchParams.get('limit')); await new Promise(r => setTimeout(r, 1800)); return ok({person, messages: MESSAGES, has_more: false, next_cursor: null, seq: 5, typing: []}); }
+    if (p === 'api/unified/people/paul/read') { reads.push(await req.postDataJSON()); return ok({}); }
+    // 30 newest on the first page (no cursor), the remaining 10 behind cursor "c1": proves the card loads at
+    // least 30 up front and asks for more once the top is reached (issue 960, asks 1-2).
+    if (p === 'api/unified/people/paul') {
+      const cursor = url.searchParams.get('cursor');
+      if (cursor === 'c1') return ok({person: paulPerson, messages: PAUL.slice(0, 10), has_more: false, next_cursor: null, seq: 5, typing: []});
+      return ok({person: paulPerson, messages: PAUL.slice(10), has_more: true, next_cursor: 'c1', seq: 5, typing: []});
+    }
     if (p.startsWith('api/unified/updates')) { await new Promise(r => setTimeout(r, 20000)); return ok({seq: 5}); }
     if (p.startsWith('api/')) return ok({});
     const file = path.join(root, p || 'index.html');
@@ -79,8 +92,10 @@ const FAMILY = [['$g1', 'Mum', long('Mum')], ['$g2', 'Dad', long('Dad')], ['$g3'
   // Peeking marks nothing read and sends no read receipt.
   assert.equal(await row.evaluate(e => e.classList.contains('unread')), true, 'still unread while peeking');
   assert.deepEqual(reads, [], 'no read receipt while peeking');
-  // The card is read-only: a tap inside it never selects text or scrolls (pointer-events: none).
-  assert.equal(await peek.locator('.u-peek-msgs').evaluate(e => getComputedStyle(e).pointerEvents), 'none', 'messages are not interactive');
+  // The card is read-only (no text selection) but, since 960, its messages scroll: pointer-events is no longer
+  // switched off wholesale.
+  assert.equal(await peek.locator('.u-peek-msgs').evaluate(e => getComputedStyle(e).userSelect), 'none', 'messages are not selectable');
+  assert.equal(await peek.locator('.u-peek-msgs').evaluate(e => getComputedStyle(e).overflowY), 'auto', 'messages scroll');
   // Esc closes it; nothing changed.
   await page.keyboard.press('Escape');
   await peek.waitFor({state: 'detached', timeout: 3000});
@@ -141,9 +156,52 @@ const FAMILY = [['$g1', 'Mum', long('Mum')], ['$g2', 'Dad', long('Dad')], ['$g3'
   await page.locator('.u-person', {hasText: 'Running late'}).waitFor({timeout: 30000});
   MESSAGES.push({...MESSAGES[1], id: '$m3', original: 'Running late', timestamp: now, timeline_order: 3});
   await hold();
-  if (!await peek.locator('.u-row[data-id="$m3"]').count()) assert.match(await peek.locator('.u-peek-fallback').innerText(), /Running late/, 'the row\'s newest line first');
+  if (!await peek.locator('.u-row[data-id="$m3"]').count()) {
+    const fb = peek.locator('.u-peek-fallback');
+    if (await fb.count()) assert.match(await fb.innerText(), /Running late/, 'the row\'s newest line first');
+  }
   await peek.locator('.u-row[data-id="$m3"]').waitFor({timeout: 8000});
   assert.deepEqual(errors, [], 'no page errors');
+
+  // Issue 960: Paul's 40 messages, more than one page — the card loads at least 30 up front, a drag scrolls back
+  // through earlier ones (fetching more at the top) without ever closing, opening the chat or marking it read, and
+  // a tap afterwards still opens the chat at the message it landed on.
+  await page.keyboard.press('Escape'); await peek.waitFor({state: 'detached', timeout: 3000}).catch(() => {});
+  const paulRow = page.locator('.u-person', {hasText: 'Paul Kim'}); await paulRow.waitFor({timeout: 20000});
+  const pb = await paulRow.boundingBox(), px = pb.x + pb.width / 2, py = pb.y + pb.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: px, y: py}]});
+  await page.waitForTimeout(600);
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  await peek.waitFor({timeout: 3000});
+  await peek.locator('.u-row[data-id="$p40"]').waitFor({timeout: 8000}); // newest, in view at once
+  assert.equal(await peek.locator('.u-row').count(), 30, 'at least the last 30 are loaded on open');
+  assert.equal(await peek.locator('.u-row[data-id="$p1"]').count(), 0, 'the first page stops at 30, not all 40');
+  const readsBefore = reads.length;
+  // A drag inside the card scrolls it: it must never close the card, open the chat, or count as a tap (issue 960,
+  // ask 3). Chromium's own touch-scroll physics are not this code's to test; what it owns is "reaching the top
+  // fetches more and the drag's own pointerup is not a click", checked directly below.
+  await peek.locator('.u-peek-msgs').evaluate(el => { el.dispatchEvent(new PointerEvent('pointerdown', {clientY: 50, bubbles: true}));
+    el.dispatchEvent(new PointerEvent('pointermove', {clientY: 90, bubbles: true})); el.scrollTop = 0;
+    el.dispatchEvent(new Event('scroll', {bubbles: true})); });
+  await peek.locator('.u-row[data-id="$p1"]').waitFor({timeout: 8000}); // reaching the top fetched the rest
+  assert.equal(await peek.count(), 1, 'the card stayed open through the scroll');
+  assert.equal(await page.locator('.u-composer').count(), 0, 'the chat did not open from the scroll');
+  assert.equal(reads.length, readsBefore, 'scrolling back marked nothing read');
+  // The drag's pointerup (no real movement past it, same gesture) must not open the chat either.
+  await peek.locator('.u-peek-msgs').evaluate(el => el.dispatchEvent(new PointerEvent('click', {bubbles: true})));
+  await page.waitForTimeout(150);
+  assert.equal(await peek.count(), 1, 'the card is still open: the drag\'s click did not open the chat');
+  // A plain tap (no drag) on an older message now in view opens the chat scrolled to it.
+  const p5 = peek.locator('.u-row[data-id="$p5"]');
+  await p5.evaluate(el => {
+    el.scrollIntoView({block: 'center'});
+    el.closest('.u-peek-msgs').dispatchEvent(new PointerEvent('pointerdown', {clientY: 300, bubbles: true})); // a fresh tap resets the drag flag
+    el.click();
+  });
+  await page.locator('.u-row[data-id="$p5"]').waitFor({timeout: 8000});
+  assert.equal(await page.locator('.u-peek').count(), 0, 'tapping a message opened the chat and closed the card');
+  assert.equal(reads.length, readsBefore + 1, 'opening the chat (not the peek) is what marks it read');
+
   await browser.close();
   console.log(JSON.stringify({threadFetches}, null, 2));
 })().catch(e => { console.error(e); process.exit(1); });

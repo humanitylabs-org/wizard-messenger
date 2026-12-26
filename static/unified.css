@@ -422,16 +422,19 @@ button { touch-action: manipulation; }
 .u-act { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 0 18px; border-radius: 0; justify-content: flex-start; background: none; color: var(--ink); font-size: 15px; }
 .u-act svg { width: 20px; height: 20px; }
 .u-act.danger { color: #ff8a8a; }
-/* Issue 957: hold-menu preview card. Opaque, capped height so the menu below stays reachable; its own messages are
-   read-only (no scroll, no selection, no taps) and only the header name is announced to assistive tech. */
+/* Issue 957/960: hold-menu preview card. Opaque, capped height so the menu below stays reachable; its own messages
+   are read-only (no selection) but, since 960, scroll back through earlier ones with normal touch momentum. Only
+   the header name is announced to assistive tech. */
 .u-menu:has(> .u-peek) { max-height: calc(100% - 24px); }
 .u-menu > .u-peek ~ * { flex: 0 0 auto; }
 .u-peek { display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; min-height: 0; max-height: 45vh; padding: 10px 14px; border-radius: 16px;
   background: var(--wz-panel, var(--panel-solid)); box-shadow: 0 8px 24px color-mix(in srgb, black 50%, transparent); align-self: stretch; overflow: hidden; }
 .u-peek-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .u-peek-name { color: var(--wz-text, var(--ink)); font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Anchored to the newest message: what does not fit is cut from the top, oldest first. */
-.u-peek-msgs { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; flex: 1 1 auto; min-height: 0; overflow: hidden; user-select: none; -webkit-user-select: none; pointer-events: none; }
+/* Anchored to the newest message, in view when the card opens; scrolling back never reaches outside this box
+   (overscroll-behavior: contain keeps the chat list behind it still) and never selects text. */
+.u-peek-msgs { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .u-peek-msgs > * { flex: 0 0 auto; }
 .u-peek-msgs .u-row { margin-top: 0; }
 .u-peek-fallback, .u-peek-empty { color: var(--ink-2); font-size: .875rem; margin: 0; }
