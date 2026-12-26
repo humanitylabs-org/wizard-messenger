@@ -191,22 +191,28 @@ const PAUL = Array.from({length: 40}, (_, i) => ({id: '$p' + (i + 1), identity_i
   assert.equal(await peek.count(), 1, 'the card stayed open through the scroll');
   assert.equal(await page.locator('.u-composer').count(), 0, 'the chat did not open from the scroll');
   assert.equal(reads.length, readsBefore, 'scrolling back marked nothing read');
-  // A drag's own pointerup/click (no real movement past it, same gesture) must not open the chat either — this is
-  // the card's own click-suppression logic, not the browser's scroll physics checked above.
-  await peek.locator('.u-peek-msgs').evaluate(el => { el.dispatchEvent(new PointerEvent('pointerdown', {clientY: 50, bubbles: true}));
-    el.dispatchEvent(new PointerEvent('pointermove', {clientY: 90, bubbles: true})); el.dispatchEvent(new PointerEvent('click', {bubbles: true})); });
+  // A drag's own pointerup (no real movement past it, same gesture) must not open the chat either — a real CDP
+  // touch drag, since the bubble's own touch-only handlers (word selection, swipe-to-reply) only arm for
+  // pointerType 'touch'.
+  const p5box = await peek.locator('.u-row[data-id="$p5"]').evaluate(el => { el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; });
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: p5box.x, y: p5box.y}]});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: p5box.x, y: p5box.y + 30}]});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
   await page.waitForTimeout(150);
-  assert.equal(await peek.count(), 1, 'the card is still open: the drag\'s click did not open the chat');
-  // A plain tap (no drag) on an older message now in view opens the chat scrolled to it.
-  const p5 = peek.locator('.u-row[data-id="$p5"]');
-  await p5.evaluate(el => {
-    el.scrollIntoView({block: 'center'});
-    el.closest('.u-peek-msgs').dispatchEvent(new PointerEvent('pointerdown', {clientY: 300, bubbles: true})); // a fresh tap resets the drag flag
-    el.click();
-  });
+  assert.equal(await peek.count(), 1, 'the card is still open: the drag\'s own release did not open the chat');
+  // A hold (no movement) inside the card never selects text, starts a swipe-to-reply or opens the message menu —
+  // the card is read-only (ctx.preview skips messageGestures entirely), so none of that arms while the finger is
+  // still down past the real message menu's own 450ms long-press. Lifting without having moved is still a tap
+  // (ask 3), so it opens the chat the same as a quick tap, scrolled to that message.
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: p5box.x, y: p5box.y}]});
+  await page.waitForTimeout(650);
+  assert.equal(await peek.count(), 1, 'still just the card while the finger is down, nothing else armed');
+  assert.equal(await page.locator('.u-row[data-id="$p5"] .u-textsel').count(), 0, 'a hold never starts text selection in the card');
+  assert.equal(await page.evaluate(() => window.getSelection().isCollapsed), true, 'nothing got selected');
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
   await page.locator('.u-row[data-id="$p5"]').waitFor({timeout: 8000});
-  assert.equal(await page.locator('.u-peek').count(), 0, 'tapping a message opened the chat and closed the card');
-  assert.equal(reads.length, readsBefore + 1, 'opening the chat (not the peek) is what marks it read');
+  assert.equal(await page.locator('.u-peek').count(), 0, 'lifting without having moved is a tap: it opened the chat and closed the card');
+  assert.equal(reads.length, readsBefore + 1, 'opening the chat (not the peek or the hold) is what marks it read');
 
   await browser.close();
   console.log(JSON.stringify({threadFetches}, null, 2));

@@ -431,14 +431,13 @@ button { touch-action: manipulation; }
   background: var(--wz-panel, var(--panel-solid)); box-shadow: 0 8px 24px color-mix(in srgb, black 50%, transparent); align-self: stretch; overflow: hidden; }
 .u-peek-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .u-peek-name { color: var(--wz-text, var(--ink)); font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Anchored to the newest message, in view when the card opens; scrolling back never reaches outside this box
-   (overscroll-behavior: contain keeps the chat list behind it still) and never selects text. The scroller itself is
-   a plain block (not flex): flex's own justify-content: flex-end clips content that overflows past the start edge
-   in Chromium/WebView, leaving scrollTop stuck at 0 — margin-top: auto on the inner column bottom-anchors short
-   threads without that trap, and a thread taller than the card scrolls all the way back normally. */
+/* Anchored to the newest message, in view when the card opens (unified.js sets scrollTop after each paint, below);
+   scrolling back never reaches outside this box (overscroll-behavior: contain keeps the chat list behind it still)
+   and never selects text. The scroller itself is a plain block, not flex: flex's own justify-content: flex-end
+   clips content that overflows past the start edge in Chromium/WebView, leaving scrollTop stuck at 0. */
 .u-peek-msgs { flex: 1 1 auto; min-height: 0; overflow-y: auto;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.u-peek-msgs-inner { display: flex; flex-direction: column; gap: 6px; margin-top: auto; min-height: min-content; }
+.u-peek-msgs-inner { display: flex; flex-direction: column; gap: 6px; min-height: min-content; }
 .u-peek-msgs .u-row { margin-top: 0; }
 .u-peek-fallback, .u-peek-empty { color: var(--ink-2); font-size: .875rem; margin: 0; }
 .u-toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); text-align: center; line-height: 1.4; z-index: 90; margin: 0; padding: 10px 16px; border-radius: 20px; background: linear-gradient(var(--panel-raised-tint), var(--panel-raised-tint)) var(--panel-solid); color: var(--wz-text, var(--ink)); font-size: 0.875rem; box-shadow: 0 6px 18px color-mix(in srgb, var(--wz-base, var(--bg)) 45%, transparent); }

@@ -16,6 +16,16 @@
     t.has_more = r.has_more; t.next_cursor = r.next_cursor;
     return true;
   }
+  // Opens a chat (optionally with a cached hint, same as openPerson) landed on one message: fetches older pages
+  // until it is loaded or there is nothing more, then jumps to it. Shared by chat search (jumping to a found
+  // message) and the hold-menu peek card (issue 960, jumping to a message tapped inside it).
+  async function openAt(id, mid, hint) {
+    await openPerson(id, hint);
+    const t = store.threads[id];
+    try { while (s.person === id && t && !t.messages.some(x => x.id === mid) && t.has_more && t.next_cursor) await fetchOlder(t, id, call); }
+    catch { /* opens wherever it already got to instead */ }
+    if (s.person === id) { paintThread(); jumpTo(mid); }
+  }
   async function notificationSettings(sheet, api, env = window) {
     const box = env.document.createElement('section'); sheet.append(box);
     try {
@@ -3104,10 +3114,7 @@
     for (const m of searchView.rows) {
       const row = button('', () => action(async () => {
         if (split.on) { for (const el of list.querySelectorAll('.u-person.selected')) { el.classList.remove('selected'); el.removeAttribute('aria-current'); } row.classList.add('selected'); row.setAttribute('aria-current', 'true'); }
-        await openPerson(m.person_id);
-        const t = store.threads[m.person_id];
-        while (s.person === m.person_id && t && !t.messages.some(x => x.id === m.message_id) && t.has_more && t.next_cursor) await fetchOlder(t, m.person_id, call);
-        if (s.person === m.person_id) { paintThread(); jumpTo(m.message_id); }
+        await openAt(m.person_id, m.message_id);
       }), 'u-person');
       const info = node('span', 'u-person-info');
       info.append(node('strong', '', m.display_name + ' · ' + netLabel(m.network)), node('span', 'u-snippet', m.original), node('time', 'u-when', when(m.timestamp)));
@@ -3431,7 +3438,7 @@
     head.append(netAvatar(p, 'small', 'list'), node('strong', 'u-peek-name', p.display_name));
     const msgs = node('div', 'u-peek-msgs'), inner = node('div', 'u-peek-msgs-inner');
     msgs.append(inner); card.append(head, msgs);
-    let pt = null, loadingMore = false, moved = false, startY = 0, faces = null;
+    let pt = null, loadingMore = false, moved = false, startX = 0, startY = 0, faces = null;
     // A real message object (from a cached or freshly fetched thread) draws through the chat view's own bubble(),
     // with every tap and the loop/autoplay observers switched off: the card is read-only and media never autoplays.
     // `faces` is kept from whichever paint last had them (the cache, or the network fetch), so a later top-up never
@@ -3441,7 +3448,7 @@
       inner.replaceChildren();
       if (!posts.length) { inner.append(node('p', 'u-empty u-peek-empty', 'No messages yet')); if (toBottom) requestAnimationFrame(() => { if (card.isConnected) msgs.scrollTop = msgs.scrollHeight; }); return; }
       for (const m of posts) {
-        const row = safeBubble(m, 'single', {group, faces, id: p.id});
+        const row = safeBubble(m, 'single', {group, faces, id: p.id, preview: true});
         for (const el of row.querySelectorAll('button, a')) el.tabIndex = -1;
         for (const box of row.querySelectorAll('.u-media.gif, .u-media.sticker')) {
           loopSeen?.unobserve(box);
@@ -3465,12 +3472,18 @@
       inner.append(node('p', 'u-text u-peek-fallback', p.last ? who + snippet(p.last) : 'No messages yet'));
     };
     // Tops up pt to at least PEEK_PAGE messages (a thin cached copy, or a chat with lots of short messages) without
-    // the user having to scroll first; stops once there is nothing more or the card has closed.
+    // the user having to scroll first; stops once there is nothing more or the card has closed. Several fetches can
+    // run while this awaits: if the user is still near the bottom, land on the newest message as before; otherwise
+    // keep their place exactly the way "reaching the top" below does, never yanking the view back down to it.
+    const nearBottom = () => msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 60;
     const topUp = async () => {
+      const before = msgs.scrollHeight, top = msgs.scrollTop, stay = !nearBottom();
       for (let i = 0; i < 5 && card.isConnected && pt && pt.messages.length < PEEK_PAGE && pt.has_more; i++) {
         try { if (!await fetchOlder(pt, p.id, call, deviceQuery())) break; } catch { break; }
       }
-      if (card.isConnected && pt) paintMessages(pt.messages, true);
+      if (!card.isConnected || !pt) return;
+      paintMessages(pt.messages, !stay);
+      if (stay) msgs.scrollTop = top + (msgs.scrollHeight - before);
     };
     const cached = store.threads[p.id];
     // A saved copy older than the row's own last message would leave the newest out, so it is not shown as current.
@@ -3508,8 +3521,8 @@
     // A drag that scrolls the card must never open the chat or bubble to the list underneath (issue 960); only a
     // tap that didn't move counts. Tapping a message opens the chat scrolled to it; tapping elsewhere opens at the
     // bottom (today's behaviour).
-    msgs.addEventListener('pointerdown', e => { moved = false; startY = e.clientY; }, {passive: true});
-    msgs.addEventListener('pointermove', e => { if (Math.abs(e.clientY - startY) > 6) moved = true; }, {passive: true});
+    msgs.addEventListener('pointerdown', e => { moved = false; startX = e.clientX; startY = e.clientY; }, {passive: true});
+    msgs.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) moved = true; }, {passive: true});
     msgs.addEventListener('click', e => {
       e.stopPropagation();
       if (moved) return;
@@ -3529,13 +3542,7 @@
       ...draftReadyItems(p, draftWatch.watched.has(p.id), watchChat),
       ...draftReplyItems(p, draftReplyState(p.id), askDraft),
       ...blockItems(p),
-    ], {peek: peekCard(p, mid => p.native ? openNative(p.group_id, card) : openPerson(p.id, p).then(async () => {
-      if (!mid) return;
-      const t = store.threads[p.id];
-      try { while (s.person === p.id && t && !t.messages.some(x => x.id === mid) && t.has_more && t.next_cursor) await fetchOlder(t, p.id, call); }
-      catch { /* opens at the bottom instead, same as a tap elsewhere in the card */ }
-      if (s.person === p.id) { paintThread(); jumpTo(mid); }
-    }))});
+    ], {peek: peekCard(p, mid => p.native ? openNative(p.group_id, card) : mid ? openAt(p.id, mid, p) : openPerson(p.id, p))});
   }
   // Issue 511: Report spam & block / Block & delete, last in a one-to-one chat's menu.
   function blockItems(p) {
@@ -4885,7 +4892,9 @@
       for (const r of m.reactions) strip.append(reactionChip(r, m.reactions, {pid:view.id, toggle:() => react(m,r.key)}));
       row.append(strip);
     }
-    if (!m.pending && !m.deleted) gestures(row, b, m);
+    // Issue 960: the peek card is read-only (ctx.preview) — it never binds word selection, the message menu, swipe
+    // to reply or the viewer, only its own scroll-back and tap-to-open.
+    if (!ctx.preview && !m.pending && !m.deleted) gestures(row, b, m);
     return row;
   }
   // Issue 521 (switch forward-to-chat): forward to people and chats. The picker lists recent chats first, searches by
