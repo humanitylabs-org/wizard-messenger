@@ -177,18 +177,24 @@ const PAUL = Array.from({length: 40}, (_, i) => ({id: '$p' + (i + 1), identity_i
   assert.equal(await peek.locator('.u-row').count(), 30, 'at least the last 30 are loaded on open');
   assert.equal(await peek.locator('.u-row[data-id="$p1"]').count(), 0, 'the first page stops at 30, not all 40');
   const readsBefore = reads.length;
-  // A drag inside the card scrolls it: it must never close the card, open the chat, or count as a tap (issue 960,
-  // ask 3). Chromium's own touch-scroll physics are not this code's to test; what it owns is "reaching the top
-  // fetches more and the drag's own pointerup is not a click", checked directly below.
-  await peek.locator('.u-peek-msgs').evaluate(el => { el.dispatchEvent(new PointerEvent('pointerdown', {clientY: 50, bubbles: true}));
-    el.dispatchEvent(new PointerEvent('pointermove', {clientY: 90, bubbles: true})); el.scrollTop = 0;
-    el.dispatchEvent(new Event('scroll', {bubbles: true})); });
+  // The card really scrolls (issue 960, ask 1-2): the newest message is in view when it opens (bottom-anchored,
+  // scrollTop at the end) and there is more above to reach — a genuine mouse-wheel scroll (no scrollTop set by the
+  // test) moves it, and reaching the top fetches the rest without closing the card, opening the chat, or marking
+  // anything read.
+  const metrics = await peek.locator('.u-peek-msgs').evaluate(el => ({sh: el.scrollHeight, ch: el.clientHeight, top: el.scrollTop}));
+  assert.ok(metrics.sh > metrics.ch, 'more messages than fit: the card really has something to scroll back through');
+  assert.ok(metrics.top + metrics.ch >= metrics.sh - 2, 'the newest message is in view (bottom-anchored) when it opens');
+  const msgsBox = await peek.locator('.u-peek-msgs').boundingBox();
+  await page.mouse.move(msgsBox.x + msgsBox.width / 2, msgsBox.y + msgsBox.height / 2);
+  for (let i = 0; i < 30 && !(await peek.locator('.u-row[data-id="$p1"]').count()); i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(100); }
   await peek.locator('.u-row[data-id="$p1"]').waitFor({timeout: 8000}); // reaching the top fetched the rest
   assert.equal(await peek.count(), 1, 'the card stayed open through the scroll');
   assert.equal(await page.locator('.u-composer').count(), 0, 'the chat did not open from the scroll');
   assert.equal(reads.length, readsBefore, 'scrolling back marked nothing read');
-  // The drag's pointerup (no real movement past it, same gesture) must not open the chat either.
-  await peek.locator('.u-peek-msgs').evaluate(el => el.dispatchEvent(new PointerEvent('click', {bubbles: true})));
+  // A drag's own pointerup/click (no real movement past it, same gesture) must not open the chat either — this is
+  // the card's own click-suppression logic, not the browser's scroll physics checked above.
+  await peek.locator('.u-peek-msgs').evaluate(el => { el.dispatchEvent(new PointerEvent('pointerdown', {clientY: 50, bubbles: true}));
+    el.dispatchEvent(new PointerEvent('pointermove', {clientY: 90, bubbles: true})); el.dispatchEvent(new PointerEvent('click', {bubbles: true})); });
   await page.waitForTimeout(150);
   assert.equal(await peek.count(), 1, 'the card is still open: the drag\'s click did not open the chat');
   // A plain tap (no drag) on an older message now in view opens the chat scrolled to it.

@@ -3429,15 +3429,17 @@
     const group = listKey(p) === 'groups';
     const head = node('div', 'u-peek-head');
     head.append(netAvatar(p, 'small', 'list'), node('strong', 'u-peek-name', p.display_name));
-    const msgs = node('div', 'u-peek-msgs');
-    card.append(head, msgs);
-    let pt = null, loadingMore = false, moved = false, startY = 0;
+    const msgs = node('div', 'u-peek-msgs'), inner = node('div', 'u-peek-msgs-inner');
+    msgs.append(inner); card.append(head, msgs);
+    let pt = null, loadingMore = false, moved = false, startY = 0, faces = null;
     // A real message object (from a cached or freshly fetched thread) draws through the chat view's own bubble(),
     // with every tap and the loop/autoplay observers switched off: the card is read-only and media never autoplays.
-    const paintMessages = (messages, faces) => {
+    // `faces` is kept from whichever paint last had them (the cache, or the network fetch), so a later top-up never
+    // loses group senders' pictures just because it has no faces of its own to pass.
+    const paintMessages = (messages, toBottom) => {
       const posts = peekSlice(messages, Infinity);
-      msgs.replaceChildren();
-      if (!posts.length) { msgs.append(node('p', 'u-empty u-peek-empty', 'No messages yet')); return; }
+      inner.replaceChildren();
+      if (!posts.length) { inner.append(node('p', 'u-empty u-peek-empty', 'No messages yet')); if (toBottom) requestAnimationFrame(() => { if (card.isConnected) msgs.scrollTop = msgs.scrollHeight; }); return; }
       for (const m of posts) {
         const row = safeBubble(m, 'single', {group, faces, id: p.id});
         for (const el of row.querySelectorAll('button, a')) el.tabIndex = -1;
@@ -3445,31 +3447,39 @@
           loopSeen?.unobserve(box);
           const v = box.querySelector('video'); if (v) { v.autoplay = false; v.removeAttribute('autoplay'); v.pause(); }
         }
-        msgs.append(row);
+        inner.append(row);
       }
+      // The scroller is a plain block (see the CSS), so a thread taller than the card opens scrolled to the top
+      // (the browser default) unless told otherwise: every paint that is not "more fetched at the top" anchors the
+      // newest message in view.
+      // requestAnimationFrame: a card opened just before a fast-resolving fetch can still be mid-attach when the
+      // promise settles (the open() path that creates it runs synchronously, but DOM attach happens in the caller,
+      // after this function returns) — wait a frame and recheck, rather than risk measuring scrollHeight too early.
+      if (toBottom) requestAnimationFrame(() => { if (card.isConnected) msgs.scrollTop = msgs.scrollHeight; });
     };
     // The row's own last-message summary has no `original`/`photos` shape bubble() expects, so the instant paint is
     // a plain text line (the same words the list row already shows); real bubbles take over once a thread is ready.
     const fallback = () => {
-      msgs.replaceChildren();
+      inner.replaceChildren();
       const who = group && p.last && !p.last.outgoing && p.last.sender ? nameOf(p.last.sender) + ': ' : '';
-      msgs.append(node('p', 'u-text u-peek-fallback', p.last ? who + snippet(p.last) : 'No messages yet'));
+      inner.append(node('p', 'u-text u-peek-fallback', p.last ? who + snippet(p.last) : 'No messages yet'));
     };
     // Tops up pt to at least PEEK_PAGE messages (a thin cached copy, or a chat with lots of short messages) without
     // the user having to scroll first; stops once there is nothing more or the card has closed.
-    const topUp = async faces => {
+    const topUp = async () => {
       for (let i = 0; i < 5 && card.isConnected && pt && pt.messages.length < PEEK_PAGE && pt.has_more; i++) {
         try { if (!await fetchOlder(pt, p.id, call, deviceQuery())) break; } catch { break; }
       }
-      if (card.isConnected && pt) paintMessages(pt.messages, faces);
+      if (card.isConnected && pt) paintMessages(pt.messages, true);
     };
     const cached = store.threads[p.id];
     // A saved copy older than the row's own last message would leave the newest out, so it is not shown as current.
     const current = cached?.messages?.length && !copyBehind(p, cached);
     if (current) {
       pt = {messages: cached.messages.slice(), has_more: cached.has_more, next_cursor: cached.next_cursor};
-      paintMessages(pt.messages, cached.person?.faces);
-      if (pt.messages.length < PEEK_PAGE && pt.has_more) topUp(cached.person?.faces);
+      faces = cached.person?.faces;
+      paintMessages(pt.messages, true);
+      if (pt.messages.length < PEEK_PAGE && pt.has_more) topUp();
     } else {
       fallback();
       if (!p.native) { // a chat only this device holds has no copy on the box to ask for
@@ -3478,8 +3488,9 @@
         call('people/' + encodeURIComponent(p.id) + '?limit=' + PEEK_PAGE + deviceQuery()).then(r => {
           if (!card.isConnected) return;
           pt = {messages: r.messages, has_more: r.has_more, next_cursor: r.next_cursor};
-          paintMessages(pt.messages, r.person?.faces);
-          if (pt.messages.length < PEEK_PAGE && pt.has_more) topUp(r.person?.faces);
+          faces = r.person?.faces;
+          paintMessages(pt.messages, true);
+          if (pt.messages.length < PEEK_PAGE && pt.has_more) topUp();
         }).catch(() => {});
       }
     }
@@ -3491,7 +3502,7 @@
       const before = msgs.scrollHeight;
       fetchOlder(pt, p.id, call, deviceQuery()).then(got => {
         if (!card.isConnected) return;
-        if (got) { paintMessages(pt.messages, cached?.person?.faces); msgs.scrollTop += msgs.scrollHeight - before; }
+        if (got) { paintMessages(pt.messages); msgs.scrollTop += msgs.scrollHeight - before; }
       }).catch(() => {}).finally(() => { loadingMore = false; });
     }, {passive: true});
     // A drag that scrolls the card must never open the chat or bubble to the list underneath (issue 960); only a
@@ -3521,7 +3532,8 @@
     ], {peek: peekCard(p, mid => p.native ? openNative(p.group_id, card) : openPerson(p.id, p).then(async () => {
       if (!mid) return;
       const t = store.threads[p.id];
-      while (s.person === p.id && t && !t.messages.some(x => x.id === mid) && t.has_more && t.next_cursor) await fetchOlder(t, p.id, call);
+      try { while (s.person === p.id && t && !t.messages.some(x => x.id === mid) && t.has_more && t.next_cursor) await fetchOlder(t, p.id, call); }
+      catch { /* opens at the bottom instead, same as a tap elsewhere in the card */ }
       if (s.person === p.id) { paintThread(); jumpTo(mid); }
     }))});
   }
