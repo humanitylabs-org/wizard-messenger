@@ -1,7 +1,8 @@
-// Draft a reply (issue 566, on for everyone): a chat's ⋯ menu (header) and the list row's hold / right-click menu
-// offer "Draft a reply", which asks the agent for ONE draft now without watching the chat. While the request is open
-// the composer shows "Agent is drafting…" with Cancel; once the agent saves a draft (the box clears the request) the
-// line goes and the draft lands in the composer. With no agent at Draft-only the item is greyed with the reason.
+// Draft a reply (issue 566, on for everyone; issue 962 moved it out of the row's hold / right-click menu into the
+// open chat's ⋯ only, and dropped the greyed item without Draft-only). The open chat's ⋯ offers "Draft a reply",
+// which asks the agent for ONE draft now without watching the chat. While the request is open the composer shows
+// "Agent is drafting…" with Cancel; once the agent saves a draft (the box clears the request) the line goes and
+// the draft lands in the composer. With no agent at Draft-only the item is simply absent, in any menu.
 // Synthetic API only; phone (412) + desktop (1280).
 // PLAYWRIGHT_MODULE=... node tests/draft_a_reply_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -98,26 +99,25 @@ const runs = [['412', {width: 412, height: 860}, 'draft_only'], ['1280', {width:
       await page.locator('.u-composer textarea').waitFor({timeout: 10000});
     };
     let list = await rowMenu();
+    // Issue 962: the hold / right-click menu never offers Draft a reply (or Agent keeps a draft ready) at all now.
+    assert.ok(!list.includes('Draft a reply') && !list.includes('Agent keeps a draft ready'), JSON.stringify(list));
+    await shot('row-menu');
+    await closeMenu();
+    await openChat();
     if (level === 'read_only') {
-      const item = page.locator('.u-menu .u-act', {hasText: 'Draft a reply'});
-      assert.equal(await item.count(), 1, JSON.stringify(list));
-      assert.equal(await item.isDisabled(), true, 'greyed without Draft-only');
-      assert.match(await item.innerText(), /Give your agent Draft-only in Settings → Agent access/);
-      await shot('row-menu');
-      await item.evaluate(b => b.click());
-      await page.waitForTimeout(300);
-      assert.ok(!box.posts.some(b => 'once' in b), 'a greyed item asks nothing');
+      list = await headMenu();
+      assert.equal(await page.locator('.u-menu .u-act', {hasText: 'Draft a reply'}).count(), 0, 'no disabled item without Draft-only: ' + JSON.stringify(list));
+      await shot('thread-menu');
       await closeMenu();
     } else {
-      const at = list.indexOf('Draft a reply');
-      assert.ok(at > 0 && list[at - 1] === 'Agent keeps a draft ready', JSON.stringify(list));
-      await shot('row-menu');
+      list = await headMenu();
+      assert.ok(list.includes('Draft a reply'), JSON.stringify(list));
+      await shot('thread-menu');
       await page.locator('.u-menu .u-act', {hasText: 'Draft a reply'}).click();
       await page.waitForFunction(() => !document.querySelector('.u-menu'));
       assert.deepEqual(box.posts.at(-1), {person_id: 'james', once: true});
       assert.deepEqual(watch.watched, [], 'never turns on the watch');
       await page.waitForTimeout(600);
-      await openChat();
       await page.waitForFunction(() => [...document.querySelectorAll('.u-composer .u-drafting')].some(el => !el.hidden && el.offsetHeight > 0), null, {timeout: 5000});
       assert.match(await line.innerText(), /Agent is drafting…/);
       await shot('drafting');

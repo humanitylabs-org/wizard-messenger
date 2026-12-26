@@ -640,20 +640,13 @@
       return typeof out === 'string' && out.trim() ? {text: out.trim(), source} : null;
     } catch { return null; }
   }
-  // Issue 178/201: the one "keeps a draft ready" item in the chat list's right-click / long-press menu (an open chat
-  // has the Drafts toggle in its header instead). Native (shell) chats have no agent drafts.
-  function draftReadyItems(p, watched, watch) {
-    if (!p || p.native) return [];
-    return [watched ? {label: 'Stop keeping a draft ready', icon: 'sparkle', run: () => watch(p, false)}
-      : {label: 'Agent keeps a draft ready', icon: 'sparkle', run: () => watch(p, true)}];
-  }
   // Issue 566 (on for everyone): ask the agent for ONE reply draft in this chat now, without watching it.
-  // st: {pending: a request is open, can: some agent may draft (false greys it, null = not known yet)}.
-  const DRAFT_ACCESS_HINT = 'Give your agent Draft-only in Settings → Agent access';
+  // st: {pending: a request is open, can: some agent may draft (false hides it, null = not known yet)}.
+  // Issue 962: never a disabled item here; with no Draft-only agent the item is simply absent. Settings → Agent
+  // access is where the owner grants that level, so no menu hint is needed.
   function draftReplyItems(p, st, ask) {
-    if (!p || p.native) return [];
+    if (!p || p.native || st.can === false) return [];
     if (st.pending) return [{label: 'Cancel Draft a reply', icon: 'close', run: () => ask(p, false)}];
-    if (st.can === false) return [{label: 'Draft a reply', icon: 'sparkle', disabled: true, hint: DRAFT_ACCESS_HINT, run: () => {}}];
     return [{label: 'Draft a reply', icon: 'sparkle', run: () => ask(p, true)}];
   }
   // api/view/agents -> may any agent the owner set up write drafts (Draft-only or Draft & send)? null when unknown.
@@ -1379,7 +1372,7 @@
   function peekSlice(messages, max) { return (messages || []).filter(m => m && !m.deleted).slice(-max); }
   // Where a menu whose height went from `before` to `now` belongs: its bottom edge stays put, 12 px inside the box.
   const grownTop = (top, before, now, room) => Math.max(12, Math.min(top + before - now, room - now - 12));
-  if (typeof module !== 'undefined') module.exports = {grownTop, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, draftReadyItems, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
+  if (typeof module !== 'undefined') module.exports = {grownTop, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -3508,17 +3501,15 @@
     card.addEventListener('click', e => { e.stopPropagation(); closeOverlay(); open(null); });
     return card;
   }
+  // Issue 962 (on for everyone): the hold/right-click menu keeps exactly these four, in this order, so the preview
+  // card above it keeps the room. Everything else (Merge with…, Add to Contacts, the drafts items, Block) stays
+  // reachable only in the open chat's ⋯ menu (buildThread's view.menu).
   function chatMenu(p, card) {
     actionMenu(card, p.display_name, [
+      ...(p.native || !p.last ? [] : [p.unread ? {label: 'Mark as read', icon: 'check', run: () => setUnread(p, false)} : {label: 'Mark as unread', icon: 'unread', run: () => setUnread(p, true)}]),
       muteAction(p.muted, () => p.native ? p.setMuted() : setMuted(p, !p.muted)),
       priorityAction(p, card),
       ...(p.native ? [] : [{label: 'Labels', icon: 'tag', run: () => labelsSheet(p)}]),
-      ...(p.native || listKey(p) === 'groups' ? [] : [{label: 'Merge with…', icon: 'merge', run: () => mergePicker(p)}]),
-      ...(contacts.ok && !p.native && listKey(p) !== 'groups' && !p.contact && p.accounts?.length ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : []),
-      ...(p.native || !p.last ? [] : [p.unread ? {label: 'Mark as read', icon: 'check', run: () => setUnread(p, false)} : {label: 'Mark as unread', icon: 'unread', run: () => setUnread(p, true)}]),
-      ...draftReadyItems(p, draftWatch.watched.has(p.id), watchChat),
-      ...draftReplyItems(p, draftReplyState(p.id), askDraft),
-      ...blockItems(p),
     ], {peek: peekCard(p, mid => p.native ? openNative(p.group_id, card) : mid ? openAt(p.id, mid, p) : openPerson(p.id, p))});
   }
   // Issue 511: Report spam & block / Block & delete, last in a one-to-one chat's menu.
@@ -4360,10 +4351,12 @@
   }
   function buildThread(id, p) {
     const root = threadBase(p.display_name || ' ', subtitle(p), p.id ? () => editPerson(store.threads[id]?.person || p) : null, networksOf(p)[0], pictureURL(p.id, p.avatar));
-    // Header ⋯: the everyday chat actions, same as long-pressing the chat in the list.
+    // Header ⋯: the everyday chat actions. Issue 962: the hold/right-click menu in the list is now a shorter,
+    // separate set (Mark as read/unread, Mute, Priority, Labels); the rest lives only here.
     view.menu = anchor => { const cur = store.threads[id]?.person || p; actionMenu(anchor, cur.display_name, [
       {label: 'Contact info', icon: 'compose', run: () => editPerson(cur)},
       ...addContactItems(cur),
+      ...addToContactsItems(cur),
       {label: 'Mark as unread', icon: 'unread', run: async () => { await setUnread(cur, true); back(); }},
       {label: 'Merge with…', icon: 'merge', run: () => mergePicker(cur)},
       muteAction(cur.muted, () => setMuted(cur, !cur.muted)),
@@ -8549,6 +8542,11 @@
     return addingContact;
   }
   const addContactItems = p => addableNets(p).map(n => ({label: 'Add contact on ' + n.label, icon: 'compose', run: () => addNetworkContact(p, n)}));
+  // Issue 962: the "Add to Contacts" (saveToContacts) item, moved into the open chat's ⋯ menu from the old
+  // chatMenu; same condition as before (not Settings' own "Add contact on <network>" item above). The open
+  // thread's own person has no `accounts`/`contact` fields (only the list rows do), so check the listed copy.
+  const addToContactsItems = p => { const lp = listed(p); return (contacts.ok && !lp.native && listKey(lp) !== 'groups' && !lp.contact && lp.accounts?.length)
+    ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : []; };
   // The bar under the chat header: "Add contact" and ✕ (hides it for this chat on this device).
   function paintAddContact() {
     const bar = view.root?.querySelector('.u-addcontact'); if (!bar) return;

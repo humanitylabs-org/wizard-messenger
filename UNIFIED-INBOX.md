@@ -100,6 +100,15 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.309
+
+- The chat-list hold / right-click menu is now just four items: Mark as read/unread, Mute, Priority, Labels (issue
+  962, James, 26 Dec 2026: the nine-item menu left little room for the preview card from issue 957/960). Merge
+  with…, Add to Contacts, Agent keeps a draft ready, Draft a reply and Block & delete / Report spam & block moved
+  out: all five stay reachable in the open chat's own ⋯ menu (Agent keeps a draft ready as the header's Drafts
+  toggle, already there). A chat's agent has no Draft-only access: Draft a reply is simply absent now, never a
+  greyed-out item pointing at Settings. Switch: none (James chose it; ships on).
+
 ## 0.2.0-unified.16.308
 
 - The hold-menu peek card (issue 957) now fills its capped height with as many recent messages as fit and scrolls
