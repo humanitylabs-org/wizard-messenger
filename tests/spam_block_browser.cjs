@@ -1,7 +1,9 @@
-// Report spam & block from the chat menu (issue 511, always on). A one-to-one chat's menu (the row's hold /
-// right-click and the open chat's ⋯) ends with "Report spam & block" on Telegram and Signal and "Block & delete" on
-// WhatsApp, Instagram and Facebook; LINE chats and groups get nothing. A confirm comes first; the chat leaves the
-// list at once; a refusal brings it back with the bridge's own words; Settings › Blocked unblocks it again.
+// Report spam & block from the chat menu (issue 511, always on; issue 962 moved it out of the row's hold /
+// right-click menu into the open chat's ⋯ only). A one-to-one chat's header ⋯ menu ends with "Report spam & block"
+// on Telegram and Signal and "Block & delete" on WhatsApp, Instagram and Facebook; LINE chats and groups get
+// nothing, and the hold / right-click menu never offers it at all (Mark as read/unread, Mute, Priority, Labels
+// only). A confirm comes first; the chat leaves the list at once; a refusal brings it back with the bridge's own
+// words; Settings › Blocked unblocks it again.
 // Synthetic box only; phone + desktop.
 // PLAYWRIGHT_MODULE=... [STATIC_DIR=...] [ONLY=412] node tests/spam_block_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -72,7 +74,7 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       if (!file.startsWith(root) || !fs.existsSync(file)) return route.fulfill({status: 404, body: ''});
       return route.fulfill({status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file)});
     });
-    const shot = name => page.screenshot({path: path.join(out, `${name}-${label}${OFF ? '-off' : ''}.png`)});
+    const shot = name => page.screenshot({path: path.join(out, `${name}-${label}.png`)});
     const phone = viewport.width < 600;
     const row = name => page.locator('.u-person', {hasText: name}).first();
     const rowMenu = async name => {
@@ -87,8 +89,12 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       return page.locator('.u-menu .u-act').allInnerTexts();
     };
     const closeMenu = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.u-menu'), null, {timeout: 5000}); await page.waitForTimeout(500); };
-    const back = async () => { if (phone) { await page.getByRole('button', {name: 'Back'}).first().click(); await page.waitForTimeout(500); } };
-    const open = async name => { await row(name).click(); await page.locator('.u-thread-head', {hasText: name}).waitFor({timeout: 10000}); await page.waitForTimeout(600); };
+    const back = async () => { if (phone) { await page.getByRole('button', {name: 'Back'}).first().click(); await page.locator('.u-person').first().waitFor({timeout: 5000}); await page.waitForTimeout(300); } };
+    const open = async name => {
+      // After a CDP touch long-press (rowMenu on phone) the first synthetic click can be eaten by swallowRelease.
+      for (let i = 0; i < 3 && !(await page.locator('.u-thread-head', {hasText: name}).count()); i++) { await row(name).click(); await page.waitForTimeout(800); }
+      await page.locator('.u-thread-head', {hasText: name}).waitFor({timeout: 10000}); await page.waitForTimeout(600);
+    };
     const threadMenu = async () => { await page.getByRole('button', {name: 'Chat options'}).click(); await page.locator('.u-menu').waitFor({timeout: 5000}); return page.locator('.u-menu .u-act').allInnerTexts(); };
     const listed = () => page.locator('.u-list .u-person').evaluateAll(els => els.map(e => e.querySelector('.u-name, .u-person-name, strong')?.textContent || e.textContent));
     await page.goto('https://messenger.test/');
@@ -98,14 +104,21 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
     const blockLabel = items => items.find(t => /Report spam & block|Block & delete/.test(t));
     const offers = {};
     for (const name of ['Crypto Deals', 'Fern Ito', 'Unknown', 'Ann Lee']) {
-      const items = await rowMenu(name);
-      offers[name] = blockLabel(items) || null;
-      if (offers[name]) assert.equal(items.at(-1), offers[name], name + ': the block item is last: ' + JSON.stringify(items));
-      if (name === 'Crypto Deals') await shot('row-menu');
+      // Issue 962: the hold / right-click menu never offers it; it only ever lived in the open chat's ⋯.
+      const rItems = await rowMenu(name);
+      assert.equal(blockLabel(rItems), undefined, name + ': never in the hold menu: ' + JSON.stringify(rItems));
+      if (name === 'Crypto Deals') { assert.deepEqual(rItems, ['Mark as read', 'Mute', 'Priority: Normal', 'Labels'], JSON.stringify(rItems)); await shot('row-menu'); }
       await closeMenu();
+      await open(name);
+      const tItems = await threadMenu();
+      offers[name] = blockLabel(tItems) || null;
+      if (offers[name]) assert.equal(tItems.at(-1), offers[name], name + ': the block item is last in the open chat\u2019s \u22ef: ' + JSON.stringify(tItems));
+      if (name === 'Crypto Deals') await shot('thread-menu');
+      await closeMenu();
+      await back();
     }
     assert.deepEqual(offers, {'Crypto Deals': 'Report spam & block', 'Fern Ito': 'Block & delete', Unknown: 'Report spam & block', 'Ann Lee': null});
-    // Groups: never (Groups tab when it exists).
+    // Groups: never (Groups tab when it exists), in either menu.
     const tab = page.getByRole('tab', {name: /Groups/});
     if (await tab.count()) {
       await tab.first().click(); await page.waitForTimeout(500);
@@ -113,8 +126,9 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
       const chats = page.getByRole('tab', {name: /Chats|All|Inbox/}); if (await chats.count()) { await chats.first().click(); await page.waitForTimeout(500); }
     }
 
-    // Confirm first: Cancel changes nothing.
-    await rowMenu('Crypto Deals');
+    // Confirm first, from the open chat's ⋯: Cancel changes nothing.
+    await open('Crypto Deals');
+    await threadMenu();
     await page.getByRole('menuitem', {name: 'Report spam & block'}).click();
     const sheet = page.locator('.u-sheet[aria-label="Report spam & block?"]');
     await sheet.waitFor({timeout: 5000});
@@ -122,9 +136,11 @@ const VIEWPORTS = [['412', {width: 412, height: 860}], ['1280', {width: 1280, he
     await shot('confirm');
     await sheet.getByRole('button', {name: 'Cancel'}).click(); await page.waitForTimeout(500);
     assert.deepEqual(box.blocks, []);
+    await back();
     assert.equal(await row('Crypto Deals').count(), 1);
     // Report & block: the row goes at once, the box is asked once, with the report.
-    await rowMenu('Crypto Deals');
+    await open('Crypto Deals');
+    await threadMenu();
     await page.getByRole('menuitem', {name: 'Report spam & block'}).click();
     await sheet.getByRole('button', {name: 'Report & block'}).click();
     await page.waitForTimeout(150);

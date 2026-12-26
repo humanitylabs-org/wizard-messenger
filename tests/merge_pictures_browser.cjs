@@ -96,11 +96,15 @@ await ctx.addInitScript(() => { const noop = () => {}; window.WizardApp = {ready
     assert.equal(await page.locator('.u-fmenu').getByRole('menuitemradio', {name: 'Merged', exact: true}).count(), 1, 'Merged filter appears when a chat is merged');
     await page.keyboard.press('Escape'); await page.locator('.u-fmenu').waitFor({state: 'detached'});
     await page.locator('.u-person', {hasText: 'Ana from Contacts'}).waitFor();
-    await page.locator('.u-person', {hasText: 'Bo Chen'}).click({button: 'right'});
+    // Add to Contacts lives in the open chat's ⋯ (issue 962 took it out of the row's hold / right-click menu).
+    await page.locator('.u-person', {hasText: 'Bo Chen'}).click();
+    await page.locator('.u-thread-head', {hasText: 'Bo Chen'}).waitFor({timeout: 10000});
+    await page.locator('.u-thread-head .icon-button[aria-label="Chat options"]').click();
     await page.getByRole('menuitem', {name: 'Add to Contacts'}).click();
     await page.waitForFunction(() => true); await page.waitForTimeout(400);
     assert.ok(posted.some(x => x[0] === 'save' && x[1][0].network === 'telegram' && x[1][0].value === '42'), 'Add to Contacts sends the account');
     await shot('inbox');
+    await closeChat();
 
     // First click into the window: a mouse press whose release never arrives must not open the row menu.
     const fam = page.locator('.u-person', {hasText: 'Family'}); const fb = await fam.boundingBox();

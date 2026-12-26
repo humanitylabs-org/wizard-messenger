@@ -12,7 +12,7 @@ test('nothing for native chats or without a chat', () => {
   assert.deepEqual(draftReplyItems(null, {}, ask), []);
 });
 
-test('one item that asks, cancels while pending, and is greyed with the reason without Draft-only', () => {
+test('one item that asks, cancels while pending, and is absent (not greyed) without Draft-only', () => {
   const [item] = draftReplyItems(p, {pending: false, can: true}, ask);
   assert.equal(item.label, 'Draft a reply');
   assert.ok(!item.disabled);
@@ -23,9 +23,7 @@ test('one item that asks, cancels while pending, and is greyed with the reason w
   assert.equal(cancel.label, 'Cancel Draft a reply');
   cancel.run();
   assert.deepEqual(asks, [['james', true], ['james', false]]);
-  const [grey] = draftReplyItems(p, {pending: false, can: false}, ask);
-  assert.equal(grey.disabled, true);
-  assert.equal(grey.hint, 'Give your agent Draft-only in Settings → Agent access');
+  assert.deepEqual(draftReplyItems(p, {pending: false, can: false}, ask), [], 'no disabled item: Settings > Agent access is where draft access is granted');
 });
 
 test('agentsCanDraft reads every agent kind', () => {

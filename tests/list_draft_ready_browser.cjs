@@ -1,7 +1,8 @@
-// Draft ready from the chat list (issue 201, on for everyone; its switch list-draft-ready was removed): holding a chat
-// row (phone) or right-clicking it (desktop) offers "Agent keeps a draft ready" / "Stop keeping a draft ready" without
-// opening the chat, and the open chat's header has a one-tap Drafts toggle instead of the ⋯ item. A box that still
-// lists the old switch as off changes nothing. Synthetic API only; phone + desktop.
+// Draft ready from the chat list header (issue 201, on for everyone; its switch list-draft-ready was removed): the
+// open chat's header has a one-tap Drafts toggle next to Catch me up and the ⋯ menu drops the item. Issue 962 (on
+// for everyone) also took "Agent keeps a draft ready" out of the row's hold / right-click menu: that menu now
+// offers only Mark as read/unread, Mute, Priority, Labels, and the draft toggle stays reachable only in the open
+// chat. A box that still lists the old switch as off changes nothing. Synthetic API only; phone + desktop.
 // PLAYWRIGHT_MODULE=... node tests/list_draft_ready_browser.cjs [outdir]
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -86,21 +87,10 @@ const person = (id, name, net, text, ago, extra = {}) => ({id, display_name: nam
     const closeMenu = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.u-menu'), null, {timeout: 5000}); };
     let items = await rowMenu();
     {
-      assert.ok(items.includes('Mute'), JSON.stringify(items));
-      assert.equal(items.at(-1), 'Agent keeps a draft ready', JSON.stringify(items));
+      // Issue 962: the hold / right-click menu is exactly these four now, never the draft-ready item.
+      assert.deepEqual(items, ['Mark as read', 'Mute', 'Priority: Normal', 'Labels'], JSON.stringify(items));
       await shot('row-menu');
-      await page.locator('.u-menu .u-act', {hasText: 'Agent keeps a draft ready'}).click();
-      await page.waitForFunction(() => !document.querySelector('.u-menu'));
-      assert.deepEqual(box.watch.at(-1), {person_id: 'james', on: true});
-      assert.equal(await page.locator('.u-composer textarea').count(), 0, 'the chat did not open');
-      await page.waitForTimeout(300);
-      items = await rowMenu();
-      assert.equal(items.at(-1), 'Stop keeping a draft ready', JSON.stringify(items));
-      await shot('row-menu-watched');
-      await page.locator('.u-menu .u-act', {hasText: 'Stop keeping a draft ready'}).click();
-      await page.waitForFunction(() => !document.querySelector('.u-menu'));
-      assert.deepEqual(box.watch.at(-1), {person_id: 'james', on: false});
-      assert.deepEqual(watch.watched, []);
+      await closeMenu();
     }
     // The open chat: a one-tap Drafts toggle sits in the header next to Catch me up and the ⋯ menu drops the item.
     // (After a CDP touch hold the first synthetic click can be eaten by swallowRelease, so tap again if needed.)
@@ -110,8 +100,8 @@ const person = (id, name, net, text, ago, extra = {}) => ({id, display_name: nam
     {
       await toggle.waitFor({state: 'visible', timeout: 5000});
       const order = await page.locator('.u-thread-head').last().evaluate(h => [...h.children].map(c => c.getAttribute('aria-label') || '').filter(Boolean));
-      const at = order.indexOf('Agent keeps a draft ready');
-      assert.ok(at >= 0 && order[at + 1] === 'Catch me up' && order[at + 2] === 'Chat options', JSON.stringify(order));
+      const at = order.indexOf('Agent keeps a draft ready'), cu = order.indexOf('Catch me up'), co = order.indexOf('Chat options');
+      assert.ok(at >= 0 && at < cu && cu < co, JSON.stringify(order));
       assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
       assert.equal((await toggle.innerText()).trim(), 'Drafts');
       await shot('header-off');
@@ -122,6 +112,7 @@ const person = (id, name, net, text, ago, extra = {}) => ({id, display_name: nam
       await toggle.click();
       await page.waitForFunction(() => [...document.querySelectorAll('.u-thread-head .u-draft-toggle')].every(b => b.getAttribute('aria-pressed') === 'false'), null, {timeout: 5000});
       assert.deepEqual(box.watch.at(-1), {person_id: 'james', on: false});
+      assert.deepEqual(watch.watched, []);
     }
     await page.locator('[aria-label="Chat options"]').last().click(); await page.locator('.u-menu').waitFor();
     items = await page.locator('.u-menu .u-act').allInnerTexts();
