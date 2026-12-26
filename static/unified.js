@@ -4351,12 +4351,12 @@
   }
   function buildThread(id, p) {
     const root = threadBase(p.display_name || ' ', subtitle(p), p.id ? () => editPerson(store.threads[id]?.person || p) : null, networksOf(p)[0], pictureURL(p.id, p.avatar));
-    // Header ⋯: the everyday chat actions, same as long-pressing the chat in the list.
+    // Header ⋯: the everyday chat actions. Issue 962: the hold/right-click menu in the list is now a shorter,
+    // separate set (Mark as read/unread, Mute, Priority, Labels); the rest lives only here.
     view.menu = anchor => { const cur = store.threads[id]?.person || p; actionMenu(anchor, cur.display_name, [
       {label: 'Contact info', icon: 'compose', run: () => editPerson(cur)},
       ...addContactItems(cur),
-      // Issue 962: moved here from the row's hold / right-click menu, same condition as before.
-      ...(contacts.ok && !cur.native && listKey(cur) !== 'groups' && !cur.contact && cur.accounts?.length ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(cur); if (r) { toast('Added to Contacts'); drawList(); } })}] : []),
+      ...addToContactsItems(cur),
       {label: 'Mark as unread', icon: 'unread', run: async () => { await setUnread(cur, true); back(); }},
       {label: 'Merge with…', icon: 'merge', run: () => mergePicker(cur)},
       muteAction(cur.muted, () => setMuted(cur, !cur.muted)),
@@ -8542,6 +8542,10 @@
     return addingContact;
   }
   const addContactItems = p => addableNets(p).map(n => ({label: 'Add contact on ' + n.label, icon: 'compose', run: () => addNetworkContact(p, n)}));
+  // Issue 962: the "Add to Contacts" (saveToContacts) item, moved into the open chat's ⋯ menu from the old
+  // chatMenu; same condition as before (not Settings' own "Add contact on <network>" item above).
+  const addToContactsItems = p => (contacts.ok && !p.native && listKey(p) !== 'groups' && !p.contact && p.accounts?.length)
+    ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : [];
   // The bar under the chat header: "Add contact" and ✕ (hides it for this chat on this device).
   function paintAddContact() {
     const bar = view.root?.querySelector('.u-addcontact'); if (!bar) return;
