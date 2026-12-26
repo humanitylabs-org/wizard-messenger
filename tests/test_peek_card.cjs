@@ -11,14 +11,14 @@ test('peekSlice keeps only the newest few, oldest first, never a deleted one', (
     {id: '4', timestamp: 4},
     {id: '5', timestamp: 5},
   ];
-  assert.deepEqual(peekSlice(messages).map(m => m.id), ['3', '4', '5']);
+  assert.deepEqual(peekSlice(messages, 3).map(m => m.id), ['3', '4', '5']);
   assert.deepEqual(peekSlice(messages, 1).map(m => m.id), ['5']);
 });
 
 test('peekSlice is safe with nothing to show', () => {
-  assert.deepEqual(peekSlice(undefined), []);
-  assert.deepEqual(peekSlice([]), []);
-  assert.deepEqual(peekSlice([null, {id: '1', deleted: true}]), []);
+  assert.deepEqual(peekSlice(undefined, 3), []);
+  assert.deepEqual(peekSlice([], 3), []);
+  assert.deepEqual(peekSlice([null, {id: '1', deleted: true}], 3), []);
 });
 
 test('grownTop keeps the menu items where they are while the card above them grows', () => {

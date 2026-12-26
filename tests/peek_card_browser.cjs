@@ -24,6 +24,9 @@ const paulPerson = {id: 'paul', display_name: 'Paul Kim', identities: [{id: 'pau
   labels: [], unread: 1, muted: false, low_priority: false, last: {text: 'Message 40', timestamp: now - 3 * min, outgoing: false}, language: '', peer_read_ts: 0};
 const PAUL = Array.from({length: 40}, (_, i) => ({id: '$p' + (i + 1), identity_id: 'paul-i', network: 'signal', sender: 'Paul Kim', outgoing: false,
   original: 'Message ' + (i + 1), timestamp: now - (40 - i) * min, timeline_order: i + 1, reactions: [], msgtype: 'm.text'}));
+// Controls that act in an open chat and must do nothing in the card: a reaction chip, a link and a quoted reply.
+Object.assign(PAUL[35], {original: 'Look https://example.com/peek', reactions: [{key: '\u{1F44D}', count: 2, mine: false, senders: ['Paul Kim']}],
+  reply: {id: '$p2', sender: 'Paul Kim', text: 'Message 2'}});
 
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
@@ -92,10 +95,6 @@ const PAUL = Array.from({length: 40}, (_, i) => ({id: '$p' + (i + 1), identity_i
   // Peeking marks nothing read and sends no read receipt.
   assert.equal(await row.evaluate(e => e.classList.contains('unread')), true, 'still unread while peeking');
   assert.deepEqual(reads, [], 'no read receipt while peeking');
-  // The card is read-only (no text selection) but, since 960, its messages scroll: pointer-events is no longer
-  // switched off wholesale.
-  assert.equal(await peek.locator('.u-peek-msgs').evaluate(e => getComputedStyle(e).userSelect), 'none', 'messages are not selectable');
-  assert.equal(await peek.locator('.u-peek-msgs').evaluate(e => getComputedStyle(e).overflowY), 'auto', 'messages scroll');
   // Esc closes it; nothing changed.
   await page.keyboard.press('Escape');
   await peek.waitFor({state: 'detached', timeout: 3000});
@@ -168,51 +167,80 @@ const PAUL = Array.from({length: 40}, (_, i) => ({id: '$p' + (i + 1), identity_i
   // a tap afterwards still opens the chat at the message it landed on.
   await page.keyboard.press('Escape'); await peek.waitFor({state: 'detached', timeout: 3000}).catch(() => {});
   const paulRow = page.locator('.u-person', {hasText: 'Paul Kim'}); await paulRow.waitFor({timeout: 20000});
-  const pb = await paulRow.boundingBox(), px = pb.x + pb.width / 2, py = pb.y + pb.height / 2;
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: px, y: py}]});
-  await page.waitForTimeout(600);
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-  await peek.waitFor({timeout: 3000});
-  await peek.locator('.u-row[data-id="$p40"]').waitFor({timeout: 8000}); // newest, in view at once
-  assert.equal(await peek.locator('.u-row').count(), 30, 'at least the last 30 are loaded on open');
-  assert.equal(await peek.locator('.u-row[data-id="$p1"]').count(), 0, 'the first page stops at 30, not all 40');
-  const readsBefore = reads.length;
-  // The card really scrolls (issue 960, ask 1-2): the newest message is in view when it opens (bottom-anchored,
-  // scrollTop at the end) and there is more above to reach — a genuine mouse-wheel scroll (no scrollTop set by the
-  // test) moves it, and reaching the top fetches the rest without closing the card, opening the chat, or marking
-  // anything read.
-  const metrics = await peek.locator('.u-peek-msgs').evaluate(el => ({sh: el.scrollHeight, ch: el.clientHeight, top: el.scrollTop}));
-  assert.ok(metrics.sh > metrics.ch, 'more messages than fit: the card really has something to scroll back through');
-  assert.ok(metrics.top + metrics.ch >= metrics.sh - 2, 'the newest message is in view (bottom-anchored) when it opens');
-  const msgsBox = await peek.locator('.u-peek-msgs').boundingBox();
-  await page.mouse.move(msgsBox.x + msgsBox.width / 2, msgsBox.y + msgsBox.height / 2);
-  for (let i = 0; i < 30 && !(await peek.locator('.u-row[data-id="$p1"]').count()); i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(100); }
-  await peek.locator('.u-row[data-id="$p1"]').waitFor({timeout: 8000}); // reaching the top fetched the rest
-  assert.equal(await peek.count(), 1, 'the card stayed open through the scroll');
-  assert.equal(await page.locator('.u-composer').count(), 0, 'the chat did not open from the scroll');
-  assert.equal(reads.length, readsBefore, 'scrolling back marked nothing read');
-  // A drag's own pointerup (no real movement past it, same gesture) must not open the chat either — a real CDP
-  // touch drag, since the bubble's own touch-only handlers (word selection, swipe-to-reply) only arm for
-  // pointerType 'touch'.
-  const p5box = await peek.locator('.u-row[data-id="$p5"]').evaluate(el => { el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; });
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: p5box.x, y: p5box.y}]});
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: p5box.x, y: p5box.y + 30}]});
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-  await page.waitForTimeout(150);
-  assert.equal(await peek.count(), 1, 'the card is still open: the drag\'s own release did not open the chat');
-  // A hold (no movement) inside the card never selects text, starts a swipe-to-reply or opens the message menu —
-  // the card is read-only (ctx.preview skips messageGestures entirely), so none of that arms while the finger is
-  // still down past the real message menu's own 450ms long-press. Lifting without having moved is still a tap
-  // (ask 3), so it opens the chat the same as a quick tap, scrolled to that message.
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: p5box.x, y: p5box.y}]});
-  await page.waitForTimeout(650);
-  assert.equal(await peek.count(), 1, 'still just the card while the finger is down, nothing else armed');
-  assert.equal(await page.locator('.u-row[data-id="$p5"] .u-textsel').count(), 0, 'a hold never starts text selection in the card');
-  assert.equal(await page.evaluate(() => window.getSelection().isCollapsed), true, 'nothing got selected');
-  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-  await page.locator('.u-row[data-id="$p5"]').waitFor({timeout: 8000});
-  assert.equal(await page.locator('.u-peek').count(), 0, 'lifting without having moved is a tap: it opened the chat and closed the card');
-  assert.equal(reads.length, readsBefore + 1, 'opening the chat (not the peek or the hold) is what marks it read');
+  const touch = (type, pt) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: pt ? [pt] : []});
+  const middle = async loc => { const r = await loc.boundingBox(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; };
+  const holdPaul = async () => {
+    await touch('touchStart', await middle(paulRow)); await page.waitForTimeout(600); await touch('touchEnd');
+    await peek.locator('.u-row[data-id="$p40"]').waitFor({timeout: 8000}); await page.waitForTimeout(600); // past the release swallow
+  };
+  await holdPaul();
+  const readsBefore = reads.length, writes = [];
+  page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/unified/people/')) writes.push(r.url()); });
+  const scroller = peek.locator('.u-peek-msgs');
+  const metrics = () => scroller.evaluate(el => ({sh: el.scrollHeight, ch: el.clientHeight, top: el.scrollTop}));
+  const behind = () => page.evaluate(() => [window.scrollY, ...[...document.querySelectorAll('.u-list')].map(l => l.scrollTop)]);
+  const untouched = async what => {
+    assert.equal(await peek.count(), 1, what + ': the card stays open');
+    assert.equal(await page.locator('.u-composer').count(), 0, what + ': no chat opens');
+    assert.equal(await page.locator('.u-menu').count(), 1, what + ': no other menu opens');
+    assert.equal(await page.evaluate(() => window.getSelection().isCollapsed), true, what + ': nothing gets selected');
+    assert.deepEqual(writes, [], what + ': nothing is sent or marked read');
+  };
+  // Opens full, newest in view, at least the last 30 loaded.
+  assert.equal(await peek.locator('.u-row').count(), 30, 'the last 30 are loaded on open');
+  const opened = await metrics(), listBefore = await behind();
+  assert.ok(opened.sh > opened.ch, 'more messages than fit');
+  assert.ok(opened.top + opened.ch >= opened.sh - 2, 'the newest message is in view when it opens');
+  await page.screenshot({path: path.join(out, 'peek-card-full.png')});
+
+  // Everything inside a message is out of reach for a finger, whatever controls it carries.
+  const rich = peek.locator('.u-row[data-id="$p36"]');
+  assert.ok(await rich.locator('button, a').count() >= 2, 'the fixture message does carry controls');
+  assert.deepEqual(await rich.evaluate(row => {
+    row.scrollIntoView({block: 'center'});
+    return [...row.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return hit && row.contains(hit); }).map(el => el.className);
+  }), [], 'no control of a message can be hit');
+
+  // A real finger swipe scrolls back; the rest is fetched on the way up and the card, the list and the chat stay put.
+  const at = await middle(scroller);
+  const swipe = async () => { // real touch events, one per frame, then the browser's own fling
+    await touch('touchStart', at);
+    for (let d = 15; d <= 150; d += 15) { await touch('touchMove', {x: at.x, y: at.y + d}); await page.waitForTimeout(16); }
+    await touch('touchEnd'); await page.waitForTimeout(250);
+  };
+  await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const before = (await metrics()).top; await swipe();
+  assert.ok((await metrics()).top < before - 100, 'one swipe scrolls the card');
+  for (let i = 0; i < 25 && (await metrics()).top > 0; i++) await swipe();
+  await peek.locator('.u-row[data-id="$p1"]').waitFor({timeout: 8000});
+  for (let i = 0; i < 25 && (await metrics()).top > 0; i++) await swipe();
+  await swipe(); // past the top: nothing behind it moves
+  assert.deepEqual(await peek.locator('.u-row').evaluateAll(rows => rows.map(r => r.dataset.id)), PAUL.map(m => m.id), 'every message once, in order');
+  await untouched('swiping'); assert.deepEqual(await behind(), listBefore, 'the chat list behind never moves');
+
+  // A sideways drag and a finger resting on a message do nothing of their own.
+  const p5 = peek.locator('.u-row[data-id="$p5"]');
+  await p5.evaluate(el => el.scrollIntoView({block: 'center'})); const five = await middle(p5);
+  await touch('touchStart', five);
+  for (let dx = 15; dx <= 120; dx += 15) await touch('touchMove', {x: five.x + dx, y: five.y});
+  await touch('touchEnd'); await page.waitForTimeout(150);
+  await untouched('a sideways drag');
+  await touch('touchStart', five); await page.waitForTimeout(700);
+  await untouched('a resting finger');
+  await touch('touchMove', {x: five.x, y: five.y + 40}); await touch('touchEnd'); await page.waitForTimeout(150);
+  await untouched('a drag after resting');
+
+  // A tap on a message's reaction, link or quote is just a tap on that message: the chat opens there.
+  await rich.evaluate(el => el.scrollIntoView({block: 'center'}));
+  const chip = await middle(rich.locator('button').last());
+  await page.touchscreen.tap(chip.x, chip.y);
+  await page.locator('.u-composer').waitFor({timeout: 8000});
+  assert.equal(await peek.count(), 0, 'a tap opens the chat and closes the card');
+  await page.waitForFunction(() => { const el = document.querySelector('.u-row[data-id="$p36"]'); if (!el) return false; const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, null, {timeout: 8000});
+  await page.waitForTimeout(300);
+  assert.ok(writes.every(u => /\/read$/.test(u)), 'only the opened chat\'s own read is sent: ' + writes);
+  assert.ok(reads.length > readsBefore, 'opening the chat is what marks it read');
+  assert.deepEqual(errors, [], 'no page errors');
 
   await browser.close();
   console.log(JSON.stringify({threadFetches}, null, 2));
