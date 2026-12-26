@@ -8543,9 +8543,10 @@
   }
   const addContactItems = p => addableNets(p).map(n => ({label: 'Add contact on ' + n.label, icon: 'compose', run: () => addNetworkContact(p, n)}));
   // Issue 962: the "Add to Contacts" (saveToContacts) item, moved into the open chat's ⋯ menu from the old
-  // chatMenu; same condition as before (not Settings' own "Add contact on <network>" item above).
-  const addToContactsItems = p => (contacts.ok && !p.native && listKey(p) !== 'groups' && !p.contact && p.accounts?.length)
-    ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : [];
+  // chatMenu; same condition as before (not Settings' own "Add contact on <network>" item above). The open
+  // thread's own person has no `accounts`/`contact` fields (only the list rows do), so check the listed copy.
+  const addToContactsItems = p => { const lp = listed(p); return (contacts.ok && !lp.native && listKey(lp) !== 'groups' && !lp.contact && lp.accounts?.length)
+    ? [{label: 'Add to Contacts', icon: 'compose', run: () => action(async () => { const r = await saveToContacts(p); if (r) { toast('Added to Contacts'); drawList(); } })}] : []; };
   // The bar under the chat header: "Add contact" and ✕ (hides it for this chat on this device).
   function paintAddContact() {
     const bar = view.root?.querySelector('.u-addcontact'); if (!bar) return;
