@@ -1798,7 +1798,7 @@ html[data-offline-line] .u-timeline { padding-bottom: 4rem; }
 .u-first :is(h2, h3, p, dl, dd, figure) { margin: 0; }
 .u-first-lead { display: grid; gap: 1.75rem; align-items: center; }
 .u-first-say { display: grid; gap: .75rem; justify-items: start; }
-.u-first :is(h2, h3, button):not(#_) { font-family: inherit; }
+.u-first :is(h2, h3, button):not(#_) { font-family: var(--wz-font-ui, inherit); }
 .u-first h2 { max-width: 20ch; font-size: 1.75rem; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
 .u-first-say > p { max-width: 58ch; color: var(--wz-text-secondary, var(--ink-2)); font-size: 1rem; }
 .u-first-say > .primary { margin-top: .5rem; min-height: 2.75rem; padding: 0 1.375rem; }

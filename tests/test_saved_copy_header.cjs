@@ -76,7 +76,7 @@ function answer({painted}) {
     syncBar: () => { synced++; }, restore: noop, wipeCache: noop, saveReads: noop, loadContacts: noop, loadLabelCatalog: noop,
     outboxReplay: noop, flushReads: noop, catchUpSaved: () => true, resume: noop, openLinkedChat: () => false, openPerson: noop,
     freshen: noop, resumeLogin: noop, feed: noop, openFromHash: noop, shareTargets: noop, call: () => Promise.resolve({}), persist: noop,
-    $: () => ({replaceChildren: noop}),
+    $: () => ({replaceChildren: noop}), split: {on: false}, relayout: noop, refreshAccounts: noop,
   };
   vm.createContext(ctx);
   vm.runInContext(`this.api = {\n${body}};`, ctx);
