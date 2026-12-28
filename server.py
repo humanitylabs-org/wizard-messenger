@@ -37,6 +37,26 @@ def app_version():
     except OSError: pass
     return 'dev'
 
+def app_about():
+    """Issue 966: what the installed Messages says about itself (listing/listing.json), who made it, its licence and source,
+    and what this version changed, for the first-open screen and Settings > About Messages. `whats_new` comes from the release (MESSENGER_WHATS_NEW) for the same reason
+    MESSENGER_VERSION does; the rest never changes with a release, so the image's own copies are right."""
+    here=os.path.dirname(os.path.abspath(__file__)); card={}; maker=''
+    try:
+        with open(os.path.join(here,'wizard.md'),encoding='utf-8') as f:
+            for line in f.read().split('\n---',1)[0].splitlines():
+                key,colon,value=line.partition(':')
+                if colon and key in ('license','source','whats_new'): card[key]=value.split(' #',1)[0].strip().strip('"')
+    except OSError: pass
+    try:
+        with open(os.path.join(here,'runtipi','config.json'),encoding='utf-8') as f: maker=json.load(f).get('author') or ''
+    except (OSError,ValueError): pass
+    try:
+        with open(os.path.join(here,'listing','listing.json'),encoding='utf-8') as f: listing=json.load(f)
+    except (OSError,ValueError): raise EngineError('not_found','About Messages is not available',404) from None
+    return {'listing':listing,'version':app_version(),'maker':maker,'license':card.get('license',''),'source':card.get('source',''),
+            'whats_new':os.environ.get('MESSENGER_WHATS_NEW','').strip() or card.get('whats_new','')}
+
 class MessengerServer(ThreadingHTTPServer):
     daemon_threads=True
     def __init__(self, address, engine, token, origins):

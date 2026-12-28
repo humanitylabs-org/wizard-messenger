@@ -100,6 +100,18 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.310
+
+- First open explains Messages (issue 966, no switch). While no account is connected and there are no chats, the list is
+  one screen: what Messages is, a sample picture, one row per network with how it connects (a row starts that
+  network's sign-in through its Accounts tile), five answers under "Before you connect", and who made it. Settings has
+  About Messages with the same content. The words and pictures are `listing/` only (`listing.json` and PNGs captured by
+  `LISTING_SHOTS=1 node tests/first_open_browser.cjs`); a new network needs its line in `connect`, which
+  `tests/test_listing.py` checks. An account with no chats yet keeps one sentence.
+- Every release sets `whats_new` in wizard.md and the same line as `MESSENGER_WHATS_NEW` in the recipe.
+- A wide window reopened from its saved copy got its two panes back but never repainted the list until the window was
+  resized; it now repaints as soon as the box answers.
+
 ## 0.2.0-unified.16.309
 
 - The chat-list hold / right-click menu is now just four items: Mark as read/unread, Mute, Priority, Labels (issue

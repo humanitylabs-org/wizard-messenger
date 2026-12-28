@@ -1,0 +1,94 @@
+{
+  "listing": 1,
+  "headline": "Every chat app you use, in one inbox on your Wizard.",
+  "about": [
+    "Connect WhatsApp, Telegram, Signal, Instagram, Slack and more, then read and reply in one place. Your chats are kept on your Wizard, and your agent sees nothing until you say so.",
+    "Filter by network or by your own labels, and send photos, files and voice notes. When you allow it, your agent can draft a reply for you to review."
+  ],
+  "screenshots": [
+    {
+      "file": "inbox.png",
+      "caption": "Sample inbox with three accounts connected"
+    },
+    {
+      "file": "thread.png",
+      "caption": "Read and reply in place"
+    },
+    {
+      "file": "agent.png",
+      "caption": "You set what each agent may do"
+    }
+  ],
+  "connect": [
+    {
+      "name": "WhatsApp",
+      "how": "Scan a QR code with your phone"
+    },
+    {
+      "name": "Facebook Messenger",
+      "how": "Sign in on facebook.com"
+    },
+    {
+      "name": "Instagram DMs",
+      "how": "Sign in on instagram.com"
+    },
+    {
+      "name": "Telegram",
+      "how": "Scan a QR code, or use your phone number and a code"
+    },
+    {
+      "name": "LINE",
+      "how": "Scan a QR code, or use your email and password"
+    },
+    {
+      "name": "Signal",
+      "how": "Scan a QR code with your phone"
+    },
+    {
+      "name": "X",
+      "how": "Sign in on x.com"
+    },
+    {
+      "name": "LinkedIn",
+      "how": "Sign in on linkedin.com"
+    },
+    {
+      "name": "Slack",
+      "how": "Sign in on slack.com, or use an emailed code"
+    },
+    {
+      "name": "Google Messages",
+      "how": "Sign in with Google, then confirm on your phone"
+    },
+    {
+      "name": "ChatGPT Dots",
+      "how": "Sign in on chatgpt.com"
+    },
+    {
+      "name": "KakaoTalk",
+      "how": "Not available yet"
+    }
+  ],
+  "facts": [
+    {
+      "q": "Where your chats are kept",
+      "a": "On your Wizard, the computer you own. Messages connects to each network from there, the way a linked device or a browser tab does. Phones and browsers you open Messages on keep a copy of recent chats. Each network still handles your messages as it does today."
+    },
+    {
+      "q": "How sign-in works",
+      "a": "With a QR code, you approve the link from your phone. On a network's website, you sign in through a private window that is wiped when you finish: Messages keeps the login session, never your password. If you type a password into Messages instead, only LINE's is saved on your Wizard, to sign in again."
+    },
+    {
+      "q": "What your agent can see",
+      "a": "Nothing until you choose. Every agent starts at No access. You can raise one to Read-only or Draft-only, and lower it again at any time."
+    },
+    {
+      "q": "What to know",
+      "a": "Chats are saved on your Wizard's disk without extra encryption, Wizard-to-Wizard chats included, so anyone who can get into that computer could read them. Messages connects with open-source software that the networks themselves do not endorse."
+    },
+    {
+      "q": "If you change your mind",
+      "a": "Disconnect an account and Messages is signed out of it, so nothing new comes in. Telegram's saved chats are then removed from your Wizard; chats already saved from other networks stay there. Nothing is deleted on the network itself."
+    }
+  ]
+}

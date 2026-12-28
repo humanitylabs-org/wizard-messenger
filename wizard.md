@@ -7,10 +7,12 @@ type: service
 category: app
 summary: Encrypted text conversations with your peers, inside Wizard.
 personal_data: reads your messages   # holds the owner's personal data (wizard-os spec/WIZARD_MD.md "Personal data"); a label only
+whats_new: With no account connected, Messages now explains itself; Settings has About Messages.
 license: MIT
 # Listed in the official public Wizard App Index (Standard release only).
 source: https://github.com/humanitylabs-org/wizard-messenger
 icon: icon.png
+listing: listing/listing.json   # what the app says about itself: first open, About Messages, the Store page
 runtime:
   kind: runtipi
   config: runtipi/config.json

@@ -72,6 +72,10 @@ ENV PATH="/opt/push/bin:${PATH}"
 COPY plumbing /app/plumbing
 COPY vendor /app/vendor
 COPY static /app/static
+# Issue 966: the first-open screen's words and pictures, and who made the app (server.py app_about).
+COPY listing /app/listing
+COPY wizard.md /app/wizard.md
+COPY runtipi/config.json /app/runtipi/config.json
 COPY favicon.svg icon.png icon-192.png /app/static/
 COPY engine/entrypoint.sh /app/entrypoint.sh
 COPY engine/upstream-license.txt engine/provenance.json engine/Cargo.lock /app/upstream/

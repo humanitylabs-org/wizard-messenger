@@ -1789,3 +1789,50 @@ html:root[data-color-scheme=light] { --bubble-out: color-mix(in srgb, var(--acce
 .offline-line { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem); left: 50%; transform: translateX(-50%); z-index: 95; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: .35rem .9rem; border-radius: 999px; font-size: .8125rem; line-height: 1.4; text-align: center; background: var(--panel-solid); color: var(--wz-text, var(--ink)); border: 1px solid var(--wz-border, var(--line)); pointer-events: none; }
 .offline-line[hidden] { display: none; }
 html[data-offline-line] .u-timeline { padding-bottom: 4rem; }
+
+/* Issue 966: the first-open screen (nothing connected, no chats) and Settings › About Messages: what Messages is, a row
+ * per network, five answers, who made it. It fills the window; only the text lines are capped. Its layout follows its
+ * own width (container query), so the phone, a narrow window, a wide one and the About sheet each get the right one. */
+.u-first { container: first / inline-size; color: var(--wz-text, var(--ink)); font-family: var(--wz-font-ui, inherit); font-size: .9375rem; line-height: 1.45; }
+.u-first-body { display: grid; gap: 2rem; padding: 1.5rem 1rem 1rem; }
+.u-first :is(h2, h3, p, dl, dd, figure) { margin: 0; }
+.u-first-lead { display: grid; gap: 1.75rem; align-items: center; }
+.u-first-say { display: grid; gap: .75rem; justify-items: start; }
+.u-first :is(h2, h3, button):not(#_) { font-family: inherit; }
+.u-first h2 { max-width: 20ch; font-size: 1.75rem; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.u-first-say > p { max-width: 58ch; color: var(--wz-text-secondary, var(--ink-2)); font-size: 1rem; }
+.u-first-say > .primary { margin-top: .5rem; min-height: 2.75rem; padding: 0 1.375rem; }
+.u-first-shot { display: grid; gap: .625rem; justify-items: center; }
+.u-first-shot img { display: block; width: min(16rem, 100%); aspect-ratio: 390 / 780; border: 1px solid var(--wz-border, var(--line)); border-radius: 1.375rem; }
+.u-first-shot figcaption { color: var(--wz-text-muted, var(--ink-3)); font-size: .8125rem; text-align: center; }
+.u-first h3 { font-size: 1.1875rem; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+.u-first h3 + p { margin-top: .25rem; color: var(--wz-text-secondary, var(--ink-2)); }
+.u-first-nets { display: grid; gap: .5rem; margin-top: .875rem; }
+.u-first .u-first-net:not(#_) { display: flex; align-items: center; gap: .75rem; width: 100%; min-width: 0; min-height: 3.75rem; padding: .5rem .75rem; text-align: left;
+  border: 1px solid var(--wz-border, var(--line)); border-radius: .875rem; background: var(--wz-surface, var(--surface)); color: inherit; font: inherit; }
+.u-first .u-first-net:not(#_):not(:disabled):is(:hover, :active) { background: var(--wz-surface-raised, var(--raised)); }
+.u-first .u-first-net:disabled:not(#_) { opacity: .55; cursor: default; }
+.u-first .u-first-mark:not(#_) { position: static; flex: none; width: 2.25rem; height: 2.25rem; border: 0; font-size: .875rem; }
+.u-first-net-text { display: grid; flex: 1; min-width: 0; }
+.u-first-net-text > strong { font-weight: 600; }
+.u-first-net-text > small { color: var(--wz-text-secondary, var(--ink-2)); font-size: .8125rem; line-height: 1.35; }
+.u-first-net > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--wz-text-muted, var(--ink-3)); }
+.u-first-know > dl { margin-top: .875rem; border-top: 1px solid var(--wz-border, var(--line)); }
+.u-first-know > dl > div { display: grid; gap: .25rem 1.75rem; padding: .875rem 0; border-bottom: 1px solid var(--wz-border, var(--line)); }
+.u-first dt { font-weight: 600; }
+.u-first dd { max-width: 72ch; color: var(--wz-text-secondary, var(--ink-2)); text-wrap: pretty; }
+.u-first-made { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.125rem; color: var(--wz-text-muted, var(--ink-3)); font-size: .8125rem; }
+.u-first-made :is(a, .u-first-link):not(#_) { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--wz-accent, var(--accent)); font: inherit; text-decoration: none; }
+.u-first-made > .u-first-news { flex: 1 0 100%; max-width: 72ch; color: var(--wz-text-secondary, var(--ink-2)); }
+.u-first-news[hidden] { display: none; }
+.u-ss .u-first-body { padding: .5rem .5rem 1rem; }
+@container first (min-width: 37.5rem) {
+  .u-first-body { padding: 2rem 1.75rem 1rem; gap: 2.5rem; }
+  .u-first-nets { grid-template-columns: 1fr 1fr; }
+}
+@container first (min-width: 47.5rem) {
+  .u-first-lead { grid-template-columns: 1.2fr 1fr; }
+  .u-first h2 { font-size: 2.375rem; }
+  .u-first-know > dl > div { grid-template-columns: 13.75rem 1fr; }
+}
+@container first (min-width: 60rem) { .u-first-nets { grid-template-columns: 1fr 1fr 1fr; } }
