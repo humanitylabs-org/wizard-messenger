@@ -47,6 +47,12 @@ class SidecarHealthcheckTests(unittest.TestCase):
         for name in ('unified-init', 'connector-init'):
             self.assertEqual(RECIPE['services'][name]['healthcheck'], {'disable': True})
 
+    def test_dots_probes_its_bridge_with_a_tool_its_image_has(self):
+        # Issue 971: the only bridge image without curl; a curl probe there is `unhealthy` forever.
+        test = RECIPE['services']['dots']['healthcheck']['test']
+        self.assertEqual(test, ['CMD-SHELL', 'test ! -f /data/configured || '
+                                'wget -q -O /dev/null http://127.0.0.1:29349/_matrix/mau/live'])
+
 
 if __name__ == '__main__':
     unittest.main()
