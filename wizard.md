@@ -2,12 +2,12 @@
 wizard: 0.2
 id: messenger
 name: Messenger
-version: 0.2.0-unified.16.312
+version: 0.2.0-unified.16.313
 type: service
 category: app
 summary: Encrypted text conversations with your peers, inside Wizard.
 personal_data: reads your messages   # holds the owner's personal data (wizard-os spec/WIZARD_MD.md "Personal data"); a label only
-whats_new: Disconnecting an account now removes its chats, messages and pictures from your Wizard, for every network.
+whats_new: An old WhatsApp sign-in no longer makes your linked WhatsApp look signed out, and a message sent while it reconnects goes out by itself.
 license: MIT
 # Listed in the official public Wizard App Index (Standard release only).
 source: https://github.com/humanitylabs-org/wizard-messenger
