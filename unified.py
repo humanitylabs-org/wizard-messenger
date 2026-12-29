@@ -1525,20 +1525,47 @@ class PeopleStore:
 
     def forget(self, network, address):
         with self.db() as db:
-            row = db.execute('SELECT id,person_id FROM identity WHERE network=? AND address=?', (network, address)).fetchone()
-            if not row:
-                return False
-            db.execute('DELETE FROM reaction WHERE message_id IN (SELECT id FROM message WHERE identity_id=?)', (row[0],))
-            db.execute('DELETE FROM message WHERE identity_id=?', (row[0],))
-            db.execute('DELETE FROM room_label WHERE identity_id=?', (row[0],))
-            db.execute('DELETE FROM scoped_redaction WHERE identity_id=?', (row[0],))
-            db.execute('DELETE FROM identity WHERE id=?', (row[0],))
-            if not db.execute('SELECT 1 FROM identity WHERE person_id=?', (row[1],)).fetchone():
-                db.execute('DELETE FROM person WHERE id=?', (row[1],))
-                for table in ('catchup_grant', 'catchup_summary'):
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
-                        db.execute('DELETE FROM %s WHERE person_id=?' % table, (row[1],))
-            return True
+            return self._forget(db, network, address) is not None
+
+    def _forget(self, db, network, address):
+        """Remove one chat. None when it is not here, else the person removed with it ('' when they have other chats)."""
+        row = db.execute('SELECT id,person_id FROM identity WHERE network=? AND address=?', (network, address)).fetchone()
+        if not row:
+            return None
+        for table, column in (('reaction', 'message_id'), ('forwarded', 'message_id'), ('agent_message', 'message_id')):
+            db.execute('DELETE FROM %s WHERE %s IN (SELECT id FROM message WHERE identity_id=?)' % (table, column), (row[0],))
+        for table in ('message', 'room_label', 'scoped_redaction', 'preview'):
+            db.execute('DELETE FROM %s WHERE identity_id=?' % table, (row[0],))
+        db.execute('DELETE FROM identity WHERE id=?', (row[0],))
+        db.execute('UPDATE person SET preferred_identity=NULL WHERE preferred_identity=?', (row[0],))
+        if db.execute('SELECT 1 FROM identity WHERE person_id=?', (row[1],)).fetchone():
+            return ''
+        db.execute('DELETE FROM person WHERE id=?', (row[1],))
+        for table in ('catchup_grant', 'catchup_summary'):
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+                db.execute('DELETE FROM %s WHERE person_id=?' % table, (row[1],))
+        return row[1]
+
+    def addresses(self, network):
+        with self.db() as db:
+            return [r[0] for r in db.execute('SELECT address FROM identity WHERE network=?', (network,))]
+
+    def forget_rooms(self, network, rooms):
+        """Issue 967: a disconnected network's chats, with what is kept beside them. Returns the people removed.
+        Translations are kept by a hash of their text, not by chat, so that whole cache goes; it fills again."""
+        with self.db() as db:
+            people = [p for p in [self._forget(db, network, room) for room in rooms] if p]
+            for room in rooms:
+                db.execute('DELETE FROM room_meta WHERE room=?', (room,))
+                db.execute('DELETE FROM kv WHERE key=?', ('history_gap:' + room,))
+            db.execute('DELETE FROM translation')
+        return people
+
+    def media_in_use(self):
+        """The mxc address of every file a message still here shows."""
+        with self.db() as db:
+            rows = db.execute("SELECT media FROM message WHERE media LIKE '%mxc://%'").fetchall()
+        return {mxc for r in rows for mxc in re.findall(r'mxc://[A-Za-z0-9.:_-]+/[A-Za-z0-9_-]+', r[0])}
 
     def status_identities(self, db, people=None):
         """Identity ids of WhatsApp Status Broadcast chats (see is_status_chat); a cheap pre-filter, then the rule.
@@ -2784,6 +2811,8 @@ class UnifiedInbox:
     WAITERS_MAX = 8
     draft_file = None  # issue 481: the web server sets Drafts.attachment_file, so a send can use draft copies
     draft_close = None  # issue 757: the web server sets Drafts.close_sent, so a send closes its stacked draft once it went
+    drafts_forget = None  # issue 967: the web server sets Drafts.forget_people, so a removed chat's drafts go too
+    admin_token = None  # issue 967: the web server sets the call door's Synapse admin account (call_door.Door.bot)
     draft_agent = None  # issue 877: the web server sets Drafts.agent_of, so Send on an agent's own draft goes out as the agent's
 
     def __init__(self, data, engine):
@@ -5311,6 +5340,18 @@ class UnifiedInbox:
             tmp = self.sticker_store().with_name('stickers-cache.json.tmp')
             tmp.write_text(json.dumps(self.sticker_held()))
             os.replace(tmp, self.sticker_store())
+
+    def forget_stickers(self, network):
+        """Issue 967: the pictures of a disconnected network's sticker packs are gone; its lists go with them."""
+        with self._sticker_lock:
+            held = self.sticker_held()
+            if network == 'telegram' and held['tg']:
+                held['tg'] = {}
+            elif network == 'line' and 'line' in held:
+                held.pop('line')
+            else:
+                return
+            self.sticker_save()
 
     def sticker_answer(self, path, fresh):
         """The bridge's answer for path from the box's copy (asked again in the background once older than fresh);

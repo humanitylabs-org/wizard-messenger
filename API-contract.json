@@ -866,7 +866,7 @@
       "method": "POST",
       "path": "/api/unified/telegram/disconnect",
       "auth": true,
-      "result": "logs out all bridge sessions",
+      "result": "logs out all bridge sessions; the network's chats leave at once and their copies are removed from the box in the background",
       "body": {}
     },
     {

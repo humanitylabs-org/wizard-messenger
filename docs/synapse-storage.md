@@ -64,6 +64,21 @@ away at any time (it is fetched again from Synapse when needed). Deleting files 
 `media_retention`) would lose a photo for good as soon as the cache lets it go, so Messenger does not set it. The
 second copy costs at most the cache cap.
 
+## Disconnect removes a network's copies (issue 967)
+
+Disconnect signs the bridge out, takes the network's chats out of Messages at once, and removes what the box kept of
+them (`disconnect.py`), in the background and across restarts:
+
+- Synapse: every room the bridge ever made and every file it uploaded, with Synapse's admin API (the call door's admin
+  account). A bridge's own `cleanup_on_logout` only leaves its rooms; their messages and files would stay. A file that a
+  message of another network still shows (a forward) stays.
+- The bridge: `data/<network>/disconnected` makes `bridge_start.sh` stop it, and its next start begins with an empty
+  database. Its settings and keys stay, so signing in again builds the chats anew.
+- Messages: the chats' rows, search, drafts, cached files, the translation cache and that network's sticker lists.
+- `homeserver.db.pre-postgres`, the backup from before the move: Synapse never goes back to it.
+
+A new sign-in to that network is refused for the seconds until the bridge is empty and the old rooms are listed.
+
 ## Big files and where they live (issue 524)
 
 Files and videos go up to what each network carries (Telegram 2 GB, 4 GB from a Premium sender; WhatsApp 2000 MB;

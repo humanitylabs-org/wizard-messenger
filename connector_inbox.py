@@ -10,6 +10,7 @@ import signed_out_login
 from unified import dm_label, dm_more, label_kind, label_rank, masked_number, pretty_number, topic_number, MXC
 import synapse_postgres
 from bridge_health import BridgeHealth
+from disconnect import Disconnector
 
 # Cached room_meta written before this version may have dropped a bridged room
 # (protocol.id aliases): re-read room state once for those.
@@ -107,6 +108,12 @@ class ConnectorInbox(UnifiedInbox):
         self.connectors.account_health = BridgeHealth(Path(self.root).parent, self.store.latest_incoming)
         # Issue 773: a finished sign-in makes the next signed-out check ask the bridge at once.
         self.connectors.after_sign_in = self.signed_in_again
+        self.disconnector = Disconnector(self)  # issue 967
+        self.connectors.leaving = self.disconnector
+
+    def start(self):
+        super().start()
+        self.disconnector.start()  # a disconnect that a restart cut short
 
     def mx(self, path, method='GET', body=None, timeout=15):
         if method == 'GET':
@@ -875,7 +882,7 @@ class ConnectorInbox(UnifiedInbox):
                     self.notify()
             for room, data in result.get('rooms', {}).get('join', {}).items():
                 meta = self.room_meta(room, data)
-                if not meta.get('network') or meta.get('space'):
+                if not meta.get('network') or meta.get('space') or self.disconnector.covers(meta['network'], room):
                     continue
                 identity = self.store.identity(meta['network'], room, meta['label'], meta['kind'])
                 self.fill_gap(identity, meta, data, since)

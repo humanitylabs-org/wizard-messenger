@@ -120,7 +120,7 @@ def up(image, root):
     docker('network', 'create', NET, check=False)
     docker('rm', '-f', 'matrix-562', 'fakeslack-562', check=False)
     aliases = []
-    for host in ('slack.com', 'app.slack.com', 'wss-primary.slack.com', 'wizard562.slack.com', 'edgeapi.slack.com'):
+    for host in ('slack.com', 'app.slack.com', 'wss-primary.slack.com', 'wizard562.slack.com', 'edgeapi.slack.com', 'files.slack.com'):
         aliases += ['--network-alias', host]
     docker('run', '-d', '--name', 'fakeslack-562', '--network', NET, *aliases, '-v', str(tls(root)) + ':/tls:ro', 'fake-slack-562')
     docker('run', '-d', '--name', 'matrix-562', '--network', NET, '--network-alias', 'matrix', '--user', '%d:%d' % (os.getuid(), os.getgid()),

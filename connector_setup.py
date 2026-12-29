@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import synapse_postgres
-from unified_setup import own, write
+from unified_setup import own, put_bridge_start, write
 from bridge_health import LOG_WRITER
 
 EXTRA_NETWORKS = ('whatsapp', 'signal', 'slack', 'line', 'instagram', 'facebook', 'twitter', 'linkedin', 'gmessages', 'dots')
@@ -110,6 +110,7 @@ def setup_connectors(root, enabled=()):
         })
         registrations.append('/data/' + name + '-registration.yaml')
         configs[name] = {'enabled': name in enabled, 'url': url}
+        put_bridge_start(folder)
         if name in enabled:
             marker.touch(mode=0o600)
         else:
@@ -128,7 +129,7 @@ def setup_connectors(root, enabled=()):
         # is root's. Walking matrix/ and unified/ again cost seconds on every start (wizard-app-manager issue 1215).
         written = [root / 'matrix' / 'homeserver.yaml', secret_path, root / 'unified' / 'connectors.json']
         for name in EXTRA_NETWORKS:
-            written += [root / name, root / name / 'config.yaml', root / name / 'configured',
+            written += [root / name, root / name / 'config.yaml', root / name / 'configured', root / name / 'bridge_start.sh',
                         root / 'matrix' / (name + '-registration.yaml')]
         for path in written:
             own(path, walk=False)
