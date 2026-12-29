@@ -17,7 +17,7 @@ import time
 from urllib.parse import urlsplit, parse_qs, quote
 from typing import cast
 from engine import EngineError, MarmotEngine, vault_password
-from server import Handler, MessengerServer
+from server import Handler, MessengerServer, app_about
 import messenger_addresses
 import media_servers
 import relays
@@ -177,6 +177,12 @@ def gateway_origins(origins):
 # revalidated every open (no-cache + ETag). Text is sent gzip-encoded when the browser accepts it, compressed once
 # per file version. A module-level cache: the owner Unix hop copies the ViewServer's attributes, not its methods.
 STATIC_FILES={'/':'index.html','/index.html':'index.html','/app.css':'app.css','/app.js':'app.js','/boot-early.js':'boot-early.js','/unified.js':'unified.js','/unified.css':'unified.css','/qr.js':'qr.js','/jsqr.js':'jsqr.js','/connectors.js':'connectors.js','/wizard-try-features.js':'wizard-try-features.js','/offline-kit.js':'offline-kit.js','/offline-sw.js':'offline-sw.js','/favicon.svg':'favicon.svg','/icon.png':'icon.png','/icon-192.png':'icon-192.png','/api/spec':'../API-contract.json'}
+# Issue 966: the listing's sample pictures (its words come with /api/view/about).
+LISTING_FILE=re.compile(r'/listing/([a-z0-9-]+\.png)')
+def static_name(path):
+    """The file under static/ a page path serves, or None."""
+    listed=LISTING_FILE.fullmatch(path)
+    return '../listing/'+listed.group(1) if listed else STATIC_FILES.get(path)
 IMMUTABLE='public, max-age=31536000, immutable'
 _STATIC_CACHE={}
 _STATIC_LOCK=threading.Lock()
@@ -1161,6 +1167,9 @@ class ViewHandler(Handler):
             return self._boot(method)
         if path=='/api/view/passphrase-lock':
             return self._passphrase_lock(method)
+        if path=='/api/view/about' and method=='GET':
+            self._authorize()
+            return 200,{'ok':True,'result':app_about()}
         if path=='/api/view/relays':
             return self._relays(method)
         if path=='/api/view/media-server':
@@ -1526,8 +1535,8 @@ class ViewHandler(Handler):
             script = offline_worker(self.service.static_root, getattr(self.service, 'push', None) is not None)
             if script is None: return self._reply(404, {'ok': False})
             return self._headers(200, script, 'application/javascript; charset=utf-8', "default-src 'self'", 'no-cache')
-        allowed=STATIC_FILES
-        if path not in allowed: return self._handle('GET')
+        name=static_name(path)
+        if name is None: return self._handle('GET')
         self.pending_cookie=None
         try:
             if path=='/api/spec': self._authorize()
@@ -1535,13 +1544,13 @@ class ViewHandler(Handler):
             if path in ['/','/index.html'] and self.headers.get('Authorization'):
                 if not hmac.compare_digest(self.headers['Authorization'].encode(), ('Bearer '+self.service.token).encode()):
                     raise EngineError('unauthorized', 'Invalid capability', 401)
-            source=self.service.static_root/allowed[path]
+            source=self.service.static_root/name
             if not source.is_file(): raise EngineError('not_found','Messages view is not available',404)
             body,packed,version=static_asset(source)
             mime=mimetypes.guess_type(source.name)[0] or 'application/octet-stream'
             if mime.startswith('text/') or mime in ['application/javascript','application/json']: mime+='; charset=utf-8'
             ancestors="'self'"
-            if allowed[path]=='index.html':
+            if name=='index.html':
                 # Where this Messenger lives on the box's Wizard origins (app.js gatewayTarget): a page opened on the
                 # raw app port moves itself there instead of a dead "Couldn't reach Messenger" card. Those origins
                 # may frame the page, so a Wizard window still pointing at the raw port runs that redirect too.
@@ -1557,7 +1566,7 @@ class ViewHandler(Handler):
             # Issue 482: a file asked for under its current key never changes; anything else (index.html, an old key,
             # no key) is checked again every open, answered 304 while it is unchanged.
             asked=parse_qs(urlsplit(self.path).query).get('v',[''])[0]
-            cache=IMMUTABLE if allowed[path]!='index.html' and asked==version else 'no-cache'
+            cache=IMMUTABLE if name!='index.html' and asked==version else 'no-cache'
             encoded=packed is not None and accepts_gzip(self.headers.get('Accept-Encoding'))
             etag='"'+version+('-gz' if encoded else '')+'"'
             extra=[('ETag',etag)]+([('Vary','Accept-Encoding')] if packed is not None else [])

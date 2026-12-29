@@ -185,6 +185,16 @@ class ViewBoundary(unittest.TestCase):
         for name in names:
             s,h,_=self.request('GET','/'+name)
             self.assertEqual(s,200,name); self.assertFalse(h['Content-Type'].startswith('application/json'),name)
+    def test_listing_and_about(self):
+        # Issue 966: the sample pictures are public files like the page; the words come with the owner's own answer.
+        self.server.static_root=Path(__file__).resolve().parent.parent/'static'
+        self.assertEqual(self.request('GET','/api/view/about')[0],401)
+        s,_,body=self.request('GET','/api/view/about',headers={'Cookie':self.session()[0]})
+        self.assertEqual((s,body['result']['maker']),(200,'Humanity Labs'))
+        for shot in body['result']['listing']['screenshots']:
+            s,h,_=self.request('GET','/listing/'+shot['file']); self.assertEqual((s,h['Content-Type']),(200,'image/png'))
+        for path in ('/listing/','/listing/none.png','/listing/../icon.png','/listing/%2e%2e/icon.png','/listing/a/b.png','/listing/inbox.png.bak'):
+            self.assertNotEqual(self.request('GET',path)[0],200,path)
     def test_offline_worker_keeps_the_page_and_follows_its_bytes(self):
         # Issue 912: sw.js is the shared WizOffline worker over Messenger's own page files; its version is their
         # content keys, so new bytes install a new shell. A missing page file means no worker (never a partial shell).

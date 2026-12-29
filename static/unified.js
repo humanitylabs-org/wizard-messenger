@@ -1219,6 +1219,18 @@
     return !!media.thumb || mime.startsWith('image/') || mime === 'application/pdf' || /\.pdf$/i.test(media.filename || '');
   }
   const markAllWords = n => n === 1 ? '1 chat marked read' : n + ' chats marked read';
+  // Issue 966: what an inbox with no chats shows. 'first' (nothing connected yet: the first-open screen), 'connected'
+  // (an account is there, its chats aren't yet), 'wait' (still asking which accounts there are) or 'plain' (this box can't
+  // say). `had`: an account was connected here before, so a bridge that isn't answering may still hold it.
+  function emptyInbox({providers, asked = true, had = false}) {
+    if (!providers) return asked ? 'plain' : 'wait';
+    if (!providers.length) return 'plain';
+    if (accountIn(providers)) return 'connected';
+    return had && providers.some(p => p.state === 'unavailable') ? 'connected' : 'first';
+  }
+  const accountIn = providers => providers.some(p => p.state === 'connected' || !!p.logins?.length);
+  // '0.2.0-unified.16.309' reads as '0.2.0 (309)'.
+  function versionText(v) { const m = /^(\d+\.\d+\.\d+)-.*?(\d+)$/.exec(v || ''); return m ? m[1] + ' (' + m[2] + ')' : v || ''; }
   // A downward swipe on the Settings sheet closes it: far enough, or a quick flick, and only from the top of its list.
   function sheetSwipe(dy, ms, atTop = true) { return !!atTop && dy > 0 && (dy >= 96 || (dy >= 36 && dy / Math.max(1, ms) >= 0.45)); }
   // Issue 591: words selected in a message get the WizardOS text selection menu Chats has
@@ -1372,7 +1384,7 @@
   function peekSlice(messages, max) { return (messages || []).filter(m => m && !m.deleted).slice(-max); }
   // Where a menu whose height went from `before` to `now` belongs: its bottom edge stays put, 12 px inside the box.
   const grownTop = (top, before, now, room) => Math.max(12, Math.min(top + before - now, room - now - 12));
-  if (typeof module !== 'undefined') module.exports = {grownTop, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
+  if (typeof module !== 'undefined') module.exports = {grownTop, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2486,6 +2498,7 @@
     const root = listBase();
     if (split.on && !s.person && !s.native && !detailOpen()) closePane();
     const list = node('div', 'u-list u-ml-list'); list.addEventListener('filter', drawList); root.append(list);
+    first.failed = false; // issue 966: opening the list again asks for its words again
     // Issue 640: the tabs sit under the list (account status lives in Settings, not on top of the list).
     if (s.search == null) { root.append(messagesDock()); liftBar(root, list); }
     if (was) list.dataset.keepTop = String(Math.round(was));
@@ -2512,16 +2525,92 @@
     } catch (e) { error(e, true); if (s.ready) setTimeout(() => { if (s.ready && !store.seq) freshen(null, s.epoch); }, 3000 + Math.random() * 1500); }
   }
   // ---------- accounts: always one tap away from the Inbox ----------
-  let accountsSeen = null;
+  let accountsSeen = null, accountsAll = null;
   async function refreshAccounts() {
     if (!s.ready) return;
     try {
       const d = await call('connectors');
-      accountsSeen = (d.providers || []).filter(p => p.supported && p.state !== 'not_configured');
+      accountsAll = d.providers || [];
+      rememberAccount();
+      accountsSeen = accountsAll.filter(p => p.supported && p.state !== 'not_configured');
       paintAccounts();
       paintNetDown();
       paintLocked();
     } catch { /* older installs: Telegram lives in Settings */ }
+    first.asked = true;
+    if (first.empty) drawList();
+  }
+  // ---------- Issue 966: the first-open screen and Settings › About Messages ----------
+  // Its words and pictures are listing/'s (the App Store page's too); the box adds who made the app and its
+  // version. `empty`: the list shows no chats now; `el`/`key`: the screen on show, kept while nothing it shows changed.
+  const first = {asked: false, empty: false, failed: false, el: null, key: '', data: null, loading: null};
+  const HAD_ACCOUNT = 'messenger.hadAccount';
+  const hadAccount = () => { try { return localStorage.getItem(HAD_ACCOUNT) === '1'; } catch { return false; } };
+  function rememberAccount() {
+    try {
+      if (emptyInbox({providers: accountsAll}) === 'connected') localStorage.setItem(HAD_ACCOUNT, '1');
+      else if (!accountsAll.some(p => p.state === 'unavailable')) localStorage.removeItem(HAD_ACCOUNT);
+    } catch { /* no storage */ }
+  }
+  const loadAbout = () => first.loading ||= api('api/view/about').then(app => (first.data = app)).finally(() => { first.loading = null; });
+  // What the list holds when no filter is on and no chat shows (`some`: every chat is snoozed or archived).
+  function emptyList(some) {
+    const kind = some ? 'connected' : emptyInbox({providers: accountsAll, asked: first.asked, had: hadAccount()});
+    const plain = (text, connect) => {
+      const empty = node('div', 'u-empty'); empty.append(node('p', '', text));
+      if (connect) empty.append(button('Connect an account', () => accounts('accounts'), 'primary'));
+      return empty;
+    };
+    if (kind === 'connected') return plain('No chats yet. New messages land here as they arrive.');
+    if (kind === 'plain' || first.failed) return plain('No chats yet. Connect an account and its chats land here.', true);
+    if (kind === 'wait') return skeleton(8, 'list');
+    if (!first.data) {
+      loadAbout().catch(() => { first.failed = true; }).then(() => { if (first.empty) drawList(); });
+      return skeleton(8, 'list');
+    }
+    const key = JSON.stringify(accountsAll.map(p => [p.network, p.supported, howLine(p)]));
+    if (key !== first.key || !first.el) { first.key = key; first.el = aboutMessages(accountsAll); }
+    return first.el;
+  }
+  const howLine = p => window.MessengerConnectors?.howLine?.(p, first.data.listing.connect) || '';
+  function aboutMessages(providers) {
+    const app = first.data, words = app.listing, box = node('div', 'u-first'), body = node('div', 'u-first-body'); box.append(body);
+    const lead = node('section', 'u-first-lead'), say = node('div', 'u-first-say');
+    say.append(node('h2', '', words.headline), node('p', '', words.about[0]), button('Connect an account', () => accounts('accounts'), 'primary'));
+    const shot = words.screenshots[0], figure = node('figure', 'u-first-shot'), img = node('img');
+    img.src = 'listing/' + encodeURIComponent(shot.file); img.alt = ''; figure.append(img, node('figcaption', '', shot.caption));
+    lead.append(say, figure);
+    const pick = node('section', 'u-first-pick'), nets = node('div', 'u-first-nets');
+    pick.append(node('h3', '', 'Pick an account to connect'), node('p', '', 'Tap one to sign in. You can add more later.'), nets);
+    for (const p of [...providers.filter(p => p.supported), ...providers.filter(p => !p.supported)]) {
+      const row = button('', () => accounts('accounts', p.network, true), 'u-first-net'), text = node('span', 'u-first-net-text');
+      row.dataset.network = p.network; row.disabled = !p.supported;
+      text.append(node('strong', '', p.label), node('small', '', howLine(p)));
+      row.append(netBadge(p.network, 'u-first-mark'), text);
+      if (p.supported) row.append(icon('chev'));
+      nets.append(row);
+    }
+    const know = node('section', 'u-first-know'), facts = node('dl', '');
+    for (const f of words.facts) { const row = node('div'); row.append(node('dt', '', f.q), node('dd', '', f.a)); facts.append(row); }
+    know.append(node('h3', '', 'Before you connect'), facts);
+    const made = node('footer', 'u-first-made'), source = node('a', '', 'Source');
+    source.href = app.source; source.target = '_blank'; source.rel = 'noopener noreferrer';
+    made.append(node('span', '', 'Messages ' + versionText(app.version)), node('span', '', 'Made by ' + app.maker), node('span', '', 'Open source, ' + app.license), source);
+    if (app.whats_new) {
+      const news = node('p', 'u-first-news', app.whats_new); news.hidden = true;
+      const toggle = button('What\'s new', () => { news.hidden = !news.hidden; toggle.setAttribute('aria-expanded', String(!news.hidden)); }, 'u-first-link');
+      toggle.setAttribute('aria-expanded', 'false'); made.append(toggle, news);
+    }
+    body.append(lead, pick, know, made);
+    return box;
+  }
+  async function aboutPage() {
+    const body = ssSheet('About Messages', true); view.ssReturn = 'About Messages';
+    const wait = node('p', 'u-ss-note', 'Loading…'); body.append(wait);
+    try {
+      await Promise.all([first.data || loadAbout(), accountsAll || refreshAccounts()]);
+      if (body.isConnected) wait.replaceWith(aboutMessages(accountsAll || []));
+    } catch (e) { wait.remove(); error(e); }
   }
   const accountsBroken = () => (accountsSeen || []).filter(p => p.state === 'degraded');
   function accountsBanner() { const box = node('div', 'u-accounts'); box.id = 'u-accounts'; paintAccounts(box); return box; }
@@ -3193,8 +3282,9 @@
       if (p.unread > 0) bottom.append(unreadBadge(p, 'u-ml-count'));
       info.append(top, bottom); card.append(info); frag.append(card);
     }
-    if (!frag.children.length) {
-      const empty = node('div', 'u-empty');
+    first.empty = !frag.children.length;
+    if (first.empty) {
+      let empty = node('div', 'u-empty');
       const narrow = !!(filterState.net || filterState.type !== 'all' || filterState.label);
       // 16.14: an empty folder says what it is for and how a chat gets there (hold on touch, right-click with a mouse);
       // a filter that hides every chat offers one tap back to all chats.
@@ -3213,8 +3303,8 @@
         if (narrow) empty.append(button('Clear filters', () => { setNarrowQuiet('net', ''); setNarrowQuiet('type', 'all'); setNarrowQuiet('label', ''); drawList(); }, 'u-chip u-empty-clear'));
       }
       else {
-        empty.append(node('p', '', 'No chats yet. Connect WhatsApp, Telegram, Slack, LINE or Instagram and their chats land here.'));
-        empty.append(button('Connect an account', () => accounts('accounts'), 'primary'));
+        empty = emptyList(rows.length > 0);
+        if (list.childElementCount === 1 && list.firstElementChild === empty) return; // already on show: keep the reader's place and focus
       }
       frag.append(empty);
     }
@@ -9042,7 +9132,8 @@
       ...extra,
     });
   }
-  async function accounts(focus, network) {
+  // network: its card in the sheet; tap: its tile tapped instead, so its sign-in starts as it does there (issue 966).
+  async function accounts(focus, network, tap = false) {
     if (!focus) return settingsSheet();
     // Accounts first: linking is the main job of this sheet. Agent access and the rest sit below.
     const sheet = overlay(focus === 'accounts' ? 'Accounts' : 'Settings');
@@ -9051,7 +9142,7 @@
       const networks = node('section', 'u-connected-networks'); sheet.append(networks);
       connectorController = mountConnectors(networks);
       try {
-        await connectorController.show(network ? {focus: network} : undefined);
+        await connectorController.show(network ? {[tap ? 'add' : 'focus']: network} : undefined);
         if (focus === 'accounts') { sheet.append(button('More settings', () => accounts(), 'c-link')); return; }
         moreSettings(sheet);
         return;
@@ -9506,6 +9597,8 @@
       new MutationObserver(paint).observe(pushBox, {subtree: true, childList: true, characterData: true, attributes: true}); paint();
     }).catch(() => {});
     body.append(passphraseLockSettings(), blockedSettings(), kitTryFeatures());
+    // Issue 966: the first-open screen's words, always reachable.
+    ssSection(body, '', 'u-ss-about-sec').append(ssRow('About Messages', {sub: 'What it is, how accounts connect, where your chats are kept', chevron: true, cls: 'u-ss-about', run: () => aboutPage()}));
   }
   // Issue 886: "AI Wizards · deleted after 30 days", or the owner's own server's host.
   function mediaServerName(st) {
@@ -10062,6 +10155,7 @@
     paintSaved() {
       if (s.ready) return false;
       if (!store.lists.people && !restore()) return false;
+      setTimeout(() => { first.asked = true; if (first.empty) drawList(); }, 5000); // issue 966: no box to ask: say it plainly
       s.saved = true; resume(); return true;
     },
     savedShown: () => !!s.saved && !s.ready,
@@ -10079,6 +10173,10 @@
       s.ready = true; s.saved = false; loadContacts(); loadLabelCatalog(); syncBar(); // issue 937: the header follows, painted or not
       outboxReplay(); flushReads(); // issue 913: sends kept on this phone go out now; issue 928: so do reads
       const painted = document.documentElement.dataset.inboxTab;
+      // Issue 966: the saved copy painted before the box answered. A wide window that found its width meanwhile
+      // (relayout waits for `ready`) gets its two panes now, or its list would never repaint; the accounts are asked for too.
+      if (painted && split.on && !$('u-pane-list')) { split.on = false; relayout(); }
+      else if (painted) refreshAccounts();
       const caught = catchUpSaved(); // issue 912: the copy catches up from its feed position; the list reloads after
       if (!painted) resume();
       else if (openLinkedChat()) { /* Wizard inbox deep link */ }

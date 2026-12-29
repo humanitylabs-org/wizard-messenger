@@ -108,6 +108,15 @@
     instagram: 'Copy from a computer\u2019s browser', android: 'Username and password', 'instagram-password': 'Username and password (web alternative)',
     messenger: 'Sign in with your browser', facebook: 'Use facebook.com instead', cookies: 'Sign in with your browser', google: 'Sign in with Google', browser: 'Sign in with your browser',
   };
+  // Issue 966: how each network connects, in one line, for the first-open screen and About Messages. The words live in
+  // listing/listing.json (`connect`, by the network's name); here are only the lines a phone needs instead, because the
+  // owner can't scan his own screen (onPhone), and Telegram's when this build has no app keys of its own.
+  const HOW_PHONE = {whatsapp: 'Link on this phone', signal: 'Link on this phone', telegram: 'Use your phone number and a code', line: 'Use your email and password'};
+  const HOW_KEYS = 'Make your own Telegram app key first (about 2 minutes)';
+  function howLine(p, connect, phone = onPhone()) {
+    if (p.needs_keys) return HOW_KEYS;
+    return (phone && HOW_PHONE[p.network]) || (connect || []).find(c => c.name === p.label)?.how || '';
+  }
   const STATE = {
     connected: ['Connected', 'on'], disconnected: ['Not connected', 'off'], degraded: ['Needs reconnecting', 'warn'],
     not_configured: ['Needs one-time setup', 'off'], unavailable: ['Bridge offline', 'warn'], unsupported: ['Not available yet', 'off'],
@@ -946,7 +955,9 @@
       }
       return r;
     }
-    async function show({focus} = {}) {
+    // add: a network whose tile is tapped for the owner once the tiles show (issue 966's rows), so its sign-in starts the
+    // one way it always does.
+    async function show({focus, add} = {}) {
       const mine = generation + 1;
       const cancelled = cancel(); selectedProvider = null; detailOpen = false;
       root.replaceChildren(element('p', 'helper', 'Loading accounts…'));
@@ -1004,12 +1015,14 @@
       const resumed = providers.find(p => p.pending_login);
       if (resumed) { selectedProvider = resumed; detailOpen = true; step(resumed.network, 'phone', resumed.pending_login, mine); }
       if (focus) { const p = providers.find(p => p.network === focus); if (p) selectProvider(p); }
+      if (add) [...root.querySelectorAll('.c-tile')].find(t => t.dataset.network === add)?.click();
       return providers;
     }
     return {show, start, back, close: async () => { root.replaceChildren(); await cancel(); }};
   };
   global.MessengerConnectors.qrCanvas = qrCanvas;
   global.MessengerConnectors.BRAND = BRAND;
+  global.MessengerConnectors.howLine = howLine;
   global.MessengerConnectors.brandIcon = brandIcon;
   global.MessengerConnectors.badge = badge;
   global.MessengerConnectors.badgeImage = badgeImage;
