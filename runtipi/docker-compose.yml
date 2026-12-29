@@ -703,8 +703,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - test ! -f /data/configured || curl --fail --silent http://127.0.0.1:29349/_matrix/mau/live
-        >/dev/null
+      # Issue 971: the only bridge image without curl; it has Alpine's own wget.
+      - test ! -f /data/configured || wget -q -O /dev/null http://127.0.0.1:29349/_matrix/mau/live
       interval: 15s
       timeout: 5s
       retries: 10
