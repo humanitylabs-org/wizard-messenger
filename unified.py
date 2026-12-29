@@ -40,6 +40,7 @@ from agent_disclosure import AgentDisclosure
 import tinfoil_link
 import spam_block
 import group_invite
+import send_again
 import signed_out_login
 import reply_network
 import telegram_originals
@@ -2815,6 +2816,7 @@ class UnifiedInbox:
     draft_file = None  # issue 481: the web server sets Drafts.attachment_file, so a send can use draft copies
     draft_close = None  # issue 757: the web server sets Drafts.close_sent, so a send closes its stacked draft once it went
     drafts_forget = None  # issue 967: the web server sets Drafts.forget_people, so a removed chat's drafts go too
+    send_again = None  # wizard-os issue 1930: ConnectorInbox sets SendAgain, which needs the bridges' /whoami
     admin_token = None  # issue 967: the web server sets the call door's Synapse admin account (call_door.Door.bot)
     draft_agent = None  # issue 877: the web server sets Drafts.agent_of, so Send on an agent's own draft goes out as the agent's
 
@@ -4514,7 +4516,12 @@ class UnifiedInbox:
         elif status in ('FAIL_RETRIABLE', 'FAIL_PERMANENT'):
             # Issue 762: bridgev2's refusals (mautrix event.MessageStatus); its message says why, and a room of a
             # signed-out login says that in Messenger's words.
-            self.store.send_answer(identity['id'], target, False, signed_out_login.reason(self, identity, content, net_label(identity['network'])))
+            # wizard-os issue 1930: refused only because the account is reconnecting: it is sent again once it is back.
+            label, waits = net_label(identity['network']), self.send_again is not None and self.send_again.waits(identity, content)
+            self.store.send_answer(identity['id'], target, False, send_again.words(label) if waits
+                                   else signed_out_login.reason(self, identity, content, label))
+            if waits:
+                self.send_again.hold(target)
         elif status in ('FAIL', 'RETRIABLE'):
             self.store.send_answer(identity['id'], target, False, net_label(identity['network']) + ' did not accept it')
 

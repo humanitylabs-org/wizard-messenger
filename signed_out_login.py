@@ -21,6 +21,10 @@ import re
 import time
 
 KEY = 'signed_out_logins'
+LINKED = 'linked:'
+SIGN_IN_STATES = ('BAD_CREDENTIALS', 'LOGGED_OUT')  # mautrix bridgev2: the network ended this login
+# mautrix-whatsapp's codes for a linked device that is gone (handlewhatsapp.go).
+ENDED_FOR_GOOD = {'whatsapp': ('wa-logged-out', 'wa-main-device-gone', 'wa-unknown-logout', 'wa-not-logged-in')}
 HIDDEN = 'signed_out_hidden'
 NOT_LOGGED_IN = re.compile(r"\bnot logged in", re.I)
 RECHECK = 3  # seconds between two fresh /whoami questions for one network before refusing (issue 773)
@@ -32,6 +36,55 @@ def words(label):
 
 def refusal(label):
     return '%s. Sign in to %s again to send here.' % (words(label), label)
+
+
+def login_state(login):
+    """The bridge's state word for one login of a /whoami answer ('' before it said any)."""
+    state = login.get('state') if isinstance(login.get('state'), dict) else login
+    return str(state.get('state_event') or '')
+
+
+def live_logins(logins):
+    """The logins the network did not end, or all of them when it ended every one. A bridge keeps an ended login beside
+    the account that is linked now, and it must not speak for that account (wizard-os issue 1930)."""
+    return [l for l in logins if login_state(l) not in SIGN_IN_STATES] or logins
+
+
+def ended_ids(store, network, logins):
+    """The login ids whose chats can't be sent into, from one /whoami answer: the logins the network signed out, and the
+    ones the bridge no longer has although chats of theirs are here (a removed sign-in, wizard-os issue 1930)."""
+    listed = {str(l['id']): login_state(l) for l in logins if isinstance(l, dict) and isinstance(l.get('id'), (str, int))}
+    ended = {i for i, state in listed.items() if state in SIGN_IN_STATES}
+    if listed:
+        with store.db() as db:
+            owners = {r[0] for r in db.execute("SELECT DISTINCT json_extract(json,'$.receiver') FROM room_meta "
+                                               "WHERE json_extract(json,'$.network')=?", (network,))}
+        ended |= {i for i in owners if isinstance(i, str) and i} - set(listed)
+    return sorted(ended)
+
+
+def removable(network, logins):
+    """Sign-ins the network ended for good beside one that works: nothing brings them back but a new sign-in, which
+    makes its own. (A temporary ban is BAD_CREDENTIALS too, and passes.)"""
+    if not any(login_state(l) == 'CONNECTED' for l in logins):
+        return []
+    return [str(l['id']) for l in logins if login_state(l) in SIGN_IN_STATES
+            and isinstance(l.get('state'), dict) and l['state'].get('error') in ENDED_FOR_GOOD.get(network, ())]
+
+
+class Linked:
+    """The logins each network last had, so a bridge that is restarting is not taken for an account that is gone."""
+    def __init__(self, store):
+        self.store = store
+
+    def keep(self, network, logins):
+        live = [{'id': l.get('id'), 'name': l.get('name')} for l in logins if login_state(l) not in SIGN_IN_STATES]
+        value = json.dumps(live) if live else ''
+        if (self.store.get(LINKED + network) or '') != value:
+            self.store.put(LINKED + network, value)
+
+    def logins(self, network):
+        return json.loads(self.store.get(LINKED + network) or '[]')
 
 
 def remember(store, found):
@@ -69,7 +122,7 @@ def logins(store):
     return {n: [i for i in ids if isinstance(i, str)] for n, ids in value.items() if isinstance(ids, list)}
 
 
-def _meta(unified, room):
+def room_meta(unified, room):
     meta = getattr(unified, 'rooms', {}).get(room)
     if meta is None:
         with unified.store.db() as db:
@@ -111,7 +164,7 @@ def check(unified, identity, gone=None, ask=True):
     gone = set(logins(unified.store).get(network) or ()) if gone is None else gone
     if not gone or not isinstance(room, str):
         return None
-    meta = _meta(unified, room)
+    meta = room_meta(unified, room)
     if meta.get('network') != network or meta.get('receiver') not in gone:
         return None
     if ask and not fixed:

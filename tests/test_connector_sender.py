@@ -96,6 +96,8 @@ class SenderTests(unittest.TestCase):
         with self.assertRaises(EngineError): self.invoke('/_synapse/admin/v1/register', body={'username': 'another', 'admin': True})
         with self.assertRaises(EngineError): self.sender(network='matrix', base='http://example.com', path='/_matrix/client/v3/login', method='POST', body={})
         with self.assertRaises(EngineError): self.invoke('/_matrix/provision/v3/logout/all?user_id=%40other%3Amessenger.internal', network='slack')
+        for network, login in (('slack', '15550000'), ('whatsapp', 'T1-U1'), ('whatsapp', '15550000/x')):  # one login: WhatsApp's numbers only
+            with self.assertRaises(EngineError): self.invoke('/_matrix/provision/v3/logout/%s?user_id=%%40owner%%3Amessenger.internal' % login, network=network)
         self.assertFalse(self.calls)
 
     def test_redirect_never_forwards_credentials(self):

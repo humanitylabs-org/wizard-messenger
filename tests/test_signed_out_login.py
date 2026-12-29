@@ -17,6 +17,7 @@ from unified_setup import setup
 from connector_setup import setup_connectors
 from connector_inbox import ConnectorInbox
 import connector_inbox
+import send_again
 import signed_out_login
 import unified
 
@@ -36,7 +37,8 @@ def state(receiver, portal='123@lid'):
             {'type': 'm.room.member', 'state_key': '@owner:' + SERVER, 'content': {'membership': 'join'}}]
 
 
-class SignedOutLoginTests(unittest.TestCase):
+class TwoLogins(unittest.TestCase):
+    """A WhatsApp bridge with an old login and the current one, and a chat of each."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
@@ -89,6 +91,14 @@ class SignedOutLoginTests(unittest.TestCase):
     def send(self, person_id, text='hello', client_id='client-762-0001', **extra):
         return self.inbox.send(person_id, dict({'client_id': client_id, 'text': text}, **extra))
 
+    def status(self, identity, target, state, **extra):
+        meta = self.inbox.room_meta(identity['address'], {})
+        self.inbox.ingest(identity, meta, {'event_id': '$mss-' + target[1:], 'type': unified.SEND_STATUS, 'sender': BOT,
+                                           'origin_server_ts': int(time.time() * 1000),
+                                           'content': dict({'m.relates_to': {'rel_type': 'm.reference', 'event_id': target}, 'status': state}, **extra)})
+
+
+class SignedOutLoginTests(TwoLogins):
     def test_room_meta_keeps_portal_and_receiver_and_whoami_signed_out_logins(self):
         self.learn()
         meta = self.inbox.room_meta(DEAD, {})
@@ -138,12 +148,6 @@ class SignedOutLoginTests(unittest.TestCase):
         self.assertEqual(self.sent[-1][0], DEAD)
         self.assertEqual(signed_out_login.hide(self.inbox), 0)
 
-    def status(self, identity, target, state, **extra):
-        meta = self.inbox.room_meta(identity['address'], {})
-        self.inbox.ingest(identity, meta, {'event_id': '$mss-' + target[1:], 'type': unified.SEND_STATUS, 'sender': BOT,
-                                           'origin_server_ts': int(time.time() * 1000),
-                                           'content': dict({'m.relates_to': {'rel_type': 'm.reference', 'event_id': target}, 'status': state}, **extra)})
-
     def test_bridge_refusal_shows_its_reason_and_the_notice_keeps_it(self):
         dead, live = self.chats(DEAD, LIVE)
         out = self.send(dead['person_id'])  # nothing known yet about the old login: it goes to its own room
@@ -167,6 +171,163 @@ class SignedOutLoginTests(unittest.TestCase):
         self.assertEqual(self.sent[-1], (LIVE, {'msgtype': 'm.text', 'body': 'hello'}))
         self.assertEqual(self.inbox.store.message(again['event_id'])['address'], LIVE)
         self.assertEqual(again['replaced'], [out['event_id']])
+
+
+NOT_YET = "You're not logged in (receiver login is not logged in)"  # bridgev2 while the account is still reconnecting
+
+
+class EndedSignInTests(TwoLogins):
+    """wizard-os issue 1930: an old WhatsApp sign-in (its linked device is gone) beside the linked one."""
+    def setUp(self):
+        super().setUp()
+        self.posts, self.down = [], False
+        self.whoami[0]['state'].update(error='wa-not-logged-in', message=NOT_LOGGED_IN)
+
+        def request(network, path, method='GET', *a, **k):
+            if network != 'whatsapp':
+                raise EngineError('connector_not_configured', 'x', 409)
+            if self.down:
+                raise EngineError('upstream_unavailable', 'x', 502)
+            if method == 'POST':
+                self.posts.append(path)
+                self.whoami = [l for l in self.whoami if path != '/logout/' + l['id']]
+                return {}
+            return {'logins': self.whoami}
+        for p in (patch.object(self.inbox.connectors, 'request', side_effect=request),
+                  patch.object(self.inbox.connectors, 'config', return_value=('u', 't' * 20)),
+                  patch.object(self.inbox.send_again, 'start')):  # the tests call look() themselves
+            p.start()
+            self.addCleanup(p.stop)
+
+    def learn(self):
+        self.inbox.mine_checked = 0
+        self.inbox.learn_me()
+
+    def live(self, state):
+        self.whoami[-1]['state'] = {'state_event': state}
+
+    def shown(self):
+        s = self.inbox.connectors.status('whatsapp')
+        return s['state'], s.get('connection'), [l['id'] for l in s['logins']]
+
+    def refused(self, client_id='client-1930-0001'):
+        """A message to the live chat that the bridge refused because the account is not back yet."""
+        chat, = self.chats(LIVE)
+        out = self.send(chat['person_id'], client_id=client_id)
+        self.status(chat, out['event_id'], 'FAIL_RETRIABLE', message=NOT_YET)
+        return chat, out['event_id']
+
+    def test_accounts_show_the_linked_sign_in(self):
+        self.assertEqual(self.shown(), ('connected', 'connected', [NEW]))
+        for state in ('TRANSIENT_DISCONNECT', 'CONNECTING', ''):
+            self.live(state)
+            self.assertEqual(self.shown(), ('degraded', 'reconnecting', [NEW]), state)
+        self.live('BAD_CREDENTIALS')  # nothing is linked any more: that is what the owner must hear
+        self.assertEqual(self.shown(), ('degraded', 'signin', [OLD, NEW]))
+
+    def test_a_bridge_that_is_restarting_keeps_its_account(self):
+        self.down = True
+        self.assertEqual(self.shown(), ('unavailable', None, []))
+        self.down = False
+        self.shown()
+        self.down = True
+        self.assertEqual(self.shown(), ('degraded', 'reconnecting', [NEW]))
+        self.inbox.connectors.linked.keep('whatsapp', [])  # Disconnect
+        self.assertEqual(self.shown(), ('unavailable', None, []))
+
+    def test_the_ended_sign_in_is_removed_once_the_other_works_and_its_chats_stay(self):
+        dead, live = self.chats(DEAD, LIVE)
+        self.live('CONNECTING')
+        self.learn()
+        self.assertEqual(self.posts, [])
+        self.live('CONNECTED')
+        self.learn()
+        self.assertEqual(self.posts, ['/logout/' + OLD])
+        self.learn()
+        self.assertEqual(self.posts, ['/logout/' + OLD])
+        self.assertEqual(signed_out_login.logins(self.inbox.store), {'whatsapp': [OLD]}, 'its chats still say signed out')
+        self.assertEqual(self.inbox.store.identity('whatsapp', DEAD, 'Ana', 'dm')['id'], dead['id'])
+        self.assertEqual(signed_out_login.check(self.inbox, dead, ask=False)['twin']['id'], live['id'])
+
+    def test_a_sign_in_that_may_come_back_is_not_removed(self):
+        self.whoami[0]['state']['error'] = 'wa-temporary-ban'
+        self.learn()
+        self.whoami[0]['state']['error'] = 'wa-logged-out'
+        self.inbox.connectors.pending['whatsapp'] = (time.monotonic() + 60, ('a', 'b', 'c'), '')  # signing in again now
+        self.learn()
+        self.assertEqual(self.posts, [])
+        self.inbox.connectors.pending.clear()
+        self.learn()
+        self.assertEqual(self.posts, ['/logout/' + OLD])
+
+    def test_a_bridge_that_refuses_the_removal_is_asked_again(self):
+        with patch.object(self.inbox, 'connectors', wraps=self.inbox.connectors) as connectors:
+            connectors.request.side_effect = EngineError('owner_transport_failed', 'x', 502)
+            connectors.signing_in.return_value = False
+            self.inbox.remove_ended('whatsapp', self.whoami)
+        self.learn()
+        self.assertEqual(self.posts, ['/logout/' + OLD])
+
+    def test_a_message_refused_while_reconnecting_is_sent_once_the_account_is_back(self):
+        self.live('TRANSIENT_DISCONNECT')
+        self.learn()
+        chat, event = self.refused()
+        self.assertEqual(self.inbox.row(event)['failed'], 'WhatsApp is reconnecting. This sends by itself once it is back')
+        self.inbox.send_again.look()
+        self.down = True
+        self.inbox.send_again.look()
+        self.down = False
+        self.assertEqual(len(self.sent), 1)
+        self.live('CONNECTED')
+        self.inbox.send_again.look()
+        self.assertEqual(self.sent[1:], [(LIVE, {'msgtype': 'm.text', 'body': 'hello'})])
+        self.assertFalse(self.inbox.row('$sent2')['failed'])
+        self.inbox.send_again.look()
+        self.assertEqual((len(self.sent), self.inbox.send_again.waiting), (2, {}))
+
+    def test_a_waiting_message_is_kept_over_a_restart_and_gives_up_in_the_end(self):
+        self.live('CONNECTING')
+        self.learn()
+        chat, event = self.refused()
+        again = send_again.SendAgain(self.inbox)
+        self.assertEqual(list(again.waiting), [event])
+        again.waiting[event]['at'] -= send_again.WINDOW + 1
+        self.live('CONNECTED')
+        again.look()
+        self.assertEqual(self.inbox.row(event)['failed'], 'WhatsApp did not reconnect in time')
+        self.assertEqual((len(self.sent), again.waiting), (1, {}))
+
+    def test_a_waiting_message_of_an_account_that_got_signed_out_says_so(self):
+        self.live('CONNECTING')
+        self.learn()
+        chat, event = self.refused()
+        self.live('BAD_CREDENTIALS')
+        self.inbox.send_again.look()
+        self.assertEqual(self.inbox.row(event)['failed'], 'This WhatsApp account is signed out')
+        self.assertEqual((len(self.sent), self.inbox.send_again.waiting), (1, {}))
+
+    def test_a_message_the_owner_sent_again_or_deleted_is_not_sent_twice(self):
+        self.live('CONNECTING')
+        self.learn()
+        chat, event = self.refused()
+        self.inbox.retry_send(event)  # the owner's own Retry
+        self.live('CONNECTED')
+        self.inbox.send_again.waiting[event]['at'] -= send_again.UNSEEN + 1
+        self.inbox.send_again.look()
+        self.assertEqual((len(self.sent), self.inbox.send_again.waiting), (2, {}))
+
+    def test_a_bridge_that_keeps_refusing_is_not_asked_for_ever(self):
+        self.learn()
+        chat, event = self.refused()
+        for n in range(send_again.TRIES + 3):
+            self.inbox.send_again.look()
+            event = '$sent%d' % len(self.sent)
+            if self.inbox.row(event)['failed']:
+                break
+            self.status(chat, event, 'FAIL_RETRIABLE', message=NOT_YET)
+        self.assertEqual(len(self.sent), 1 + send_again.TRIES)
+        self.assertEqual(self.inbox.row(event)['failed'], 'WhatsApp did not accept it')
+        self.assertEqual(self.inbox.send_again.waiting, {})
 
 
 class SignInAgainTests(unittest.TestCase):

@@ -5,8 +5,9 @@ this class adds provider classification, DM naming from the other participant,
 own-name learning and silent first-discovery history import.
 """
 from unified import *
-from connectors import Connectors, MATRIX_NETWORKS, PROVIDERS, SIGN_IN_STATES, room_network, own_ghost
+from connectors import Connectors, MATRIX_NETWORKS, PROVIDERS, room_network, own_ghost
 import signed_out_login
+from send_again import SendAgain
 from unified import dm_label, dm_more, label_kind, label_rank, masked_number, pretty_number, topic_number, MXC
 import synapse_postgres
 from bridge_health import BridgeHealth
@@ -110,10 +111,13 @@ class ConnectorInbox(UnifiedInbox):
         self.connectors.after_sign_in = self.signed_in_again
         self.disconnector = Disconnector(self)  # issue 967
         self.connectors.leaving = self.disconnector
+        self.connectors.linked = signed_out_login.Linked(self.store)
+        self.send_again = SendAgain(self)  # wizard-os issue 1930
 
     def start(self):
         super().start()
         self.disconnector.start()  # a disconnect that a restart cut short
+        self.send_again.start()
 
     def mx(self, path, method='GET', body=None, timeout=15):
         if method == 'GET':
@@ -311,7 +315,9 @@ class ConnectorInbox(UnifiedInbox):
                 self.management_rooms[network] = whoami['management_room']
             names = set()
             # Issue 762: logins the network signed out (an old WhatsApp number): their rooms are never sent into.
-            signed_out[network] = self.signed_out_ids(logins)
+            signed_out[network] = signed_out_login.ended_ids(self.store, network, logins)
+            self.connectors.linked.keep(network, logins)
+            self.remove_ended(network, logins)
             for login in logins:
                 if not isinstance(login, dict):
                     continue
@@ -333,18 +339,26 @@ class ConnectorInbox(UnifiedInbox):
         self.retry_pictures()
         self.resync_names()
 
-    @staticmethod
-    def signed_out_ids(logins):
-        """Issue 762: the logins a /whoami answer says the network signed out (an old WhatsApp number)."""
-        return [str(l['id']) for l in logins if isinstance(l, dict) and isinstance(l.get('id'), (str, int))
-                and str(((l.get('state') if isinstance(l.get('state'), dict) else l) or {}).get('state_event') or '') in SIGN_IN_STATES]
+    def remove_ended(self, network, logins):
+        """wizard-os issue 1930: a sign-in the network ended for good leaves the bridge once another one works. Its chats
+        stay, and keep saying that account is signed out (signed_out_login.ended_ids)."""
+        if self.connectors.signing_in(network):  # the owner may be signing in to that very account again
+            return
+        for login_id in signed_out_login.removable(network, logins):
+            try:
+                self.connectors.request(network, '/logout/' + quote(login_id, safe=''), 'POST', {})
+                print('messenger: removed a %s sign-in the network had ended' % network, flush=True)
+            except EngineError as error:  # the next check tries again
+                print('messenger: ended %s sign-in not removed: %s' % (network, error.code), flush=True)
 
     def recheck_signed_out(self, network):
         """Issue 773: ask one bridge again which of its logins are signed out (before a chat is refused). A login
         signed in again since learn_me's last check leaves the list, and open chats redraw."""
         self.connectors.config(network)
         logins = self.connectors.request(network, '/whoami', timeout=5).get('logins') or []
-        return self.signed_out_changed(signed_out_login.remember(self.store, {network: self.signed_out_ids(logins)}))
+        self.remove_ended(network, logins)
+        return self.signed_out_changed(signed_out_login.remember(
+            self.store, {network: signed_out_login.ended_ids(self.store, network, logins)}))
 
     def signed_in_again(self, network, waits=(1, 2, 4, 8, 15, 30)):
         """Issue 773: a sign-in finished in Messages. The next refusal asks the bridge at once, and the bridge is asked

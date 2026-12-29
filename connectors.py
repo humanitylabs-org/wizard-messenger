@@ -13,6 +13,7 @@ import threading
 from urllib.parse import urlencode
 from unified import fail, http
 from engine import EngineError
+from signed_out_login import SIGN_IN_STATES, live_logins, login_state
 
 # LINE's pinned QR poll can outlive 150s; a short HTTP timeout is not QR expiry.
 LOGIN_TIMEOUT = 620
@@ -137,8 +138,7 @@ def ghost_mxid(network, user_id):
 
 # Issue 562: a signed-in account that isn't CONNECTED is one of three things for the owner, in the bridge's own state
 # words (mautrix bridgev2 BridgeState.state_event). A bridge reconnecting by itself is not something to fix.
-SIGN_IN_STATES = ('BAD_CREDENTIALS', 'LOGGED_OUT')
-RECONNECTING_STATES = ('CONNECTING', 'BACKFILLING', 'TRANSIENT_DISCONNECT')
+RECONNECTING_STATES = ('', 'CONNECTING', 'BACKFILLING', 'TRANSIENT_DISCONNECT')
 # Issue 572: bridge error codes whose own message is written for another app; Messenger says what the owner does here.
 STATE_WORDS = {
     'line-e2ee-key-missing': "LINE can't unlock new messages: its encryption keys on this box are out of date. "
@@ -224,6 +224,7 @@ class Connectors:
         self._starting = set()
         self.account_health = None  # bridge_health.BridgeHealth, set by ConnectorInbox (issue 540)
         self.leaving = None  # disconnect.Disconnector, set by ConnectorInbox (issue 967)
+        self.linked = None  # signed_out_login.Linked, set by ConnectorInbox (wizard-os issue 1930)
         self.after_sign_in = None  # set by ConnectorInbox: a finished sign-in re-asks which logins are signed out (issue 773)
         self.telegram_app = TELEGRAM_APP
 
@@ -291,9 +292,11 @@ class Connectors:
         try:
             self.config(network)
             result = self.request(network, '/whoami')
-            logins = result.get('logins') or []
+            logins = live_logins(result.get('logins') or [])
+            if self.linked is not None:
+                self.linked.keep(network, logins)
             # Existing credentials aren't proof the remote account is connected.
-            connected = any((l.get('state') or {}).get('state_event', l.get('state_event')) == 'CONNECTED' for l in logins)
+            connected = any(login_state(l) == 'CONNECTED' for l in logins)
             # Issue 540: CONNECTED is the bridge's word; a network refusing every request for the account is not working.
             refused = self.account_health.refused(network) if connected and self.account_health is not None else None
             if refused:
@@ -309,8 +312,19 @@ class Connectors:
                         logins=[{'id': l.get('id'), 'name': l.get('name'), 'state': (l.get('state') or {}).get('state_event', l.get('state_event'))} for l in logins])
         except EngineError as e:
             if e.code != 'connector_not_configured':
-                base.update(state='unavailable', message='Private bridge unavailable')
+                linked = self.linked.logins(network) if self.linked is not None else []
+                if linked:  # wizard-os issue 1930: a restarting bridge is not an account that is gone
+                    base.update(state='degraded', connection='reconnecting', logins=linked,
+                                message='%s is restarting on this Wizard. Messages that came in meanwhile follow once it is back.' % p.label)
+                else:
+                    base.update(state='unavailable', message='Private bridge unavailable')
         return base
+
+    def signing_in(self, network):
+        """Is the owner in the middle of a sign-in to this network?"""
+        with self._lock:
+            pending = self.pending.get(network)
+            return network in self._starting or bool(pending and pending[0] > time.monotonic())
 
     def telegram_ready(self):
         """Telegram can connect: already set up on this box (the owner's or WizardOS's keys), or this build carries
