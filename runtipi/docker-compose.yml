@@ -226,7 +226,7 @@ services:
     restart: unless-stopped
   telegram:
     # Upstream bridgev2 + reproducible album patch; see plumbing/telegram-bridge.
-    image: ${TELEGRAM_IMAGE:-ghcr.io/humanitylabs-org/wizard-telegram-bridge:sha-de04b9a9d3e0faafae3b8bc20b22a6ea7939498a@sha256:e294940899e72784a6ee13e9fbfef7ec1b230c023257ffec75bd4f914d10a6b5}
+    image: ${TELEGRAM_IMAGE:-ghcr.io/humanitylabs-org/wizard-telegram-bridge:sha-f583db3dcbb570f5fb87c120f66ca02a8ccaeeb6@sha256:309cab5d413116b091a0791585bd8bcea559e4ccbcb9194195bd1fa5560b915f}
     user: "1000:1000"
     init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
@@ -429,7 +429,7 @@ services:
       retries: 10
     restart: unless-stopped
   line:
-    image: ${MESSENGER_LINE_IMAGE:-ghcr.io/humanitylabs-org/wizard-line-bridge:sha-de04b9a9d3e0faafae3b8bc20b22a6ea7939498a@sha256:e294940899e72784a6ee13e9fbfef7ec1b230c023257ffec75bd4f914d10a6b5}
+    image: ${MESSENGER_LINE_IMAGE:-ghcr.io/humanitylabs-org/wizard-line-bridge:sha-b336087c5a9669f736c9ffa38e283aa434799ebc@sha256:3b7945b08b8ffb0f2560256ab47eb689e7636f7959315585a5eb6ba13005de06}
     user: 1000:1000
     init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
@@ -670,7 +670,7 @@ services:
       retries: 10
     restart: unless-stopped
   dots:
-    image: ghcr.io/humanitylabs-org/wizard-dots-bridge:sha-de04b9a9d3e0faafae3b8bc20b22a6ea7939498a@sha256:e294940899e72784a6ee13e9fbfef7ec1b230c023257ffec75bd4f914d10a6b5
+    image: ghcr.io/humanitylabs-org/wizard-dots-bridge:sha-9217753b7699ec3f259b00cdc56c79c63f61cc5f@sha256:ef02327c496a707e7aea242cc012673708a70b56664948f6c8352c75850cc326
     user: 1000:1000
     init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).
@@ -713,7 +713,7 @@ services:
     # Messenger's own normal Chromium (real browser on a virtual display, the Browser app's engine image) for
     # signing in to networks. Only Messenger reaches its DevTools (internal signin-lane); agents never do.
     # It starts empty, holds nothing between sign-ins, and each sign-in window is signed out and destroyed.
-    image: ghcr.io/humanitylabs-org/browser-engine:sha-de04b9a9d3e0faafae3b8bc20b22a6ea7939498a@sha256:e294940899e72784a6ee13e9fbfef7ec1b230c023257ffec75bd4f914d10a6b5
+    image: ghcr.io/humanitylabs-org/browser-engine:sha-cb0e16812e95ff1c064de9f0f0e74cd4db2ff63f@sha256:11ffb8c2c1d53c42ec178dbc1ca6f710863043311dc16f3b375cc67d857010f5
     user: 1000:1000
     read_only: true
     cap_drop:
