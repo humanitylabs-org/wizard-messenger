@@ -5,7 +5,7 @@ A bridge that signs out only leaves its rooms (at best); Synapse keeps every mes
   1. the chats leave the list at once (PeopleStore), and sync brings none of them back;
   2. the bridge starts over with an empty database (plumbing/bridge_start.sh), or it would keep pointing at rooms that are
      gone and a new sign-in would show no chats;
-  3. in the background, the rooms this bridge ever made and the files it uploaded are deleted from Synapse with its admin
+  3. once the old bridge has stopped (until then it may still be making rooms), in the background, the rooms this bridge ever made and the files it uploaded are deleted from Synapse with its admin
      API, with Messenger's cached copies of them. A picture that was forwarded into another network's chat stays there.
 The work left is kept in the store, so a restart in the middle carries on. A new sign-in waits until 2 is done and the old
 rooms are listed, so nothing of the new sign-in is ever touched.
@@ -24,6 +24,7 @@ from unified import PDF_PREVIEW_SIDE, PHOTO_THUMB_SIDE, PHOTO_VIEW_SIDE, fail, h
 MARKER = 'disconnected'  # plumbing/bridge_start.sh waits for it
 BRIDGE_WAIT = 25  # seconds Disconnect waits for the bridge to be back, so Accounts can offer Connect again
 RETRY = 20
+STOPPING = 0.5  # seconds between looks while the old bridge stops
 ADMIN = '/_synapse/admin'
 
 
@@ -49,7 +50,9 @@ class Disconnector:
         self.lock = threading.RLock()
         self.worker = None
         self.token = ''
-        self.jobs = {}  # network -> {'at': ms, 'rooms': [room ids left to delete] or None until listed}
+        # network -> {'at': ms of the disconnect, 'rooms': [room ids left to delete] or None until the old bridge has
+        # stopped and they are listed, 'before': ms of that listing (a file uploaded later is a new sign-in's)}
+        self.jobs = {}
         for network in MATRIX_NETWORKS:
             saved = inbox.store.get('disconnect:' + network)
             if saved:
@@ -62,6 +65,7 @@ class Disconnector:
         if (self.folder(network) / 'bridge_start.sh').is_file():
             (self.folder(network) / MARKER).touch(mode=0o600)
         self.forget(network, self.inbox.store.addresses(network))
+        self.inbox.store.forget_translations()
         self.start()
         self.wait_for_bridge(network)
         return result
@@ -70,7 +74,7 @@ class Disconnector:
         """Refuses a new sign-in while the old one's bridge data is still being cleared."""
         with self.lock:
             job = self.jobs.get(network)
-        if job and job['rooms'] is None or (self.folder(network) / MARKER).exists():
+        if job and job['rooms'] is None or self.bridge_stopping(network):
             fail('still_disconnecting', '%s is still being disconnected. Try again in a minute.' % PROVIDERS[network].label, 409)
 
     def covers(self, network, room):
@@ -90,6 +94,9 @@ class Disconnector:
     # ---------- the work ----------
     def folder(self, network):
         return self.inbox.root.parent / network
+
+    def bridge_stopping(self, network):
+        return (self.folder(network) / MARKER).exists()
 
     def save(self, network, job):
         with self.lock:
@@ -112,7 +119,7 @@ class Disconnector:
     def wait_for_bridge(self, network):
         end = time.monotonic() + BRIDGE_WAIT
         while time.monotonic() < end:
-            if not (self.folder(network) / MARKER).exists():
+            if not self.bridge_stopping(network):
                 try:
                     self.inbox.connectors.request(network, '/whoami', timeout=5)
                     return
@@ -127,22 +134,26 @@ class Disconnector:
                 if not networks:
                     self.worker = None
                     return
-            failed = False
+            pause = 0
             for network in networks:
                 try:
+                    if self.jobs[network]['rooms'] is None and self.bridge_stopping(network):
+                        pause = max(pause, STOPPING)
+                        continue
                     self.clear(network)
                 except Exception as error:  # Synapse is away or busy: the job stays and is tried again
-                    failed = True
+                    pause = RETRY
                     print('messenger: %s copies not removed yet: %s' % (network, getattr(error, 'message', type(error).__name__)), flush=True)
-            if failed:
-                self.inbox.stop.wait(RETRY)
+            self.inbox.stop.wait(pause)
 
     def clear(self, network):
         with self.lock:
             job = dict(self.jobs[network])
         self.token = self.inbox.admin_token()
-        if job['rooms'] is None and not self.left(job, network, self.rooms(network)):
-            return
+        if job['rooms'] is None:
+            job['before'] = int(time.time() * 1000)
+            if not self.left(job, network, self.rooms(network)):
+                return
         kept = self.inbox.store.media_in_use()
         for room in list(job['rooms']):
             for mxc in self.admin('/v1/room/%s/media' % quote(room, safe=''), gone={}).get('local') or []:
@@ -153,7 +164,7 @@ class Disconnector:
                 return
         for user in self.uploaders(network):
             for item in self.pages('/v1/users/%s/media' % quote(user, safe=''), 'media'):
-                if item['created_ts'] <= job['at']:
+                if item['created_ts'] <= job['before']:
                     self.delete_media('mxc://%s/%s' % (SERVER, item['media_id']), kept)
         self.inbox.forget_stickers(network)
         synapse_postgres.drop_backup(self.inbox.root.parent)  # it still holds the messages from before the move

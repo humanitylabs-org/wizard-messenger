@@ -1551,15 +1551,18 @@ class PeopleStore:
             return [r[0] for r in db.execute('SELECT address FROM identity WHERE network=?', (network,))]
 
     def forget_rooms(self, network, rooms):
-        """Issue 967: a disconnected network's chats, with what is kept beside them. Returns the people removed.
-        Translations are kept by a hash of their text, not by chat, so that whole cache goes; it fills again."""
+        """Issue 967: a disconnected network's chats, with what is kept beside them. Returns the people removed."""
         with self.db() as db:
             people = [p for p in [self._forget(db, network, room) for room in rooms] if p]
             for room in rooms:
                 db.execute('DELETE FROM room_meta WHERE room=?', (room,))
                 db.execute('DELETE FROM kv WHERE key=?', ('history_gap:' + room,))
-            db.execute('DELETE FROM translation')
         return people
+
+    def forget_translations(self):
+        """Issue 967: translations are kept by a hash of their text, not by chat, so the whole cache goes; it fills again."""
+        with self.db() as db:
+            db.execute('DELETE FROM translation')
 
     def media_in_use(self):
         """The mxc address of every file a message still here shows."""

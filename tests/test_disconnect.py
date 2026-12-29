@@ -70,7 +70,7 @@ class DisconnectTests(unittest.TestCase):
         setup_connectors(self.root, EXTRA_NETWORKS)
         self.synapse = FakeSynapse()
         for p in (patch.object(disconnect, 'http', self.synapse), patch.object(disconnect, 'BRIDGE_WAIT', 0),
-                  patch.object(disconnect, 'RETRY', 0.05)):
+                  patch.object(disconnect, 'RETRY', 0.05), patch.object(disconnect, 'STOPPING', 0.01)):
             p.start()
             self.addCleanup(p.stop)
         self.inbox = self.open()
@@ -128,6 +128,11 @@ class DisconnectTests(unittest.TestCase):
         self.assertTrue(marker.is_file())
         marker.unlink()
 
+    def disconnect(self, network):
+        """Disconnect, and the bridge is back at once."""
+        self.inbox.connectors.dispatch('POST', [network, 'disconnect'], {})
+        self.bridge_restarted(network)
+
     def test_every_network_leaves_nothing_and_touches_no_other(self):
         for network in MATRIX_NETWORKS:
             self.chat(network)
@@ -137,8 +142,9 @@ class DisconnectTests(unittest.TestCase):
                 self.inbox.connectors.dispatch('POST', [network, 'disconnect'], {})
                 left.discard(network)
                 self.assertEqual({n for n, in self.rows('SELECT network FROM identity')}, left)  # at once
-                self.finish()
+                self.assertEqual(set(self.synapse.files), {n + x for n in left | {network} for x in ('pic', 'face')})
                 self.bridge_restarted(network)
+                self.finish()
                 self.assertEqual({r[1:-len(SERVER) - 1] for r in self.synapse.rooms}, left)
                 self.assertEqual(set(self.synapse.files), {n + x for n in left for x in ('pic', 'face')})
         for table in ('person', 'message', 'room_meta', 'normalized_message'):
@@ -149,14 +155,14 @@ class DisconnectTests(unittest.TestCase):
     def test_rooms_left_at_an_earlier_disconnect_go_too(self):
         self.synapse.rooms = {'!old:x': ('@telegrambot:' + SERVER, []), '!space:x': ('@telegrambot:' + SERVER, []),
                               '!call:x': ('@wizard-calls:' + SERVER, []), '!odd:x': ('@telegrambotany:' + SERVER, [])}
-        self.inbox.connectors.dispatch('POST', ['telegram', 'disconnect'], {})
+        self.disconnect('telegram')
         self.finish()
         self.assertEqual(set(self.synapse.rooms), {'!call:x', '!odd:x'})
 
     def test_a_picture_forwarded_to_another_network_stays(self):
         self.chat('whatsapp', media='shared')
         self.chat('signal', media='shared')
-        self.inbox.connectors.dispatch('POST', ['whatsapp', 'disconnect'], {})
+        self.disconnect('whatsapp')
         self.finish()
         self.assertEqual(set(self.synapse.files), {'shared', 'signalface'})
         self.assertTrue(any((self.inbox.root / 'media-cache').iterdir()))
@@ -168,7 +174,7 @@ class DisconnectTests(unittest.TestCase):
             made = self.drafts.dispatch('POST', [], {'person_id': identity['person_id'], 'identity_id': identity['id'], 'text': 'x'},
                                         self.inbox, owner=True)
             ids[network] = made['draft']['id']
-        self.inbox.connectors.dispatch('POST', ['whatsapp', 'disconnect'], {})
+        self.disconnect('whatsapp')
         self.assertEqual(list(self.drafts.rows), [ids['signal']])
 
     def test_merged_person_keeps_the_other_network(self):
@@ -177,14 +183,14 @@ class DisconnectTests(unittest.TestCase):
         with self.inbox.store.db() as db:
             db.execute('UPDATE identity SET person_id=? WHERE id=?', (kept['person_id'], gone['id']))
             db.execute('UPDATE person SET preferred_identity=? WHERE id=?', (gone['id'], kept['person_id']))
-        self.inbox.connectors.dispatch('POST', ['whatsapp', 'disconnect'], {})
+        self.disconnect('whatsapp')
         self.finish()
         self.assertEqual(self.rows('SELECT id,preferred_identity FROM person WHERE id=%r' % kept['person_id']), [(kept['person_id'], None)])
 
     def test_restart_in_the_middle_carries_on(self):
         self.chat('line')
         self.synapse.down = True
-        self.inbox.connectors.dispatch('POST', ['line', 'disconnect'], {})
+        self.disconnect('line')
         self.inbox.stop.set()
         self.worker_done(self.inbox)
         self.assertEqual(len(self.synapse.rooms), 1)
@@ -201,15 +207,18 @@ class DisconnectTests(unittest.TestCase):
         with self.assertRaises(EngineError) as refused:
             start()
         self.assertEqual(refused.exception.code, 'still_disconnecting')
+        self.synapse.rooms['!late:x'] = ('@slackbot:' + SERVER, [])  # made by the old bridge while it was stopping
+        self.synapse.files['late'] = ('@slack_1:' + SERVER, int(time.time() * 1000))
+        self.bridge_restarted('slack')
+        with self.assertRaises(EngineError):
+            start()  # the old rooms are not listed yet
         self.assertTrue(self.inbox.disconnector.covers('slack', '!any:x'))
         self.assertFalse(self.inbox.disconnector.covers('signal', '!any:x'))
         self.synapse.files['new'] = ('@slack_1:' + SERVER, int(time.time() * 1000) + 60000)
         self.synapse.down = False
         self.finish()
         self.assertEqual(set(self.synapse.files), {'new'})  # uploaded after Disconnect: the next sign-in's
-        with self.assertRaises(EngineError):
-            start()  # the old bridge data is still there
-        self.bridge_restarted('slack')
+        self.assertEqual(self.synapse.rooms, {})
         self.inbox.disconnector.ready_for_sign_in('slack')
 
     def test_a_refused_sign_out_removes_nothing(self):
@@ -226,7 +235,7 @@ class DisconnectTests(unittest.TestCase):
         for state, stays in (('failed', True), ('moved', False)):
             backup.write_text('x')
             (self.root / 'matrix' / 'postgres-move.json').write_text(json.dumps({'state': state}))
-            self.inbox.connectors.dispatch('POST', ['signal', 'disconnect'], {})
+            self.disconnect('signal')
             self.finish()
             self.assertEqual(backup.exists(), stays, state)
 
