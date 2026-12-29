@@ -11,6 +11,7 @@ What waits is kept in the store, so a restart of Messages carries on.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -112,14 +113,19 @@ class SendAgain:
             elif state == 'connected' and entry['tries'] >= TRIES:
                 self.give_up(message, label + ' did not accept it')
             elif state == 'connected':
-                self.send(event_id, entry)
+                try:
+                    self.send(event_id, entry)
+                except EngineError as error:  # the next look asks again; the others are not held up
+                    print('messenger: waiting message not sent yet: %s' % error.code, flush=True)
 
     def give_up(self, message, reason):
         self.drop(message['id'])
         self.inbox.store.send_answer(message['identity_id'], message['id'], False, reason)
 
     def send(self, event_id, entry):
-        event = self.inbox.retry_send(event_id)['event_id']
+        # One transaction per refused message: when the answer to this send is lost, asking again posts nothing twice.
+        txn = 'again.' + hashlib.sha256(event_id.encode()).hexdigest()[:32]
+        event = self.inbox.retry_send(event_id, txn)['event_id']
         again = {'at': entry['at'], 'tries': entry['tries'] + 1}
         with self.lock:
             self.waiting.pop(event_id, None)
@@ -132,7 +138,7 @@ class SendAgain:
     def logins(self, network):
         """The bridge's logins, or None while it does not answer."""
         try:
-            return self.inbox.connectors.request(network, '/whoami', timeout=5).get('logins') or None
+            return self.inbox.connectors.request(network, '/whoami', timeout=5).get('logins') or []
         except EngineError:
             return None
 

@@ -4525,10 +4525,11 @@ class UnifiedInbox:
         elif status in ('FAIL', 'RETRIABLE'):
             self.store.send_answer(identity['id'], target, False, net_label(identity['network']) + ' did not accept it')
 
-    def retry_send(self, message_id):
+    def retry_send(self, message_id, txn=None):
         """Issue 541: send a message the network never took again, as a new Matrix event with the same content.
         The new row keeps the old client id, so every open Messenger swaps the failed bubble for it; the failed
-        event is hidden for good (a scoped redaction, so history never brings it back)."""
+        event is hidden for good (a scoped redaction, so history never brings it back). txn: the Matrix transaction of
+        a caller that may ask more than once for the same send; Synapse then posts it once."""
         with self.lock:
             message = self.store.message(message_id)
             target = message.get('source_event') or message_id
@@ -4550,7 +4551,7 @@ class UnifiedInbox:
             content.pop(NATIVE_ALBUM_MARKERS.get('line'), None)
             content.pop(SENT_ALBUM_MARKER, None)
             client_id = message['client_id'] or secrets.token_hex(8)
-            txn = '%s.r%s' % (client_id, secrets.token_hex(4))
+            txn = txn or '%s.r%s' % (client_id, secrets.token_hex(4))
             kind = 'm.sticker' if message['msgtype'] == 'm.sticker' else 'm.room.message'
             event_id = self.mx(room + '/send/' + kind + '/' + txn, 'PUT', content)['event_id']
             with self.store.db() as db:

@@ -285,6 +285,37 @@ class EndedSignInTests(TwoLogins):
         self.inbox.send_again.look()
         self.assertEqual((len(self.sent), self.inbox.send_again.waiting), (2, {}))
 
+    def test_a_send_whose_answer_is_lost_goes_out_once_and_holds_nobody_up(self):
+        self.live('CONNECTING')
+        self.learn()
+        chat, first = self.refused()
+        chat, second = self.refused('client-1930-0002')
+        self.live('CONNECTED')
+        real, txns = self.inbox.mx, []
+
+        def mx(path, method='GET', *a, **k):
+            """Synapse takes the first message's send, but its answer is lost once."""
+            if method == 'PUT' and '/send/' in path:
+                txns.append(path.rsplit('/', 1)[1])
+                if len(txns) == 1:
+                    raise EngineError('owner_transport_failed', 'x', 504)
+            return real(path, method, *a, **k)
+        with patch.object(self.inbox, 'mx', side_effect=mx):
+            self.inbox.send_again.look()
+            self.assertEqual(list(self.inbox.send_again.waiting), [first])
+            self.inbox.send_again.look()
+        self.assertEqual(self.inbox.send_again.waiting, {})
+        self.assertEqual(txns[2], txns[0], 'the same Matrix transaction, so Synapse posts it once')
+        self.assertNotEqual(txns[1], txns[0])
+
+    def test_a_waiting_message_of_a_network_with_no_account_left_says_signed_out(self):
+        self.live('CONNECTING')
+        self.learn()
+        chat, event = self.refused()
+        self.whoami = []
+        self.inbox.send_again.look()
+        self.assertEqual(self.inbox.row(event)['failed'], 'This WhatsApp account is signed out')
+
     def test_a_waiting_message_is_kept_over_a_restart_and_gives_up_in_the_end(self):
         self.live('CONNECTING')
         self.learn()

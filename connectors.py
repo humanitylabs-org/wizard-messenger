@@ -315,7 +315,7 @@ class Connectors:
                 linked = self.linked.logins(network) if self.linked is not None else []
                 if linked:  # wizard-os issue 1930: a restarting bridge is not an account that is gone
                     base.update(state='degraded', connection='reconnecting', logins=linked,
-                                message='%s is restarting on this Wizard. Messages that came in meanwhile follow once it is back.' % p.label)
+                                message='The %s part of Messages is not answering. Messages keeps trying; what came in meanwhile follows once it is back.' % p.label)
                 else:
                     base.update(state='unavailable', message='Private bridge unavailable')
         return base
