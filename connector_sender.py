@@ -173,6 +173,8 @@ class LocalOwnerSender:
             allowed = method == 'POST' and u.path.startswith('/_matrix/provision/v3/') and (
                 re.fullmatch(r'/login/(?:start/[A-Za-z0-9_.-]+|step/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:user_input|display_and_wait|cookies)|cancel/[A-Za-z0-9_.-]+)', route)
                 or route == '/logout/all'
+                # wizard-os issue 1930: one WhatsApp sign-in (its phone number) that WhatsApp ended.
+                or network == 'whatsapp' and re.fullmatch(r'/logout/[0-9]{5,20}', route)
                 # Issue 176: open an empty chat with a new contact / look a LINE ID up. Neither sends anything.
                 or re.fullmatch(r'/create_dm/[^/]+', route) or route == '/search_users'
                 # Issue 397: New group, the owner's own Create tap (owner-only route, no agent capability).

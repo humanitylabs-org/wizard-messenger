@@ -45,3 +45,11 @@ test('the reply network is the network of the identity the composer shows', () =
   assert.equal(identityNetwork({}, 'i-tg'), '');
   assert.equal(identityNetwork(null, ''), '');
 });
+
+test('wizard-os issue 1930: an account that is reconnecting by itself does not lose what is sent meanwhile', () => {
+  const back = [{network: 'whatsapp', state: 'degraded', connection: 'reconnecting'}, {network: 'line', state: 'degraded', connection: 'reconnecting'},
+    {network: 'slack', state: 'degraded', connection: 'signin'}], say = n => ({whatsapp: 'WhatsApp', line: 'LINE', slack: 'Slack'})[n];
+  assert.deepEqual(networkDownText(['whatsapp'], back, say, 'whatsapp'), {text: 'WhatsApp is reconnecting, messages go out once it is back', quiet: false});
+  assert.deepEqual(networkDownText(['whatsapp', 'line'], back, say), {text: 'WhatsApp and LINE are reconnecting, messages go out once they are back', quiet: false});
+  assert.deepEqual(networkDownText(['slack'], back, say, 'slack'), {text: 'Slack isn’t working right now, messages won’t be delivered', quiet: false});
+});

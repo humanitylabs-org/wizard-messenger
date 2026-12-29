@@ -62,6 +62,7 @@ class Disconnector:
     def disconnect(self, network):
         result = self.inbox.connectors.request(network, '/logout/all', 'POST', {})
         self.save(network, {'at': int(time.time() * 1000), 'rooms': None})
+        self.inbox.connectors.linked.keep(network, [])  # its restart is not an account reconnecting
         if (self.folder(network) / 'bridge_start.sh').is_file():
             (self.folder(network) / MARKER).touch(mode=0o600)
         self.forget(network, self.inbox.store.addresses(network))

@@ -1198,7 +1198,10 @@
     const down = (providers || []).filter(p => p && p.state === 'degraded' && (networks || []).includes(p.network)).map(p => p.network);
     if (!down.length) return {text: '', quiet: false};
     const words = list => list.map(name).join(' and ') + (list.length > 1 ? ' aren’t' : ' isn’t') + ' working right now';
-    if (!reply || down.includes(reply)) return {text: words(reply ? [reply] : down) + ', messages won’t be delivered', quiet: false};
+    const target = reply ? [reply] : down, back = n => providers.find(p => p.network === n).connection === 'reconnecting';
+    // wizard-os issue 1930: an account coming back by itself; the box sends again what its bridge refused meanwhile.
+    if ((!reply || down.includes(reply)) && target.every(back)) return {text: target.map(name).join(' and ') + (target.length > 1 ? ' are' : ' is') + ' reconnecting, messages go out once ' + (target.length > 1 ? 'they are' : 'it is') + ' back', quiet: false};
+    if (!reply || down.includes(reply)) return {text: words(target) + ', messages won’t be delivered', quiet: false};
     return {text: words(down) + ' · replies go by ' + name(reply), quiet: true};
   }
   // Issue 585: what Mark all read clears. lists: the People and Groups rows; natives: private
