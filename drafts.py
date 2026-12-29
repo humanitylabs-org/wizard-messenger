@@ -71,6 +71,16 @@ class Drafts:
         if callable(hook):
             try: hook(row, outcome, sent_text, client_id) if isinstance(client_id, str) else hook(row, outcome, sent_text)
             except Exception: pass
+    def forget_people(self, people):
+        """Issue 967: the chats of these people left Messages (Disconnect); their drafts go with them."""
+        with self.lock:
+            gone = [ident for ident, row in self.rows.items() if row.get('person_id') in people]
+            for ident in gone:
+                del self.rows[ident]
+            if gone:
+                self.save()
+            for ident in gone:
+                self.drop_files(ident)
     def close_sent(self, ident, revision, unified, client_id=None):
         """Issue 757: a draft sent from the drafts stack is deleted here, after its send went through (never before,
         so a refused send leaves it waiting). A draft changed or gone meanwhile is left alone."""

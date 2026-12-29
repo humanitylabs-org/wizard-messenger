@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.312
+
+- Disconnect does what it says, for every network (issue 967, bug fix, on for everyone). Its chats leave Messages at once,
+  and their messages, pictures and cached copies are removed from the Wizard: from Synapse, from the bridge (which starts
+  over with an empty database) and from Messages. Until now only Telegram's chats left the list, and no network's copies
+  left the disk. Nothing changes on the network itself. New: `disconnect.py`, `plumbing/bridge_start.sh`
+  (docs/synapse-storage.md).
+
 ## 0.2.0-unified.16.311
 
 - The ChatGPT Dots bridge no longer shows as unhealthy while it works (issue 971): its health check called `curl`,

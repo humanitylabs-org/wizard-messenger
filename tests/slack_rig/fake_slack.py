@@ -2,7 +2,8 @@
 
 Port 443 (TLS, names slack.com / *.slack.com): the API the bridge calls and the RTM websocket.
 Port 8562 (plain http): controls for the rig:
-  POST /ctl/send {"text": ..., "thread_ts"?: ...}   Bob sends James a DM (pushed live over every open websocket)
+  POST /ctl/send {"text": ..., "thread_ts"?: ..., "picture"?: true}   Bob sends James a DM (pushed live over every open
+       websocket); with a picture it carries a PNG file (issue 967)
   POST /ctl/fail {"method": "client.userBoot", "count": N, "mode": "ratelimited"|"500"|"reset"|"timeout"|"odd"}
        (reset: the connection drops with no answer; odd: Slack answers an error code the bridge doesn't know)
   POST /ctl/drop {"refuse": seconds, "silent": bool}  cut every websocket (no close frame) and refuse new ones a while
@@ -12,12 +13,25 @@ Port 8562 (plain http): controls for the rig:
 import asyncio
 import json
 import ssl
+import struct
 import time
+import zlib
 
 from aiohttp import web, WSMsgType
 
 TEAM, ME, BOB, DM = 'T0562TEAM', 'U0562JAMES', 'U0562BOB', 'D0562DM'
 state = {'messages': [], 'sockets': set(), 'fail': {}, 'refuse_until': 0, 'mute': False, 'log': [], 'ts': 0}
+
+
+def png(shade, side=64):
+    """A plain grey PNG: Bob's profile picture and the pictures he sends."""
+    chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = b''.join(b'\0' + bytes([shade]) * side for _ in range(side))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
+
+
+async def picture(request):
+    return web.Response(body=png(int(request.match_info['shade']) % 256), content_type='image/png')
 
 
 def now_ts():
@@ -30,7 +44,8 @@ def user(uid):
     name = {'U0562JAMES': 'James', 'U0562BOB': 'Bob'}[uid]
     return {'id': uid, 'team_id': TEAM, 'name': name.lower(), 'real_name': name, 'deleted': False, 'is_bot': False,
             'profile': {'display_name': name, 'real_name': name, 'email': name.lower() + '@example.invalid', 'team': TEAM,
-                        'image_192': ''}, 'tz': 'Asia/Bangkok'}
+                        'avatar_hash': 'g' + uid.lower(), 'image_192': 'https://files.slack.com/pic/90', 'image_512': 'https://files.slack.com/pic/90',
+                        'image_original': 'https://files.slack.com/pic/90'}, 'tz': 'Asia/Bangkok'}
 
 
 def team():
@@ -155,6 +170,13 @@ async def ctl_send(request):
     body = await request.json()
     ts = now_ts()
     msg = {'type': 'message', 'user': BOB, 'text': body['text'], 'ts': ts, 'team': TEAM}
+    if body.get('picture'):
+        shade = len(state['messages']) % 200
+        url = 'https://files.slack.com/pic/%d' % shade
+        msg['subtype'] = 'file_share'
+        msg['files'] = [{'id': 'F0562%03d' % shade, 'name': 'pic.png', 'title': 'pic.png', 'mimetype': 'image/png', 'filetype': 'png',
+                         'user': BOB, 'size': len(png(shade)), 'mode': 'hosted', 'url_private': url, 'url_private_download': url,
+                         'original_w': 64, 'original_h': 64}]
     if body.get('thread_ts'):
         msg['thread_ts'] = body['thread_ts']
     state['messages'].append(msg)
@@ -204,6 +226,7 @@ def main():
     slack = web.Application()
     slack.router.add_route('*', '/api/{method}', api)
     slack.router.add_get('/', websocket)
+    slack.router.add_get('/pic/{shade:[0-9]+}', picture)
     slack.router.add_post('/cache/{team}/{path:.*}', edge)
     slack.router.add_route('*', '/{tail:.*}', other)
     ctl = web.Application()

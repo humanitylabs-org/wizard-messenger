@@ -14,7 +14,8 @@ Two halves in one file:
   every ported table compared between both. Only when all of it holds does Synapse start on Postgres; on any failure it
   starts on SQLite as before and `postgres-move.json` says why (at most TRIES tries).
 
-Once moved, Synapse stays on Postgres. The pre-move backup stays on the box as `homeserver.db.pre-postgres`. No secret is ever written to
+Once moved, Synapse stays on Postgres. The pre-move backup stays on the box as `homeserver.db.pre-postgres` until a
+network is disconnected (drop_backup). No secret is ever written to
 homeserver.yaml, the status file or the log.
 """
 import json
@@ -68,6 +69,13 @@ def history(root):
     if status(Path(root) / 'matrix').get('state') == 'failed':
         return None
     return dict(HISTORY)
+
+
+def drop_backup(root):
+    """Issue 967: once moved, Synapse never goes back to the pre-move SQLite backup, and it holds the messages of every
+    network from before the move. Disconnecting a network removes it."""
+    if moved(root):
+        (Path(root) / 'matrix' / 'homeserver.db.pre-postgres').unlink(missing_ok=True)
 
 
 def _secret_file(path, text):

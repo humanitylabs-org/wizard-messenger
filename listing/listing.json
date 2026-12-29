@@ -88,7 +88,7 @@
     },
     {
       "q": "If you change your mind",
-      "a": "Disconnect an account and Messages is signed out of it, so nothing new comes in. Telegram's saved chats are then removed from your Wizard; chats already saved from other networks stay there. Nothing is deleted on the network itself."
+      "a": "Disconnect an account and Messages is signed out of it, so nothing new comes in. Its chats, and the messages and pictures saved from them, are then removed from your Wizard. Nothing is deleted on the network itself."
     }
   ]
 }

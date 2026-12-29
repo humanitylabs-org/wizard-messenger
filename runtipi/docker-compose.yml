@@ -234,7 +234,7 @@ services:
       TMPDIR: /data/tmp
     entrypoint: [/bin/sh, -c]
     command:
-      - 'while [ ! -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-telegram -c /data/config.yaml'
+      - 'while [ ! -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-telegram -c /data/config.yaml'
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -318,7 +318,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-whatsapp -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-whatsapp -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -358,7 +358,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-signal -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-signal -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -399,7 +399,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-slack -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-slack -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -440,7 +440,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp /data/data && rm -rf /data/tmp/*; exec /usr/bin/matrix-line -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp /data/data && rm -rf /data/tmp/*; exec /usr/bin/matrix-line -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -480,7 +480,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-meta -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-meta -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -520,7 +520,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-meta -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-meta -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -560,7 +560,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-twitter -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-twitter -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -600,7 +600,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-linkedin -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-linkedin -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -640,7 +640,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-gmessages -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/mautrix-gmessages -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL
@@ -680,7 +680,7 @@ services:
     - /bin/sh
     - -c
     command:
-    - until [ -f /data/configured ]; do sleep 2; done; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/chatgpt-dots -c /data/config.yaml
+    - until [ -f /data/configured ]; do sleep 2; done; [ ! -f /data/bridge_start.sh ] || . /data/bridge_start.sh; mkdir -p /data/tmp && rm -rf /data/tmp/*; exec /usr/bin/chatgpt-dots -c /data/config.yaml
     read_only: true
     cap_drop:
     - ALL

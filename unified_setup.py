@@ -62,6 +62,15 @@ def own(top, uid=1000, gid=1000, walk=True):
             continue
 
 
+def put_bridge_start(folder):
+    """The part of a bridge's start command that lets it start over after Disconnect (issue 967)."""
+    target = Path(folder) / 'bridge_start.sh'
+    tmp = target.with_suffix('.new')
+    tmp.write_text((Path(__file__).parent / 'plumbing' / 'bridge_start.sh').read_text())
+    os.chmod(tmp, 0o600)
+    tmp.replace(target)
+
+
 def setup(root):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -155,6 +164,7 @@ def setup(root):
         config['backfill']['threads']['max_initial_messages'] = more['thread_messages']
         config['network']['sync'].update(create_limit=more['chats'], login_sync_limit=more['chats'])
     write(root / 'telegram' / 'config.yaml', config)
+    put_bridge_start(root / 'telegram')
     write(root / 'unified' / 'configuration.json', {'telegram_configured': configured})
     marker = root / 'telegram' / 'configured'
     if configured:

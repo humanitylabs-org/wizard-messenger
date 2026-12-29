@@ -223,6 +223,7 @@ class Connectors:
         self._jobs = {}
         self._starting = set()
         self.account_health = None  # bridge_health.BridgeHealth, set by ConnectorInbox (issue 540)
+        self.leaving = None  # disconnect.Disconnector, set by ConnectorInbox (issue 967)
         self.after_sign_in = None  # set by ConnectorInbox: a finished sign-in re-asks which logins are signed out (issue 773)
         self.telegram_app = TELEGRAM_APP
 
@@ -508,6 +509,8 @@ class Connectors:
             flow = payload.get('flow')
             if not isinstance(flow, str) or flow not in p.flows:
                 fail('invalid_flow', 'Unsupported login flow')
+            if self.leaving is not None:
+                self.leaving.ready_for_sign_in(network)
             with self._lock:
                 if network in self._starting:
                     fail('login_in_progress', 'A login is already starting. Wait before trying again.', 409)
@@ -562,5 +565,5 @@ class Connectors:
             with self._lock:
                 self.pending.pop(network, None)
                 self._jobs.pop(network, None)
-            return self.request(network, '/logout/all', 'POST', {})
+            return self.leaving.disconnect(network)
         fail('not_found', 'Unknown connector route', 404)

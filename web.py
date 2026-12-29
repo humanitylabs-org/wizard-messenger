@@ -386,6 +386,8 @@ class ViewServer(MessengerServer):
         if self.unified:
             if getattr(self.unified, 'store', None) is not None:
                 self.unified.store.draft_people = self.drafts.waiting_people
+                self.unified.drafts_forget = self.drafts.forget_people
+            if self.call_door: self.unified.admin_token = self.call_door.bot  # issue 967
             # Issue 566: Draft a reply's box wake (app_wake.py) reads the owner's current agent levels at every wake.
             self.unified.wake_levels = self.wake_levels
             self.unified.start()
