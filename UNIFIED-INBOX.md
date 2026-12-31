@@ -100,6 +100,19 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.314
+
+- Voice notes transcribe themselves (issue 977, no switch). Every new voice note, received or sent, on any network and in
+  groups, is transcribed on the box as it arrives (`voice_transcripts.py`), saved through the Transcribe button's own
+  path (so it is tidied the same way) and carried by the change feed, so the words are under it in the chat and in the
+  hold menu's preview card. While it runs the note says "Transcribing…". One automatic try and one retry, then "Could
+  not transcribe" with Retry transcription. An older note is transcribed once it is on screen in an open chat
+  (`POST messages/<id>/transcribe`); audio sent as a file keeps the Transcribe button.
+- The audio goes only to the Agent Service's `/wizard/voice/transcribe`, with Messenger's app token
+  (wizard-agent-service#1074). It refuses when somebody else could read the audio (DECISIONS #118). Then, and with an
+  older Agent Service, nothing is sent and the Transcribe button stays as before.
+- New columns `message.transcript_state` and `message.transcript_error` (additive).
+
 ## 0.2.0-unified.16.313
 
 - An old WhatsApp sign-in no longer speaks for the one that is linked (wizard-os issue 1930, bug fix, on for everyone).
