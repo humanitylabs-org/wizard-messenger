@@ -1,6 +1,6 @@
 services:
   unified-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-4cf91370070de69e328e88ed506624c08ee0a56e@sha256:122fdd7db910251ece49396a237243dddc8571941fa5fbc8da2b734a9a4dec74}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-af364fb339dd7d1b5765238b70cd45a7b9f20163@sha256:80a60f0620db1e3e019ac294f70c7510673b3fd42a0f408b53882c20cd398533}
     user: "0:0"
     entrypoint: [python3, /app/unified_setup.py]
     read_only: true
@@ -19,7 +19,7 @@ services:
     labels:
       runtipi.managed: 'false'
   messenger:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-4cf91370070de69e328e88ed506624c08ee0a56e@sha256:122fdd7db910251ece49396a237243dddc8571941fa5fbc8da2b734a9a4dec74}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-af364fb339dd7d1b5765238b70cd45a7b9f20163@sha256:80a60f0620db1e3e019ac294f70c7510673b3fd42a0f408b53882c20cd398533}
     read_only: true
     cap_drop: [ALL]
     user: "1000:1000"
@@ -45,9 +45,9 @@ services:
       MESSENGER_AGENT_INBOX_TOKEN: ${MESSENGER_AGENT_INBOX_TOKEN:-}
       MESSENGER_AGENT_SERVICE: ${MESSENGER_AGENT_SERVICE:-http://wizard-agent-service:8787}
       # Issue 234: what /healthz and MCP report. The release bumps it with config.json and wizard.md.
-      MESSENGER_VERSION: "0.2.0-unified.16.313"
+      MESSENGER_VERSION: "0.2.0-unified.16.314"
       # Issue 966: the wizard.md whats_new line, shown in Messages. Every release sets both.
-      MESSENGER_WHATS_NEW: "An old WhatsApp sign-in no longer makes your linked WhatsApp look signed out, and a message sent while it reconnects goes out by itself."
+      MESSENGER_WHATS_NEW: "Voice notes turn into text by themselves as they arrive, and the words show in the long-press preview too (needs the latest Wizard update)."
       UNIFIED_ENABLED: "1"
       CONNECTORS_ENABLED: "1"
       MESSENGER_CONNECTOR_SENDER_MODE: local-owner
@@ -158,7 +158,7 @@ services:
   call-auth:
     # Issue 445 (switch calls): LiveKit's token service for Matrix (element-hq lk-jwt-service 0.10.0, built into
     # Messenger's image from the pinned official one), as Synapse's application service. Idle like livekit above.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-4cf91370070de69e328e88ed506624c08ee0a56e@sha256:122fdd7db910251ece49396a237243dddc8571941fa5fbc8da2b734a9a4dec74}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-af364fb339dd7d1b5765238b70cd45a7b9f20163@sha256:80a60f0620db1e3e019ac294f70c7510673b3fd42a0f408b53882c20cd398533}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -198,7 +198,7 @@ services:
     # (call_cloudflare.py). cloudflared (built into Messenger's image from the pinned official one) only dials out to
     # Cloudflare: no port opens on the box. It runs only while the switch is on AND Messenger has made the tunnel
     # (calls/tunnel-token), and its one route is Messenger's call-only guest listener over tunnel-lane.
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-4cf91370070de69e328e88ed506624c08ee0a56e@sha256:122fdd7db910251ece49396a237243dddc8571941fa5fbc8da2b734a9a4dec74}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-af364fb339dd7d1b5765238b70cd45a7b9f20163@sha256:80a60f0620db1e3e019ac294f70c7510673b3fd42a0f408b53882c20cd398533}
     user: "1000:1000"
     entrypoint: [/bin/sh, -c]
     command:
@@ -254,7 +254,7 @@ services:
       retries: 10
     restart: unless-stopped
   translation:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-4cf91370070de69e328e88ed506624c08ee0a56e@sha256:122fdd7db910251ece49396a237243dddc8571941fa5fbc8da2b734a9a4dec74}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-af364fb339dd7d1b5765238b70cd45a7b9f20163@sha256:80a60f0620db1e3e019ac294f70c7510673b3fd42a0f408b53882c20cd398533}
     entrypoint: [python3, /app/translation.py]
     user: "1000:1000"
     init: true
@@ -279,7 +279,7 @@ services:
       retries: 3
     restart: unless-stopped
   connector-init:
-    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-4cf91370070de69e328e88ed506624c08ee0a56e@sha256:122fdd7db910251ece49396a237243dddc8571941fa5fbc8da2b734a9a4dec74}
+    image: ${MESSENGER_IMAGE:-ghcr.io/humanitylabs-org/wizard-messenger:sha-af364fb339dd7d1b5765238b70cd45a7b9f20163@sha256:80a60f0620db1e3e019ac294f70c7510673b3fd42a0f408b53882c20cd398533}
     user: 0:0
     entrypoint:
     - python3
