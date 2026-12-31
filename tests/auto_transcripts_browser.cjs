@@ -9,8 +9,14 @@ const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json')));
 const out = path.resolve(process.argv[2] || dir); fs.mkdirSync(out, {recursive: true});
 const SIZES = {phone: {width: 390, height: 844}, wide: {width: 1440, height: 900}, narrow: {width: 900, height: 800}};
 const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png'};
-const ctl = async (what, q = {}) => (await fetch(st.ctl + what + '?' + new URLSearchParams(q))).json();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let asked = 0;
+const ctl = async (what, q = {}) => {
+  const f = path.join(dir, 'ctl', String(++asked).padStart(6, '0'));
+  fs.writeFileSync(f + '.tmp', JSON.stringify({do: what, ...q})); fs.renameSync(f + '.tmp', f + '.json');
+  while (!fs.existsSync(f + '.out')) await sleep(20);
+  return JSON.parse(fs.readFileSync(f + '.out'));
+};
 const until = async (id, ok, ms = 30000) => {
   for (const t = Date.now(); Date.now() - t < ms; await sleep(150)) { const m = await ctl('message', {id}); if (ok(m)) return {...m, took: (Date.now() - t) / 1000}; }
   throw new Error(id + ' never got there: ' + JSON.stringify(await ctl('message', {id})));

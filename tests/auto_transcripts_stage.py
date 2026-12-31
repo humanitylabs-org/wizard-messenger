@@ -2,15 +2,15 @@
 Issue 977 staging: voice notes arrive in synthetic WhatsApp and Signal chats of the real ViewServer and UnifiedInbox, as
 the bridges' own Matrix events, with their audio on a stand-in homeserver (<port>+1). Speech-to-text is a stand-in Agent
 Service (<port>+2) unless SPEECH_AT names a real one (token: SPEECH_TOKEN). Everything between is production code,
-including the transcript workers. The control door on <port>+1:
-  /ctl/arrive?chat=whatsapp|signal|old&id=<name>[&ms=3000][&age=<seconds>][&mine=1][&song=1]
-  /ctl/speech?down=0|1&wait=<seconds>      the stand-in's behaviour; a note of 9 minutes always takes 8 s
-  /ctl/message?id=<name>                   the stored row
+including the transcript workers. Control: write <dir>/ctl/<n>.json, read the answer from <dir>/ctl/<n>.out:
+  {"do": "arrive", "chat": "whatsapp|signal|old", "id": "<name>", "ms": 3000, "age": <seconds>, "mine": 1, "song": 1}
+  {"do": "speech", "down": 0|1, "wait": <seconds>}   the stand-in's behaviour; a note of 9 minutes always takes 8 s
+  {"do": "message", "id": "<name>"}                  the stored transcript and its state
 """
 import json, os, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import Mock
-from urllib.parse import parse_qs, urlsplit
+from pathlib import Path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [ROOT, os.path.join(ROOT, 'tests')]
 OUT = os.environ.get('STAGE_DIR') or sys.exit('STAGE_DIR required'); os.makedirs(OUT, exist_ok=True)
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 19771
@@ -48,14 +48,9 @@ class Handler(BaseHTTPRequestHandler):
 
 class Homeserver(Handler):
     def do_GET(self):
-        url = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if '/media/download/' in url.path:
-            return self.send(200, tone(int(url.path.rsplit('/', 1)[1].split('-')[0])), 'audio/ogg')
-        if url.path == '/ctl/arrive': return self.send(200, arrive(q))
-        if url.path == '/ctl/speech':
-            SPEECH.update(down=q.get('down') == '1', wait=float(q.get('wait', 1))); return self.send(200, {'heard': SPEECH['heard']})
-        if url.path == '/ctl/message':
-            m = inbox.store.message('$' + q['id']); return self.send(200, {k: m[k] for k in ('transcript', 'transcript_state', 'transcript_error')})
+        if '/media/download/' in self.path:
+            ms = next((k for k in list(AUDIO) if '/%d-' % k in self.path), None)
+            if ms: return self.send(200, AUDIO[ms], 'audio/ogg')
         self.send(404, {})
 
 
@@ -95,6 +90,24 @@ def arrive(q):
     return {'ok': True}
 
 
+def control(q):
+    if q['do'] == 'arrive': return arrive(q)
+    if q['do'] == 'speech':
+        SPEECH.update(down=bool(q.get('down')), wait=float(q.get('wait', 1)))
+        return {'heard': SPEECH['heard']}
+    m = inbox.store.message('$' + q['id'])
+    return {k: m[k] for k in ('transcript', 'transcript_state', 'transcript_error')}
+
+
+def controls():
+    folder = Path(OUT) / 'ctl'; folder.mkdir(exist_ok=True)
+    while True:
+        for f in sorted(folder.glob('*.json')):
+            answer = json.dumps(control(json.loads(f.read_text()))); f.unlink()
+            part = f.with_suffix('.part'); part.write_text(answer); part.rename(f.with_suffix('.out'))
+        time.sleep(0.03)
+
+
 for n, handler in ((1, Homeserver), (2, Speech)):
     threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', port + n), handler).serve_forever, daemon=True).start()
 for i in range(6):
@@ -102,9 +115,10 @@ for i in range(6):
 arrive({'chat': 'signal', 'id': 'g1', 'text': 'Morning all', 'age': 800})
 arrive({'chat': 'old', 'id': 'o1', 'age': 30 * 86400}); arrive({'chat': 'old', 'id': 'song', 'song': 1, 'age': 30 * 86400 - 60})
 inbox.transcripts.start(inbox.stop)
+threading.Thread(target=controls, daemon=True).start()
 token, session = server.auth.create()
 with open(os.path.join(OUT, 'state.json'), 'w') as f:
-    json.dump({'port': port, 'origin': origin, 'ctl': 'http://127.0.0.1:%d/ctl/' % (port + 1), 'cookie': token, 'csrf': session['csrf'],
+    json.dump({'port': port, 'origin': origin, 'cookie': token, 'csrf': session['csrf'],
                'people': {k: v[0]['person_id'] for k, v in CHATS.items()}}, f)
 print('ready', flush=True)
 server.serve_forever()
