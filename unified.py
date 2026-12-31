@@ -45,6 +45,7 @@ import signed_out_login
 import reply_network
 import telegram_originals
 import agent_label
+import voice_transcripts
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
 
@@ -907,6 +908,9 @@ MIGRATIONS = [
     ('message', 'msgtype', "TEXT NOT NULL DEFAULT 'm.text'"),
     ('message', 'media', 'TEXT'),
     ('message', 'transcript', 'TEXT'),
+    # Issue 977: 'running' | 'retry' (its one automatic retry) | 'failed' (with the words for the owner); else NULL.
+    ('message', 'transcript_state', 'TEXT'),
+    ('message', 'transcript_error', 'TEXT'),
     ('message', 'reply_to', 'TEXT'),
     ('message', 'edited', 'INTEGER NOT NULL DEFAULT 0'),
     ('message', 'deleted', 'INTEGER NOT NULL DEFAULT 0'),
@@ -1222,6 +1226,7 @@ class PeopleStore:
             CREATE TABLE IF NOT EXISTS send_receipt(client_id TEXT NOT NULL, person_id TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(client_id,person_id));
             CREATE INDEX IF NOT EXISTS send_receipt_at ON send_receipt(at);
             CREATE INDEX IF NOT EXISTS message_confirm ON message(confirm_by) WHERE confirm_by IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS message_transcribing ON message(timestamp) WHERE transcript_state IN ('running','retry');
             CREATE INDEX IF NOT EXISTS message_identity_ts ON message(identity_id, timestamp);
             CREATE INDEX IF NOT EXISTS message_seq ON message(seq);
             -- Issue 483: unread and mention counts per chat read only this index, even for a chat with 10,000s unread.
@@ -2077,6 +2082,8 @@ class PeopleStore:
                 cur = db.execute("UPDATE message SET msgtype=?,media=?,original=?,reply_to=COALESCE(reply_to,?),seq=? WHERE id=? AND (msgtype='m.text' OR media IS NULL)",
                                  (msgtype, media_json, original, reply_to, seq, event_id))
                 inserted = cur.rowcount == 1
+            if inserted:
+                self.queue_transcript(event_id)
             if album and not inserted:
                 db.execute('UPDATE message SET album=COALESCE(album,?),source_event=COALESCE(source_event,?),client_id=COALESCE(client_id,?),seq=? WHERE id=? AND (album IS NULL OR (client_id IS NULL AND ? IS NOT NULL))',
                            (album, source_event, client_id, seq, event_id, client_id))
@@ -2186,8 +2193,33 @@ class PeopleStore:
                 fail('invalid_message', 'Only audio messages can have a transcript')
             # First successful transcript wins across devices; seq notifies every open view.
             if not m.get('transcript'):
-                self.bump(message_id, ',transcript=?', (value,))
+                self.bump(message_id, ',transcript=?,transcript_state=NULL,transcript_error=NULL', (value,))
         return {'id': message_id, 'text': self.message(message_id)['transcript']}
+
+    def transcribes(self):
+        """Issue 977: whether this box transcribes voice notes by itself; the inbox puts the real answer here."""
+        return False
+
+    def queue_transcript(self, message_id, recent=True):
+        """Issue 977: mark a voice note for the transcript workers (voice_transcripts.py), once. `recent`: only one from the
+        last days, so a newly linked account's history isn't transcribed in bulk."""
+        if not self.transcribes():
+            return False
+        with self.db() as db:
+            m = self.message(message_id)
+            if (m['transcript'] or m['transcript_state'] or m['deleted']
+                    or (recent and m['timestamp'] < (time.time() - voice_transcripts.RECENT_DAYS * 86400) * 1000)
+                    or not voice_transcripts.is_voice_note(m['network'], m['msgtype'], json.loads(m['media'] or 'null'))):
+                return False
+            return self.transcript_mark(message_id, 'running')
+
+    def transcripts_waiting(self):
+        with self.db() as db:
+            return db.execute("SELECT id,json_extract(media,'$.duration') AS duration FROM message WHERE transcript_state IN ('running','retry') AND deleted=0 "
+                              'ORDER BY timestamp DESC LIMIT 200').fetchall()
+
+    def transcript_mark(self, message_id, state, error=None):
+        return self.bump(message_id, ',transcript_state=?,transcript_error=?', (state, error))
 
     def react(self, event_id, message_id, sender, key, outgoing):
         with self.db() as db:
@@ -2238,7 +2270,7 @@ class PeopleStore:
             # survive so delayed Signal/LINE albums do not reorder their remaining tiles.
             media = json.loads(raw_media) if raw_media else {}
             ordinal = {key: media[key] for key in ('album_index', 'album_count') if key in media} if (album or '').startswith(NATIVE_ALBUM_PREFIXES) else {}
-            self.bump(target, ",deleted=1,original='',translated=NULL,media=?,transcript=NULL", (json.dumps(ordinal) if ordinal else None,))
+            self.bump(target, ",deleted=1,original='',translated=NULL,media=?,transcript=NULL,transcript_state=NULL,transcript_error=NULL", (json.dumps(ordinal) if ordinal else None,))
         return bool(targets)
 
     def marmot_expired(self, ref):
@@ -2343,6 +2375,8 @@ class PeopleStore:
             elif media and (r.get('msgtype') != 'm.text' or media.get('mxc') or media.get('marmot')):
                 r['media'] = {k: v for k, v in media.items() if k in ('mime', 'size', 'w', 'h', 'duration', 'filename', 'source_name', 'waveform', 'voice', 'gif', 'sticker', 'album_index', 'album_count')}
                 r['media']['thumb'] = bool(media.get('thumb')) or is_picture(r.get('msgtype'), media)
+                if r.get('msgtype') == 'm.audio' and voice_transcripts.is_voice_note(r.get('network'), 'm.audio', media) and self.transcribes():
+                    r['auto_transcript'] = True  # issue 977: the box transcribes this one by itself
                 if r.get('network') == 'messenger' and self.marmot_expired(media.get('marmot')):
                     r['media']['expired'] = True
             else:
@@ -2863,6 +2897,8 @@ class UnifiedInbox:
         self.tq_seen = set()
         self.timings = []
         self.store.on_change = self.notify
+        self.transcripts = voice_transcripts.AutoTranscripts(self)  # issue 977
+        self.store.transcribes = self.transcripts.possible
 
     # ---------- background workers ----------
     def notify(self):
@@ -2929,6 +2965,7 @@ class UnifiedInbox:
         for n in range(2):
             threading.Thread(target=photos, name='photo-warm-%d' % n, daemon=True).start()
         self.sticker_warm_start()
+        self.transcripts.start(self.stop)
         if getattr(self, 'connectors', None) is not None:
             # Issue 544: one Notifications alert when a network starts or stops refusing (always on).
             import account_alerts
@@ -3335,7 +3372,9 @@ class UnifiedInbox:
                 body, media = self.with_mentions(identity, meta, new, body, media)
                 old = json.loads(row['media']) if row['media'] else {}
                 edited = ',edited=1' if not quiet and row['msgtype'] == msgtype and old.get('mxc') == media.get('mxc') and body != row['original'] else ''
-                return self.store.bump(target, ',msgtype=?,media=?,original=?,translated=NULL,translation_error=NULL' + edited, (msgtype, dump(media), body))
+                done = self.store.bump(target, ',msgtype=?,media=?,original=?,translated=NULL,translation_error=NULL' + edited, (msgtype, dump(media), body))
+                self.store.queue_transcript(target)  # issue 977: a bridge's placeholder became the voice note
+                return done
         if not isinstance(new.get('body'), str) or kind not in self.EDIT_TEXT:
             return False
         body = ('* ' if kind == 'm.emote' else '') + REPLY_FALLBACK.sub('', new['body'], count=1)
@@ -6405,6 +6444,7 @@ class UnifiedInbox:
         if len(suffix) == 3 and suffix[0] == 'messages' and method == 'POST':
             message_id = text(suffix[1], 300)
             if suffix[2] == 'transcript': return self.save_transcript(message_id, payload)
+            if suffix[2] == 'transcribe': return self.transcripts.want(message_id)  # issue 977
             if suffix[2] == 'translate': return self.translate_message(message_id)
             if suffix[2] == 'react': return self.react(message_id, payload)
             if suffix[2] == 'edit': return self.edit(message_id, payload)

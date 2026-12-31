@@ -417,6 +417,16 @@
   // knows a message newer than the copy. tried: chat id -> the row's newest timestamp already fetched for.
   const newestIn = t => (t?.messages || []).reduce((a, m) => m.pending ? a : Math.max(a, m.timestamp || 0), 0);
   // Issue 928: the list row knows a message newer than the chat's copy (it came after the copy was saved).
+  // Issue 977: what stands under a voice note. The box transcribes it by itself ('running'); a button only after that
+  // failed, or on a box that can't (no auto_transcript). The hold menu's card can't be tapped, so it never has a button.
+  function transcriptShows(m, peek, unasked) {
+    if (m.transcript) return 'text';
+    if (m.pending) return '';
+    if (m.transcript_state === 'running' || m.transcript_state === 'retry') return 'running';
+    if (m.transcript_state === 'failed') return 'failed';
+    if (peek) return '';
+    return m.auto_transcript && !unasked ? 'waiting' : 'button';
+  }
   const copyBehind = (row, t) => (row?.last?.timestamp || 0) > newestIn(t);
   function threadsAhead(rows, threads, tried, n) {
     return [...rows].sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0)).slice(0, n)
@@ -1387,7 +1397,7 @@
   function peekSlice(messages, max) { return (messages || []).filter(m => m && !m.deleted).slice(-max); }
   // Where a menu whose height went from `before` to `now` belongs: its bottom edge stays put, 12 px inside the box.
   const grownTop = (top, before, now, room) => Math.max(12, Math.min(top + before - now, room - now - 12));
-  if (typeof module !== 'undefined') module.exports = {grownTop, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
+  if (typeof module !== 'undefined') module.exports = {grownTop, transcriptShows, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2419,7 +2429,7 @@
     if (r.people?.length) { noteUnread(r.people); mergeList(r.people); }
     for (const p of r.people || []) store.typing[p.id] = (r.typing || {})[p.id] || [];
     for (const [pid, rows] of Object.entries(r.messages || {})) mergeMessages(pid, rows);
-    if (r.messages) prefetchLive(r.messages);
+    if (r.messages) { prefetchLive(r.messages); view.peek?.(r.messages); }
     if (r.people?.length) setTimeout(fetchAhead, 300); // issue 912: a chat with a newer message downloads it ahead
     if (s.person && store.threads[s.person]) { paintHead(); paintThread(); }
     // Issue 895: the open Wizard chat was touched with no new message (the other side's agent changed): ask again.
@@ -3540,7 +3550,7 @@
       const fromEnd = msgs.scrollHeight - msgs.scrollTop;
       inner.prepend(...older.map(m => {
         drawn.add(m.id);
-        const row = safeBubble(m, 'single', {group, faces, id: p.id});
+        const row = safeBubble(m, 'single', {group, faces, id: p.id, peek: true});
         for (const box of row.querySelectorAll('.u-media.gif, .u-media.sticker')) { // media never autoplays here
           loopSeen?.unobserve(box);
           const v = box.querySelector('video'); if (v) { v.autoplay = false; v.removeAttribute('autoplay'); v.pause(); }
@@ -3563,6 +3573,18 @@
       pt = {messages: t.messages, has_more: t.has_more, next_cursor: t.next_cursor}; faces = t.person?.faces;
       draw();
       if (peekSlice(pt.messages, PEEK_PAGE).length < PEEK_PAGE && pt.has_more) requestAnimationFrame(() => load(PEEK_PAGE)); // the caller puts the card on screen first
+    };
+    // Issue 977: a transcript that is ready (or failed) while the card is open fills in under its voice note, in place.
+    // Someone reading further down keeps their place; at the newest message the card stays there (`sized` below).
+    view.peek = rows => {
+      if (!pt || !card.isConnected) return;
+      for (const m of rows?.[p.id] || []) {
+        pt.messages = pt.messages.map(x => x.id === m.id ? m : x);
+        const row = [...inner.children].find(el => el.dataset.id === m.id), words = row?.querySelector('.u-voice-words'); if (!words) continue;
+        const above = row.getBoundingClientRect().bottom <= msgs.getBoundingClientRect().top, before = row.offsetHeight, top = msgs.scrollTop;
+        paintTranscript(words, m, true);
+        if (!pinned) msgs.scrollTop = top + (above ? row.offsetHeight - before : 0);
+      }
     };
     const cached = store.threads[p.id];
     // A saved copy older than the row's own last message would leave the newest out, so it is not shown as current.
@@ -4577,7 +4599,7 @@
       const pos = jp && jn ? 'mid' : jp ? 'last' : jn ? 'first' : 'single';
       const read = peerRead(p, m), delivered = !read && switchState.on['delivered-ticks'] === true && peerDelivered(p, m);
       const key = m.client_id || m.id;
-      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.format, m.mentioned, m.reactions, m.pending, m.failed, m.offline, !!m.discard, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
+      const sig = JSON.stringify([group && !m.outgoing ? p.faces?.[nameOf(m.sender)] : 0, m.id, m.original, m.translated, auto && !m.outgoing ? deviceText(m) : 0, m.transcript, m.transcript_state, m.auto_transcript, m.translation_error, m.edited, m.deleted, m.mentions, m.format, m.mentioned, m.reactions, m.pending, m.failed, m.offline, !!m.discard, m.sending, m.resending, pos, read, delivered, shown[m.id], translating.get(m.id), m.reply?.text, m.links?.length, auto, multi, group, m.photos?.map(p => [p.id, p.deleted, p.media, p.local, p.pending]), m.invite, m.inviteBusy, m.agent?.label]);
       let el = els.get(key);
       if (!el || el.dataset.sig !== sig) { el = safeBubble(m, pos, {auto, multi, group, read, delivered, faces: p.faces}); el.dataset.sig = sig; els.set(key, el); }
       kids.push(el);
@@ -4897,7 +4919,7 @@
       b.append(grid);
     }
     else if (visual) b.append(visualMedia(m));
-    else if (m.msgtype === 'm.audio') b.append(voice(m));
+    else if (m.msgtype === 'm.audio') b.append(voice(m, !!ctx.peek));
     else if (m.msgtype === 'm.file') b.append(fileLink(m));
     else if (m.msgtype === 'm.location') { const geo = /^geo:([-\d.]+),([-\d.]+)/.exec(m.media?.geo || ''); const a = node('a', 'u-file', '📍 ' + (m.original || 'Location')); if (geo) { a.href = 'https://www.openstreetmap.org/?mlat=' + geo[1] + '&mlon=' + geo[2] + '#map=16/' + geo[1] + '/' + geo[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; } b.append(a); }
     const story = !m.deleted && storyOf(m.original, m.outgoing);
@@ -5485,7 +5507,7 @@
     view.photo = {layer, close, media};
     layer.focus({preventScroll: true});
   }
-  function voice(m) {
+  function voice(m, peek) {
     const box = node('div', 'u-voice'); box.style.setProperty('--p', '0');
     const play = iconButton('play', 'Play voice message', () => {
       if (m.pending && !m.local) return;
@@ -5501,27 +5523,47 @@
     player.adopt(box, m.client_id || m.id);
     if (!m.media?.voice && m.media?.filename) box.append(node('span', 'u-file-name', m.media.filename));
     const wrap = node('div', 'u-voice-note'); wrap.append(box);
-    const transcript = node('p', 'u-transcript', m.transcript || ''); transcript.hidden = !m.transcript; wrap.append(transcript);
-    if (!m.transcript && !m.pending && window.WizardApp?.voice?.transcribe) {
-      const transcribe = button('Transcribe', async () => {
-        if (transcribe.disabled) return; transcribe.disabled = true; transcribe.textContent = 'Transcribing…';
-        try {
-          let text = transcriptionText.get(m.id);
-          if (!text) {
-            const blob = await player.blob(m.local || mediaURL(m.id), m.media?.mime || m.media?.mimetype);
-            if (blob.size > 25 * 1048576) throw new Error('Voice note is larger than 25 MB');
-            const result = await WizardApp.voice.transcribe(blob);
-            if (result.unavailable) throw new Error('Transcription is not set up on this Wizard');
-            text = String(result.text || '').trim(); if (!text) throw new Error('No speech found');
-            transcriptionText.set(m.id, text);
-          }
-          const saved = await outlastRestart(() => call('messages/' + encodeURIComponent(m.id) + '/transcript', {text}));
-          m.transcript = saved.text; transcriptionText.delete(m.id); persist();
-          transcript.textContent = m.transcript; transcript.hidden = false; transcribe.remove();
-        } catch (e) { transcribe.disabled = false; transcribe.textContent = 'Retry transcription'; toast(transcribeProblem(e) + ' · Tap Retry transcription', 4500); }
-      }, 'u-transcribe link'); wrap.append(transcribe);
-    }
+    const words = node('div', 'u-voice-words'); wrap.append(words); paintTranscript(words, m, peek);
     return wrap;
+  }
+  function paintTranscript(words, m, peek) {
+    const shows = transcriptShows(m, peek, notAsked.has(m.id));
+    const transcript = node('p', 'u-transcript', m.transcript || ''); transcript.hidden = shows !== 'text';
+    words.replaceChildren(transcript);
+    if (shows === 'running' || shows === 'waiting') words.append(node('p', 'u-transcribing', 'Transcribing…'));
+    if (shows === 'waiting') { voiceNotes.set(words, m); voiceSeen?.observe(words); }
+    if (shows === 'failed') words.append(node('p', 'u-transcribing', m.transcript_error || 'Could not transcribe'));
+    if (peek || (shows !== 'failed' && shows !== 'button') || !window.WizardApp?.voice?.transcribe) return;
+    const transcribe = button(shows === 'failed' ? 'Retry transcription' : 'Transcribe', async () => {
+      if (transcribe.disabled) return; transcribe.disabled = true; transcribe.textContent = 'Transcribing…';
+      try {
+        let text = transcriptionText.get(m.id);
+        if (!text) {
+          const blob = await player.blob(m.local || mediaURL(m.id), m.media?.mime || m.media?.mimetype);
+          if (blob.size > 25 * 1048576) throw new Error('Voice note is larger than 25 MB');
+          const result = await WizardApp.voice.transcribe(blob);
+          if (result.unavailable) throw new Error('Transcription is not set up on this Wizard');
+          text = String(result.text || '').trim(); if (!text) throw new Error('No speech found');
+          transcriptionText.set(m.id, text);
+        }
+        const saved = await outlastRestart(() => call('messages/' + encodeURIComponent(m.id) + '/transcript', {text}));
+        m.transcript = saved.text; m.transcript_state = m.transcript_error = null; transcriptionText.delete(m.id); persist();
+        paintTranscript(words, m, peek);
+      } catch (e) { transcribe.disabled = false; transcribe.textContent = 'Retry transcription'; toast(transcribeProblem(e) + ' · Tap Retry transcription', 4500); }
+    }, 'u-transcribe link'); words.append(transcribe);
+  }
+  // Issue 977: an older voice note is transcribed by the box once it is on screen in an open chat. Asked once; when the
+  // box can't be asked, the note gets the Transcribe button instead.
+  const voiceNotes = new WeakMap(), notAsked = new Set();
+  const voiceSeen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { voiceSeen.unobserve(e.target); askTranscript(e.target, voiceNotes.get(e.target)); }
+  }) : null;
+  async function askTranscript(words, m) {
+    const pid = view.id;
+    try {
+      const r = await call('messages/' + encodeURIComponent(m.id) + '/transcribe', {});
+      mergeMessages(pid, [r.message]); if (view.id === pid) paintThread();
+    } catch { notAsked.add(m.id); paintTranscript(words, m, false); }
   }
   // Issue 567: the box's own sentence when it gave one; a restart that outlasted the wait in plain words, never a code.
   const UPDATING = 'Messages is updating. Try again in a moment.';
