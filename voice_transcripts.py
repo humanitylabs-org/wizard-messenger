@@ -7,7 +7,7 @@ try and one automatic retry; then the note is 'failed' and the view offers Retry
 
 The audio goes to one place only: the Agent Service's /wizard/voice/transcribe, what the button reaches through the
 shell, with Messenger's own app token. That route refuses an app when the box's speech-to-text could be read by anyone
-else (DECISIONS no. 118). Refused, no token, or an older Agent Service: nothing is sent anywhere, and the view keeps the
+else (DECISIONS no. 118). Refused, no token, or an Agent Service without wizard-agent-service#1074: nothing is sent anywhere, and the view keeps the
 Transcribe button.
 """
 from __future__ import annotations

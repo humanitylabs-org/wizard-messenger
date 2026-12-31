@@ -138,6 +138,10 @@ class ArrivalTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(self.state('$v')[0], 'see you at five')
 
+    def test_only_the_owner_can_ask_for_one(self):
+        from permissions import capability_for
+        self.assertIsNone(capability_for('POST', '/api/unified/messages/$v/transcribe'))
+
     def test_which_audio_is_a_voice_note(self):
         file = {'mxc': 'mxc://a/b', 'mime': 'audio/mp4', 'filename': 'audio.m4a'}
         self.assertTrue(vt.is_voice_note('line', 'm.audio', file))       # LINE's bridge doesn't mark them

@@ -1,7 +1,9 @@
 """Usage: STAGE_DIR=<dir> [SPEECH_AT=http://127.0.0.1:<agent service>] python tests/auto_transcripts_stage.py <port>
 Issue 977 staging: voice notes arrive in synthetic WhatsApp and Signal chats of the real ViewServer and UnifiedInbox, as
 the bridges' own Matrix events, with their audio on a stand-in homeserver (<port>+1). Speech-to-text is a stand-in Agent
-Service (<port>+2) unless SPEECH_AT names a real one (token: SPEECH_TOKEN). Everything between is production code,
+Service (<port>+2) unless SPEECH_AT names a real one (token: SPEECH_TOKEN). A real one, or a box, needs
+wizard-agent-service#1074 (its branch builder/977-app-transcribe until that is merged): without it the box can't
+transcribe by itself and Messenger keeps the Transcribe button. Everything between is production code,
 including the transcript workers. Control: write <dir>/ctl/<n>.json, read the answer from <dir>/ctl/<n>.out:
   {"do": "arrive", "chat": "whatsapp|signal|old", "id": "<name>", "ms": 3000, "age": <seconds>, "mine": 1, "song": 1}
   {"do": "speech", "down": 0|1, "wait": <seconds>}   the stand-in's behaviour; a note of 9 minutes always takes 8 s
