@@ -1294,6 +1294,9 @@ html[data-presentation="immersive"] #unified-inbox .u-header, html[data-presenta
 .u-pass-change { margin-top: .75rem; }
 .u-pass-change-head { margin: 0; font-size: .9rem; font-weight: 600; }
 .u-pass-change .u-pass-change-error:empty { display: none; }
+/* Issue 990: an agent's reply about to go out as the agent. Long replies scroll; the buttons stay. */
+.u-share-as { margin: 0 0 .5rem; font-size: .8125rem; font-weight: 600; color: var(--wz-accent, var(--accent)); }
+.u-share-words { margin: 0; padding: .75rem; max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: .75rem; background: color-mix(in srgb, var(--wz-accent, var(--accent)) 12%, transparent); }
 /* Issue 521 (switch forward-to-chat): the Forward picker and the Forwarded line on a copy. Opaque panel, skin tokens. */
 .u-forward-sheet .u-fw-what { margin: 0 0 8px; font-size: .8125rem; color: var(--wz-text-muted, var(--muted)); }
 .u-fw-row[aria-selected=true] { background: color-mix(in srgb, var(--wz-accent, var(--accent)) 16%, transparent); }

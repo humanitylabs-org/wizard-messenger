@@ -21,6 +21,7 @@ function fixture({locked = false, canAttach = true, count = 0} = {}) {
     toast: t => calls.push(['toast', t]), error: e => calls.push(['error', e.message]),
     closeOverlay() {}, switchTab() {}, inChat() {}, renderList() {}, saveDrafts() {}, hold() {}, newChat: null,
     openPerson: async id => { s.person = id; view.id = id; },
+    counted: [], uid: () => 'share-id', call: async path => { context.counted.push(path); },
   };
   // addFiles stand-in: the real one prepares photos and fills view.attach; the staging contract is "tray grew".
   context.addFiles = async picked => { await context.gate; for (const f of picked) view.attach.push({blob: f, name: f.name}); tray.push(...picked); };
@@ -37,7 +38,7 @@ test('an image share opens the target chat, stages it in the tray and never send
   const f = fixture();
   assert.equal(await f.context.receive(photo()), true);
   assert.equal(f.s.person, 'p1'); assert.equal(f.tray.length, 1); assert.equal(f.view.attach[0].blob.type, 'image/png');
-  assert.equal(f.calls.length, 0);
+  assert.equal(f.calls.length, 0); assert.deepEqual(f.context.counted, ['people/p1/shared']); // issue 990: counts for the suggestions
 });
 
 test('a locked Messenger leaves the image pending, then stages it once after unlock', async () => {

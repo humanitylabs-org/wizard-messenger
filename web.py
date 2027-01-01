@@ -1064,6 +1064,7 @@ class ViewHandler(Handler):
                 raise EngineError('invalid_client_id','Send JSON {"chat_id", "text", "request_id"}',400)
             # The owner approved these exact words in the sheet: no second translation review.
             result=unified.send(body['chat_id'],payload,review=False)
+            unified.shared_to(body['chat_id'],body['request_id'],result.get('event_id'))  # issue 990: share suggestions
             self.service.agent_access.record('OWNER','/agent-send','sent from the share sheet'+(' as '+str((body.get('as_agent') or {}).get('name'))[:40] if body.get('as_agent') else ''))
             return 200,{'ok':True,'state':result.get('state'),'message_id':result.get('event_id')}
         except EngineError as e:

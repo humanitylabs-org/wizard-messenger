@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 const src = readFileSync(new URL('../static/unified.js', import.meta.url), 'utf8');
 const helper = src.slice(src.indexOf('  function recentSharePeople('), src.indexOf('  async function newChat('));
 const person = (id, timestamp) => ({id, display_name: 'Test Person ' + id.toUpperCase(), ...(timestamp ? {last: {timestamp}} : {})});
@@ -35,4 +36,19 @@ test('missing cached lists and equal timestamps keep alphabetical tail without m
   const rows = [person('z'), person('b', 42), person('a', 42), person('x')];
   assert.deepEqual(Array.from(ctx.sort(rows), p => p.id), ['a', 'b', 'x', 'z']);
   assert.deepEqual(rows.map(p => p.id), ['z', 'b', 'a', 'x']);
+});
+test('the chats he shares to most and most recently come before the newest chats (issue 990)', () => {
+  const now = Date.now(), day = 864e5, ctx = {store: {lists: {}}, Date};
+  vm.runInNewContext(helper + '\nthis.sort = recentSharePeople; this.score = shareScore;', ctx);
+  const rows = [person('busy', now), person('often', 10), person('once', 20), person('longago', 30), person('quiet', 40)];
+  rows[1].used = [now - day, now - 2 * day, now - 3 * day]; rows[2].used = [now]; rows[3].used = [now - 50 * day, now - 51 * day, now - 52 * day];
+  assert.deepEqual(Array.from(ctx.sort(rows), p => p.id), ['often', 'once', 'longago', 'busy', 'quiet']);
+  assert.equal(ctx.score([now, now - 14 * day], now), 1.5);
+  assert.equal(ctx.score(undefined, now), 0);
+});
+test('an agent reply is told apart from the owner\'s own text (issue 990)', () => {
+  const {agentSaid} = createRequire(import.meta.url)('../static/unified.js');
+  assert.deepEqual(agentSaid('From Archimedes:\n\nhello\n\nFrom Bob:\n\nx'), {name: 'Archimedes', text: 'hello\n\nFrom Bob:\n\nx'});
+  for (const own of ['hello', '', undefined, 'From Archimedes: hello', 'From Archimedes\n\nhello', 'From Archimedes:\n\n  ', 'Hi\nFrom A:\n\nx', 'From ' + 'a'.repeat(41) + ':\n\nx'])
+    assert.equal(agentSaid(own), null, String(own));
 });

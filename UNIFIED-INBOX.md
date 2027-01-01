@@ -100,6 +100,16 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.319
+
+- Share suggestions follow who the owner shares to (issue 990): the chats published to Wizard's share sheet (now 24),
+  "Send to…" and "Forward to…" start with the chats he forwards to or shares into most, each share halving in weight
+  every 14 days, then the newest chats. The box keeps one time per share and chat (`share_use`, 60 days, never the
+  words), counts the forwards made before this version, and every device gets the same `used` times.
+- An agent's reply shared into Messenger ("From Archimedes:" and a blank line) opens "Send to <name>" with the exact
+  words and "Sends as Archimedes". Send takes the same path as `/api/agent-send`: the signed agent field on a Wizard
+  chat, "From Archimedes" on the others. Put in message box keeps the old way. His own text still lands there unsent.
+
 ## 0.2.0-unified.16.318
 
 - Search inside an open chat (issue 979): Search in the chat's header and ⋯ menu, or Ctrl/Cmd+F. The words are marked in
