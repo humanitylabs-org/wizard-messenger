@@ -425,7 +425,7 @@
     if (m.pending) return '';
     if (m.transcript_state === 'running' || m.transcript_state === 'retry') return 'running';
     if (m.transcript_state === 'failed') return 'failed';
-    if (peek && !m.media?.voice) return '';
+    if (peek && !m.media?.voice && !m.auto_transcript) return '';
     return m.auto_transcript && !unasked ? 'waiting' : 'button';
   }
   const copyBehind = (row, t) => (row?.last?.timestamp || 0) > newestIn(t);

@@ -151,6 +151,7 @@ class AutoTranscripts:
         return bool(app_wake.token()) and time.monotonic() >= self.off_until
 
     def start(self, stop):
+        print('messenger: voice transcripts: %s' % ('on' if app_wake.token() else 'off, this box gave no Agent Service token'), flush=True)
         self.forgive()
         for short in (False, True):
             threading.Thread(target=self.work, args=(stop, short), name='transcripts-%d' % short, daemon=True).start()
@@ -183,6 +184,7 @@ class AutoTranscripts:
         if not self.possible():
             for note in self.store.transcripts_waiting():
                 self.store.transcript_mark(note['id'], None)
+                self.missed_some()
             return None
         with self.lock:
             now = time.monotonic()
@@ -201,6 +203,7 @@ class AutoTranscripts:
         return None
 
     def run(self, message_id):
+        answered = False
         try:
             self.due.pop(message_id, None)
             message = self.store.message(message_id)
@@ -208,18 +211,18 @@ class AutoTranscripts:
             try:
                 self.inbox.save_transcript(message_id, {'text': self.words(message)})
                 log(message_id, 'done', 200)
-                self.catch_up()
+                answered = True
             except Unavailable as e:
-                self.off_until, self.behind = time.monotonic() + e.wait, True
+                self.off_until = time.monotonic() + e.wait
                 self.tries.clear()
                 if marked:
                     self.store.transcript_mark(message_id, None)
+                self.missed_some()
                 log(message_id, 'waiting', e.status, 'the Agent Service could not be reached' if isinstance(e, Unreachable) else "this box can't yet")
             except Refused as e:
                 self.store.transcript_mark(message_id, 'failed', str(e))
                 log(message_id, 'failed', e.status, str(e))
-                if e.status:
-                    self.catch_up()
+                answered = bool(e.status)
             except Exception as e:
                 state = 'failed' if marked == 'retry' else 'retry'
                 if not marked:  # missed: no mark, so a speech service that is down leaves it as it was
@@ -235,11 +238,17 @@ class AutoTranscripts:
         finally:
             with self.lock:
                 self.busy.discard(message_id)
+        if answered:
+            self.catch_up()
+
+    def missed_some(self):
+        with self.lock:  # never while claim() is deciding that nothing was missed
+            self.behind = True
 
     def catch_up(self):
-        """The box answered: queue what was missed while it could not be asked."""
+        """The box answered: queue what was missed. claim() looks again and decides when nothing is left, so a note this
+        can't queue (the other worker just found the box gone) is not forgotten."""
         if self.behind:
-            self.behind = False
             for message_id in self.store.transcripts_missed():
                 self.store.queue_transcript(message_id)
 

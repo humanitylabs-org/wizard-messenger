@@ -138,6 +138,41 @@ class ArrivalTests(unittest.TestCase):
         self.work()
         self.assertEqual([self.state(k)[0] for k in ('$older', '$old', '$song')], ['see you at five', None, None])
 
+    def test_a_note_the_other_worker_lost_meanwhile_is_not_forgotten(self):
+        self.add('$a'); self.add('$b')
+        def listen(data, mime):  # while $b is being read, the other worker finds the box gone with $a
+            self.auto.listen = Mock(side_effect=vt.Unreachable())
+            self.auto.run('$a')
+            return 'see you at five'
+        self.auto.listen = listen
+        self.auto.run('$b')
+        self.assertEqual([self.state(k)[0] for k in ('$a', '$b')], [None, 'see you at five'])
+        self.auto.listen = Mock(return_value='see you at five'); self.back(); self.work()
+        self.assertEqual(self.state('$a')[0], 'see you at five')
+
+    def test_more_missed_notes_than_one_look_finds(self):
+        with patch.object(self.store, 'transcribes', lambda: False):
+            for n in range(205):
+                self.add('$n%d' % n, stamp=now() - n * 1000)
+        self.work()
+        self.assertEqual(self.store.transcripts_missed(), [])
+        self.assertEqual(self.state('$n204')[0], 'see you at five')
+
+    def test_trouble_while_catching_up_never_marks_a_note_that_is_done(self):
+        self.add('$v')
+        with patch.object(self.auto, 'catch_up', side_effect=OSError('busy')), self.assertRaises(OSError):
+            self.auto.run(self.auto.claim())
+        self.assertEqual((self.state('$v'), self.auto.busy), (('see you at five', None, None), set()))
+
+    def test_a_start_says_whether_this_box_can_ask(self):
+        stop = threading.Event(); stop.set()
+        with patch('builtins.print') as out:
+            self.auto.start(stop)
+            with patch.dict(os.environ, {'MESSENGER_AGENT_INBOX_TOKEN': ''}):
+                self.auto.start(stop)
+        self.assertEqual([c.args[0] for c in out.call_args_list], [
+            'messenger: voice transcripts: on', 'messenger: voice transcripts: off, this box gave no Agent Service token'])
+
     def test_a_missed_note_is_tried_twice_when_the_speech_service_fails(self):
         with patch.object(self.store, 'transcribes', lambda: False):
             self.add('$missed')

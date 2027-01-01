@@ -21,5 +21,6 @@ test('the preview card says the same as the chat, except under other audio files
   assert.equal(transcriptShows({...voice, auto_transcript: true}, true), 'waiting'); // issue 986: never just nothing
   assert.equal(transcriptShows({...voice, transcript_state: 'failed'}, true), 'failed');
   assert.equal(transcriptShows(voice, true), 'button');
+  assert.equal(transcriptShows({media: {filename: 'audio.m4a'}, auto_transcript: true}, true), 'waiting'); // LINE marks no recording
   assert.equal(transcriptShows({media: {filename: 'song.mp3'}}, true), '');
 });
