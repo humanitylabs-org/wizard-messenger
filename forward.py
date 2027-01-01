@@ -110,8 +110,16 @@ def upload_for(unified, target, identity, row):
     return made['upload_id'], meta, media
 
 
+USE_KEY_LENGTH = 26
+
+
+def use_key(client_id, target):
+    """One forward to one chat: what every send id of that forward starts with, and what it counts as (issue 990)."""
+    return 'fw' + hashlib.sha256(('%s|%s' % (client_id, target)).encode()).hexdigest()[:24]
+
+
 def _txn(client_id, target, step):
-    return 'fw' + hashlib.sha256(('%s|%s' % (client_id, target)).encode()).hexdigest()[:24] + '-%03d' % step
+    return use_key(client_id, target) + '-%03d' % step
 
 
 def _rows(result):
@@ -183,6 +191,8 @@ def forward_to(unified, target, items, note, client_id):
                         unified.drop_upload(payload['thumb_upload_id'])
         except EngineError as e:
             problems.append({'item': items.index(item), 'code': e.code, 'message': str(e.message if hasattr(e, 'message') else e)})
+    if sent:
+        unified.shared_to(target, use_key(client_id, target), sent[0]['id'])
     return {'person_id': target, 'state': 'sent' if not problems else ('partial' if sent else 'failed'),
             'messages': sent, 'problems': problems}
 

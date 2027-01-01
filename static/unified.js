@@ -958,6 +958,12 @@
     if (receipt === 'failed') return 'Couldn’t send to Wizard · selection kept';
     return 'Not sent to Wizard (' + (typeof receipt === 'string' && receipt ? receipt.slice(0, 40) : 'no answer') + ') · selection kept';
   }
+  // Issue 990: an agent's reply shared from Wizard starts with "From <name>:" and a blank line (WosChat.shareAssistantText).
+  // {name, text} with the words alone, or null for anything else (the owner's own text). 40: the box's longest agent name.
+  function agentSaid(text) {
+    const found = /^From ([^\n]{1,40}):\r?\n\r?\n([^]*\S[^]*)$/.exec(text || ''), name = found ? found[1].trim() : '';
+    return name ? {name, text: found[2].trim()} : null;
+  }
   // Issue 521 (switch forward-to-chat): what a Forward sends, in thread order. Unified threads send message ids (an album
   // is one item holding its photos in order, so it arrives as one album); the text-only Wizard tab sends its words.
   function forwardItems(list, selected, textOnly) {
@@ -1471,7 +1477,7 @@
     const from = first[0] - lead, space = line.indexOf(' ', from);
     return '…' + line.slice(space >= 0 && space < first[0] ? space + 1 : from);
   }
-  if (typeof module !== 'undefined') module.exports = {searchTerms, foundSpans, foundCut, listCheck, grownTop, transcriptShows, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
+  if (typeof module !== 'undefined') module.exports = {agentSaid, searchTerms, foundSpans, foundCut, listCheck, grownTop, transcriptShows, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -2310,8 +2316,14 @@
   function recentSharePeople(rows) {
     // Directory entries may omit activity; the already-loaded chat lists know the latest timestamp.
     const activity = new Map([...(store.lists.people || []), ...(store.lists.groups || [])].map(p => [p.id, p.last?.timestamp || 0]));
-    const stamp = p => Math.max(p.last?.timestamp || 0, activity.get(p.id) || 0);
-    return [...rows].sort((a, b) => stamp(b) - stamp(a) || a.display_name.localeCompare(b.display_name));
+    const stamp = p => Math.max(p.last?.timestamp || 0, activity.get(p.id) || 0), now = Date.now();
+    const score = new Map(rows.map(p => [p.id, shareScore(p.used, now)]));
+    return [...rows].sort((a, b) => score.get(b.id) - score.get(a.id) || stamp(b) - stamp(a) || a.display_name.localeCompare(b.display_name));
+  }
+  // Issue 990: how much the owner shares to a chat (`used`: the box's times of his forwards and shares there). Each
+  // share counts 1 and halves every 14 days, the same as Wizard's own share sheet (wizard-ux share-sheet.js score()).
+  function shareScore(used, now) {
+    return (used || []).reduce((sum, at) => sum + 0.5 ** (Math.max(0, now - at) / (14 * 864e5)), 0);
   }
   async function newChat(shareText, placeShare) {
     // New chat keeps its A-Z directory; Send to… offers recent chats first.
@@ -2335,8 +2347,8 @@
           const first = ([...p.display_name.trim()][0] || '#').toUpperCase();
           if (!sharing && !q && first !== letter) { letter = first; list.append(node('p', 'u-letter', /\p{L}/u.test(first) ? first : '#')); }
           const row = button('', () => {
-            if (placeShare) { const answer = s.answer; s.answer = null; closeOverlay(); Promise.resolve(placeShare(p.id)).then(answer, e => { error(e); answer(false); }); return; }
-            if (shareText) placeShared(p.id, shareText);
+            if (placeShare) { const answer = s.answer; s.answer = null; closeOverlay(); Promise.resolve(placeShare(p.id, p.display_name)).then(answer, e => { error(e); answer(false); }); return; }
+            if (shareText) { placeShared(p.id, shareText); countShare(p.id); }
             closeOverlay(); openPerson(p.id);
           }, 'u-directory-row');
           const text = node('span', 'u-who-text'); text.append(node('strong', '', p.display_name), node('span', '', (p.group ? 'Group · ' : '') + networksOf(p).map(netLabel).join(' · ')));
@@ -10465,13 +10477,13 @@
     const group = nativeFocus?.dataset.nativeGroup;
     if (group) [...document.querySelectorAll('.u-person')].find(el => el.dataset.nativeGroup === group)?.focus();
   }
-  // ---------- Wizard share sheet: recent chats are direct targets; a share lands in the composer, never auto-sent ----------
-  const SHARE_TARGETS = 12;
+  // ---------- Wizard share sheet: the chats he shares to most, then recent ones, are direct targets; a share lands in the composer, never auto-sent ----------
+  const SHARE_TARGETS = 24; // as many as Wizard takes
   let sharedTargetsKey = '';
   function shareTargetRows() {
     return recentSharePeople([...(store.lists.people || []), ...(store.lists.groups || []).map(g => ({...g, group: true}))])
       .filter(p => p.id && p.display_name).slice(0, SHARE_TARGETS)
-      .map(p => ({id: p.id, name: p.display_name, lastActivity: p.last?.timestamp || 0, detail: p.group || listKey(p) === 'groups' ? 'Group' : networksOf(p).map(cap).join(' · ')}));
+      .map(p => ({id: p.id, name: p.display_name, lastActivity: p.last?.timestamp || 0, ...(p.used ? {used: p.used} : {}), detail: p.group || listKey(p) === 'groups' ? 'Group' : networksOf(p).map(cap).join(' · ')}));
   }
   function shareTargets() {
     const share = window.WizardApp?.share; if (!share?.targets) return;
@@ -10483,6 +10495,32 @@
   function placeShared(id, text) {
     const had = (s.drafts[id] || '').trim();
     s.drafts[id] = had ? had + '\n\n' + text : text; saveDrafts(); hold();
+  }
+  // Issue 990: a share placed in a chat counts for the suggestions. Only a hint: when the box can't be asked, nothing is lost.
+  function countShare(id) { call('people/' + encodeURIComponent(id) + '/shared', {client_id: uid()}).catch(() => {}); }
+  // Issue 990: an agent's reply goes out as the agent, not as pasted text: the exact words the box will send there, and
+  // Send. Settles true once it is sent, put in the message box, or closed.
+  function sendAsAgent(id, name, said, text) {
+    return new Promise(resolve => {
+      const sheet = overlay('Send to ' + (name || 'this chat')); sheet.classList.add('u-share-agent'); s.answer = () => resolve(true);
+      const as = node('p', 'u-share-as', 'Sends as ' + said.name), words = node('p', 'u-share-words', said.text);
+      const path = 'people/' + encodeURIComponent(id) + '/agent-send', body = {text: said.text, client_id: uid(), as_agent: {name: said.name}};
+      const place = button('Put in message box', () => { placeShared(id, text); countShare(id); closeOverlay(); openPerson(id); }, 'secondary');
+      const send = button('Send', async () => {
+        send.disabled = place.disabled = true; send.textContent = 'Sending…';
+        try { await call(path, body); } catch (e) {
+          if (sheet.isConnected) { error(e); send.disabled = place.disabled = false; send.textContent = 'Send'; }
+          else { placeShared(id, text); toast('Couldn’t send to ' + (name || 'that chat') + ' · the words are in its message box', 5000); } // closed while sending
+          return;
+        }
+        if (sheet.isConnected) { closeOverlay(); openPerson(id); }
+        toast('Sent as ' + said.name);
+      }, 'primary');
+      const pair = node('div', 'u-pair'); pair.append(place, send); sheet.append(as, words, pair); send.disabled = true;
+      call(path, {...body, preview: true}).then(r => {
+        words.textContent = r.text; as.textContent = 'Sends as ' + said.name + ' · ' + r.network_label; send.disabled = false; send.focus();
+      }).catch(e => { if (sheet.isConnected) error(e); });
+    });
   }
   // Issue 314 (on for everyone): a shared file that is not a photo (a PDF, an .md from a chat) lands in the
   // composer's attachment tray like one added with +, so the owner reviews and taps Send. The shell hands a Blob plus
@@ -10507,12 +10545,17 @@
         if (s.person !== id || view.id !== id || !store.threads[id]) await openPerson(id);
         if (!s.ready || s.person !== id || view.id !== id || !await view.stageFiles?.([staged])) return false;
         if (text) { placeShared(id, text); view.draft.value = s.drafts[id]; view.grow(); }
-        return true;
+        countShare(id); return true;
       };
       return item.target ? place(item.target) : newChat('', place);
     }
-    if (item.target) { placeShared(item.target, text); openPerson(item.target); return true; }
+    const said = agentSaid(text);
+    if (item.target) {
+      if (said) return sendAsAgent(item.target, shareTargetRows().find(p => p.id === item.target)?.name, said, text);
+      placeShared(item.target, text); countShare(item.target); openPerson(item.target); return true;
+    }
     if (s.person) { s.person = null; view.id = null; inChat(false); renderList(); }
+    if (said) return newChat('', (id, name) => sendAsAgent(id, name, said, text)).then(() => true);
     return newChat(text); // settles once the owner picks someone (text in that composer) or closes the picker
   }
   const SHARE_KINDS = ['text', 'url', 'image', 'file'];

@@ -45,6 +45,7 @@ import signed_out_login
 import reply_network
 import telegram_originals
 import agent_label
+import forward
 import voice_transcripts
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
@@ -901,6 +902,7 @@ def file_name(name):
 
 # Issue 913: a phone keeps an unsent message for as long as it has no connection; its receipt outlives that.
 SEND_RECEIPT_DAYS = 90
+SHARE_USE_DAYS, SHARE_USE_KEEP = 60, 12  # issue 990: how far back, and how many per chat, the share suggestions look
 
 MIGRATIONS = [
     ('person', 'muted', 'INTEGER NOT NULL DEFAULT 0'),
@@ -1270,6 +1272,8 @@ class PeopleStore:
             -- Issue 913: what each client send id carried, so a resent id with a different message is refused.
             CREATE TABLE IF NOT EXISTS send_receipt(client_id TEXT NOT NULL, person_id TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(client_id,person_id));
             CREATE INDEX IF NOT EXISTS send_receipt_at ON send_receipt(at);
+            -- Issue 990: when the owner forwarded to or shared into a chat (ms), one row per share, never its words.
+            CREATE TABLE IF NOT EXISTS share_use(use_key TEXT NOT NULL, identity_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(use_key,identity_id));
             CREATE INDEX IF NOT EXISTS message_confirm ON message(confirm_by) WHERE confirm_by IS NOT NULL;
             CREATE INDEX IF NOT EXISTS message_transcribing ON message(timestamp) WHERE transcript_state IN ('running','retry');
             CREATE INDEX IF NOT EXISTS message_audio ON message(timestamp) WHERE msgtype='m.audio';
@@ -1280,6 +1284,7 @@ class PeopleStore:
             CREATE INDEX IF NOT EXISTS identity_person ON identity(person_id);
             CREATE INDEX IF NOT EXISTS reaction_message ON reaction(message_id);
             ''')
+            self.count_old_forwards(db)
         self.seed_labels()
 
     @contextmanager
@@ -1325,6 +1330,35 @@ class PeopleStore:
             row = db.execute('SELECT m.id,m.outgoing FROM message m JOIN identity i ON i.id=m.identity_id WHERE i.person_id=? '
                              'AND m.deleted=0 ORDER BY m.timestamp DESC, m.id DESC LIMIT 1', (person_id,)).fetchone()
             return bool(row) and not row[1] and bool(db.execute('SELECT 1 FROM agent_message WHERE message_id=?', (row[0],)).fetchone())
+
+    @staticmethod
+    def count_old_forwards(db):
+        """Issue 990: forwards made before they were counted. All copies of one forward share the start of their client
+        id (forward.use_key), so each forward counts once per chat, also when this runs again."""
+        db.execute("INSERT OR IGNORE INTO share_use(use_key,identity_id,at) SELECT substr(m.client_id,1,?),m.identity_id,MIN(m.timestamp) "
+                   "FROM forwarded f JOIN message m ON m.id=f.message_id WHERE m.outgoing=1 AND m.client_id LIKE 'fw%' AND m.timestamp>? GROUP BY 1,2",
+                   (forward.USE_KEY_LENGTH, int((time.time() - SHARE_USE_DAYS * 86400) * 1000)))
+
+    def share_used(self, identity_id, use_key):
+        """Issue 990: the owner forwarded to or shared into this chat once. The same key counts once (a retry)."""
+        now = int(time.time() * 1000)
+        with self.db() as db:
+            if not db.execute('INSERT OR IGNORE INTO share_use(use_key,identity_id,at) VALUES(?,?,?)', (use_key, identity_id, now)).rowcount:
+                return
+            db.execute('DELETE FROM share_use WHERE at<?', (now - SHARE_USE_DAYS * 86400000,))
+            db.execute('UPDATE identity SET seq=? WHERE id=?', (self.next_seq(), identity_id))  # every open view gets the new count
+        self.changed()
+
+    @staticmethod
+    def share_uses(db, scope=None):
+        """{person id: when the owner shared there (ms), newest first, at most SHARE_USE_KEEP}."""
+        out = {}
+        for pid, at in db.execute('SELECT i.person_id,u.at FROM share_use u JOIN identity i ON i.id=u.identity_id WHERE u.at>?'
+                                  + ('' if scope is None else ' AND i.person_id IN (SELECT value FROM json_each(?))') + ' ORDER BY u.at DESC',
+                                  (int((time.time() - SHARE_USE_DAYS * 86400) * 1000),) + (() if scope is None else (scope,))):
+            if len(out.setdefault(pid, [])) < SHARE_USE_KEEP:
+                out[pid].append(at)
+        return out
 
     def mark_forwarded(self, ids, label):
         """Issue 521: these rows are forwarded copies; they go out on the change feed again with their label."""
@@ -1586,7 +1620,7 @@ class PeopleStore:
             return None
         for table, column in (('reaction', 'message_id'), ('forwarded', 'message_id'), ('agent_message', 'message_id')):
             db.execute('DELETE FROM %s WHERE %s IN (SELECT id FROM message WHERE identity_id=?)' % (table, column), (row[0],))
-        for table in ('message', 'room_label', 'scoped_redaction', 'preview'):
+        for table in ('message', 'room_label', 'scoped_redaction', 'preview', 'share_use'):
             db.execute('DELETE FROM %s WHERE identity_id=?' % table, (row[0],))
         db.execute('DELETE FROM identity WHERE id=?', (row[0],))
         db.execute('UPDATE person SET preferred_identity=NULL WHERE preferred_identity=?', (row[0],))
@@ -1711,6 +1745,7 @@ class PeopleStore:
                     last[r['person_id']] = r
             pictures = self.room_pictures(db, scope)
             status = self.status_identities(db, scope)
+            used = self.share_uses(db, scope)
             remote = self.room_accounts(db, scope) if kind == 'person' else {}
         result = []
         verified = self.verified_groups() if self.verified_groups else set()  # issue 887
@@ -1723,6 +1758,8 @@ class PeopleStore:
             self.mark_verified(p, verified)
             pic = next((pictures[i['address']] for i in ident if pictures.get(i['address'])), None)
             p['avatar'] = picture_tag(pic)
+            if pid in used:
+                p['used'] = used[pid]  # issue 990: share suggestions put the chats he shares to first
             if kind == 'person':  # issue 483: always there (also on a live update that read only some rooms)
                 p['accounts'] = [a for i in ident for a in remote.get(i['address'], [])]
             if pid in last:
@@ -4392,6 +4429,28 @@ class UnifiedInbox:
         agent = lookup(close.get('id'))
         return dict(payload, as_agent={'name': agent['name']}) if agent else payload
 
+    def shared_to(self, person_id, use_key, event_id=None):
+        """Issue 990: one share into this chat, for the share suggestions: a sent message (event_id), or words or a file
+        placed in its message box."""
+        if not isinstance(use_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', use_key):
+            fail('invalid_client_id', 'Missing share id')
+        with self.store.db() as db:
+            row = db.execute('SELECT identity_id FROM message WHERE id=?', (event_id,)).fetchone() if event_id else None
+        self.store.share_used(row[0] if row else self.channel(person_id)[1]['id'], use_key)
+        return {'ok': True}
+
+    def agent_share(self, person_id, payload):
+        """Issue 990: Messenger's own send sheet for an agent's reply: the owner's view asks for the exact words
+        (preview: true, nothing is sent) and then sends them, the same way as POST /api/agent-send."""
+        if not self.as_agent(payload):
+            fail('invalid_agent', 'Name the agent this message is from')
+        payload = {k: payload.get(k) for k in ('text', 'client_id', 'as_agent', 'preview')}
+        if payload.pop('preview') is True:
+            return self.agent_preview(person_id, payload)
+        result = self.send(person_id, payload, review=False)
+        self.shared_to(person_id, payload['client_id'], result['event_id'])
+        return result
+
     def agent_preview(self, person_id, payload):
         """Issue 889: what a share-sheet send would put on the wire, without sending. The channel is chosen exactly as
         _send chooses it (channel_id, else the composer's "Replying on", a signed-out room's live twin), so a merged
@@ -6391,7 +6450,6 @@ class UnifiedInbox:
             return phone_notify.dispatch(self, method, payload)
         if suffix == ['forward']:
             # Issue 521 (switch forward-to-chat), owner session only: no agent capability maps here and there is no MCP tool.
-            import forward
             return forward.dispatch(self, method, payload)
         if suffix == ['start-chat'] and method == 'POST':
             return self.start_chat(payload.get('network'), payload.get('to'))
@@ -6490,6 +6548,8 @@ class UnifiedInbox:
                 if action == 'unmerge': return self.store.unmerge(person_id, payload.get('identity_id'))
                 if action == 'preview': return self.preview(person_id, payload)
                 if action == 'send': return self.send(person_id, payload)
+                if action == 'agent-send': return self.agent_share(person_id, payload)  # issue 990, owner only
+                if action == 'shared': return self.shared_to(person_id, payload.get('client_id'))  # issue 990, owner only
                 if action == 'read': return self.read(person_id, payload)
                 if action == 'unread': return self.store.mark_unread(person_id)
                 if action == 'labels': return self.store.person_labels(person_id, payload.get('labels'))
