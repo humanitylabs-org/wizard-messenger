@@ -2,12 +2,12 @@
 wizard: 0.2
 id: messenger
 name: Messenger
-version: 0.2.0-unified.16.319
+version: 0.2.0-unified.16.320
 type: service
 category: app
 summary: Encrypted text conversations with your peers, inside Wizard.
 personal_data: reads your messages   # holds the owner's personal data (wizard-os spec/WIZARD_MD.md "Personal data"); a label only
-whats_new: Share suggestions start with the people you share to most, and an agent's reply you share goes out as that agent, not as pasted text.
+whats_new: Your agent's answers come with a link to the exact chat, with any draft it saved waiting in it.
 license: MIT
 # Listed in the official public Wizard App Index (Standard release only).
 source: https://github.com/humanitylabs-org/wizard-messenger
