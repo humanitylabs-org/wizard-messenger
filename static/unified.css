@@ -1639,7 +1639,7 @@ html[data-messages-list] .u-ml-row .u-chat-top > strong:not(#_) { flex: 1; min-w
 html[data-messages-list] .u-ml-row.unread .u-chat-top > strong:not(#_) { font-weight: 700; }
 html[data-messages-list] .u-ml-row .u-chat-top > .u-when:not(#_) { flex: none; margin: 0 0 0 auto; color: var(--wz-text-muted, var(--ink-3)); font-family: var(--wz-font-ui, inherit); font-weight: 400; font-size: .75rem; line-height: 1.25; }
 html[data-messages-list] .u-ml-row.unread .u-chat-top > .u-when:not(#_) { color: var(--wz-accent, var(--accent)); }
-/* Issue 978 (switch list-checks): sent and read checks right of the time. The slot is there on every row (empty without
+/* Issue 978: sent and read checks right of the time. The slot is there on every row (empty without
    a check) so the times line up; only the name gives way. Its icon is shorter than the name's line, so the row keeps its height. */
 html[data-messages-list] .u-ml-row .u-list-check { flex: none; display: flex; justify-content: flex-end; width: 1.125rem; height: 1.125rem; margin-left: -.125rem; color: var(--wz-text, var(--ink)); }
 html[data-messages-list] .u-ml-row .u-list-check svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }

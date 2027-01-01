@@ -67,13 +67,6 @@ SWITCHES = (
                     'inside this chat". People using other Marmot apps (White Noise) see no name for you.',
      'default': False, 'reason': 'experimental',
      'issues': ['humanitylabs-org/wizard-messenger#885']},
-    # Issue 978: unified.js listCheck.
-    {'id': 'list-checks', 'name': 'Sent and read checks in the list',
-     'description': 'When your message is the latest in a chat, the Messages list shows ✓ next to its time once it is '
-                    'sent and ✓✓ once it was read, the same as inside the chat. With Delivered ticks on, a muted ✓✓ '
-                    'shows that it reached the other person\'s phone.',
-     'default': False, 'reason': 'preference',
-     'issues': ['humanitylabs-org/wizard-messenger#978']},
 )
 _KNOWN = {s['id'] for s in SWITCHES}
 CLOUD = {s['id'] for s in SWITCHES if s.get('cloud')}
