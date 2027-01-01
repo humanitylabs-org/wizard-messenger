@@ -1,8 +1,8 @@
 // Issue 979: search inside a chat, the list search's filters, and shared media, on the real server and store.
 // Usage: AGENT_STAGE_DIR=<dir> python tests/search_stage.py <port>   (venv, PYTHONPATH=.:tests; background)
 //        AGENT_STAGE_DIR=<dir> SHELL_DIR=<wizard-ux>/web [VIEW=desktop|narrow] [SCHEME=light] node tests/search_chat_browser.cjs
-// SHOTS=<dir> saves pictures. NO_HIGHLIGHT=1 runs as a browser without CSS highlights.
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+// SHOTS=<dir> saves pictures. NO_HIGHLIGHT=1 runs as a browser without CSS highlights, BROWSER=webkit as Safari.
+const engine = require(process.env.PLAYWRIGHT_MODULE || 'playwright')[process.env.BROWSER || 'chromium'];
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const st = JSON.parse(fs.readFileSync(path.join(process.env.AGENT_STAGE_DIR, 'state.json')));
 const SIZES = {phone: [390, 844], narrow: [900, 800], desktop: [1440, 900]}, VIEW = process.env.VIEW || 'phone', phone = VIEW === 'phone';
@@ -10,9 +10,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
+  const browser = await engine.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
   const [width, height] = SIZES[VIEW];
-  const ctx = await browser.newContext({viewport: {width, height}, isMobile: phone, hasTouch: phone, colorScheme: process.env.SCHEME || 'dark'});
+  const ctx = await browser.newContext({viewport: {width, height}, isMobile: phone, hasTouch: phone, colorScheme: process.env.SCHEME || 'dark', serviceWorkers: 'block'});
   await ctx.addCookies([{name: 'wizard_messenger_session', value: st.cookie, url: st.origin}]);
   const outside = [];
   await ctx.route('**/*', r => {
@@ -31,7 +31,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const shot = async name => { if (process.env.SHOTS) { await sleep(300); await page.screenshot({path: path.join(process.env.SHOTS, name + '-' + VIEW + '.png')}); } };
   const openChat = async name => { await page.locator('.u-ml-row', {hasText: name}).first().click(); await page.locator('.u-thread-head', {hasText: name}).waitFor(); await page.locator('.u-row').first().waitFor(); await sleep(400); };
   const count = () => page.locator('.u-find-count').textContent();
-  const until = async (get, want, what) => { let got; for (let i = 0; i < 60; i++) { got = await get(); if (want instanceof RegExp ? want.test(got) : got === want) return got; await sleep(100); } assert.equal(got, want, what); };
+  const until = async (get, want, what = 'timed out') => { let got; for (let i = 0; i < 60; i++) { got = await get(); if (want instanceof RegExp ? want.test(got) : got === want) return got; await sleep(100); } assert.equal(got, want, what); };
   // The message is on screen, and is the marked one.
   const landed = async id => { await until(() => page.evaluate(id => {
     const el = document.querySelector('[data-id="' + CSS.escape(id) + '"]'), sc = document.querySelector('.u-timeline'); if (!el) return 'not drawn';
@@ -65,6 +65,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // Ctrl+F opens it, Escape closes it. 2. The start of a word; an accent left out.
   await page.keyboard.press('Control+f'); await input.fill('meet'); await until(count, '1 of 1'); assert.deepEqual(await page.locator('.u-found-now .u-text').allTextContents(), ['The board meetings moved to Thursday, and the café closes early']);
   await input.fill('CAFE'); await until(count, '1 of 1'); await input.fill('zzzz'); await until(count, 'No matches');
+  await input.fill('crevasse'); await until(count, '1 of 1'); await page.locator('.u-found-now .u-album').waitFor(); // a caption on an album's second photo
+  await page.route('**/api/unified/search?*', r => r.fulfill({status: 400, contentType: 'application/json', body: '{"ok":false,"error":{"code":"synthetic","message":"Synthetic refusal"}}'})); await input.fill('bank'); await until(count, 'Search failed'); await page.unroute('**/api/unified/search?*'); await input.fill('zzzz'); await until(count, 'No matches');
   // 4. A day: its first message.
   const day = Object.keys(st.days).sort()[12], [first, text] = st.days[day];
   await page.getByLabel('Jump to date').fill(day); await landed(first); assert.ok((await page.locator('[data-id="' + first + '"] .u-text').textContent()) === text); await shot('jump-to-date');
@@ -105,7 +107,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await chip('Dates').click(); await page.getByLabel('From date').fill(dayOf(30)); await until(() => results.count().then(String), '2'); await shot('list-dates');
   await page.getByLabel('To date').fill(dayOf(10)); await until(() => results.count().then(String), '1');
   await chip('Dates').click(); await until(() => results.count().then(String), '3');
-  await field.fill(''); await chip('Photos & videos').click(); await until(() => results.count().then(String), '3');
+  await field.fill(''); await chip('Photos & videos').click(); await until(() => results.count().then(String), '5');
   await chip('Chats').click(); await field.fill('mi'); await until(() => page.locator('.u-chat-result').count().then(String), '2'); assert.equal(await results.count(), 0);
 
   assert.deepEqual(outside, [], '8. nothing left the box'); assert.deepEqual(errors, []);

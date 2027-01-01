@@ -5746,7 +5746,7 @@
   // ---------- search in the open chat (issue 979) ----------
   // James, 31 Dec 2026: "at least as good as telegrams, if not better". One bar for every network and every width, over
   // the conversation: matches newest first, each shown in its place. Only the box is asked (its `search` route).
-  // view.find = {id, q, from, rows, total, cursor, at, busy, gen, day, timer, bar, list, parts}
+  // view.find = {id, q, from, rows, total, cursor, at, busy, failed, gen, day, timer, bar, list, parts}
   function openFind() {
     const t = store.threads[view.id]; if (!t || s.person !== view.id || !view.root?.isConnected) return;
     if (view.find?.id !== view.id) { view.words = null; view.find = {id: view.id, q: '', from: '', rows: [], total: 0, cursor: null, at: -1, busy: false, gen: 0, day: 0, timer: 0}; buildFind(view.find, t.person); mountFind(); }
@@ -5796,7 +5796,7 @@
   }
   function paintFind(f) {
     const {list, count, older, newer} = f.parts, asks = findAsks(f);
-    count.textContent = !f.q.trim() && !f.from ? '' : f.busy ? 'Searching…' : f.total ? (f.at + 1) + ' of ' + f.total : 'No matches';
+    count.textContent = !f.q.trim() && !f.from ? '' : f.busy ? 'Searching…' : f.failed ? 'Search failed' : f.total ? (f.at + 1) + ' of ' + f.total : 'No matches';
     older.disabled = f.busy || f.at + 1 >= f.total; newer.disabled = f.busy || f.at <= 0;
     list.setAttribute('aria-pressed', String(!f.list.hidden));
     if (f.list.hidden) return;
@@ -5805,12 +5805,12 @@
       if (i === f.at) row.setAttribute('aria-current', 'true');
       return row;
     });
-    if (!rows.length) rows.push(node('p', 'u-empty', f.busy ? 'Searching…' : asks || f.q.trim() ? 'No matches in this chat' : 'Type a word to see every message with it.'));
+    if (!rows.length) rows.push(node('p', 'u-empty', f.busy ? 'Searching…' : f.failed ? 'Search failed. Try again.' : asks || f.q.trim() ? 'No matches in this chat' : 'Type a word to see every message with it.'));
     if (f.cursor) rows.push(button('More results', e => { e.currentTarget.disabled = true; findLoad(f, true); }, 'u-search-all'));
     const top = f.list.scrollTop; f.list.replaceChildren(...rows); f.list.scrollTop = top;
   }
   function findSoon(f) {
-    f.gen++; clearTimeout(f.timer); Object.assign(f, {rows: [], total: 0, cursor: null, at: -1, busy: findAsks(f)});
+    f.gen++; clearTimeout(f.timer); Object.assign(f, {rows: [], total: 0, cursor: null, at: -1, failed: false, busy: findAsks(f)});
     paintFind(f); paintFound();
     if (f.busy) f.timer = setTimeout(async () => { const gen = f.gen; if (await findLoad(f) && gen === f.gen && f.total) findGo(f, 0); }, 150);
   }
@@ -5820,7 +5820,7 @@
       const r = await call('search?' + new URLSearchParams({q: f.q.trim(), person: f.id, limit: '50', ...(f.from ? {from: f.from} : {}), ...(more ? {cursor: f.cursor} : {})}));
       if (gen !== f.gen) return false;
       f.rows.push(...r.messages); f.total = r.total; f.cursor = r.next_cursor;
-    } catch (e) { if (gen !== f.gen) return false; error(e); }
+    } catch (e) { if (gen !== f.gen) return false; f.failed = !more; error(e); }
     f.busy = false; paintFind(f); return true;
   }
   // Shows match number `at` (0 = the newest) where it was written.
@@ -5849,7 +5849,8 @@
   function paintFound() {
     const f = view.find?.id === view.id ? view.find : null, sc = view.scroll, marks = globalThis.CSS?.highlights;
     const q = f ? f.q : view.words?.id === view.id ? view.words.q : '', terms = q ? searchTerms(q) : [];
-    const now = f?.rows[f.at]?.message_id;
+    // A photo of an album is drawn in the album's one bubble, which carries its first photo's id.
+    const hit = f?.rows[f.at]?.message_id, now = hit && (albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === hit || m.photos?.some(p => p.id === hit))?.id || hit);
     marks?.delete('u-found'); marks?.delete('u-found-now');
     if (view.foundOn || now || terms.length) for (const el of sc?.querySelectorAll('.u-row') || []) {
       el.classList.toggle('u-found-now', !!now && el.dataset.id === now); el.classList.remove('u-found');

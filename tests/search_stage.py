@@ -79,6 +79,8 @@ for i in range(700):
         pelicans.append(mid)
     days.setdefault(datetime.fromtimestamp(stamp / 1000).strftime('%Y-%m-%d'), (mid, text))
 say('!mina', MINA, media('m.file', 'Lease_agreement-2026.pdf', 'application/pdf'), now - 80 * MIN)
+for i, caption in enumerate(('', 'The crevasse from above')):  # one album, its caption on the second photo
+    say('!mina', MINA, media('m.image', 'alps%d.jpg' % i, 'image/jpeg', caption, **{'fi.mau.telegram.grouped_id': '77'}), now - 79 * MIN + i)
 
 ANA, BEN = '@whatsapp_lid-1:messenger.internal', '@whatsapp_lid-2:messenger.internal'
 chat('whatsapp', '!climb', 'Climbing group', {ANA: 'Ana Silva (WA)', BEN: 'Ben Okoro (WA)'}, 'group')
