@@ -418,13 +418,14 @@
   const newestIn = t => (t?.messages || []).reduce((a, m) => m.pending ? a : Math.max(a, m.timestamp || 0), 0);
   // Issue 928: the list row knows a message newer than the chat's copy (it came after the copy was saved).
   // Issue 977: what stands under a voice note. The box transcribes it by itself ('running'); a button only after that
-  // failed, or on a box that can't (no auto_transcript). The hold menu's card can't be tapped, so it never has a button.
+  // failed, or on a box that can't (no auto_transcript). The hold menu's card says the same (issue 986), but leaves
+  // other audio files alone.
   function transcriptShows(m, peek, unasked) {
     if (m.transcript) return 'text';
     if (m.pending) return '';
     if (m.transcript_state === 'running' || m.transcript_state === 'retry') return 'running';
     if (m.transcript_state === 'failed') return 'failed';
-    if (peek) return '';
+    if (peek && !m.media?.voice && !m.auto_transcript) return '';
     return m.auto_transcript && !unasked ? 'waiting' : 'button';
   }
   const copyBehind = (row, t) => (row?.last?.timestamp || 0) > newestIn(t);
@@ -3626,9 +3627,12 @@
     msgs.addEventListener('scroll', () => { if (!pinned && pt && msgs.scrollTop < msgs.clientHeight) load(shown + PEEK_PAGE); }, {passive: true});
     // A tap that didn't move opens the chat at the message under it (inert rows are never the event's target, so it
     // is found by position), or at the bottom between messages. A drag never opens anything.
+    // Retry transcription (issue 986) is the one thing in the card a tap works on, found by position too.
     msgs.addEventListener('click', e => {
       e.stopPropagation();
-      if (moved) return;
+      if (moved || e.target.closest?.('.u-transcribe')) return;
+      const retry = [...inner.querySelectorAll('.u-transcribe')].find(el => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      if (retry) { pinned = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 4; retry.click(); return; } // the words that come in stay in view
       const row = [...inner.children].find(el => { const r = el.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
       closeOverlay(); open(row?.dataset.id || null);
     });
@@ -5550,9 +5554,9 @@
     const transcript = node('p', 'u-transcript', m.transcript || ''); transcript.hidden = shows !== 'text';
     words.replaceChildren(transcript);
     if (shows === 'running' || shows === 'waiting') words.append(node('p', 'u-transcribing', 'Transcribing…'));
-    if (shows === 'waiting') { voiceNotes.set(words, m); voiceSeen?.observe(words); }
+    if (shows === 'waiting') { voiceNotes.set(words, {m, peek}); voiceSeen?.observe(words); }
     if (shows === 'failed') words.append(node('p', 'u-transcribing', m.transcript_error || 'Could not transcribe'));
-    if (peek || (shows !== 'failed' && shows !== 'button') || !window.WizardApp?.voice?.transcribe) return;
+    if ((shows !== 'failed' && shows !== 'button') || !window.WizardApp?.voice?.transcribe) return;
     const transcribe = button(shows === 'failed' ? 'Retry transcription' : 'Transcribe', async () => {
       if (transcribe.disabled) return; transcribe.disabled = true; transcribe.textContent = 'Transcribing…';
       try {
@@ -5571,18 +5575,19 @@
       } catch (e) { transcribe.disabled = false; transcribe.textContent = 'Retry transcription'; toast(transcribeProblem(e) + ' · Tap Retry transcription', 4500); }
     }, 'u-transcribe link'); words.append(transcribe);
   }
-  // Issue 977: an older voice note is transcribed by the box once it is on screen in an open chat. Asked once; when the
-  // box can't be asked, the note gets the Transcribe button instead.
+  // Issue 977: an older voice note is transcribed by the box once it is on screen in an open chat or a preview. Asked
+  // once; when the box can't be asked, the note gets the Transcribe button instead.
   const voiceNotes = new WeakMap(), notAsked = new Set();
   const voiceSeen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
     for (const e of entries) if (e.isIntersecting) { voiceSeen.unobserve(e.target); askTranscript(e.target, voiceNotes.get(e.target)); }
   }) : null;
-  async function askTranscript(words, m) {
+  async function askTranscript(words, {m, peek}) {
     const pid = view.id;
     try {
       const r = await call('messages/' + encodeURIComponent(m.id) + '/transcribe', {});
+      if (peek) { paintTranscript(words, r.message, true); return; }
       mergeMessages(pid, [r.message]); if (view.id === pid) paintThread();
-    } catch { notAsked.add(m.id); paintTranscript(words, m, false); }
+    } catch { notAsked.add(m.id); paintTranscript(words, m, peek); }
   }
   // Issue 567: the box's own sentence when it gave one; a restart that outlasted the wait in plain words, never a code.
   const UPDATING = 'Messages is updating. Try again in a moment.';

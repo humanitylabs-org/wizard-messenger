@@ -1227,6 +1227,7 @@ class PeopleStore:
             CREATE INDEX IF NOT EXISTS send_receipt_at ON send_receipt(at);
             CREATE INDEX IF NOT EXISTS message_confirm ON message(confirm_by) WHERE confirm_by IS NOT NULL;
             CREATE INDEX IF NOT EXISTS message_transcribing ON message(timestamp) WHERE transcript_state IN ('running','retry');
+            CREATE INDEX IF NOT EXISTS message_audio ON message(timestamp) WHERE msgtype='m.audio';
             CREATE INDEX IF NOT EXISTS message_identity_ts ON message(identity_id, timestamp);
             CREATE INDEX IF NOT EXISTS message_seq ON message(seq);
             -- Issue 483: unread and mention counts per chat read only this index, even for a chat with 10,000s unread.
@@ -2218,6 +2219,15 @@ class PeopleStore:
         with self.db() as db:
             return db.execute("SELECT id,json_extract(media,'$.duration') AS duration FROM message WHERE transcript_state IN ('running','retry') AND deleted=0 "
                               'ORDER BY timestamp DESC LIMIT 200').fetchall()
+
+    def transcripts_missed(self, error=None):
+        """Issue 986: voice notes of the last days that were never tried, newest first; with `error`, those that failed with it."""
+        since = (time.time() - voice_transcripts.RECENT_DAYS * 86400) * 1000
+        with self.db() as db:
+            rows = db.execute("SELECT m.id,m.msgtype,m.media,i.network FROM message m JOIN identity i ON m.identity_id=i.id WHERE m.msgtype='m.audio' "
+                              'AND m.timestamp>=? AND m.deleted=0 AND m.transcript IS NULL AND m.transcript_state IS ? AND m.transcript_error IS ? '
+                              'ORDER BY m.timestamp DESC LIMIT 200', (since, 'failed' if error else None, error)).fetchall()
+        return [r['id'] for r in rows if voice_transcripts.is_voice_note(r['network'], r['msgtype'], json.loads(r['media'] or 'null'))]
 
     def transcript_mark(self, message_id, state, error=None):
         return self.bump(message_id, ',transcript_state=?,transcript_error=?', (state, error))
