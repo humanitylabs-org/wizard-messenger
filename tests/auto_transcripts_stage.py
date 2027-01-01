@@ -1,12 +1,15 @@
 """Usage: STAGE_DIR=<dir> [SPEECH_AT=http://127.0.0.1:<agent service>] python tests/auto_transcripts_stage.py <port>
+MISSED=1 (issue 986) starts with the Agent Service unreachable and two notes it missed: $missed and $burned.
 Issue 977 staging: voice notes arrive in synthetic WhatsApp and Signal chats of the real ViewServer and UnifiedInbox, as
 the bridges' own Matrix events, with their audio on a stand-in homeserver (<port>+1). Speech-to-text is a stand-in Agent
 Service (<port>+2) unless SPEECH_AT names a real one (token: SPEECH_TOKEN). A real one, or a box, needs
 wizard-agent-service#1074 (its branch builder/977-app-transcribe until that is merged): without it the box can't
 transcribe by itself and Messenger keeps the Transcribe button. Everything between is production code,
 including the transcript workers. Control: write <dir>/ctl/<n>.json, read the answer from <dir>/ctl/<n>.out:
-  {"do": "arrive", "chat": "whatsapp|signal|old", "id": "<name>", "ms": 3000, "age": <seconds>, "mine": 1, "song": 1}
+  {"do": "arrive", "chat": "whatsapp|signal|old", "id": "<name>", "ms": 3000, "age": <seconds>, "mine": 1, "song": 1,
+      "before": 1}   1 = stored by a Messenger that did not transcribe by itself yet (issue 986)
   {"do": "speech", "down": 0|1, "wait": <seconds>}   the stand-in's behaviour; a note of 9 minutes always takes 8 s
+  {"do": "reach", "off": 0|1}   1 = the Agent Service can't be reached at all: nothing listens on its address
   {"do": "message", "id": "<name>"}                  the stored transcript and its state
 """
 import json, os, subprocess, sys, tempfile, threading, time
@@ -87,13 +90,25 @@ def arrive(q):
     else: content.update({'org.matrix.msc3245.voice': {}, 'org.matrix.msc1767.audio': {'duration': ms, 'waveform': [300, 700, 500, 900] * 10}})
     if q.get('text'): content = {'msgtype': 'm.text', 'body': q['text']}
     sender = inbox.owner if q.get('mine') else '@%s_1:messenger.internal' % network
+    if q.get('before'): inbox.store.transcribes = lambda: False
     inbox.ingest(identity, meta, {'event_id': '$' + q['id'], 'type': 'm.room.message', 'sender': sender,
                                   'origin_server_ts': int((time.time() - float(q.get('age', 0))) * 1000), 'content': content}, live=True)
+    inbox.store.transcribes = inbox.transcripts.possible
+    return {'ok': True}
+
+
+def reach(on):
+    server = SPEECH.pop('server', None)
+    if server: server.shutdown(); server.server_close()
+    if on:
+        SPEECH['server'] = ThreadingHTTPServer(('127.0.0.1', port + 2), Speech)
+        threading.Thread(target=SPEECH['server'].serve_forever, daemon=True).start()
     return {'ok': True}
 
 
 def control(q):
     if q['do'] == 'arrive': return arrive(q)
+    if q['do'] == 'reach': return reach(not q.get('off'))
     if q['do'] == 'speech':
         SPEECH.update(down=bool(q.get('down')), wait=float(q.get('wait', 1)))
         return {'heard': SPEECH['heard']}
@@ -110,12 +125,16 @@ def controls():
         time.sleep(0.03)
 
 
-for n, handler in ((1, Homeserver), (2, Speech)):
-    threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', port + n), handler).serve_forever, daemon=True).start()
+threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', port + 1), Homeserver).serve_forever, daemon=True).start()
+reach(not os.environ.get('MISSED'))
 for i in range(6):
     arrive({'chat': 'whatsapp', 'id': 't%d' % i, 'text': 'Line %d about the weekend' % i, 'age': 900 - i})
 arrive({'chat': 'signal', 'id': 'g1', 'text': 'Morning all', 'age': 800})
 arrive({'chat': 'old', 'id': 'o1', 'age': 30 * 86400}); arrive({'chat': 'old', 'id': 'song', 'song': 1, 'age': 30 * 86400 - 60})
+if os.environ.get('MISSED'):  # issue 986: what an update finds on a box whose Agent Service could not be reached so far
+    arrive({'chat': 'whatsapp', 'id': 'burned', 'age': 7200, 'before': 1})
+    inbox.store.transcript_mark('$burned', 'failed', voice_transcripts.FAILED)
+    arrive({'chat': 'whatsapp', 'id': 'missed', 'age': 3600, 'before': 1})
 inbox.transcripts.start(inbox.stop)
 threading.Thread(target=controls, daemon=True).start()
 token, session = server.auth.create()

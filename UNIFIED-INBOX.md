@@ -100,6 +100,17 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.317
+
+- Voice notes this Wizard could not transcribe yet are caught up (issue 986). An Agent Service that can't be reached no
+  longer uses up a note's two tries: nothing is given up, and it is asked again every 20 seconds while a note waits.
+  Once it answers, and after each start, the voice notes of the last 3 days that were missed are transcribed: those from
+  before this box could, and once those the earlier version gave up on.
+- The hold menu's preview says the same as the chat under a voice note: "Transcribing…", the words, or a button that
+  works there too ("Retry transcription" after a failure). A note older than 3 days is asked for when the preview shows it.
+- One log line per attempt: `messenger: voice transcript <message id>: done|retry|failed|missed|waiting, status <HTTP status>`.
+  Never what was said.
+
 ## 0.2.0-unified.16.316
 
 - Sent and read checks in the Messages list are on for everyone (issue 978, approved): the `list-checks` switch is gone
