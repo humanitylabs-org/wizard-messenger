@@ -2,12 +2,12 @@
 wizard: 0.2
 id: messenger
 name: Messenger
-version: 0.2.0-unified.16.314
+version: 0.2.0-unified.16.315
 type: service
 category: app
 summary: Encrypted text conversations with your peers, inside Wizard.
 personal_data: reads your messages   # holds the owner's personal data (wizard-os spec/WIZARD_MD.md "Personal data"); a label only
-whats_new: Voice notes turn into text by themselves as they arrive, and the words show in the long-press preview too (needs the latest Wizard update).
+whats_new: The Messages list can show whether your latest message was sent or read, next to its time. Turn it on under Try new features.
 license: MIT
 # Listed in the official public Wizard App Index (Standard release only).
 source: https://github.com/humanitylabs-org/wizard-messenger

@@ -44,7 +44,7 @@ class AgentKeyStore(unittest.TestCase):
             self.assertEqual(made['agent']['level'], 'no_access')
             self.assertTrue(made['key'].startswith('wzak_' + made['agent']['id'] + '_'))
             raw = (Path(root) / 'agent-keys.json').read_text()
-            self.assertNotIn(made['key'].split('_')[-1], raw)
+            self.assertNotIn(made['key'].split('_', 2)[-1], raw)  # the secret itself may hold a _
             self.assertEqual((Path(root) / 'agent-keys.json').stat().st_mode & 0o777, 0o600)
             again = AgentKeys(root)
             self.assertEqual(again.lookup('Bearer ' + made['key'])['name'], 'Oscar')
