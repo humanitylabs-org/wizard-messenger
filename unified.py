@@ -1127,27 +1127,52 @@ class PeopleStore:
             self.seq = max(db.execute('SELECT COALESCE(MAX(seq),0) FROM message').fetchone()[0],
                            db.execute('SELECT COALESCE(MAX(seq),0) FROM identity').fetchone()[0])
 
+    # Issue 979: what the search index keeps of one message row ({m}). Plain SQL only, no Python function: the triggers
+    # live in the database, and another Messenger version that opens it must still be able to store messages.
+    SEARCH_COLUMNS = 'account,network,thread,message_id,timestamp,original,translated,extra,sender,outgoing,kind,link'
+    SEARCH_ROW = '''
+        SELECT 'owner',i.network,i.id,{m}.id,{m}.timestamp,{m}.original,COALESCE({m}.translated,''),
+            CASE WHEN json_valid({m}.media) THEN
+                TRIM(COALESCE(CASE WHEN json_extract({m}.media,'$.voice') IS NULL AND json_extract({m}.media,'$.filename') NOT IN ('photo','file') THEN json_extract({m}.media,'$.filename') END,'')
+                || ' ' || COALESCE(json_extract({m}.media,'$.source_name'),'')
+                || ' ' || COALESCE(json_extract({m}.media,'$.links[0].title'),'') || ' ' || COALESCE(json_extract({m}.media,'$.links[0].url'),'')
+                || ' ' || COALESCE(json_extract({m}.media,'$.links[1].title'),'') || ' ' || COALESCE(json_extract({m}.media,'$.links[1].url'),''))
+                ELSE '' END || ' ' || COALESCE({m}.transcript,''),
+            {m}.sender,{m}.outgoing,
+            CASE WHEN {m}.msgtype='m.file' THEN 'file'
+                WHEN json_valid({m}.media) AND {m}.msgtype IN ('m.image','m.video') AND json_extract({m}.media,'$.sticker') IS NULL THEN 'media'
+                WHEN json_valid({m}.media) AND {m}.msgtype='m.audio' THEN
+                    CASE WHEN json_extract({m}.media,'$.voice') OR json_extract({m}.media,'$.filename') IS NULL
+                        OR (i.network NOT IN (MARKED) AND LOWER(COALESCE(json_extract({m}.media,'$.mime'),'')) NOT IN (MUSIC)) THEN 'voice' ELSE 'file' END
+                ELSE '' END,
+            {m}.original LIKE '%http://_%' OR {m}.original LIKE '%https://_%'
+                OR (json_valid({m}.media) AND json_extract({m}.media,'$.links[0].url') IS NOT NULL)'''
+    for _name in ('MARKED', 'MUSIC'):  # voice_transcripts.is_voice_note's rule: a recording, not a song sent as a file
+        SEARCH_ROW = SEARCH_ROW.replace(_name, ','.join("'%s'" % v for v in sorted(getattr(voice_transcripts, _name))))
+    SEARCH_UPDATE = (''' ON CONFLICT(account,network,thread,message_id) DO UPDATE SET
+        timestamp=excluded.timestamp,original=excluded.original,translated=excluded.translated,extra=excluded.extra,
+        sender=excluded.sender,outgoing=excluded.outgoing,kind=excluded.kind,link=excluded.link
+        WHERE (timestamp,original,translated,extra,sender,outgoing,kind,link) IS NOT
+        (excluded.timestamp,excluded.original,excluded.translated,excluded.extra,excluded.sender,excluded.outgoing,excluded.kind,excluded.link)''')
+
     def install_search(self):
         # Same connection/transaction as history: edits, translations, tombstones and
         # forget cannot leave a stale plaintext mirror after a crash. One owner per DB;
         # network + immutable identity id keep merged people from collapsing threads.
+        store = 'INSERT INTO normalized_message(' + self.SEARCH_COLUMNS + ')' + self.SEARCH_ROW.format(m='new') + ' FROM identity i WHERE i.id=new.identity_id AND new.deleted=0'
         with self.db() as db:
             db.executescript('''
-            CREATE TRIGGER IF NOT EXISTS message_search_insert AFTER INSERT ON message BEGIN
-                INSERT INTO normalized_message(account,network,thread,message_id,timestamp,original,translated)
-                SELECT 'owner',i.network,i.id,new.id,new.timestamp,new.original,COALESCE(new.translated,'')
-                FROM identity i WHERE i.id=new.identity_id AND new.deleted=0;
+            DROP TRIGGER IF EXISTS message_search_insert;
+            DROP TRIGGER IF EXISTS message_search_update;
+            CREATE TRIGGER message_search_insert AFTER INSERT ON message BEGIN
+                ''' + store + ''';
             END;
             CREATE TRIGGER IF NOT EXISTS message_search_delete AFTER DELETE ON message BEGIN
                 DELETE FROM normalized_message WHERE account='owner' AND message_id=old.id;
             END;
-            CREATE TRIGGER IF NOT EXISTS message_search_update AFTER UPDATE ON message BEGIN
+            CREATE TRIGGER message_search_update AFTER UPDATE ON message BEGIN
                 DELETE FROM normalized_message WHERE account='owner' AND message_id=old.id AND new.deleted!=0;
-                INSERT INTO normalized_message(account,network,thread,message_id,timestamp,original,translated)
-                SELECT 'owner',i.network,i.id,new.id,new.timestamp,new.original,COALESCE(new.translated,'')
-                FROM identity i WHERE i.id=new.identity_id AND new.deleted=0
-                ON CONFLICT(account,network,thread,message_id) DO UPDATE SET
-                timestamp=excluded.timestamp,original=excluded.original,translated=excluded.translated;
+                ''' + store + self.SEARCH_UPDATE + ''';
             END;
             ''')
         self.rebuild_search()
@@ -1158,27 +1183,47 @@ class PeopleStore:
             db.execute('''DELETE FROM normalized_message AS n WHERE n.account!='owner' OR NOT EXISTS
                 (SELECT 1 FROM message m JOIN identity i ON i.id=m.identity_id
                  WHERE m.deleted=0 AND m.id=n.message_id AND i.network=n.network AND i.id=n.thread)''')
-            db.execute('''INSERT INTO normalized_message(account,network,thread,message_id,timestamp,original,translated)
-                SELECT 'owner',i.network,i.id,m.id,m.timestamp,m.original,COALESCE(m.translated,'')
-                FROM message m JOIN identity i ON i.id=m.identity_id WHERE m.deleted=0
-                ON CONFLICT(account,network,thread,message_id) DO UPDATE SET
-                timestamp=excluded.timestamp,original=excluded.original,translated=excluded.translated''')
+            db.execute('INSERT INTO normalized_message(' + self.SEARCH_COLUMNS + ')' + self.SEARCH_ROW.format(m='m')
+                       + ' FROM message m JOIN identity i ON i.id=m.identity_id WHERE m.deleted=0' + self.SEARCH_UPDATE)
             db.execute("INSERT INTO message_fts(message_fts) VALUES('rebuild')")
 
-    def search(self, query, *, network=None, thread=None, limit=50, cursor=None):
+    def search(self, query='', *, network=None, thread=None, person=None, sender=None, **how):
+        """Stored messages for the words and filters of SearchStore.search. Issue 979: `person` searches one open chat on
+        all its networks and adds `total`; `sender` is 'me', a member's id or a sender's name."""
         # Account is server-derived, never an HTTP-supplied identifier.
-        if thread is not None:
-            with self.db() as db:
-                if not db.execute('SELECT 1 FROM identity WHERE id=? AND (? IS NULL OR network=?)',
-                                  (thread, network, network)).fetchone():
-                    fail('not_found', 'That conversation is no longer here', 404)
+        chat = self.person(person)['identities'] if person is not None else None
+        if sender is not None:
+            how.update(self.search_sender(sender, chat or []))
         with self.db() as db:
-            result = self.search_index.search(account='owner', query=query, network=network,
-                                              thread=thread, limit=limit, cursor=cursor)
-            for message in result['messages']:
-                identity = db.execute('SELECT i.person_id,p.display_name FROM identity i JOIN person p ON p.id=i.person_id WHERE i.id=?', (message['thread'],)).fetchone()
-                message.update(person_id=identity[0], display_name=identity[1])
+            if thread is not None and not db.execute('SELECT 1 FROM identity WHERE id=? AND (? IS NULL OR network=?)',
+                                                     (thread, network, network)).fetchone():
+                fail('not_found', 'That conversation is no longer here', 404)
+            result = self.search_index.search(account='owner', query=query, network=network, thread=thread,
+                                              threads=[i['id'] for i in chat] if chat is not None else None, count=chat is not None, **how)
+            rows = self.search_rows(db, [m['message_id'] for m in result['messages']])
+        for message in result['messages']:
+            message.update(rows[message['message_id']])
         return result
+
+    def search_sender(self, sender, identities):
+        """How `sender` reads in the index, which keeps each message's sender name as its network gave it."""
+        if sender == 'me':
+            return {'outgoing': True}
+        names = {sender}
+        with self.db() as db:
+            for i in identities:
+                row = db.execute('SELECT json FROM room_meta WHERE room=?', (i['address'],)).fetchone()
+                known = (json.loads(row[0]).get('names') or {}) if row else {}
+                names.update(name for ident, name in known.items()
+                             if isinstance(name, str) and name and sender in (ident, name, plain_name(i['network'], name)))
+        return {'senders': sorted(names)}
+
+    def search_rows(self, db, ids):
+        """What a result row shows of each message, as its chat would (media stays on the box; only its shape goes out)."""
+        rows = [dict(r) for r in db.execute('SELECT m.*,i.network,i.label,i.kind,i.person_id,p.display_name FROM message m JOIN identity i ON i.id=m.identity_id '
+                                            'LEFT JOIN person p ON p.id=i.person_id WHERE m.id IN (%s)' % ','.join('?' * len(ids)), ids)]
+        return {r['id']: {k: r.get(k) for k in ('person_id', 'display_name', 'original', 'translated', 'sender', 'outgoing', 'kind', 'msgtype', 'media', 'links',
+                                                'transcript', 'unavailable')} for r in self.decorate(rows)}
 
     def migrate(self):
         with self.db() as db:
@@ -6372,10 +6417,13 @@ class UnifiedInbox:
             seq = self.store.seq
             return {suffix[0]: self.store.people(kind), 'seq': seq}
         if suffix == ['search'] and method == 'GET':
-            if set(query) - {'q', 'network', 'thread', 'limit', 'cursor'} or any(len(v) != 1 for v in query.values()):
+            if (set(query) - {'q', 'network', 'thread', 'person', 'from', 'kind', 'since', 'until', 'order', 'limit', 'cursor'}
+                    or any(len(v) != 1 for v in query.values()) or q('order', 'newest') not in ('newest', 'oldest')):
                 fail('invalid_search', 'Invalid search scope')
             try:
-                return self.store.search(q('q', ''), network=q('network'), thread=q('thread'),
+                stamp = lambda name: None if q(name) is None else int(q(name))
+                return self.store.search(q('q', ''), network=q('network'), thread=q('thread'), person=q('person'), sender=q('from'),
+                                         kind=q('kind'), since=stamp('since'), until=stamp('until'), oldest=q('order') == 'oldest',
                                          limit=int(q('limit', '50')), cursor=q('cursor'))
             except ValueError:
                 fail('invalid_search', 'Invalid search query or cursor')

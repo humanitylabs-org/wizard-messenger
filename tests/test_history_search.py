@@ -104,6 +104,86 @@ class HistorySearch(unittest.TestCase):
         self.inbox.ingest(self.b, {}, reaction)
         self.assertEqual(self.store.messages(self.b['person_id'])[0]['reactions'], [])
 
+    def found(self, query='', **how):
+        return [m['message_id'] for m in self.store.search(query, **how)['messages']]
+
+    def test_words_match_from_their_start_in_any_script(self):
+        for mid, text in (('$meet', 'Our MEETINGS moved to the Café'), ('$thai', 'เมื่อวานผมกินข้าวผัดอร่อยมาก'), ('$cjk', '明日は東京へ行きます'),
+                          ('$party', 'Party tonight 🎉'), ('$hindi', 'आज हिन्दी की कक्षा')):
+            self.store.add_message(mid, self.a, 'peer', False, text, 100)
+        for query, want in (('meet', '$meet'), ('caf', '$meet'), ('CAFÉ meet', '$meet'), ('cafe\u0301', '$meet'), ('กิน', '$thai'), ('ข้าว', '$thai'), ('東京', '$cjk'),
+                            ('🎉', '$party'), ('🎉\ufe0f', '$party'), ('हिन्दी', '$hindi')):
+            self.assertEqual(self.found(query), [want], query)
+        for query in ('eetings', 'meet กิน', 'meeting100%'):
+            self.assertEqual(self.found(query), [], query)
+
+    def test_file_names_links_transcripts_and_kinds(self):
+        rows = (('$pdf', 'm.file', '', {'mxc': 'mxc://x/1', 'filename': 'Lease_agreement.pdf', 'size': 5}),
+                ('$photo', 'm.image', 'Sunset at the crag', {'mxc': 'mxc://x/2', 'mime': 'image/jpeg', 'source_name': 'IMG_2041.jpg'}),
+                ('$clip', 'm.video', '', {'mxc': 'mxc://x/3'}), ('$sticker', 'm.sticker', '', {'mxc': 'mxc://x/4'}),
+                ('$moving', 'm.video', '', {'mxc': 'mxc://x/5', 'sticker': True}),
+                ('$voice', 'm.audio', '', {'mxc': 'mxc://x/6', 'voice': True, 'filename': 'voice.ogg'}), ('$song', 'm.audio', '', {'mxc': 'mxc://x/7', 'filename': 'Harbour.mp3', 'mime': 'audio/mpeg'}),
+                ('$preview', 'm.text', 'Look', {'links': [{'url': 'https://weather.example/crag', 'title': 'Sunny spells'}]}), ('$bare', 'm.text', 'see https://maps.example', None))
+        for n, (mid, kind, text, media) in enumerate(rows):
+            self.store.add_message(mid, self.a, 'peer', False, text, 100 + n, msgtype=kind, media=media)
+        self.store.add_message('$line', self.store.identity('line', '!line', 'Line'), 'peer', False, '', 200, msgtype='m.audio', media={'mxc': 'mxc://x/8', 'filename': 'rec.m4a', 'mime': 'audio/mp4'})
+        for query, want in (('lease', ['$pdf']), ('agreement', ['$pdf']), ('IMG_2041', ['$photo']), ('sunny', ['$preview']), ('weather', ['$preview']), ('harbour', ['$song']), ('voice', [])):
+            self.assertEqual(self.found(query), want, query)
+        self.store.bump('$voice', ',transcript=?', ('Bring the ladder',))
+        self.assertEqual(self.found('ladder'), ['$voice'])
+        self.assertEqual(self.found(kind='file'), ['$song', '$pdf'])
+        self.assertEqual(self.found(kind='media'), ['$clip', '$photo'])
+        self.assertEqual(self.found(kind='voice'), ['$line', '$voice'])
+        self.assertEqual(self.found(kind='link'), ['$bare', '$preview'])
+        pdf = self.store.search('lease')['messages'][0]
+        self.assertEqual((pdf['msgtype'], pdf['media']['filename']), ('m.file', 'Lease_agreement.pdf'))
+        self.assertNotIn('mxc://', str(pdf))
+        self.store.redact('$pdf')
+        self.assertEqual(self.found(kind='file'), ['$song'])
+
+    def test_one_chat_over_its_networks_by_sender_and_day(self):
+        import json
+        group = self.store.identity('whatsapp', '!group', 'Climbers', 'group')
+        with self.store.db() as db:
+            db.execute('INSERT INTO room_meta VALUES(?,?)', ('!group', json.dumps({'names': {'@whatsapp_1:x': 'Ana (WA)', '@whatsapp_2:x': 'Ben (WA)'}})))
+        for n, (sender, mine) in enumerate((('Ana (WA)', False), ('Ben (WA)', False), ('@me:x', True), ('Ana (WA)', False))):
+            self.store.add_message('$g%d' % n, group, sender, mine, 'rope', 1000 + n)
+        chat = {'person': group['person_id']}
+        self.assertEqual(self.store.search('rope', limit=1, **chat)['total'], 4)
+        for who in ('@whatsapp_1:x', 'Ana', 'Ana (WA)'):
+            self.assertEqual(self.found('rope', sender=who, **chat), ['$g3', '$g0'], who)
+        self.assertEqual(self.found(sender='me', **chat), ['$g2'])
+        self.assertEqual(self.found(since=1001, oldest=True, limit=1, **chat), ['$g1'])
+        self.assertEqual(self.found('rope', since=1001, until=1003), ['$g2', '$g1'])
+        page = self.store.search(oldest=True, limit=3, **chat)
+        self.assertEqual(self.found(oldest=True, limit=3, cursor=page['next_cursor'], **chat), ['$g3'])
+        self.store.add_message('$a', self.a, 'x', False, 'rope', 5); self.store.add_message('$b', self.b, 'x', False, 'rope', 6)
+        self.store.merge(self.a['person_id'], self.b['person_id'])
+        self.assertEqual(self.found('rope', person=self.a['person_id']), ['$b', '$a'])
+        ask = lambda **query: self.inbox.dispatch('GET', '/api/unified/search', {}, {k: [v] for k, v in query.items()})
+        self.assertEqual(ask(person=group['person_id'], **{'from': 'me'})['total'], 1)
+        for bad in ({}, {'q': '!?'}, {'q': 'rope', 'kind': 'secret'}, {'q': 'rope', 'since': 'x'}, {'q': 'rope', 'since': '-1'}, {'q': 'rope', 'order': 'random'}, {'q': 'rope', 'person': 'nobody'}):
+            with self.assertRaises(EngineError, msg=bad):
+                ask(**bad)
+
+    def test_an_index_from_before_file_names_is_made_again(self):
+        """The database an older Messenger left: its index and triggers know only the message text."""
+        self.store.add_message('$pdf', self.a, 'peer', False, '', 100, msgtype='m.file', media={'mxc': 'mxc://x/1', 'filename': 'Lease.pdf'})
+        self.store._conn.executescript('''
+            DROP TRIGGER message_search_insert; DROP TRIGGER message_search_update; DROP TRIGGER normalized_insert; DROP TRIGGER normalized_delete; DROP TRIGGER normalized_update;
+            DROP INDEX normalized_kind; DROP INDEX normalized_link; DROP TABLE message_fts;
+            ALTER TABLE normalized_message DROP COLUMN extra; ALTER TABLE normalized_message DROP COLUMN sender; ALTER TABLE normalized_message DROP COLUMN outgoing;
+            ALTER TABLE normalized_message DROP COLUMN kind; ALTER TABLE normalized_message DROP COLUMN link;
+            CREATE VIRTUAL TABLE message_fts USING fts5(original,translated,content='normalized_message',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');
+            CREATE TRIGGER normalized_insert AFTER INSERT ON normalized_message BEGIN INSERT INTO message_fts(rowid,original,translated) VALUES(new.rowid,new.original,new.translated); END;
+            CREATE TRIGGER message_search_insert AFTER INSERT ON message BEGIN
+                INSERT INTO normalized_message(account,network,thread,message_id,timestamp,original,translated)
+                SELECT 'owner',i.network,i.id,new.id,new.timestamp,new.original,COALESCE(new.translated,'') FROM identity i WHERE i.id=new.identity_id AND new.deleted=0; END;''')
+        again = PeopleStore(self.store.path)
+        self.addCleanup(again._conn.close)
+        again.add_message('$new', self.a, 'peer', False, '', 200, msgtype='m.file', media={'mxc': 'mxc://x/2', 'filename': 'Lease two.pdf'})
+        self.assertEqual([m['message_id'] for m in again.search('lease')['messages']], ['$new', '$pdf'])
+
     def test_search_rebuild_and_edits_keep_paging_positions(self):
         for mid in ('z', 'a', 'x', 'b'):
             self.store.add_message(mid, self.a, 'peer', False, 'needle', 100)

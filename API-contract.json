@@ -648,13 +648,19 @@
       "path": "/api/unified/search",
       "auth": "authenticated owner browser; bearer access remains denied by current policy allowlist",
       "query": {
-        "q": "1..512 characters, 1..32 literal AND words",
+        "q": "up to 512 characters, 1..32 literal AND words; a word matches the start of a word, text without spaces (Thai, Chinese, Japanese) and emoji match anywhere; case and accents ignored. Optional with a person, thread, kind or time",
         "network": "optional exact network",
         "thread": "optional exact identity ID",
+        "person": "optional chat ID: all its networks, and the answer carries total",
+        "from": "optional sender: me, a member ID or a sender name",
+        "kind": "optional: media (photos and videos), file, link or voice",
+        "since": "optional timestamp in ms, inclusive",
+        "until": "optional timestamp in ms, exclusive",
+        "order": "optional: newest (default) or oldest",
         "limit": "1..100, default 50",
         "cursor": "optional scoped next_cursor"
       },
-      "result": "messages (account, network, thread, message_id, timestamp, original, translated, person_id, display_name), has_more, next_cursor; server-derived owner account; plaintext stored-history only"
+      "result": "messages (account, network, thread, message_id, timestamp, original, translated, person_id, display_name, sender, outgoing, kind (person or group), msgtype, media, links, transcript, unavailable), has_more, next_cursor, total with a person; matches message text, translations, voice transcripts, file names, link titles and addresses; server-derived owner account; plaintext stored-history only"
     },
     {
       "method": "POST",

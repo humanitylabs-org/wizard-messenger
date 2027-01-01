@@ -8,9 +8,10 @@
     if (state.low || state.seg === 'medium') return {...state, low: false, seg: 'all', handled: true}; // Low/Medium folder → All
     return {...state, handled: false}; // Shared WizardApp owns the root guard.
   }
-  async function fetchOlder(t, id, call, extra = '') {
+  async function fetchOlder(t, id, call, extra = '', limit = 60) {
     if (!t.has_more || !t.next_cursor) return false;
-    const r = await call('people/' + encodeURIComponent(id) + '?limit=60&cursor=' + encodeURIComponent(t.next_cursor) + extra);
+    const asked = t.next_cursor, r = await call('people/' + encodeURIComponent(id) + '?limit=' + limit + '&cursor=' + encodeURIComponent(asked) + extra);
+    if (t.next_cursor !== asked) return true; // another load (scrolling, a jump) already went past this page
     const known = new Set(t.messages.map(m => m.id));
     t.messages = [...r.messages.filter(m => !known.has(m.id)), ...t.messages];
     t.has_more = r.has_more; t.next_cursor = r.next_cursor;
@@ -19,12 +20,32 @@
   // Opens a chat (optionally with a cached hint, same as openPerson) landed on one message: fetches older pages
   // until it is loaded or there is nothing more, then jumps to it. Shared by chat search (jumping to a found
   // message) and the hold-menu peek card (issue 960, jumping to a message tapped inside it).
-  async function openAt(id, mid, hint) {
+  // `words`: the list search that found it, highlighted in the chat until the owner leaves it.
+  async function openAt(id, mid, hint, {stamp, words} = {}) {
     await openPerson(id, hint);
-    const t = store.threads[id];
-    try { while (s.person === id && t && !t.messages.some(x => x.id === mid) && t.has_more && t.next_cursor) await fetchOlder(t, id, call); }
-    catch (e) { error(e); } // the chat stays open at what it already has
-    if (s.person === id) { paintThread(); jumpTo(mid); }
+    if (s.person !== id) return;
+    if (words) view.words = {id, q: words};
+    await showMessage(id, mid, stamp);
+  }
+  // Issue 979: loads the history between what is open and one message (big pages when it is far back), then jumps to it
+  // in its real place. `live` stops a jump the owner already moved on from. False when the message is gone.
+  const REACH_PAGES = [60, 200, 600, 2000];
+  async function showMessage(id, mid, stamp, live = () => true) {
+    const t = store.threads[id], has = () => t.messages.some(x => x.id === mid), on = () => view.id === id && store.threads[id] === t && live();
+    if (!t) return false;
+    let page = 0;
+    try {
+      // Pages past the first are not queued for translation, only what ends up on screen is (below).
+      while (on() && !has() && !(stamp && t.messages[0]?.timestamp < stamp)) {
+        const limit = REACH_PAGES[Math.min(page, REACH_PAGES.length - 1)];
+        if (!await fetchOlder(t, id, call, page ? '&translate=device' : deviceQuery(), limit)) break;
+        page++;
+      }
+    } catch (e) { error(e); } // the chat stays open at what it already has
+    if (!on()) return true;
+    if (page > 1 && stamp && reviewedOf(t.person) && !deviceAuto()) call('people/' + encodeURIComponent(id) + '?limit=40&before=' + (stamp + 1)).catch(() => {});
+    paintThread(); jumpTo(mid);
+    return has();
   }
   async function notificationSettings(sheet, api, env = window) {
     const box = env.document.createElement('section'); sheet.append(box);
@@ -1408,7 +1429,49 @@
   function peekSlice(messages, max) { return (messages || []).filter(m => m && !m.deleted).slice(-max); }
   // Where a menu whose height went from `before` to `now` belongs: its bottom edge stays put, 12 px inside the box.
   const grownTop = (top, before, now, room) => Math.max(12, Math.min(top + before - now, room - now - 12));
-  if (typeof module !== 'undefined') module.exports = {listCheck, grownTop, transcriptShows, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
+  // ---------- search words (issue 979) ----------
+  // The box's rule (readiness/search.py query_terms), for what to highlight: a word matches the start of a word; text
+  // written without spaces (Thai, Chinese, Japanese…), words with combining marks, and emoji match anywhere.
+  const NO_SPACES = /[\u0e00-\u0fff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9d\u{20000}-\u{3ffff}]|\p{M}/u;
+  const foldChar = ch => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase();
+  function searchTerms(query) {
+    const seen = new Map();
+    for (const [word] of String(query || '').normalize('NFC').matchAll(/[\p{L}\p{N}\p{M}]+|\p{So}/gu)) {
+      if (/^\p{M}+$/u.test(word)) continue; // an emoji's own variation mark
+      const fold = [...word].map(foldChar).join('');
+      if (fold) seen.set(fold, {word: fold, anywhere: NO_SPACES.test(word) || /^\p{So}$/u.test(word)});
+    }
+    return [...seen.values()];
+  }
+  // Where the words are in `text`: sorted, merged [start, end] pairs, and which of the words were found.
+  function foundSpans(text, terms) {
+    text = text || ''; let folded = ''; const at = [], ends = [];
+    for (let i = 0; i < text.length;) {
+      const ch = String.fromCodePoint(text.codePointAt(i)), f = foldChar(ch);
+      for (let k = 0; k < f.length; k++) { at.push(i); ends.push(i + ch.length); }
+      if (!f && ends.length) ends[ends.length - 1] = i + ch.length; // an accent typed on its own belongs to its letter
+      folded += f; i += ch.length;
+    }
+    const spans = [], hits = new Set();
+    for (const {word, anywhere} of terms) for (let i = folded.indexOf(word); i >= 0; i = folded.indexOf(word, i + 1)) {
+      if (!anywhere && i && /[\p{L}\p{N}]/u.test(folded[i - 1])) continue;
+      spans.push([at[i], ends[i + word.length - 1]]); hits.add(word);
+    }
+    const merged = [];
+    for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
+      const last = merged.at(-1);
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b); else merged.push([a, b]);
+    }
+    return {spans: merged, hits};
+  }
+  // One line of a long message, starting a little before its first match.
+  function foundCut(text, terms, lead = 28) {
+    const line = (text || '').replace(/\s+/g, ' ').trim(), first = foundSpans(line, terms).spans[0];
+    if (!first || first[0] <= lead) return line;
+    const from = first[0] - lead, space = line.indexOf(' ', from);
+    return '…' + line.slice(space >= 0 && space < first[0] ? space + 1 : from);
+  }
+  if (typeof module !== 'undefined') module.exports = {searchTerms, foundSpans, foundCut, listCheck, grownTop, transcriptShows, stickerTrigger, wordEmoji, stickerMatches, dropTrigger, stickerBare, agentUntil, agentWords, agentTheirs, agentMeaning, passphraseChangeProblem, frameGap, filePreview, unwrapLinks, plainError, UNDRAWN_PHOTO, threadWindow, threadShift, THREAD_SHOWN, selMenuItems, lookupAllowed, quoteInto, askWizardText, lookupRequest, lookupValid, LOOKUP_MODEL, markAllPlan, markAllWords, draftReplyItems, agentsCanDraft, draftPending, accountTrouble, accountsTroubleText, lockedNotice, emptyInbox, versionText, sheetSwipe, numberDigits, networkDownText, identityNetwork, numberMatch, sizeWords, overLimit, sendProgress, trayChip, draftProgress, BIG_UPLOAD, UPLOAD_PART, blockOffer, draftShows, staleDraftCopy, limiter, filterChoice, choiceState, filterMenuItems, markFaint, netCellLook, netSet, toggleNet, keptNets, otherChoice, netChoiceName, menuTileLabel, menuPickLeaves, messagesTab, ML_TABS, plusAction, foldedCounts, labelTones, callInvite, callRoute, callWindowURL, voiceOnElement, oggPrefix, attachKind, keepable, sendJobs, draftRef, listSnapshot, forwardProblem, forwardItems, forwardSummary, draftStack, mergeRows, readyCopies, attachChoices, aimPicker, peerRead, peerDelivered, mergePeerRead, trayPhotos, deviceTranslate, withMediaTicket, draftFeedbackLine, backState, fetchOlder, viewerItems, savedMediaName, notificationSettings, mentionQuery, parseMentions, insertMention, mentionKey, reactorGroups, composerMembers, floatingBox, chatOrder, openMedia, hostViewer, fileOpen, fileItem, photoStages, fileDownloads, readProgress, downloadLabel, PREFETCH, VIDEO_PREFETCH, keptThreadIds, threadsAhead, saveShrinking, feedMore, caughtUpCopies, aheadJoins, aheadRefused, hasThumb, prefetchVideo, prefetchPlan, prefetchAllowed, videoPrefetchWanted, videoPreload, firstFrameWanted, videoSwipe, photoPrefetcher, photoTimings, voiceDeadline, withDeadline, outlastRestart, mediaError, expiredLabel, RESTART_WAIT_MS, sendReason, emojiToneKey, emojiTones, emojiUsage, emojiRanked, emojiDelete, emojiPanelHeight, EMOJI_CATEGORY_ICONS, reactionBare, reactionFilter, reactionQuick, copyBehind, seenUpTo, unreadAfter, rowSeen, readsMerge, readKept, peekSlice};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const downloads = fileDownloads(); // file attachments being downloaded (issue 157), see saveFile
@@ -1489,6 +1552,7 @@
     lowpri: ['M3 4h18v4H3z', 'M5 8v11h14V8', 'M10 12h4'], unread: ['M21 12a9 9 0 1 1-6-8.5', 'M19 7a2 2 0 1 0 0-.01'], inbox: ['M3 13h5l2 3h4l2-3h5', 'M5.5 5h13L21 13v6H3v-6z'],
     smile: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2', 'M9 9.5v.01', 'M15 9.5v.01'],
     tag: ['M3 12V4h8l10 10-8 8z', 'M7.5 8.5v.01'],
+    calendar: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
     camera: ['M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'],
     image: ['M4 5h16v14H4z', 'M8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', 'm4 17 5-5 4 4 2-2 5 5'],
     file: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h6'],
@@ -1846,6 +1910,7 @@
     if (view.stickerSuggestClose?.()) return true; // issue 906: the sticker suggestions, not the chat
     if (!s.overlay && view.picker?.isOpen) { view.picker.close(); return true; }
     if (!s.overlay && view.selection?.active) { view.selection.clear(); return true; }
+    if (!s.overlay && s.person && closeFind()) return true; // issue 979: the search bar first, the chat stays where it is
     if (s.overlay && connectorController?.back?.()) return true;
     if (s.overlay === 'Edit QR codes') { const from = view.qrFromSettings; myCodes(); if (from) view.ssReturn = 'My QR codes'; return true; }
     if (view.ssReturn && view.ssReturn === s.overlay) { accounts(); return true; } // issue 559: pages opened from Settings return to it
@@ -2190,9 +2255,11 @@
       const field = node('input', 'u-search'); field.type = 'search'; field.placeholder = 'Search chats and messages'; field.setAttribute('aria-label', 'Search chats and messages'); field.value = s.search; field.enterKeyHint = 'search';
       field.oninput = () => { s.search = field.value; scheduleSearch(); };
       field.onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; const first = root.querySelector('.u-list .u-person'); if (first) { e.preventDefault(); first.click(); } };
-      head.append(iconButton('back', 'Close search', back), field);
+      head.append(iconButton('back', 'Close search', () => { s.search = null; s.epoch++; renderList(); }), field); // beside an open chat too: the chat stays
       requestAnimationFrame(() => field.focus());
+      root.append(head, searchFilters());
     } else {
+      dropSearch();
       // Issue 640: one top bar as AI chats': Messages (issue 655, approved: no count by the title), Search at the right,
       // then a small New message icon (issue 646: Filter lives in the bottom bar).
       head.classList.add('u-ml-head');
@@ -2204,9 +2271,8 @@
       // Issue 655 (approved, always on): New message is a small icon at the top right; it and n open the same New chat sheet.
       const fresh = iconButton('squarepen', 'New message', () => split.on ? newMessagePane() : newChat(), 'u-ml-compose'); fresh.dataset.wzKey = 'n'; fresh.dataset.wzKeyLabel = 'New chat';
       actions.append(fresh);
-      head.append(title, actions);
+      head.append(title, actions); root.append(head);
     }
-    root.append(head);
     const notice = node('p', 'error'); notice.id = 'u-error'; notice.setAttribute('role', 'status'); root.append(notice); return root;
   }
   function threadBase(name, subtitle, onInfo, network, picture = '') {
@@ -3154,18 +3220,30 @@
     return wrap;
   }
   let searchTimer, searchGeneration = 0;
-  const searchView = {query: null, rows: [], cursor: null, loading: false, allChats: false};
+  const SEARCH_KINDS = [['all', 'All'], ['chats', 'Chats'], ['messages', 'Messages'], ['media', 'Photos & videos'], ['file', 'Files'], ['link', 'Links'], ['voice', 'Voice']];
+  const noSearch = () => ({query: null, rows: [], cursor: null, loading: false, allChats: false, filter: {kind: 'all', network: '', since: '', until: ''}});
+  const searchView = noSearch();
+  function dropSearch() { clearTimeout(searchTimer); searchGeneration++; Object.assign(searchView, noSearch()); } // search closed: the next one starts empty
+  const dayStart = (day, after = 0) => { const [y, m, d] = day.split('-').map(Number); return Math.max(0, new Date(y, m - 1, d + after).getTime()); };
+  // The list search's words and filters as the box reads them; null when there is nothing to ask for yet.
+  function searchQuery() {
+    const f = searchView.filter, kind = ['all', 'chats', 'messages'].includes(f.kind) ? '' : f.kind, words = searchTerms(s.search).length > 0;
+    if (f.kind === 'chats' || (s.search.trim() && !words) || !(words || kind || f.since || f.until)) return null;
+    return {q: s.search, limit: '50', ...(kind ? {kind} : {}), ...(f.network ? {network: f.network} : {}),
+      ...(f.since ? {since: dayStart(f.since)} : {}), ...(f.until ? {until: dayStart(f.until, 1)} : {})};
+  }
   function scheduleSearch() {
-    clearTimeout(searchTimer); const generation = ++searchGeneration;
-    Object.assign(searchView, {query: s.search, rows: [], cursor: null, loading: !!s.search.trim(), allChats: false});
+    clearTimeout(searchTimer); const generation = ++searchGeneration, ask = searchQuery();
+    Object.assign(searchView, {query: s.search, rows: [], cursor: null, loading: !!ask, allChats: false});
     drawSearch();
-    if (s.search.trim()) searchTimer = setTimeout(() => loadSearch(generation), 200);
+    if (ask) searchTimer = setTimeout(() => loadSearch(generation), 200);
   }
   async function loadSearch(generation = searchGeneration, cursor = null) {
     const query = s.search, epoch = s.epoch;
-    if (!s.ready || (s.person && !split.on) || query == null || !query.trim() || generation !== searchGeneration) return;
+    if (!s.ready || (s.person && !split.on) || query == null || generation !== searchGeneration) return;
+    const ask = searchQuery(); if (!ask) return;
     try {
-      const r = await call('search?' + new URLSearchParams({q: query, limit: '50', ...(cursor ? {cursor} : {})}));
+      const r = await call('search?' + new URLSearchParams({...ask, ...(cursor ? {cursor} : {})}));
       if (generation !== searchGeneration || (!split.on && (epoch !== s.epoch || s.person)) || query !== s.search || !s.ready) return;
       searchView.rows.push(...r.messages); searchView.cursor = r.next_cursor; searchView.loading = false; drawSearch();
     } catch (e) {
@@ -3173,15 +3251,46 @@
       searchView.loading = false; drawSearch(); error(e);
     }
   }
+  // Under the search box: what to look for, on which network, and between which days.
+  function searchFilters() {
+    const f = searchView.filter, box = node('div', 'u-search-filters');
+    const chips = (label, options, key, more) => {
+      const row = node('div', 'u-chips'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
+      for (const [value, text, net] of options) {
+        const chip = button(net ? '' : text, () => { f[key] = value; for (const c of row.querySelectorAll('.u-chip[data-value]')) c.setAttribute('aria-pressed', String(c.dataset.value === value)); scheduleSearch(); }, 'u-chip' + (net ? ' net' : ''));
+        if (net) { chip.append(netBadge(value), node('span', '', text)); chip.title = text; }
+        chip.dataset.value = value; chip.setAttribute('aria-pressed', String(f[key] === value)); row.append(chip);
+      }
+      if (more) row.prepend(more);
+      box.append(row);
+    };
+    chips('Show', SEARCH_KINDS, 'kind');
+    const nets = [...new Set([...(store.lists.people || []), ...(store.lists.groups || [])].flatMap(networksOf))].sort((a, b) => netLabel(a).localeCompare(netLabel(b)));
+    const days = node('div', 'u-search-days'); days.hidden = !(f.since || f.until);
+    const when = button('Dates', () => {
+      days.hidden = !days.hidden; when.setAttribute('aria-expanded', String(!days.hidden));
+      if (days.hidden && (f.since || f.until)) { f.since = f.until = ''; for (const i of days.querySelectorAll('input')) i.value = ''; scheduleSearch(); }
+      when.setAttribute('aria-pressed', String(!days.hidden));
+    }, 'u-chip u-search-when');
+    when.setAttribute('aria-pressed', String(!days.hidden)); when.setAttribute('aria-expanded', String(!days.hidden));
+    for (const [key, text] of [['since', 'From'], ['until', 'To']]) {
+      const label = node('label', '', text), input = node('input'); input.type = 'date'; input.value = f[key]; input.setAttribute('aria-label', text + ' date');
+      input.onchange = () => { f[key] = input.value; scheduleSearch(); };
+      label.append(input); days.append(label);
+    }
+    chips('Network', nets.length > 1 ? [['', 'All networks'], ...nets.map(n => [n, netLabel(n), true])] : [], 'network', when);
+    box.append(days); return box;
+  }
   // Search's Chats section: every listed chat (any folder: Medium and Low too, no filters) whose name, the name it had
   // before a Contacts rename, or a merged account's label contains the query, ignoring case and accents, or whose
   // number has the digits of a number query (issue 539). Names that
   // start with it come first, then names with a word starting with it, then the rest; most recent first within each.
   const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   function chatMatches(query) {
-    const q = fold(query).trim(); if (!q) return [];
+    const q = fold(query).trim(), f = searchView.filter; if (!q || !['all', 'chats'].includes(f.kind) || f.since || f.until) return [];
     const ranked = [];
     for (const p of chatOrder(inboxRows())) {
+      if (f.network && !networksOf(p).includes(f.network) && !(p.native && f.network === 'messenger')) continue;
       const names = [p.display_name, p.messenger_name, ...(p.identities || []).map(i => i.label)].map(fold).filter(Boolean);
       const rank = names.some(n => n.startsWith(q)) ? 0 : names.some(n => n.split(/[\s.,_()@-]+/).some(w => w.startsWith(q))) ? 1 : names.some(n => n.includes(q)) || numberMatch(q, p) ? 2 : -1;
       if (rank >= 0) ranked.push({p, rank});
@@ -3217,21 +3326,53 @@
       if (!searchView.allChats && chats.length > CHATS_SHOWN) list.append(button('Show all ' + chats.length + ' chats', () => { searchView.allChats = true; drawSearch(); }, 'u-search-all'));
       list.append(searchHead('Messages'));
     }
+    const terms = searchTerms(s.search), kind = searchView.filter.kind;
     for (const m of searchView.rows) {
-      const row = button('', () => action(async () => {
+      const row = resultRow(m, terms, () => action(async () => {
         if (split.on) { for (const el of list.querySelectorAll('.u-person.selected')) { el.classList.remove('selected'); el.removeAttribute('aria-current'); } row.classList.add('selected'); row.setAttribute('aria-current', 'true'); }
-        await openAt(m.person_id, m.message_id);
-      }), 'u-person');
-      const info = node('span', 'u-person-info');
-      info.append(node('strong', '', m.display_name + ' · ' + netLabel(m.network)), node('span', 'u-snippet', m.original), node('time', 'u-when', when(m.timestamp)));
-      if (m.translated && m.translated !== m.original) info.append(node('span', 'u-snippet', m.translated));
-      row.append(info); list.append(row);
+        await openAt(m.person_id, m.message_id, undefined, {stamp: m.timestamp, words: s.search});
+      }));
+      list.append(row);
     }
     if (searchView.loading) list.append(node('p', 'u-empty', 'Searching stored messages…'));
-    else if (!searchView.rows.length) list.append(node('p', 'u-empty', !s.search.trim() ? 'Type a name or any words from a message. Every network is searched at once.' : chats.length ? 'No stored messages match' : 'No chats or messages match'));
+    else if (!searchView.rows.length && !(kind === 'chats' && chats.length)) list.append(node('p', 'u-empty', !searchQuery() && !s.search.trim() ? 'Type a name or any words from a message. Every network is searched at once.'
+      : kind === 'chats' ? 'No chats match' : kind !== 'all' ? 'No stored messages match' : chats.length ? 'No stored messages match' : 'No chats or messages match'));
     if (searchView.cursor) {
       const more = button('More results', () => { more.disabled = true; loadSearch(searchGeneration, searchView.cursor); }); list.append(more);
     }
+  }
+  // ---------- results: one row for the list search, a chat's own matches and its shared files (issue 979) ----------
+  const resultWhen = ms => { const d = new Date(ms); return d.getFullYear() === new Date().getFullYear() ? when(ms) : d.toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric'}); };
+  function markWords(el, text, terms) {
+    let at = 0;
+    for (const [a, b] of foundSpans(text, terms).spans) { el.append(text.slice(at, a), node('mark', '', text.slice(a, b))); at = b; }
+    el.append(text.slice(at)); return el;
+  }
+  // `inChat`: the chat is already known, so the row names who wrote it instead.
+  function resultRow(m, terms, open, {inChat = false} = {}) {
+    const row = button('', open, 'u-person u-result'), info = node('span', 'u-person-info'), top = node('span', 'u-chat-top');
+    row.dataset.mid = m.message_id;
+    const who = m.outgoing ? 'You' : nameOf(m.sender), name = m.media?.filename || m.media?.source_name || '';
+    const file = m.msgtype === 'm.file' || (m.msgtype === 'm.audio' && !!name && !m.media?.voice); // a song is a file too
+    if (['m.image', 'm.video'].includes(m.msgtype) && m.media?.thumb) { const img = node('img', 'u-result-thumb'); img.alt = ''; img.loading = 'lazy'; img.src = mediaURL(m.message_id, 'thumb'); img.onerror = () => img.remove(); row.append(img); }
+    else if (file) { const mark = node('span', 'u-result-thumb'); mark.append(icon('file')); row.append(mark); }
+    else if (m.msgtype === 'm.audio') { const mark = node('span', 'u-result-thumb'); mark.append(icon('mic')); row.append(mark); }
+    top.append(node('strong', '', inChat ? who || m.display_name : m.display_name + ' · ' + netLabel(m.network)), node('time', 'u-when', resultWhen(m.timestamp)));
+    info.append(top);
+    const label = m.unavailable ? unavailableLabel(m.unavailable) : m.msgtype && m.msgtype !== 'm.text' ? snippet({msgtype: m.msgtype, text: '', voice: m.media?.voice, gif: m.media?.gif, sticker: m.media?.sticker}) : '';
+    const link = (m.links || []).map(l => (l.title || '') + ' ' + l.url).join(' ');
+    const hit = text => text && foundSpans(text, terms).spans.length;
+    // The words themselves, then whatever else the match is in: a transcript, a file's name, a link's title or address.
+    const lines = [m.original, m.translated !== m.original && m.translated].filter(Boolean);
+    if (file && name) lines.unshift(name + (m.media?.size ? ' · ' + fmtSize(m.media.size) : ''));
+    for (const extra of [m.transcript, !file && name, link]) if (extra && !lines.some(hit) && hit(extra)) lines.push(extra);
+    if (!lines.length) lines.push(m.transcript || label || '');
+    lines.forEach((text, i) => {
+      const line = node('span', 'u-snippet');
+      if (!i && !inChat && who && m.kind === 'group') line.append(node('span', 'u-snippet-who', who + ': '));
+      info.append(markWords(line, foundCut(text, terms), terms));
+    });
+    row.append(info); return row;
   }
   // A feed/backfill repaint must not detach a chat button between pointerdown
   // and click: browsers then target the list instead and the chat never opens.
@@ -4125,6 +4266,7 @@
     const again = s.person === id && view.id === id && view.unread?.settled ? view.unread : null;
     // Still reading above the bottom (wake, reset, rename): park on the divider again instead of the newest.
     const reading = !!again && !!view.scroll?.isConnected && !nearBottom();
+    if (s.person !== id) view.find = view.words = null; // issue 979: a search belongs to one visit of a chat
     const left = s.person; s.person = id; const epoch = ++s.epoch, gen = ++split.threadGen; inChat(true); els.clear(); view.win = view.focus = null; view.reply = view.edit = view.attach = null;
     if (split.on) {
       if (!hasListPane()) renderList();
@@ -4493,6 +4635,7 @@
     // separate set (Mark as read/unread, Mute, Priority, Labels); the rest lives only here.
     view.menu = anchor => { const cur = store.threads[id]?.person || p; actionMenu(anchor, cur.display_name, [
       {label: 'Contact info', icon: 'compose', run: () => editPerson(cur)},
+      {label: 'Search in chat', icon: 'search', run: openFind},
       ...addContactItems(cur),
       ...addToContactsItems(cur),
       {label: 'Mark as unread', icon: 'unread', run: async () => { await setUnread(cur, true); back(); }},
@@ -4507,6 +4650,7 @@
     if (p.id) { // Catch me up: next to the chat options, never replaces them
       const head = root.querySelector('.u-thread-head'), more = head?.querySelector('[aria-label="Chat options"]'), cu = iconButton('sparkle', 'Catch me up', () => catchUp(id), 'u-catchup-btn');
       if (more) head.insertBefore(cu, more); else head?.append(cu);
+      cu.after(iconButton('search', 'Search in chat', openFind, 'u-find-btn'));
       if (!p.native) head?.insertBefore(draftToggle(id, p), cu);
       // Issue 445 (switch calls): a call from this chat, left of Catch me up.
       if (!p.native) { const cb = iconButton('video', 'Call', () => startCall(store.threads[id]?.person || p, id), 'u-call-btn'); cb.hidden = !callsOn(); head?.insertBefore(cb, cu); }
@@ -4524,6 +4668,7 @@
     const pill = iconButton('down', 'Scroll to newest', () => { if (view.win?.end) { view.win = null; paintThread(true); } else scroll.scrollTo({top: scroll.scrollHeight, behavior: 'smooth'}); }, 'u-down'); pill.hidden = true;
     const wrap = node('div', 'u-thread-body'); wrap.append(scroll, pill); root.append(wrap);
     Object.assign(view, {root, scroll, pill, id});
+    if (view.find?.id === id) mountFind(); // the chat was drawn again (window width, sign-in): its open search stays
     addContactBar(root, p);
     if (!p.native) netDownBar(root, p);
     root.append(composer(id, p));
@@ -4673,7 +4818,7 @@
     view.anchor = false;
     for (const el of gone) if (!el.isConnected) letGo(el);
     if (view.pill && view.win?.end) view.pill.hidden = false; // newer messages are below the drawn window
-    view.selection?.paint();
+    view.selection?.paint(); paintFound();
     const mentioned = t.messages.filter(m => m.mentioned && !m.outgoing && !m.deleted);
     const head = scroll.parentElement.querySelector('.u-thread-head');
     if (head && mentioned.length && !head.querySelector('.u-jump-mention')) {
@@ -5596,7 +5741,177 @@
   function jumpTo(id) {
     const post = albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === id || m.photos?.some(p => p.id === id)), find = () => view.scroll?.querySelector('[data-id="' + CSS.escape(post?.id || id) + '"]');
     if (post && !find()) { view.focus = post.client_id || post.id; paintThread(false, true); } // issue 598: outside the drawn window
-    const el = find(); if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
+    const el = find(); if (el) {
+      // Issue 979: a far jump lands at once; gliding over hundreds of messages would load and redraw them on the way.
+      const sc = view.scroll, off = Math.abs(el.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 2);
+      el.scrollIntoView({block: 'center', behavior: off > 2 * sc.clientHeight || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
+  // ---------- search in the open chat (issue 979) ----------
+  // James, 31 Dec 2026: "at least as good as telegrams, if not better". One bar for every network and every width, over
+  // the conversation: matches newest first, each shown in its place. Only the box is asked (its `search` route).
+  // view.find = {id, q, from, rows, total, cursor, at, busy, failed, gen, loading, day, timer, bar, list, parts}
+  function openFind() {
+    const t = store.threads[view.id]; if (!t || s.person !== view.id || !view.root?.isConnected) return;
+    if (view.find?.id !== view.id) { view.words = null; view.find = {id: view.id, q: '', from: '', rows: [], total: 0, cursor: null, at: -1, busy: false, gen: 0, loading: -1, day: 0, timer: 0}; buildFind(view.find, t.person); mountFind(); }
+    view.find.parts.input.focus(); view.find.parts.input.select();
+  }
+  function closeFind() {
+    const f = view.find; if (!f || f.id !== view.id) return false;
+    f.gen++; clearTimeout(f.timer); f.bar.remove(); f.list.remove(); view.find = null; paintFound(); return true;
+  }
+  const findAsks = f => searchTerms(f.q).length > 0 || (!!f.from && !f.q.trim());
+  function buildFind(f, p) {
+    const bar = f.bar = node('div', 'u-find'); bar.setAttribute('role', 'search'); bar.setAttribute('aria-label', 'Search in chat');
+    const input = node('input', 'u-find-input'); input.type = 'search'; input.placeholder = 'Search in chat'; input.setAttribute('aria-label', 'Search in chat'); input.enterKeyHint = 'search'; input.autocomplete = 'off';
+    input.oninput = () => { f.q = input.value; findSoon(f); };
+    input.onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); findGo(f, f.at + (e.shiftKey ? -1 : 1)); };
+    const top = node('div', 'u-find-row'); top.append(input, iconButton('close', 'Close search', closeFind));
+    const tools = node('div', 'u-find-row u-find-tools');
+    // The date field itself lies over the calendar button, so a tap opens the device's own calendar everywhere.
+    const day = node('label', 'icon-button u-find-day'), date = node('input'); date.type = 'date'; date.setAttribute('aria-label', 'Jump to date'); day.title = 'Jump to date'; day.append(icon('calendar'), date);
+    date.onchange = () => { if (date.value) findDay(f, date.value); };
+    tools.append(day);
+    const people = findPeople(f.id, p);
+    if (people.length) {
+      const from = node('select', 'u-find-from'); from.setAttribute('aria-label', 'From');
+      for (const [value, label] of [['', 'From: anyone'], ['me', 'From: you'], ...people.map(x => [x.id, 'From: ' + x.name])]) { const o = node('option', '', label); o.value = value; from.append(o); }
+      from.onchange = () => { f.from = from.value; from.classList.toggle('on', !!f.from); findSoon(f); };
+      tools.append(from);
+    }
+    const list = button('List', () => { f.list.hidden = !f.list.hidden; paintFind(f); }, 'u-chip u-find-toggle');
+    const count = node('span', 'u-find-count'); count.setAttribute('role', 'status');
+    const older = iconButton('chevup', 'Older match', () => findGo(f, f.at + 1)), newer = iconButton('chevdown', 'Newer match', () => findGo(f, f.at - 1));
+    tools.append(list, count, older, newer); bar.append(top, tools);
+    f.list = node('div', 'u-find-list'); f.list.hidden = true; f.list.setAttribute('aria-label', 'Matches');
+    f.parts = {input, list, count, older, newer}; paintFind(f);
+  }
+  // Who can be picked in a group: its members as the network lists them, else whoever wrote in what is loaded.
+  function findPeople(id, p) {
+    if (!(p.identities || []).some(i => i.kind === 'group')) return [];
+    const members = (p.members || []).map(m => ({id: m.id, name: m.name || m.display_name || m.id}));
+    const wrote = [...new Set((store.threads[id]?.messages || []).filter(m => !m.outgoing && m.sender).map(m => m.sender))].map(x => ({id: x, name: nameOf(x)}));
+    return (members.length ? members : wrote).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function mountFind() {
+    const f = view.find, sc = view.scroll, low = nearBottom();
+    view.root.querySelector('.u-thread-head').after(f.bar); sc.parentElement.append(f.list);
+    if (low) sc.scrollTop = sc.scrollHeight; // the bar takes its room from above the newest message, not over it
+  }
+  function paintFind(f) {
+    const {list, count, older, newer} = f.parts, asks = findAsks(f);
+    count.textContent = !f.q.trim() && !f.from ? '' : f.busy ? 'Searching…' : f.failed ? 'Search failed' : f.total ? (f.at + 1) + ' of ' + f.total : 'No matches';
+    older.disabled = f.busy || f.at + 1 >= f.total; newer.disabled = f.busy || f.at <= 0;
+    list.setAttribute('aria-pressed', String(!f.list.hidden));
+    if (f.list.hidden) return;
+    const terms = searchTerms(f.q), rows = f.rows.map((m, i) => {
+      const row = resultRow(m, terms, () => { f.list.hidden = true; findGo(f, i); }, {inChat: true});
+      if (i === f.at) row.setAttribute('aria-current', 'true');
+      return row;
+    });
+    if (!rows.length) rows.push(node('p', 'u-empty', f.busy ? 'Searching…' : f.failed ? 'Search failed. Try again.' : asks || f.q.trim() ? 'No matches in this chat' : 'Type a word to see every message with it.'));
+    if (f.cursor) rows.push(button('More results', e => { e.currentTarget.disabled = true; findLoad(f, true); }, 'u-search-all'));
+    const top = f.list.scrollTop; f.list.replaceChildren(...rows); f.list.scrollTop = top;
+  }
+  function findSoon(f) {
+    f.gen++; clearTimeout(f.timer); Object.assign(f, {rows: [], total: 0, cursor: null, at: -1, failed: false, busy: findAsks(f)});
+    paintFind(f); paintFound();
+    if (f.busy) f.timer = setTimeout(async () => { const gen = f.gen; if (await findLoad(f) && gen === f.gen && f.total) findGo(f, 0); }, 150);
+  }
+  async function findLoad(f, more = false) {
+    const gen = f.gen;
+    if (f.loading === gen) return false; // one page at a time, whoever asked (the list's More results, a step past it)
+    f.loading = gen;
+    try {
+      const r = await call('search?' + new URLSearchParams({q: f.q.trim(), person: f.id, limit: '50', ...(f.from ? {from: f.from} : {}), ...(more ? {cursor: f.cursor} : {})}));
+      if (gen !== f.gen) return false;
+      f.rows.push(...r.messages); f.total = r.total; f.cursor = r.next_cursor;
+    } catch (e) { if (gen !== f.gen) return false; f.failed = !more; error(e); }
+    f.loading = -1; f.busy = false; paintFind(f); return true;
+  }
+  // Shows match number `at` (0 = the newest) where it was written.
+  async function findGo(f, at) {
+    if (f.busy || at < 0 || at >= f.total) return;
+    const gen = f.gen;
+    if (at >= f.rows.length && f.loading === gen) return;
+    if (at >= f.rows.length) { f.busy = true; await findLoad(f, true); if (gen !== f.gen || at >= f.rows.length) return; }
+    f.at = at; paintFind(f);
+    const m = f.rows[at];
+    if (!await showMessage(f.id, m.message_id, m.timestamp, () => gen === f.gen && f.at === at)) toast('That message is no longer here');
+  }
+  async function findDay(f, day) {
+    const gen = ++f.day;
+    try {
+      const r = await call('search?' + new URLSearchParams({person: f.id, since: dayStart(day), order: 'oldest', limit: '1'})), m = r.messages[0];
+      if (view.find !== f || gen !== f.day) return;
+      if (!m) { toast('Nothing in this chat on or after that day', 2400); return; }
+      if (m.timestamp >= dayStart(day, 1)) toast('Nothing that day. Next: ' + dayLabel(m.timestamp), 2400);
+      f.list.hidden = true; paintFind(f);
+      await showMessage(f.id, m.message_id, m.timestamp, () => view.find === f && gen === f.day);
+    } catch (e) { error(e); }
+  }
+  // The found words in the drawn bubbles, painted over the text (CSS highlights), so no bubble is rebuilt and links,
+  // mentions and formatting stay as they are. Where the browser has none, the whole bubble is outlined.
+  const FOUND_SKIP = 'footer,.u-sender,.u-quote,.u-translate,.u-forwarded,.u-agent-said,.u-mention-notice,.u-file-icon,.u-file-size';
+  function paintFound() {
+    const f = view.find?.id === view.id ? view.find : null, sc = view.scroll, marks = globalThis.CSS?.highlights;
+    const q = f ? f.q : view.words?.id === view.id ? view.words.q : '', terms = q ? searchTerms(q) : [];
+    // A photo of an album is drawn in the album's one bubble, which carries its first photo's id.
+    const hit = f?.rows[f.at]?.message_id, now = hit && (albumPosts(store.threads[view.id]?.messages || []).find(m => m.id === hit || m.photos?.some(p => p.id === hit))?.id || hit);
+    marks?.delete('u-found'); marks?.delete('u-found-now');
+    if (view.foundOn || now || terms.length) for (const el of sc?.querySelectorAll('.u-row') || []) {
+      el.classList.toggle('u-found-now', !!now && el.dataset.id === now); el.classList.remove('u-found');
+    }
+    view.foundOn = !!(now || terms.length);
+    if (!terms.length || !sc) return;
+    const all = [], current = [];
+    for (const el of sc.querySelectorAll('.u-row > .u-message')) {
+      const hits = new Set(), ranges = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n.parentElement.closest(FOUND_SKIP)) continue;
+        const found = foundSpans(n.data, terms); found.hits.forEach(h => hits.add(h));
+        if (marks) for (const [a, b] of found.spans) { const r = document.createRange(); r.setStart(n, a); r.setEnd(n, b); ranges.push(r); }
+      }
+      if (hits.size < terms.length) continue;
+      if (!marks) el.parentElement.classList.add('u-found');
+      (el.parentElement.dataset.id === now ? current : all).push(...ranges);
+    }
+    if (marks && all.length) marks.set('u-found', new Highlight(...all));
+    if (marks && current.length) marks.set('u-found-now', new Highlight(...current));
+  }
+  // Ctrl/Cmd+F while a chat is open; anywhere else the browser keeps its own. `/` stays the chat list's search.
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key?.toLowerCase() !== 'f' || e.defaultPrevented) return;
+    if (!s.person || s.native || s.overlay || s.person !== view.id || !view.root?.isConnected) return;
+    e.preventDefault(); openFind();
+  });
+  // Contact info › Shared media: this chat's photos and videos, files, links and voice notes on all its networks, newest
+  // first. Each opens at its place in the chat.
+  const SHARED = [['media', 'Photos & videos'], ['file', 'Files'], ['link', 'Links'], ['voice', 'Voice']], SHARED_PAGE = 12;
+  function sharedMedia(p) {
+    const box = node('section', 'u-shared'), tabs = node('div', 'u-chips'), body = node('div', 'u-shared-body'); box.hidden = true;
+    tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Shared media'); body.setAttribute('role', 'tabpanel');
+    const ask = (kind, cursor) => call('search?' + new URLSearchParams({person: p.id, kind, limit: String(SHARED_PAGE), ...(cursor ? {cursor} : {})}));
+    const show = m => { closeOverlay(); if (s.person === p.id && view.id === p.id) showMessage(p.id, m.message_id, m.timestamp); else openAt(p.id, m.message_id, p, {stamp: m.timestamp}); };
+    const tile = m => {
+      const el = button('', () => show(m), 'u-shared-tile'), img = node('img'); img.alt = ''; img.loading = 'lazy'; img.src = mediaURL(m.message_id, 'thumb'); img.onerror = () => img.remove();
+      el.setAttribute('aria-label', (m.msgtype === 'm.video' ? 'Video' : 'Photo') + ' from ' + (m.outgoing ? 'you' : nameOf(m.sender) || p.display_name) + ', ' + resultWhen(m.timestamp));
+      el.append(icon(m.msgtype === 'm.video' ? 'video' : 'image'), img); if (m.msgtype === 'm.video') el.classList.add('video'); return el;
+    };
+    const paint = (kind, page) => {
+      body.replaceChildren(); body.classList.toggle('grid', kind === 'media');
+      const add = r => {
+        for (const m of r.messages) body.append(kind === 'media' ? tile(m) : resultRow(m, [], () => show(m), {inChat: true}));
+        if (r.next_cursor) { const more = button('Show more', async () => { more.disabled = true; try { const next = await ask(kind, r.next_cursor); if (!more.isConnected) return; more.remove(); add(next); } catch (e) { more.disabled = false; error(e); } }, 'u-search-all'); body.append(more); }
+      };
+      if (page.messages.length) add(page); else body.append(node('p', 'helper', 'Nothing here yet.'));
+    };
+    Promise.all(SHARED.map(([kind]) => ask(kind))).then(pages => {
+      if (!pages.some(r => r.total)) return;
+      const pick = i => { [...tabs.children].forEach((t, k) => t.setAttribute('aria-selected', String(k === i))); paint(SHARED[i][0], pages[i]); };
+      SHARED.forEach(([, label], i) => { const tab = button(label, () => pick(i), 'u-chip'); tab.setAttribute('role', 'tab'); if (pages[i].total) tab.append(node('span', 'u-chip-count', String(pages[i].total))); tabs.append(tab); });
+      box.append(node('h3', '', 'Shared media'), tabs, body); box.hidden = false; pick(Math.max(0, pages.findIndex(r => r.total)));
+    }).catch(e => error(e, true));
+    return box;
+  }
   // Issue 530: a tap on Translate registers at once. The message's state ('busy', or the plain error of the last try) is
   // painted before any await: a spinner + "Translating…" (disabled, so a second tap starts nothing), then the
   // translation, or the error with Retry. Each message has its own state, so one slow translation holds no other tap.
@@ -8998,6 +9313,7 @@
     const save = () => action(async () => { await call('people/' + p.id, {display_name: name.value, language: lang.value, ...(preferred.value !== (p.preferred_identity || '') ? {preferred_identity: preferred.value} : {})}); closeOverlay(); delete store.threads[p.id]; store.lists = {people: null, groups: null}; await openPerson(p.id); });
     form.append(button('Save', save, 'primary wide'));
     const linkBox = contactsRow(p); if (linkBox) sheet.append(linkBox);
+    if (p.id && !p.native) sheet.append(sharedMedia(p));
     if (oneToOne(p)) {
       const netBox = node('div', 'u-contact-link u-net-contact'); netBox.hidden = true; sheet.append(netBox);
       const paintNet = () => { const nets = addableNets(p); netBox.hidden = !nets.length; netBox.replaceChildren(...nets.flatMap(n => [node('span', '', 'Not in your ' + n.label + ' contacts'), button('Add contact on ' + n.label, () => addNetworkContact(p, n).then(r => { if (r) paintNet(); }), 'secondary')])); };
@@ -10258,6 +10574,6 @@
     },
     // Issue 912: Back works on the saved copy too (before the box answers).
     active: () => (s.ready || !!s.saved) && (!s.native || !!s.overlay), canGoBack: () => !!(shellMenuReady?.isOpen || view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
-    signout(wipe = false) { clearTimeout(searchTimer); searchGeneration++; s.search = null; Object.assign(searchView, {query: null, rows: [], cursor: null, loading: false}); nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; s.saved = false; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
+    signout(wipe = false) { dropSearch(); s.search = null; view.find = view.words = null; nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; s.saved = false; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
   };
 })();

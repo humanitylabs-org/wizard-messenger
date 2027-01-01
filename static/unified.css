@@ -1843,3 +1843,47 @@ html[data-offline-line] .u-timeline { padding-bottom: 4rem; }
   .u-first-know > dl > div { grid-template-columns: 13.75rem 1fr; }
 }
 @container first (min-width: 60rem) { .u-first-nets { grid-template-columns: 1fr 1fr 1fr; } }
+
+/* Issue 979: search in the open chat (the bar under its header, the list of matches over the conversation), the list
+ * search's filters, and a chat's shared media. One look at every width; the matches use the system's own marker colours. */
+.u-find { flex: none; display: grid; gap: .25rem; padding: .375rem .625rem .5rem; border-bottom: 1px solid var(--wz-border, var(--line)); background: linear-gradient(var(--panel-tint), var(--panel-tint)) var(--panel-solid); }
+.u-find-row { display: flex; align-items: center; gap: .25rem; min-width: 0; }
+.u-find-input:not(#_) { flex: 1; min-width: 0; min-height: 2.5rem; margin: 0; padding: .375rem .875rem; border-radius: 1.25rem; }
+.u-find .icon-button:not(#_) { flex: none; width: 2.5rem; height: 2.5rem; min-width: 2.5rem; min-height: 2.5rem; padding: 0; border-radius: .75rem; }
+.u-find .icon-button svg { width: 1.25rem; height: 1.25rem; }
+.u-find-day:not(#_) { position: relative; display: grid; margin: 0; place-items: center; overflow: hidden; cursor: pointer; }
+.u-find-day:focus-within { outline: 2px solid var(--wz-accent, var(--accent)); outline-offset: -2px; }
+.u-find-day input:not(#_) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.u-find-day input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
+.u-find-from:not(#_) { flex: 0 1 11rem; width: auto; min-width: 4rem; min-height: 2.25rem; margin: 0; padding: 0 .625rem; border-radius: 1.125rem; font-size: .8125rem; text-overflow: ellipsis; }
+.u-find-from.on:not(#_) { box-shadow: inset 0 0 0 2px var(--wz-accent, var(--accent)); }
+.u-find-toggle:not(#_) { flex: none; min-height: 2.25rem; margin: 0; padding: 0 .75rem; font-size: .8125rem; }
+.u-find-toggle[aria-pressed=true]:not(#_) { background: var(--chip-on); color: var(--chip-on-ink); }
+.u-find-count { flex: none; margin-left: auto; white-space: nowrap; color: var(--wz-text-secondary, var(--ink-2)); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.u-find-list { position: absolute; inset: 0; z-index: 6; overflow-y: auto; overscroll-behavior: contain; padding: .25rem 0; background: linear-gradient(var(--panel-tint), var(--panel-tint)) var(--panel-solid); }
+.u-find-list[hidden] { display: none; }
+::highlight(u-found) { background-color: color-mix(in srgb, Mark 45%, transparent); }
+::highlight(u-found-now) { background-color: Mark; color: MarkText; }
+.u-row.u-found > .u-message, .u-row.u-found-now > .u-message { outline: 2px solid var(--wz-accent, var(--accent)); outline-offset: 2px; }
+.u-result mark { border-radius: .1875rem; background: color-mix(in srgb, Mark 45%, transparent); color: var(--wz-text, var(--ink)); }
+.u-result .u-chat-top strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-result-thumb { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .625rem; object-fit: cover; background: var(--wz-surface-raised, var(--raised)); color: var(--wz-text-secondary, var(--ink-2)); }
+.u-result-thumb svg { width: 1.25rem; height: 1.25rem; }
+.u-find-list .u-result[aria-current] { background: var(--wz-accent-soft, var(--accent-soft)); }
+/* A narrow window with a keyboard also has the two chat arrows here: Drafts keeps its dot (and its title), so the name still shows. */
+#unified-inbox:not([data-split]) .u-thread-head:has(.u-step) .u-draft-word { display: none; }
+.u-search-filters { flex: none; }
+.u-search-days { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 .75rem .625rem; }
+.u-search-days[hidden] { display: none; }
+.u-search-days label { display: flex; flex: 1 1 9rem; align-items: center; gap: .5rem; margin: 0; color: var(--wz-text-secondary, var(--ink-2)); font-size: .8125rem; }
+.u-search-days input:not(#_) { flex: 1; min-width: 0; min-height: 2.5rem; margin: 0; padding: 0 .625rem; font-size: .875rem; }
+.u-shared[hidden] { display: none; }
+.u-shared > .u-chips { padding-inline: 0; }
+.u-shared .u-chip[aria-selected=true]:not(#_) { background: var(--chip-on); color: var(--chip-on-ink); }
+.u-shared-body.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: .25rem; }
+.u-shared-body.grid > .u-search-all { grid-column: 1 / -1; width: 100%; margin-inline: 0; }
+.u-shared-tile:not(#_) { position: relative; display: grid; place-items: center; min-width: 0; padding: 0; aspect-ratio: 1; overflow: hidden; border-radius: .625rem; background: var(--wz-surface-raised, var(--raised)); color: var(--wz-text-muted, var(--ink-3)); }
+.u-shared-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.u-shared-tile svg { width: 1.5rem; height: 1.5rem; }
+.u-shared-tile.video svg { position: absolute; z-index: 1; right: .375rem; bottom: .375rem; width: 1.125rem; height: 1.125rem; padding: .1875rem; border-radius: .375rem; background: var(--panel-solid); color: var(--wz-text, var(--ink)); }
+.u-shared-body > .u-result { border-radius: .75rem; }
