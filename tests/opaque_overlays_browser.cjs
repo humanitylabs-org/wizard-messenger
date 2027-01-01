@@ -43,8 +43,10 @@ const html = (mode, skin, tokens) => `<!doctype html><html ${root(mode, skin, to
 <div class="sheet-layer" style="animation:none;inset:auto 0 0 0;height:120px;background:none"><section class="sheet" style="animation:none;height:100px">Marmot sheet</section></div>
 <div class="selmenu two u-selmenu on" role="menu" style="left:16px;top:60px;transition:none"><div class="sm-top"><button data-sm="copy"><span>Copy</span></button><button data-sm="share"><span>Share</span></button><button data-sm="quote"><span>Quote</span></button><button data-sm="lookup"><span>Look up</span></button></div></div>
 <div class="u-lookup" role="dialog" style="left:16px;top:150px;width:300px;transition:none"><div class="lk-scroll"><div class="lk-term">serendipity</div><p class="lk-body">Finding something good by chance.</p><small>AI explanation</small></div><span class="lk-stem" aria-hidden="true"></span></div>
+<div style="position:absolute;inset:330px 0 auto 0;height:60px"><div class="u-find"><div class="u-find-row"><input class="u-find-input" value="pelican"></div></div></div>
+<div style="position:absolute;inset:400px 0 auto 0;height:80px"><div class="u-find-list"><button class="u-person u-result"><span class="u-person-info"><strong>Mina</strong></span></button></div></div>
 </main></body></html>`;
-const regions = ['.u-overlay > .u-sheet', '.u-toast', '.u-day', '.sheet-layer > .sheet', '.u-selmenu', '.u-lookup'];
+const regions = ['.u-find', '.u-find-list', '.u-overlay > .u-sheet', '.u-toast', '.u-day', '.sheet-layer > .sheet', '.u-selmenu', '.u-lookup'];
 
 // The tokens the shell hands over for each skin, read from the kit file the way a browser resolves them.
 async function skinTokens(page) {

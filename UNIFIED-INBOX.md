@@ -100,6 +100,23 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.318
+
+- Search inside an open chat (issue 979): Search in the chat's header and ⋯ menu, or Ctrl/Cmd+F. The words are marked in
+  the bubbles, newest match first, with "3 of 17" and up/down (Enter older, Shift+Enter newer); each match opens in its
+  real place, with the history up to it loaded in growing pages. List shows all matches, From: picks one member of a
+  group, the calendar jumps to a day's first message. Back or Escape closes the bar first; the chat and the draft stay.
+  The same bar on every network, merged people and Wizard chats included, at every width.
+- Both searches find a word from its start ("meet" finds "meetings"), ignoring case and accents, and Thai, Chinese,
+  Japanese and emoji anywhere in a message. They also look in file names, link titles and addresses, and voice
+  transcripts. About 50 ms on 100,000 messages.
+- The list's search has filters: All, Chats, Messages, Photos & videos, Files, Links, Voice; a network; a from and to day.
+  A result opens in its chat with the words marked; Back returns to the results.
+- Contact info has Shared media: photos and videos, files, links and voice notes, newest first, each opening at its place.
+- The index (`readiness/search.py`, filled by plain SQL triggers) is made again once on the first start, and an older
+  version still works on it. Nothing leaves the box: only its own `api/unified/search` is asked.
+- No switch: James asked for it on for everyone. Proof: `tests/search_stage.py` + `tests/search_chat_browser.cjs`.
+
 ## 0.2.0-unified.16.317
 
 - Voice notes this Wizard could not transcribe yet are caught up (issue 986). An Agent Service that can't be reached no
