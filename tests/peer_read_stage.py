@@ -4,6 +4,8 @@ with a SYNTHETIC WhatsApp chat (and a Telegram one) fed through the real ingest 
 the owner. A control port (port+1) replays what the pinned bridges (mautrix bridgev2 `MarkRead` -> /read_markers)
 send when the contact reads the owner's message: an m.receipt from the contact's ghost through the real
 UnifiedInbox.ephemeral. GET /read?room=!wa-cleo&event=$...  applies it. No homeserver, provider or real account.
+LIST_CHECKS=1 (issue 978) adds chats for the list's checks: a merged WhatsApp + Signal one, one still being sent, one not
+delivered, a group, an unread incoming one and a long name; GET /typing?room=... types there.
 Writes <dir>/state.json."""
 import itertools, json, os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +39,7 @@ inbox.matrix_token = lambda: 'staged'
 server.drafts = Drafts(tmp)
 OWNER = inbox.owner
 now = int(time.time() * 1000)
+KIND = lambda room: 'group' if room.endswith('-group') else 'person'
 # (network, room, label, ghost, lines: (from_owner, text))
 CHATS = [
     ('whatsapp', '!wa-cleo', 'Cleo (WhatsApp)', '@whatsapp_lid-81234:messenger.internal',
@@ -44,10 +47,20 @@ CHATS = [
     ('telegram', '!tg-dev', 'Dev (Telegram)', '@telegram_42:messenger.internal',
      [(False, 'Build is green'), (True, 'Ship it'), (True, 'Thanks!')]),
 ]
+if os.environ.get('LIST_CHECKS'):
+    CHATS += [
+        ('signal', '!sg-mia', 'Mia', '@signal_5:messenger.internal', [(False, 'Hi'), (True, 'Newest line on Signal')]),
+        ('whatsapp', '!wa-mia', 'Mia', '@whatsapp_lid-5:messenger.internal', [(True, 'Older line on WhatsApp')]),
+        ('whatsapp', '!wa-sending', 'Sena Sending', '@whatsapp_lid-6:messenger.internal', [(True, 'Still on its way')]),
+        ('whatsapp', '!wa-failed', 'Hana Failed', '@whatsapp_lid-7:messenger.internal', [(True, 'Can we move the reservation?')]),
+        ('signal', '!sg-in', 'Leo Incoming', '@signal_8:messenger.internal', [(True, 'Is it open?'), (False, 'The coffee shop is open till five.')]),
+        ('telegram', '!tg-long', 'Alexandria Konstantinopolous from the climbing club', '@telegram_9:messenger.internal', [(True, 'I can bring the extra chairs, and the big table too if we need it')]),
+        ('whatsapp', '!wa-group', 'Climbing group', '@whatsapp_lid-10:messenger.internal', [(False, 'Who is in?'), (True, 'Me')]),
+    ]
 state, idents, ghosts = {'chats': {}}, {}, {}
 for n, (network, room, label, ghost, lines) in enumerate(CHATS):
-    ident = inbox.store.identity(network, room, label, 'person')
-    meta = {'network': network, 'kind': 'person', 'label': label, 'names': {ghost: label.split(' ')[0]}}
+    ident = inbox.store.identity(network, room, label, KIND(room))
+    meta = {'network': network, 'kind': KIND(room), 'label': label, 'names': {ghost: label.split(' ')[0]}}
     with inbox.store.db() as db:
         db.execute('INSERT OR REPLACE INTO room_meta VALUES (?,?)', (room, json.dumps(meta)))
     inbox.rooms[room] = meta
@@ -58,6 +71,11 @@ for n, (network, room, label, ghost, lines) in enumerate(CHATS):
         inbox.ingest(ident, meta, event); ids.append(event['event_id'])
     state['chats'][room] = {'id': ident['person_id'], 'label': label, 'events': ids, 'ghost': ghost}
     idents[room], ghosts[room] = ident, ghost
+if os.environ.get('LIST_CHECKS'):
+    inbox.store.merge(idents['!sg-mia']['person_id'], idents['!wa-mia']['person_id'])
+    with inbox.store.db() as db:
+        db.execute('UPDATE message SET confirm_by=? WHERE id=?', (now + 3600000, '$wa-sending-0'))
+        db.execute('UPDATE message SET failed=? WHERE id=?', ('WhatsApp did not accept it', '$wa-failed-0'))
 
 
 class Control(BaseHTTPRequestHandler):
@@ -74,6 +92,8 @@ class Control(BaseHTTPRequestHandler):
                 'sender': '@%sbot:messenger.internal' % network,
                 'content': {'network': network, 'status': 'SUCCESS', 'delivered_to_users': [ghosts[q['room']]],
                             'm.relates_to': {'rel_type': 'm.reference', 'event_id': q['event']}}}, live=True)
+        elif url.path == '/typing':
+            inbox.ephemeral(idents[q['room']], [{'type': 'm.typing', 'content': {'user_ids': [ghosts[q['room']]] if q.get('on') != '0' else []}}])
         elif url.path == '/read':
             # What mautrix bridgev2 relays when the contact reads it: their ghost's m.read on our event.
             inbox.ephemeral(idents[q['room']], [{'type': 'm.receipt', 'content': {q['event']: {'m.read': {ghosts[q['room']]: {'ts': int(time.time() * 1000)}}}}}])

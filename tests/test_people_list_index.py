@@ -47,7 +47,7 @@ def legacy_people(self, kind='person', chats=True, ids=None):
         if pid in last:
             r = last[pid]
             media = json.loads(r['media']) if r['media'] else {}
-            p['last'] = {'text': '' if r['deleted'] else r['original'][:140], 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'timestamp': r['timestamp']}
+            p['last'] = {'text': '' if r['deleted'] else r['original'][:140], 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else r['sender'], 'timestamp': r['timestamp'], 'identity_id': r['identity_id']}
             if r['msgtype'] != 'm.text' or r['deleted'] or media.get('voice'):
                 p['last'].update(msgtype=r['msgtype'], deleted=bool(r['deleted']), voice=bool(media.get('voice')))
                 if media.get('gif') or (r['msgtype'] == 'm.image' and media.get('mime') == 'image/gif'):
