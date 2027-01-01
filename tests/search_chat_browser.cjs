@@ -82,8 +82,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.locator('.u-find-from').selectOption('me'); await until(count, '1 of 1'); await page.getByRole('button', {name: 'Close search'}).click();
   // Shared media in the chat's details.
   await page.locator('.u-thread-head .u-who').click(); const tabs = page.locator('.u-shared [role=tab]'); await tabs.first().waitFor();
-  assert.deepEqual(await tabs.allTextContents(), ['Photos & videos3', 'Files1', 'Links1', 'Voice1']); assert.equal(await page.locator('.u-shared-tile').count(), 3); await shot('shared-media');
-  await tabs.nth(1).click(); await page.locator('.u-shared .u-result', {hasText: 'Topo guide.pdf'}).click();
+  assert.deepEqual(await tabs.allTextContents(), ['Photos & videos3', 'Files2', 'Links1', 'Voice1']); assert.equal(await page.locator('.u-shared-tile').count(), 3); await shot('shared-media');
+  await tabs.nth(1).click(); assert.match(await page.locator('.u-shared .u-result').first().textContent(), /Campfire song\.mp3/); await page.locator('.u-shared .u-result', {hasText: 'Topo guide.pdf'}).click();
   assert.equal(await page.locator('.u-overlay').count(), 0); await until(() => page.locator('.u-file-name', {hasText: 'Topo guide.pdf'}).isVisible().then(String), 'true');
   await leave();
   // Every network the same: a merged person, a Wizard chat, Thai.
@@ -109,6 +109,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await chip('Dates').click(); await until(() => results.count().then(String), '3');
   await field.fill(''); await chip('Photos & videos').click(); await until(() => results.count().then(String), '5');
   await chip('Chats').click(); await field.fill('mi'); await until(() => page.locator('.u-chat-result').count().then(String), '2'); assert.equal(await results.count(), 0);
+  // Closed with a filter on and no words: the next search starts empty.
+  await field.fill(''); await chip('Files').click(); await until(() => results.count().then(String), '3');
+  await page.getByRole('button', {name: 'Close search'}).click(); await page.locator('#unified-inbox button[aria-label="Search"]').click();
+  assert.match(await page.locator('.u-list').textContent(), /Type a name or any words/); assert.equal(await results.count(), 0); assert.equal(await chip('All').first().getAttribute('aria-pressed'), 'true');
 
   assert.deepEqual(outside, [], '8. nothing left the box'); assert.deepEqual(errors, []);
   console.log('search ok', VIEW); await browser.close();

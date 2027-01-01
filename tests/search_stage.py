@@ -88,7 +88,7 @@ for i, (who, what) in enumerate([
         (ANA, 'Rope is packed'), (BEN, 'I can bring a rope too'), (None, 'One rope is enough'), (ANA, 'Then I leave my rope at home'),
         (ANA, media('m.image', 'IMG_2041.jpg', 'image/jpeg', 'Sunset at the crag')), (BEN, media('m.image', 'IMG_2042.jpg', 'image/jpeg')),
         (BEN, media('m.video', 'send.mp4', 'video/mp4', 'The crux move')), (ANA, media('m.audio', 'voice.ogg', 'audio/ogg', **VOICE)),
-        (BEN, media('m.file', 'Topo guide.pdf', 'application/pdf')),
+        (BEN, media('m.file', 'Topo guide.pdf', 'application/pdf')), (ANA, media('m.audio', 'Campfire song.mp3', 'audio/mpeg')),
         (ANA, {'msgtype': 'm.text', 'body': 'Forecast: https://weather.example/crag', 'com.beeper.linkpreviews': [
             {'matched_url': 'https://weather.example/crag', 'og:title': 'Sunny spells on Saturday', 'og:description': 'Light wind', 'og:site_name': 'Weather'}]}),
         (None, 'See everyone at nine')]):

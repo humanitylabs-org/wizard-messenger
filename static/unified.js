@@ -2255,11 +2255,11 @@
       const field = node('input', 'u-search'); field.type = 'search'; field.placeholder = 'Search chats and messages'; field.setAttribute('aria-label', 'Search chats and messages'); field.value = s.search; field.enterKeyHint = 'search';
       field.oninput = () => { s.search = field.value; scheduleSearch(); };
       field.onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; const first = root.querySelector('.u-list .u-person'); if (first) { e.preventDefault(); first.click(); } };
-      head.append(iconButton('back', 'Close search', back), field);
+      head.append(iconButton('back', 'Close search', () => { s.search = null; s.epoch++; renderList(); }), field); // beside an open chat too: the chat stays
       requestAnimationFrame(() => field.focus());
       root.append(head, searchFilters());
     } else {
-      searchView.filter = noFilter(); // issue 979: a new search starts with no filters
+      dropSearch();
       // Issue 640: one top bar as AI chats': Messages (issue 655, approved: no count by the title), Search at the right,
       // then a small New message icon (issue 646: Filter lives in the bottom bar).
       head.classList.add('u-ml-head');
@@ -3221,8 +3221,9 @@
   }
   let searchTimer, searchGeneration = 0;
   const SEARCH_KINDS = [['all', 'All'], ['chats', 'Chats'], ['messages', 'Messages'], ['media', 'Photos & videos'], ['file', 'Files'], ['link', 'Links'], ['voice', 'Voice']];
-  const noFilter = () => ({kind: 'all', network: '', since: '', until: ''});
-  const searchView = {query: null, rows: [], cursor: null, loading: false, allChats: false, filter: noFilter()};
+  const noSearch = () => ({query: null, rows: [], cursor: null, loading: false, allChats: false, filter: {kind: 'all', network: '', since: '', until: ''}});
+  const searchView = noSearch();
+  function dropSearch() { clearTimeout(searchTimer); searchGeneration++; Object.assign(searchView, noSearch()); } // search closed: the next one starts empty
   const dayStart = (day, after = 0) => { const [y, m, d] = day.split('-').map(Number); return Math.max(0, new Date(y, m - 1, d + after).getTime()); };
   // The list search's words and filters as the box reads them; null when there is nothing to ask for yet.
   function searchQuery() {
@@ -3351,19 +3352,20 @@
   function resultRow(m, terms, open, {inChat = false} = {}) {
     const row = button('', open, 'u-person u-result'), info = node('span', 'u-person-info'), top = node('span', 'u-chat-top');
     row.dataset.mid = m.message_id;
-    const who = m.outgoing ? 'You' : nameOf(m.sender);
+    const who = m.outgoing ? 'You' : nameOf(m.sender), name = m.media?.filename || m.media?.source_name || '';
+    const file = m.msgtype === 'm.file' || (m.msgtype === 'm.audio' && !!name && !m.media?.voice); // a song is a file too
     if (['m.image', 'm.video'].includes(m.msgtype) && m.media?.thumb) { const img = node('img', 'u-result-thumb'); img.alt = ''; img.loading = 'lazy'; img.src = mediaURL(m.message_id, 'thumb'); img.onerror = () => img.remove(); row.append(img); }
-    else if (m.msgtype === 'm.file') { const mark = node('span', 'u-result-thumb'); mark.append(icon('file')); row.append(mark); }
+    else if (file) { const mark = node('span', 'u-result-thumb'); mark.append(icon('file')); row.append(mark); }
     else if (m.msgtype === 'm.audio') { const mark = node('span', 'u-result-thumb'); mark.append(icon('mic')); row.append(mark); }
     top.append(node('strong', '', inChat ? who || m.display_name : m.display_name + ' · ' + netLabel(m.network)), node('time', 'u-when', resultWhen(m.timestamp)));
     info.append(top);
     const label = m.unavailable ? unavailableLabel(m.unavailable) : m.msgtype && m.msgtype !== 'm.text' ? snippet({msgtype: m.msgtype, text: '', voice: m.media?.voice, gif: m.media?.gif, sticker: m.media?.sticker}) : '';
-    const name = m.media?.filename || m.media?.source_name || '', link = (m.links || []).map(l => (l.title || '') + ' ' + l.url).join(' ');
+    const link = (m.links || []).map(l => (l.title || '') + ' ' + l.url).join(' ');
     const hit = text => text && foundSpans(text, terms).spans.length;
     // The words themselves, then whatever else the match is in: a transcript, a file's name, a link's title or address.
     const lines = [m.original, m.translated !== m.original && m.translated].filter(Boolean);
-    if (m.msgtype === 'm.file' && name) lines.unshift(name + (m.media?.size ? ' · ' + fmtSize(m.media.size) : ''));
-    for (const extra of [m.transcript, m.msgtype !== 'm.file' && name, link]) if (extra && !lines.some(hit) && hit(extra)) lines.push(extra);
+    if (file && name) lines.unshift(name + (m.media?.size ? ' · ' + fmtSize(m.media.size) : ''));
+    for (const extra of [m.transcript, !file && name, link]) if (extra && !lines.some(hit) && hit(extra)) lines.push(extra);
     if (!lines.length) lines.push(m.transcript || label || '');
     lines.forEach((text, i) => {
       const line = node('span', 'u-snippet');
@@ -5746,10 +5748,10 @@
   // ---------- search in the open chat (issue 979) ----------
   // James, 31 Dec 2026: "at least as good as telegrams, if not better". One bar for every network and every width, over
   // the conversation: matches newest first, each shown in its place. Only the box is asked (its `search` route).
-  // view.find = {id, q, from, rows, total, cursor, at, busy, failed, gen, day, timer, bar, list, parts}
+  // view.find = {id, q, from, rows, total, cursor, at, busy, failed, gen, loading, day, timer, bar, list, parts}
   function openFind() {
     const t = store.threads[view.id]; if (!t || s.person !== view.id || !view.root?.isConnected) return;
-    if (view.find?.id !== view.id) { view.words = null; view.find = {id: view.id, q: '', from: '', rows: [], total: 0, cursor: null, at: -1, busy: false, gen: 0, day: 0, timer: 0}; buildFind(view.find, t.person); mountFind(); }
+    if (view.find?.id !== view.id) { view.words = null; view.find = {id: view.id, q: '', from: '', rows: [], total: 0, cursor: null, at: -1, busy: false, gen: 0, loading: -1, day: 0, timer: 0}; buildFind(view.find, t.person); mountFind(); }
     view.find.parts.input.focus(); view.find.parts.input.select();
   }
   function closeFind() {
@@ -5816,17 +5818,20 @@
   }
   async function findLoad(f, more = false) {
     const gen = f.gen;
+    if (f.loading === gen) return false; // one page at a time, whoever asked (the list's More results, a step past it)
+    f.loading = gen;
     try {
       const r = await call('search?' + new URLSearchParams({q: f.q.trim(), person: f.id, limit: '50', ...(f.from ? {from: f.from} : {}), ...(more ? {cursor: f.cursor} : {})}));
       if (gen !== f.gen) return false;
       f.rows.push(...r.messages); f.total = r.total; f.cursor = r.next_cursor;
     } catch (e) { if (gen !== f.gen) return false; f.failed = !more; error(e); }
-    f.busy = false; paintFind(f); return true;
+    f.loading = -1; f.busy = false; paintFind(f); return true;
   }
   // Shows match number `at` (0 = the newest) where it was written.
   async function findGo(f, at) {
     if (f.busy || at < 0 || at >= f.total) return;
     const gen = f.gen;
+    if (at >= f.rows.length && f.loading === gen) return;
     if (at >= f.rows.length) { f.busy = true; await findLoad(f, true); if (gen !== f.gen || at >= f.rows.length) return; }
     f.at = at; paintFind(f);
     const m = f.rows[at];
@@ -5840,7 +5845,7 @@
       if (!m) { toast('Nothing in this chat on or after that day', 2400); return; }
       if (m.timestamp >= dayStart(day, 1)) toast('Nothing that day. Next: ' + dayLabel(m.timestamp), 2400);
       f.list.hidden = true; paintFind(f);
-      await showMessage(f.id, m.message_id, m.timestamp, () => gen === f.day);
+      await showMessage(f.id, m.message_id, m.timestamp, () => view.find === f && gen === f.day);
     } catch (e) { error(e); }
   }
   // The found words in the drawn bubbles, painted over the text (CSS highlights), so no bubble is rebuilt and links,
@@ -10569,6 +10574,6 @@
     },
     // Issue 912: Back works on the saved copy too (before the box answers).
     active: () => (s.ready || !!s.saved) && (!s.native || !!s.overlay), canGoBack: () => !!(shellMenuReady?.isOpen || view.photo || selMenu.open || s.overlay || s.person || s.search != null || s.low || s.seg === 'medium' || detailOpen()), back,
-    signout(wipe = false) { clearTimeout(searchTimer); searchGeneration++; s.search = null; view.find = view.words = null; Object.assign(searchView, {query: null, rows: [], cursor: null, loading: false, filter: noFilter()}); nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; s.saved = false; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
+    signout(wipe = false) { dropSearch(); s.search = null; view.find = view.words = null; nativeUnread = 0; nativeRows = []; sharedTargetsKey = ''; s.saved = false; Promise.resolve(window.WizardApp?.share?.targets?.([])).catch(() => {}); s.native = false; s.nativeGroup = null; s.resumeNative = null; delete document.documentElement.dataset.privateView; if (wipe) wipeCache(); feedCtl?.abort(); closeOverlay(); s.ready = false; s.epoch++; inChat(false); Object.assign(store, {seq: 0, lists: {people: null, groups: null}, threads: {}, typing: {}}); for (const k in unreadById) delete unreadById[k]; listMarks.clear(); syncBadge(); $('inbox-tabs').hidden = true; split.threadGen++; split.listGen++; $('unified-inbox').hidden = true; $('unified-inbox').replaceChildren(); delete document.documentElement.dataset.inboxTab; }
   };
 })();
