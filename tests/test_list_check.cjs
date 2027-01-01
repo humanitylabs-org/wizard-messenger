@@ -17,6 +17,9 @@ test('another account of a merged chat never counts', () => {
   assert.equal(listCheck(row({}, {}, {peer_read_ts: 900, peer_delivered_ts: 900}), true), 'sent');
   assert.equal(listCheck(row({identity_id: 9}, {peer_read_ts: 900}), true), '', 'an account the row does not carry');
   assert.equal(listCheck(row({identity_id: undefined}, {peer_read_ts: 900}), true), '', 'a row from an older box');
+  // app.js's own rows for Wizard chats: no account id, and no word on whether the line is still queued.
+  const native = {id: 'private:g1', native: true, identities: [{network: 'private', kind: 'person'}], last: {text: 'hi', outgoing: true, timestamp: 300}};
+  assert.equal(listCheck(native, true), '', 'a Wizard chat\'s own row');
 });
 
 test('delivered only with its switch on, and read wins', () => {

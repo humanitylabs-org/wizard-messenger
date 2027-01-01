@@ -689,10 +689,11 @@
   }
   // Issue 978 (switch list-checks): the check beside a chat list row's time, for the message its preview shows: 'sent',
   // 'delivered' (only with the delivered-ticks switch on), 'read', or '' (incoming, pending, not delivered). Only the
-  // account that message went out on counts: without one (a row an older box sent) there is no check.
+  // account that message went out on counts: without one (a Wizard chat's own row, which doesn't know whether its line
+  // left, or a row an older box sent) there is no check.
   function listCheck(row, deliveredOn) {
     const last = row?.last;
-    if (!last?.outgoing || last.failed || last.sending) return '';
+    if (!last?.outgoing || last.failed || last.sending || last.identity_id == null) return '';
     if (!(row.identities || []).some(i => i.id === last.identity_id)) return '';
     return peerRead(row, last) ? 'read' : deliveredOn && peerDelivered(row, last) ? 'delivered' : 'sent';
   }
