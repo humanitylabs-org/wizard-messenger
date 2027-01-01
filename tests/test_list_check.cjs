@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {listCheck} = require('../static/unified.js');
-// Issue 978 (switch list-checks): the check beside a chat list row's time, for the message its preview shows.
+// Issue 978: the check beside a chat list row's time, for the message its preview shows.
 
 const row = (last, a = {}, b = {}) => ({id: 'p1', peer_read_ts: Math.max(a.peer_read_ts || 0, b.peer_read_ts || 0),
   identities: [{id: 1, network: 'whatsapp', ...a}, {id: 2, network: 'signal', ...b}],

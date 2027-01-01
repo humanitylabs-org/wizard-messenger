@@ -1,4 +1,4 @@
-// Issue 978 (switch list-checks): the Messages list shows my latest message's sent / read check right of its time.
+// Issue 978: the Messages list shows my latest message's sent / read check right of its time.
 // Usage: LIST_CHECKS=1 AGENT_STAGE_DIR=<dir> python tests/peer_read_stage.py <port>   (venv, PYTHONPATH=.:tests; background)
 //        AGENT_STAGE_DIR=<dir> SHELL_DIR=<wizard-ux>/web [VIEW=desktop|narrow] node tests/list_checks_browser.cjs
 // The stage is the real server and store; restart it for every run. SHOTS=<dir> saves before.png and after.png.
@@ -34,23 +34,17 @@ const control = (what, room, more = {}) => fetch(st.control + '/' + what + '?' +
   const marks = async () => Object.fromEntries(Object.entries(await rows()).map(([k, v]) => [k, v.mark]));
   const until = async (who, want, ms = 5000) => { const end = Date.now() + ms; let got; do { got = (await marks())[who]; if (got === want) return got; await sleep(150); } while (Date.now() < end); return got; };
 
-  // 1. Switch off: no check, no room kept for one.
+  // 1. Always on: mine ✓; nothing for incoming, sending, not delivered. Times in one column, checks right of them.
   await load();
-  const off = await rows(); await shot('before');
-  assert.ok(Object.values(off).every(r => r.mark === null), 'switch off: nothing in the rows');
-  // 2. Switch on: mine ✓; nothing for incoming, sending, not delivered. Times in one column, checks right of them.
-  assert.equal(await setSwitch('list-checks', true), 200); await load();
-  const on = await rows();
+  const on = await rows(); await shot('after');
   assert.deepEqual(await marks(), {Cleo: 'Sent', Dev: 'Sent', Mia: 'Sent', Sena: '', Hana: '', Leo: '', Alexandria: 'Sent', Climbing: 'Sent'});
   assert.equal(new Set(Object.values(on).map(r => Math.round(r.time.r))).size, 1, 'times end in one column');
   for (const [who, r] of Object.entries(on)) {
-    assert.equal(r.row.h, off[who].row.h, who + ': row height'); assert.equal(r.line, off[who].line, who + ': preview');
     assert.ok(r.slot.l >= r.time.r && r.slot.r <= r.row.r && r.slot.r <= width, who + ': check right of the time, inside the row');
-    assert.equal(r.time.w, off[who].time.w, who + ': the time is whole'); assert.ok(r.name.r <= r.time.l, who + ': the name gives way');
-    assert.deepEqual(r.count, off[who].count, who + ': unread badge');
+    assert.ok(r.name.r <= r.time.l, who + ': the name gives way');
   }
   // 3. Read arrives with only the list open. A read of another account or an earlier message changes nothing.
-  // (Messages already copies recent chats to the phone after opening, switch on or off: let that finish first.)
+  // (Messages already copies recent chats to the phone after opening, let that finish first.)
   const other = () => asked.filter(r => !/updates/.test(r));
   for (let n = -1; n !== other().length;) { n = other().length; await sleep(4000); }
   const from = asked.length;
@@ -81,10 +75,6 @@ const control = (what, room, more = {}) => fetch(st.control + '/' + what + '?' +
   if (phone) await page.locator('.u-ml-row', {hasText: 'Cleo'}).first().click();
   await page.locator('.u-message.outgoing .u-status-ic').last().waitFor(); await sleep(800);
   assert.equal(await page.locator('.u-message.outgoing .u-status-ic').last().textContent(), '✓✓');
-  // 6. Off again: as before.
-  if (phone) await page.getByRole('button', {name: 'Back'}).first().click();
-  await setSwitch('list-checks', false); await load();
-  assert.ok(Object.values(await marks()).every(m => m === null));
   assert.deepEqual(errors, []);
   await browser.close();
   console.log('ok list_checks_browser', VIEW, 'live read after', liveMs, 'ms');

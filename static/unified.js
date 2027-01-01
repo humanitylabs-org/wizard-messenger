@@ -687,7 +687,7 @@
     const at = Number(own?.peer_delivered_ts) || 0;
     return at > 0 && at >= m.timestamp;
   }
-  // Issue 978 (switch list-checks): the check beside a chat list row's time, for the message its preview shows: 'sent',
+  // Issue 978 (approved, always on): the check beside a chat list row's time, for the message its preview shows: 'sent',
   // 'delivered' (only with the delivered-ticks switch on), 'read', or '' (incoming, pending, not delivered). Only the
   // account that message went out on counts: without one (a Wizard chat's own row, which doesn't know whether its line
   // left, or a row an older box sent) there is no check.
@@ -3249,8 +3249,7 @@
     if (e.pointerId === listPress) setTimeout(releaseListPress, 0);
   }, true);
   window.addEventListener('blur', releaseListPress);
-  // Issue 978 (switch list-checks): every row keeps the same room right of its time, so the times stay in one column.
-  const listChecksOn = () => switchState.on['list-checks'] === true;
+  // Issue 978: every row keeps the same room right of its time, so the times stay in one column.
   function checkSlot(mark) {
     const slot = node('span', 'u-list-check' + (mark ? ' ' + mark : ''));
     if (!mark) return slot;
@@ -3293,7 +3292,7 @@
       const typing = (store.typing[p.id] || []).length;
       const dr = s.person !== p.id && !p.native ? (s.draftIndex?.[p.id] || ((s.drafts[p.id] || '').trim() ? {text: s.drafts[p.id]} : null)) : null;
       if (p.last) top.append(node('time', 'u-when', when(p.last.timestamp)));
-      if (listChecksOn()) top.append(checkSlot(typing || dr ? '' : listCheck(p, switchState.on['delivered-ticks'] === true)));
+      top.append(checkSlot(typing || dr ? '' : listCheck(p, switchState.on['delivered-ticks'] === true)));
       card.classList.add('u-ml-row'); // issue 655 (approved, always on): no amber/green row marks, and no room is kept for them
       const bottom = node('span', 'u-chat-bottom');
       if (typing) bottom.append(node('span', 'u-snippet typing', 'typing…'));
@@ -9270,7 +9269,7 @@
   const SWITCH_POLL_MS = 5000;
   const switchState = {on: {}, paints: {}};
   switchState.paints['signin-link'] = () => document.querySelectorAll('.u-readonly[data-signin]').forEach(paintSigninLine);
-  switchState.paints['list-checks'] = () => { if (s.ready) drawList(); };
+  switchState.paints['delivered-ticks'] = () => { if (s.ready) drawList(); };
   const repaintSwitches = () => { for (const paint of Object.values(switchState.paints)) paint(); };
   try { localStorage.removeItem(DRAFTS_FIRST_KEY); localStorage.removeItem(MESSAGES_LIST_KEY); localStorage.removeItem(ML_TIDY_KEY); } catch { /* no storage */ }
   async function switchCall(body) {
