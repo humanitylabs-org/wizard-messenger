@@ -19,8 +19,10 @@ import binascii
 import json
 import os
 import io
+import re
 import stat
 from datetime import datetime, timezone
+from urllib.parse import quote
 from engine import EngineError
 import draft_watch
 
@@ -53,7 +55,8 @@ _as_agent = {'type': 'boolean', 'description': 'True: when the owner taps Send i
              'other bridged chats). Words only, no attachments. Default false: it is sent as the owner\'s own words.'}
 TOOLS = [
     _tool('messenger_list_chats', 'List the owner\'s chats across connected networks and Wizard-to-Wizard chats, '
-          'newest first. Needs Read-only or higher.',
+          'newest first. Each has a `link` that opens that chat in Messages: when you mention one to the owner, give it as a '
+          'Markdown link, copied exactly. Needs Read-only or higher.',
           {'network': _string('Only this network, e.g. whatsapp, telegram, instagram, line, slack, wizard'),
            'kind': {'type': 'string', 'enum': ['all', 'person', 'group'], 'description': 'Direct chats, groups or both (default all)'},
            'query': _string('Only chats whose name contains this text, or whose phone number matches it in any format'),
@@ -193,8 +196,16 @@ def _actor(caller):
     return {'id': 'machine', 'name': 'Wizard app key'}
 
 
+def _link(chat_id):
+    """A relative link that opens one chat, with its waiting draft, in Messages inside Wizard (wizard-os#2017, wizard-os
+    spec/ITEM_LINKS.md). {} for an id the page cannot open (static/unified.js takeChatLink)."""
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', chat_id or ''):
+        return {}
+    return {'link': '/wizard-os-home/?open=messenger&page=' + quote('#chat=' + chat_id, safe='')}
+
+
 def _chat(person):
-    out = {'id': person['id'], 'title': person.get('display_name') or 'Chat',
+    out = {'id': person['id'], **_link(person['id']), 'title': person.get('display_name') or 'Chat',
            'kind': (person.get('identities') or [{}])[0].get('kind', 'person'),
            'channels': [{'id': i['id'], 'network': _net(i['network']), 'label': i.get('label')} for i in person.get('identities', [])]}
     last = person.get('last')
@@ -216,7 +227,7 @@ def _delivery(item, row):
 
 
 def _draft(row):
-    return {'id': row['id'], 'revision': row['revision'], 'state': row['state'], 'chat_id': row.get('person_id'),
+    return {'id': row['id'], **_link(row.get('person_id')), 'revision': row['revision'], 'state': row['state'], 'chat_id': row.get('person_id'),
             'channel_id': row.get('identity_id'), 'text': row.get('text'), 'created_by': (row.get('created_by') or {}).get('name'),
             'last_edited_by': (row.get('updated_by') or row.get('created_by') or {}).get('name'),
             'attachments': [{'id': a['id'], 'name': a['name'], 'mime': a['mime'], 'bytes': a['bytes']} for a in row.get('attachments', [])],
