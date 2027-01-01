@@ -1682,7 +1682,8 @@ class PeopleStore:
             if pid in last:
                 r = last[pid]
                 media = json.loads(r['media']) if r['media'] else {}
-                p['last'] = {'text': '' if r['deleted'] else preview_text(r['original']), 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else wizard_sender(r['network'], r['sender'], r['label'], persons[pid]['display_name']), 'timestamp': r['timestamp']}
+                p['last'] = {'text': '' if r['deleted'] else preview_text(r['original']), 'outgoing': bool(r['outgoing']), 'sender': OWN_SENDER if r['outgoing'] else wizard_sender(r['network'], r['sender'], r['label'], persons[pid]['display_name']), 'timestamp': r['timestamp'],
+                             'identity_id': r['identity_id']}  # issue 978: whose read mark counts for this line
                 if r['outgoing'] and not r['deleted'] and r['failed']:
                     p['last']['failed'] = r['failed']  # issue 541: never a normal sent last message
                 elif r['outgoing'] and not r['deleted'] and r['confirm_by']:

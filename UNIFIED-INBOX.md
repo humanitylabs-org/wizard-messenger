@@ -100,6 +100,14 @@ Evidence boundaries: real Synapse/bridge health and registration, real bridgev2 
 
 Title-bar sparkle beside the chat menu, and "Summarize these" under the "N new messages" line, open an opaque bottom sheet with bullets (who said what, decisions, open questions, things aimed at the owner); each bullet opens its source message. Input is every unread message in the chat with no cap (if none are unread: since the owner last wrote, else the whole loaded history). When the text exceeds one pass (`SUMMARY_PART_CHARS`, 120000) it is split by time into parts, each summarized, then merged; the sheet footer says "Summarized N messages in K parts". The model call goes only through the Wizard Tinfoil app (`tinfoil_link.py`, its SDK checks the enclave first; wizard-os issue 1623). Model choice and the 8-transcript side-by-side test: `docs/catch-me-up.md`. Tables `catchup_grant` and `catchup_summary` are created with `CREATE TABLE IF NOT EXISTS`; existing data is untouched. Permission: AGENT-PERMISSIONS.md.
 
+## 0.2.0-unified.16.315
+
+- Sent and read checks in the Messages list (issue 978; feature, app switch `list-checks`, off): a chat whose latest
+  message is yours shows ✓ (sent) or ✓✓ (read) right of its time, and with `delivered-ticks` on a muted ✓✓ once it
+  reached their phone. No check for an incoming line, a draft, typing, a message still being sent or one not delivered.
+  The row's `last` now names the account its message went out on (`identity_id`), and only that account's read mark
+  counts, so a merged chat never borrows another network's receipt. Nothing extra is fetched and no receipt is sent.
+
 ## 0.2.0-unified.16.314
 
 - Voice notes transcribe themselves (issue 977, no switch). Every new voice note, received or sent, on any network and in

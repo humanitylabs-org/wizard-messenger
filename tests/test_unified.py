@@ -29,7 +29,7 @@ class PeopleTests(unittest.TestCase):
         chats = self.store.people()
         self.assertEqual([p['display_name'] for p in chats], ['Amy', 'Zed'])
         # Outgoing lines never expose the owner's stored name/ghost as the sender.
-        self.assertEqual(chats[0]['last'], {'text': 'fresh', 'outgoing': True, 'sender': 'You', 'timestamp': 200})
+        self.assertEqual(chats[0]['last'], {'text': 'fresh', 'outgoing': True, 'sender': 'You', 'timestamp': 200, 'identity_id': chats[0]['identities'][0]['id']})
         self.assertEqual([p['display_name'] for p in self.store.people(chats=False)], ['Amy', 'Bob', 'Zed'])
 
     def test_all_deleted_chats_disappear_and_new_messages_restore_them(self):
@@ -1447,6 +1447,18 @@ class SignalMvpTests(unittest.TestCase):
         person = self.inbox.timeline(self.pid)['person']
         self.assertEqual(person['peer_read_ts'], 50)
         self.assertEqual([i['peer_read_ts'] for i in person['identities'] if i['id'] == self.a['id']], [50])
+
+    def test_list_row_names_the_account_its_latest_line_went_out_on(self):
+        # Issue 978: in a merged chat the list judges the latest line by its own account's read mark only.
+        store = self.inbox.store
+        other = store.identity('signal', '!signal', 'Alice')
+        store.merge(self.pid, other['person_id'])
+        store.add_message('$older', self.a, '@owner:messenger.internal', True, 'on telegram', 50)
+        store.add_message('$newest', other, '@owner:messenger.internal', True, 'on signal', 70)
+        self.inbox.ephemeral(dict(self.a), [{'type': 'm.receipt', 'content': {'$older': {'m.read': {'@telegram_1:messenger.internal': {'ts': 90}}}}}])
+        row = store.people()[0]
+        self.assertEqual((row['last']['text'], row['last']['identity_id']), ('on signal', other['id']))
+        self.assertEqual({i['id']: i['peer_read_ts'] for i in row['identities'] if i['id'] in (self.a['id'], other['id'])}, {self.a['id']: 50, other['id']: 0})
 
     def test_contacts_read_on_an_event_without_a_row_counts_on_a_live_sync(self):
         # Issue 715: a read pointing at an event Messenger keeps no row for (an edit, a skipped line) is looked up.
