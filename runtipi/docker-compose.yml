@@ -47,7 +47,7 @@ services:
       # Issue 234: what /healthz and MCP report. The release bumps it with config.json and wizard.md.
       MESSENGER_VERSION: "0.2.0-unified.16.317"
       # Issue 966: the wizard.md whats_new line, shown in Messages. Every release sets both.
-      MESSENGER_WHATS_NEW: "Voice notes your Wizard missed are now transcribed by themselves once it can, and the long-press preview always shows the words, Transcribing or a button to try again."
+      MESSENGER_WHATS_NEW: "Voice notes your Wizard missed now get their words by themselves, and the long-press preview can retry one that failed."
       UNIFIED_ENABLED: "1"
       CONNECTORS_ENABLED: "1"
       MESSENGER_CONNECTOR_SENDER_MODE: local-owner

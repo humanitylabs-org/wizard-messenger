@@ -7,7 +7,7 @@ type: service
 category: app
 summary: Encrypted text conversations with your peers, inside Wizard.
 personal_data: reads your messages   # holds the owner's personal data (wizard-os spec/WIZARD_MD.md "Personal data"); a label only
-whats_new: Voice notes your Wizard missed are now transcribed by themselves once it can, and the long-press preview always shows the words, Transcribing or a button to try again.
+whats_new: Voice notes your Wizard missed now get their words by themselves, and the long-press preview can retry one that failed.
 license: MIT
 # Listed in the official public Wizard App Index (Standard release only).
 source: https://github.com/humanitylabs-org/wizard-messenger
