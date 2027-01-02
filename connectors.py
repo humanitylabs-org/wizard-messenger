@@ -223,6 +223,7 @@ class Connectors:
         self._jobs = {}
         self._starting = set()
         self.account_health = None  # bridge_health.BridgeHealth, set by ConnectorInbox (issue 540)
+        self.peer_reads = None  # read_receipts.PeerReads, set by ConnectorInbox (issue 997)
         self.leaving = None  # disconnect.Disconnector, set by ConnectorInbox (issue 967)
         self.linked = None  # signed_out_login.Linked, set by ConnectorInbox (wizard-os issue 1930)
         self.after_sign_in = None  # set by ConnectorInbox: a finished sign-in re-asks which logins are signed out (issue 773)
@@ -310,6 +311,8 @@ class Connectors:
             base.update(state='connected' if connected else ('degraded' if logins else 'disconnected'),
                         flows=[{'id': f['id'], 'name': f.get('name', f['id'])} for f in result.get('login_flows', []) if f.get('id') in p.flows],
                         logins=[{'id': l.get('id'), 'name': l.get('name'), 'state': (l.get('state') or {}).get('state_event', l.get('state_event'))} for l in logins])
+            if logins and self.peer_reads is not None:
+                base['read_receipts'] = self.peer_reads.health(network)
         except EngineError as e:
             if e.code != 'connector_not_configured':
                 linked = self.linked.logins(network) if self.linked is not None else []

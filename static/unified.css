@@ -1511,6 +1511,7 @@ html[data-color-scheme=light] .u-overlay.u-ss-layer { background: color-mix(in s
 .u-ss .c-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .0625rem; }
 .u-ss .c-row-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .u-ss .c-row-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ss-ink-3); font-size: .78125rem; }
+.u-ss .c-row-reads { white-space: normal; } /* issue 997: a whole sentence, never cut */
 .u-ss .c-row-state { flex: none; color: var(--ss-ink-3); font-size: .8125rem; }
 .u-ss .c-row-state.warn { color: var(--wz-warning, var(--amber, var(--warn))); font-weight: 600; }
 .u-ss .c-row-pill { flex: none; display: inline-grid; place-items: center; height: 1.75rem; padding: 0 .75rem; border-radius: 99rem; box-sizing: border-box;

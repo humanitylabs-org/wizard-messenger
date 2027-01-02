@@ -1469,7 +1469,8 @@ class SignalMvpTests(unittest.TestCase):
         self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 0)
         self.assertEqual(self.inbox.mx.call_count, 0)
         self.inbox.ephemeral(dict(self.a), receipt, live=True)
-        self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 50)
+        # Issue 997: up to that event's own time, so a line whose history is still loading counts once it is stored.
+        self.assertEqual(self.inbox.store.people()[0]['peer_read_ts'], 60)
         self.assertIn('/event/%24edit', self.inbox.mx.call_args.args[0])
 
 

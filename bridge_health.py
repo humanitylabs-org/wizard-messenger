@@ -74,6 +74,28 @@ def refusal(network, line, now):
     return line_time(entry, now), (target.group(1) if target else None)
 
 
+# Telegram's read position of a whole chat, asked at a start (plumbing/telegram-bridge/reads.patch): it often points at a
+# message from before the history this box fetched, which is no lost receipt.
+CATCH_UP = ('start', 'dialog sync')
+LOST_READ = ('No target message found for read receipt', 'Failed to bridge read receipt')
+
+
+def lost_read(line):
+    """Is this bridge log line a contact's read receipt the bridge could not pass on? (issue 997)"""
+    if 'read receipt' not in line:
+        return False
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return False
+    if not isinstance(entry, dict) or entry.get('message') not in LOST_READ:
+        return False
+    if entry.get('tg_event') in CATCH_UP:
+        return False
+    sender = entry.get('remote_sender')
+    return isinstance(sender, dict) and not sender.get('is_from_me')  # the owner's own reads are not meant here
+
+
 class Track:
     def __init__(self):
         self.file = None   # (inode, offset)
@@ -81,6 +103,7 @@ class Track:
         self.since = None  # refused since (s)
         self.last = None   # newest refusal (s)
         self.count = 0
+        self.lost_reads = 0  # contacts' read receipts the bridge dropped, in the part of the log read so far
         self.cleared = 0.0  # a sign-in: refusals before this no longer count
 
 
@@ -99,7 +122,7 @@ class BridgeHealth:
     def signed_in(self, network):
         with self.lock:
             t = self.tracks.setdefault(network, Track())
-            t.cleared, t.recent, t.since, t.last, t.count = self.clock(), [], None, None, 0
+            t.cleared, t.recent, t.since, t.last, t.count, t.lost_reads = self.clock(), [], None, None, 0, 0
 
     def lines(self, network, t):
         try:
@@ -135,6 +158,7 @@ class BridgeHealth:
 
     def feed(self, network, t, lines, now):
         for line in lines:
+            t.lost_reads += lost_read(line)
             hit = refusal(network, line, now)
             if not hit or hit[0] <= t.cleared:
                 continue
@@ -145,6 +169,13 @@ class BridgeHealth:
                 t.since, t.count = t.recent[0][0], 0
             if t.since is not None:
                 t.count += 1
+
+    def lost_reads(self, network):
+        """How many read receipts of contacts the bridge says it could not match to a message (issue 997)."""
+        with self.lock:
+            t = self.tracks.setdefault(network, Track())
+            self.feed(network, t, self.lines(network, t), self.clock())
+            return t.lost_reads
 
     def refused(self, network):
         """None while the account works, else {'since', 'last', 'count', 'reason'} (times in seconds)."""

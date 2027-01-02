@@ -47,6 +47,7 @@ import telegram_originals
 import agent_label
 import forward
 import voice_transcripts
+from read_receipts import PeerReads
 from group_features import MENTION_NETWORKS, MXID, member_labels, find_mentions, mention_content, incoming_mentions
 from typing import NoReturn
 
@@ -1598,6 +1599,11 @@ class PeopleStore:
                              'WHERE i.network=? AND m.outgoing=0', (network,)).fetchone()
         return int(row[0] or 0)
 
+    def newest_peer_read(self, network):
+        """Time (ms) of the newest message the other side read on this network, or 0 (issue 997)."""
+        with self.db() as db:
+            return int(db.execute('SELECT MAX(peer_read_ts) FROM identity WHERE network=?', (network,)).fetchone()[0] or 0)
+
     def mark_unread(self, person_id):
         """Owner's 'Mark as unread': the newest incoming message counts as unread again (this Messenger only)."""
         with self.db() as db:
@@ -2973,6 +2979,7 @@ class UnifiedInbox:
         # The owner's own Telegram account appears as a ghost (@telegram_<id>) for anything
         # done in the Telegram app before double puppeting existed: that is still "me".
         self.mine = set(json.loads(self.store.get('own_ghosts') or '[]'))
+        self.peer_reads = PeerReads(self.store)  # issue 997
         self.mine_checked = 0
         self.matrix = os.environ.get('MATRIX_URL', 'http://matrix:8008')
         self.bridge = os.environ.get('TELEGRAM_BRIDGE_URL', 'http://telegram:29317')
@@ -3763,24 +3770,45 @@ class UnifiedInbox:
             elif event.get('type') == 'm.receipt':
                 for event_id, kinds in (event.get('content') or {}).items():
                     for kind in ('m.read', 'm.read.private'):
-                        for user in (kinds.get(kind) or {}):
-                            mine = self.is_me(user)
-                            # Issue 715: the contact's read may point at an event we keep no row for (an edit, an
-                            # album tile, a line Messenger skips); on a live sync ask the homeserver, as for mine.
-                            stamp = self.receipt_stamp(identity, event_id, fetch=mine or live)
-                            if stamp is None:
-                                continue
-                            if mine:
+                        for user, receipt in (kinds.get(kind) or {}).items():
+                            if self.is_me(user):
                                 # The owner read this chat in the network's own app (the bridge relays it as a
                                 # receipt from the owner or their ghost) or in another Messenger: same effect.
-                                self.note_owner_read(identity, stamp)
-                            elif user != '@' + identity['network'] + 'bot:messenger.internal':
-                                self.store.touch_identity(identity['id'], peer_read_ts=stamp)
+                                stamp = self.receipt_stamp(identity, event_id, fetch=True)
+                                if stamp is not None:
+                                    self.note_owner_read(identity, stamp)
+                            elif self.peer_reader(identity, user):
+                                self.note_peer_read(identity, event_id, receipt, live)
 
-    def receipt_stamp(self, identity, event_id, fetch=False):
+    def peer_receipts(self, identity, events, live):
+        """Only the other side's reads of these m.receipt events."""
+        for event in events:
+            for event_id, kinds in (event.get('content') or {}).items():
+                for user, receipt in (kinds.get('m.read') or {}).items():
+                    if not self.is_me(user) and self.peer_reader(identity, user):
+                        self.note_peer_read(identity, event_id, receipt, live)
+
+    def peer_reader(self, identity, user):
+        """Is this receipt the other side's read? A bridge's own bot reads nothing, except Telegram's: for a group
+        Telegram says that someone read my message, not who, and our bridge relays that as its bot (issue 997). Not
+        tied to kind 'group': a Telegram group of two has no room type and is kept as a person."""
+        return identity['network'] == 'telegram' or user != '@' + identity['network'] + 'bot:messenger.internal'
+
+    def note_peer_read(self, identity, event_id, receipt, live):
+        """The other side read up to `event_id`. Issue 715: it may be an event we keep no row for (an edit, an album
+        tile); issue 997: or a line whose history is still loading, so its own time counts, not our newest row's."""
+        # The first (whole) sync holds every old receipt there is: no lookups then, and nothing to call unmatched.
+        stamp = self.receipt_stamp(identity, event_id, fetch=live, exact=True)
+        if stamp is not None and stamp > identity['peer_read_ts']:
+            self.store.touch_identity(identity['id'], peer_read_ts=stamp)
+            identity['peer_read_ts'] = stamp
+        at = receipt.get('ts') if isinstance(receipt, dict) else None
+        self.peer_reads.heard(identity['network'], at, matched=stamp is not None or not live)
+
+    def receipt_stamp(self, identity, event_id, fetch=False, exact=False):
         """Timestamp of the message a read receipt points at, in this chat only. An event we hold no row for
         (an edit, an album tile, a notice) is asked of the homeserver when `fetch`, and the receipt then counts up
-        to the newest line at or before it."""
+        to the newest line at or before it, or with `exact` to that event's own time."""
         with self.store.db() as db:
             row = db.execute('SELECT MAX(timestamp) FROM message WHERE identity_id=? AND (id=? OR source_event=?)',
                              (identity['id'], event_id, event_id)).fetchone()
@@ -3794,6 +3822,8 @@ class UnifiedInbox:
             return None
         if not isinstance(at, int):
             return None
+        if exact:
+            return at
         with self.store.db() as db:
             row = db.execute('SELECT MAX(timestamp) FROM message WHERE identity_id=? AND timestamp<=?', (identity['id'], at)).fetchone()
         return row[0] if row else None
