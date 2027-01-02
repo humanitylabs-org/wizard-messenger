@@ -1,8 +1,8 @@
 {
   "whatsapp": {
     "tag": "v0.2610.0",
-    "image": "ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391",
-    "upstream_image": "dock.mau.dev/mautrix/whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391",
+    "image": "ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:0f44d561ea591072182ea99bebd463fa8acd0af8400eb3f9c88a90a8cc569805",
+    "upstream_image": "dock.mau.dev/mautrix/whatsapp@sha256:0f44d561ea591072182ea99bebd463fa8acd0af8400eb3f9c88a90a8cc569805",
     "manifest": {
       "schemaVersion": 2,
       "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -31,7 +31,7 @@
     "upstream_template_sha256": "2632697ff43f622626d98dc54b43158388d062d7211e80977657bccafc3ecb66",
     "template_overrides": "Pairing/device label changed to Wizard; displayname_template names contacts by the owner's saved address-book name first, then business name, push name, number (single-owner box, issue 763); upstream binary unchanged",
     "template_sha256": "65894dbe84a2893df95842ac562cf111ca64e57be7694d4e4418ee255fb29f00",
-    "source": "https://github.com/mautrix/whatsapp/tree/v0.2610.0"
+    "source": "https://github.com/mautrix/whatsapp/tree/v0.2611.0"
   },
   "signal": {
     "tag": "v0.2610.0",

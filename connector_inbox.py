@@ -94,6 +94,7 @@ class ConnectorInbox(UnifiedInbox):
     def __init__(self, data, engine, sender=None):
         self._picture_skip = set()
         self.management_rooms = {}
+        self.reads_retry_at = 0.0  # issue 997: when catch_up_reads may ask the homeserver again
         self.signed_out_checked = {}  # issue 773: network -> when learn_me last asked a signed-out login's bridge
         super().__init__(data, engine)
         self.importing = set()
@@ -107,6 +108,9 @@ class ConnectorInbox(UnifiedInbox):
                                      ensure_owner=self.matrix_token)
         # Issue 540: each bridge's folder sits next to unified/; its error lines say when the network refuses the account.
         self.connectors.account_health = BridgeHealth(Path(self.root).parent, self.store.latest_incoming)
+        # Issue 997: each account's row says when a read receipt was last heard.
+        self.peer_reads.bridge_lost = self.connectors.account_health.lost_reads
+        self.connectors.peer_reads = self.peer_reads
         # Issue 773: a finished sign-in makes the next signed-out check ask the bridge at once.
         self.connectors.after_sign_in = self.signed_in_again
         self.disconnector = Disconnector(self)  # issue 967
@@ -873,6 +877,32 @@ class ConnectorInbox(UnifiedInbox):
                     if not token or not page.get('chunk'):
                         break
 
+    def catch_up_reads(self):
+        """Issue 997: once per box, every read receipt the homeserver already holds. It never sends one twice, so the
+        contacts' reads an older Messenger left out (or that came while the update started) stayed on one check."""
+        if self.store.get('peer_reads_caught_up') or time.monotonic() < self.reads_retry_at:
+            return
+        self.reads_retry_at = time.monotonic() + 600
+        nothing = {'types': []}
+        only = {'presence': nothing, 'account_data': nothing,
+                'room': {'timeline': nothing, 'state': nothing, 'account_data': nothing, 'ephemeral': {'types': ['m.receipt']}}}
+        try:
+            result = self.mx('/sync?' + urlencode({'timeout': 0, 'filter': json.dumps(only)}), timeout=60)
+        except EngineError as error:
+            print('messenger: older read receipts not read yet: %s' % error.message, flush=True)
+            return
+        for room, data in result.get('rooms', {}).get('join', {}).items():
+            receipts = [e for e in data.get('ephemeral', {}).get('events', []) if e.get('type') == 'm.receipt']
+            if not receipts:
+                continue
+            meta = self.room_meta(room, {})
+            if not meta.get('network') or meta.get('space') or self.disconnector.covers(meta['network'], room):
+                continue
+            identity = self.store.identity(meta['network'], room, meta['label'], meta['kind'])
+            # A group holds one receipt per member: only a one-to-one chat may ask for messages it has no row for.
+            self.peer_receipts(identity, receipts, live=identity['kind'] == 'person')
+        self.store.put('peer_reads_caught_up', '1')
+
     def sync(self, timeout_ms=0):
         if not self.sync_lock.acquire(blocking=False):
             return {'state': 'syncing'}
@@ -907,6 +937,7 @@ class ConnectorInbox(UnifiedInbox):
                 self.ephemeral(identity, data.get('ephemeral', {}).get('events', []), live=bool(since))
             self.store.put('sync_token', result['next_batch'])
             self.store.put('sync_error', '')
+            self.catch_up_reads()
             self.rescan_dropped()
             self.refresh_pictures()
             self.refresh_status_rooms()

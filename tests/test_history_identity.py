@@ -155,6 +155,7 @@ class DiscoveryAndHistoryTests(Base):
         inbox.store.push_enabled = True
         inbox.learn_me = lambda: None
         inbox.store.put('sync_token', 'previous')
+        inbox.store.put('peer_reads_caught_up', '1')
         room, peer = '!wa:' + SERVER, '@whatsapp_1:' + SERVER
         now = int(time.time() * 1000)
         batches = [[{'type': 'm.room.message', 'event_id': '$b', 'sender': peer, 'origin_server_ts': now, 'content': {'msgtype': 'm.text', 'body': 'x'}}],

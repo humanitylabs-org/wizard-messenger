@@ -1,0 +1,243 @@
+diff --git a/pkg/connector/chatsync.go b/pkg/connector/chatsync.go
+index cd0a920c..9c4d52af 100644
+--- a/pkg/connector/chatsync.go
++++ b/pkg/connector/chatsync.go
+@@ -469,7 +469,7 @@ func (tc *TelegramClient) syncNormalDialog(
+ 	if err = resultToError(res); err != nil {
+ 		return err
+ 	}
+-	return nil
++	return tc.wizardPeerRead(ctx, dialog.Peer, dialog.ReadOutboxMaxID, "dialog sync")
+ }
+ 
+ func (tc *TelegramClient) syncCommunityDialog(ctx context.Context, dialog *tg.DialogCommunity, chats map[int64]tg.ChatClass) error {
+diff --git a/pkg/connector/client.go b/pkg/connector/client.go
+index 471ab146..fdc94cc6 100644
+--- a/pkg/connector/client.go
++++ b/pkg/connector/client.go
+@@ -539,6 +539,9 @@ func (tc *TelegramClient) runInBackground(ctx context.Context) {
+ 				}
+ 			}()
+ 		}
++		if !tc.metadata.IsBot {
++			go tc.wizardCatchUpReads(log.WithContext(tc.clientCtx))
++		}
+ 		log.Info().Msg("Client running, starting updates")
+ 		err := tc.updatesManager.Run(ctx, tc.client.API(), tc.telegramUserID, updates.AuthOptions{
+ 			IsBot: tc.metadata.IsBot,
+diff --git a/pkg/connector/handletelegram.go b/pkg/connector/handletelegram.go
+index 452baba7..ab82be0c 100644
+--- a/pkg/connector/handletelegram.go
++++ b/pkg/connector/handletelegram.go
+@@ -1080,6 +1080,8 @@ func (tc *TelegramClient) onUpdate(ctx context.Context, e tg.Entities, upd tg.Up
+ 		return tc.handleTyping(tc.makePortalKeyFromID(ids.PeerTypeChannel, update.ChannelID, update.TopMsgID), tc.getPeerSender(update.FromID), update.Action)
+ 	case *tg.UpdateReadHistoryOutbox:
+ 		return tc.updateReadReceipt(ctx, e, update)
++	case *tg.UpdateReadChannelOutbox:
++		return tc.wizardPeerRead(ctx, &tg.PeerChannel{ChannelID: update.ChannelID}, update.MaxID, "updateReadChannelOutbox")
+ 	case *tg.UpdateReadHistoryInbox:
+ 		return tc.onOwnReadReceipt(tc.makePortalKeyFromPeer(update.Peer, update.TopMsgID), update.MaxID)
+ 	case *tg.UpdateReadChannelInbox:
+@@ -1306,28 +1308,7 @@ func (tc *TelegramClient) handleTyping(portal networkid.PortalKey, sender bridge
+ }
+ 
+ func (tc *TelegramClient) updateReadReceipt(ctx context.Context, e tg.Entities, update *tg.UpdateReadHistoryOutbox) error {
+-	user, ok := update.Peer.(*tg.PeerUser)
+-	if !ok {
+-		// Read receipts from other users are meaningless in chats/channels
+-		// (they only say "someone read the message" and not who)
+-		return nil
+-	}
+-	res := tc.main.Bridge.QueueRemoteEvent(tc.userLogin, &simplevent.Receipt{
+-		EventMeta: simplevent.EventMeta{
+-			Type:      bridgev2.RemoteEventReadReceipt,
+-			PortalKey: tc.makePortalKeyFromPeer(update.Peer, 0),
+-			Sender: bridgev2.EventSender{
+-				SenderLogin: ids.MakeUserLoginID(user.UserID),
+-				Sender:      ids.MakeUserID(user.UserID),
+-			},
+-			LogContext: func(c zerolog.Context) zerolog.Context {
+-				return c.Str("tg_event", "updateReadHistoryOutbox")
+-			},
+-		},
+-		LastTarget:          ids.MakeMessageID(update.Peer, update.MaxID),
+-		ReadUpToStreamOrder: int64(update.MaxID),
+-	})
+-	return resultToError(res)
++	return tc.wizardPeerRead(ctx, update.Peer, update.MaxID, "updateReadHistoryOutbox")
+ }
+ 
+ func (tc *TelegramClient) onOwnReadReceipt(portalKey networkid.PortalKey, maxID int) error {
+diff --git a/pkg/connector/wizardreads.go b/pkg/connector/wizardreads.go
+new file mode 100644
+index 00000000..616b7c5c
+--- /dev/null
++++ b/pkg/connector/wizardreads.go
+@@ -0,0 +1,121 @@
++package connector
++
++import (
++	"context"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/bridgev2/simplevent"
++
++	"go.mau.fi/mautrix-telegram/pkg/connector/ids"
++	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
++	"go.mau.fi/mautrix-telegram/pkg/gotd/tgerr"
++)
++
++// Messages from the other side's point of view (humanitylabs-org/wizard-messenger#997): Telegram says "read up to this
++// message" live (updateReadHistoryOutbox) and for every chat in the dialog list (read_outbox_max_id). Upstream used only
++// the live one and only in private chats, so what was read before a sign-in or while disconnected never showed.
++
++// wizardReadLookback is how many of a chat's newest bridged messages are searched when the one named wasn't bridged.
++const wizardReadLookback = 100
++
++// wizardPeerRead relays that my messages up to maxID were read: by the contact in a private chat. In a group Telegram
++// only says that someone did, so it comes from the bridge bot, never from a member who may not have read it.
++func (tc *TelegramClient) wizardPeerRead(ctx context.Context, peer tg.PeerClass, maxID int, source string) error {
++	if maxID <= 0 {
++		return nil
++	}
++	portalKey := tc.makePortalKeyFromPeer(peer, 0)
++	target := ids.MakeMessageID(peer, maxID)
++	var sender bridgev2.EventSender
++	switch typedPeer := peer.(type) {
++	case *tg.PeerUser:
++		if typedPeer.UserID == tc.telegramUserID {
++			return nil
++		}
++		sender = tc.senderForUserID(typedPeer.UserID)
++	case *tg.PeerChannel:
++		// A forum has one read position for all its topics, and each topic is a room of its own.
++		if msg, err := tc.main.Bridge.DB.Message.GetLastPartByID(ctx, portalKey.Receiver, target); err != nil {
++			return err
++		} else if msg != nil {
++			portalKey = msg.Room
++		}
++	}
++	receipt := &simplevent.Receipt{
++		EventMeta: simplevent.EventMeta{
++			Type:      bridgev2.RemoteEventReadReceipt,
++			PortalKey: portalKey,
++			Sender:    sender,
++			LogContext: func(c zerolog.Context) zerolog.Context {
++				return c.Str("tg_event", source)
++			},
++		},
++		LastTarget:          target,
++		ReadUpToStreamOrder: int64(maxID),
++	}
++	receipt.PreHandleFunc = func(ctx context.Context, portal *bridgev2.Portal) {
++		messages, err := tc.main.Bridge.DB.Message.GetLastNInPortal(ctx, portal.PortalKey, wizardReadLookback)
++		if err != nil {
++			zerolog.Ctx(ctx).Err(err).Msg("Failed to look up messages for read receipt")
++			return
++		}
++		receipt.Targets = wizardReadTarget(messages, maxID)
++	}
++	return resultToError(tc.main.Bridge.QueueRemoteEvent(tc.userLogin, receipt))
++}
++
++// wizardReadTarget is the newest bridged message that was read. The one Telegram names may not be bridged (a service
++// message, or one older or newer than the history that was fetched).
++func wizardReadTarget(messages []*database.Message, maxID int) []networkid.MessageID {
++	best, bestID := 0, networkid.MessageID("")
++	for _, msg := range messages {
++		if msg.HasFakeMXID() {
++			continue
++		}
++		if _, id, err := ids.ParseMessageID(msg.ID); err == nil && id <= maxID && id > best {
++			best, bestID = id, msg.ID
++		}
++	}
++	if best == 0 {
++		return nil
++	}
++	return []networkid.MessageID{bestID}
++}
++
++// wizardCatchUpReads asks once per start how far the newest chats were read, for the rooms that exist already. The
++// homeserver ignores a position it already has.
++func (tc *TelegramClient) wizardCatchUpReads(ctx context.Context) {
++	log := zerolog.Ctx(ctx).With().Str("action", "catch up reads").Logger()
++	ctx = log.WithContext(ctx)
++	var dialogs tg.MessagesDialogsClass
++	var err error
++	for retry, attempts := true, 0; retry && attempts < 5; attempts++ {
++		dialogs, err = tc.client.API().MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{OffsetPeer: &tg.InputPeerEmpty{}, Limit: 100})
++		retry, err = tgerr.FloodWait(ctx, err)
++	}
++	if err != nil {
++		log.Warn().Err(err).Msg("Failed to get dialogs")
++		return
++	}
++	modified, ok := dialogs.AsModified()
++	if !ok {
++		return
++	}
++	for _, d := range modified.GetDialogs() {
++		dialog, ok := d.(*tg.Dialog)
++		if !ok || dialog.ReadOutboxMaxID <= 0 {
++			continue
++		}
++		portal, err := tc.main.Bridge.GetExistingPortalByKey(ctx, tc.makePortalKeyFromPeer(dialog.Peer, 0))
++		if err != nil {
++			log.Warn().Err(err).Msg("Failed to get portal")
++		} else if portal == nil || portal.MXID == "" {
++			continue
++		} else if err = tc.wizardPeerRead(ctx, dialog.Peer, dialog.ReadOutboxMaxID, "start"); err != nil {
++			log.Warn().Err(err).Msg("Failed to queue read receipt")
++		}
++	}
++}
+diff --git a/pkg/connector/wizardreads_test.go b/pkg/connector/wizardreads_test.go
+new file mode 100644
+index 00000000..326f1436
+--- /dev/null
++++ b/pkg/connector/wizardreads_test.go
+@@ -0,0 +1,40 @@
++package connector
++
++import (
++	"testing"
++
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/id"
++)
++
++func TestWizardReadTarget(t *testing.T) {
++	msg := func(msgID, mxid string) *database.Message {
++		return &database.Message{ID: networkid.MessageID(msgID), MXID: id.EventID(mxid)}
++	}
++	messages := []*database.Message{
++		msg("call:9", "$call"), msg("12", "$d"), msg("11", "~fake:c"), msg("10", "$b"), msg("7", "$a"), msg("migrated:3", "$old"),
++	}
++	for _, tc := range []struct {
++		name  string
++		maxID int
++		want  networkid.MessageID
++	}{
++		{"the named message is bridged", 10, "10"},
++		{"the named message is fake", 11, "10"},
++		{"the named message is newer than all", 99, "12"},
++		{"nothing that old is bridged", 5, ""},
++	} {
++		got := wizardReadTarget(messages, tc.maxID)
++		if tc.want == "" {
++			if got != nil {
++				t.Fatalf("%s: got %v, want nothing", tc.name, got)
++			}
++		} else if len(got) != 1 || got[0] != tc.want {
++			t.Fatalf("%s: got %v, want %s", tc.name, got, tc.want)
++		}
++	}
++	if got := wizardReadTarget([]*database.Message{msg("55.8", "$c"), msg("55.6", "$b")}, 7); len(got) != 1 || got[0] != "55.6" {
++		t.Fatalf("channel message: got %v", got)
++	}
++}

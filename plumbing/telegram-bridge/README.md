@@ -123,3 +123,17 @@ the owner's posts (`M_FORBIDDEN`, power 0 < `events_default` 42) although Telegr
   per room) when a Telegram chat it opens says the owner can't post.
 
 `pkg/connector/wizardownpower.go`; test `wizardownpower_test.go`.
+
+## Read by the other side (`reads.patch`, applied after `ownpower.patch`; Messenger issue 997)
+
+Telegram says "my messages up to here were read" live (`updateReadHistoryOutbox`, `updateReadChannelOutbox`) and for
+every chat in the dialog list (`read_outbox_max_id`). Upstream passes on only the live one, and only in private chats.
+`pkg/connector/wizardreads.go` passes on all of them as read receipts:
+
+- At every start, for the newest 100 chats that have a room already (so an update shows older reads too), and when the
+  chat list is synced after a sign-in.
+- In groups and channels as well. Telegram only says that someone read it, not who, so the receipt comes from the bridge
+  bot, never from a member. Messenger counts only Telegram's bot (`peer_reader` in unified.py).
+- When the message Telegram names was not bridged, the newest bridged one before it (of the last 100) is marked.
+
+Test: `wizardreads_test.go`.

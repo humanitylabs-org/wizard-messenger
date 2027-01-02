@@ -308,7 +308,7 @@ services:
     labels:
       runtipi.managed: 'false'
   whatsapp:
-    image: ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:c807054cb015d0f5c90d20d85aac216d062b4a6f4ae834b931fd5e7f03e27391
+    image: ghcr.io/humanitylabs-org/mautrix-whatsapp@sha256:0f44d561ea591072182ea99bebd463fa8acd0af8400eb3f9c88a90a8cc569805
     user: 1000:1000
     init: true
     # Issue 524: big media go through a temp file; on the data disk, not the 64 MB /tmp tmpfs (cleaned on start).

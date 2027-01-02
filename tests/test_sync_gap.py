@@ -58,6 +58,7 @@ class LimitedSyncGapTests(Base):
         inbox.learn_me = lambda: None
         inbox.store.put('history_imported:' + ROOM, '1')  # a chat Messenger already follows
         inbox.store.put('sync_token', 's_prev')
+        inbox.store.put('peer_reads_caught_up', '1')  # issue 997: no second sync in these tests
         return inbox
 
     def run_sync(self, inbox, total, page_error=False, pages_seen=None):

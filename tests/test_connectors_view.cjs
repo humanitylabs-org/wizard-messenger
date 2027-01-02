@@ -109,5 +109,32 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.ok(strong && strong.textContent === '<b>email</b>', 'bold is a <strong> holding plain text');
   assert.ok(!texts(mdRoot).some(t => /\*\*/.test(t)));
   await mdUI.close();
+  // Issue 997: a signed-in account says when a contact's read receipt was last heard: in its row and in its options.
+  const line = window.MessengerConnectors.readsLine, noon = new Date(2026, 11, 30, 12, 0);
+  const reads = (last, unmatched = 0, sends = true) => ({label: 'Signal', read_receipts: {sends, last, unmatched}});
+  assert.equal(line({label: 'Signal'}, noon), '', 'an older box sends nothing: no line');
+  assert.equal(line(reads(0), noon), 'Read receipts: none heard yet');
+  assert.equal(line(reads(0, 0, false), noon), 'Signal doesn’t send read receipts');
+  assert.match(line(reads(new Date(2026, 11, 30, 9, 41) / 1000), noon), /^Read receipts: last one heard \D*9\D41/, 'today: the time');
+  assert.match(line(reads(new Date(2026, 11, 28, 9, 41) / 1000), noon), /^Read receipts: last one heard (28 Dec|Dec 28)$/, 'earlier: the day');
+  assert.match(line(reads(0, 3), noon), / · 3 matched no message$/);
+  const account = (network, label, state, read_receipts) => ({network, label, supported: true, state, flows: [], logins: [{id: '1', name: 'me'}], read_receipts});
+  const readsRoot = new Element('main');
+  const readsUI = window.MessengerConnectors(readsRoot, async () => ({providers: [account('whatsapp', 'WhatsApp', 'connected', {sends: true, last: 0, unmatched: 0}),
+    account('slack', 'Slack', 'connected', {sends: false, last: 0, unmatched: 0}), account('signal', 'Signal', 'disconnected', {sends: true, last: 0, unmatched: 2}),
+    {network: 'line', label: 'LINE', supported: true, state: 'disconnected', flows: [], logins: []}]}), {rows: true});
+  await readsUI.show();
+  const rowOf = n => nodes(readsRoot).find(x => /c-row /.test(x.className) && x.dataset.network === n);
+  const readsOf = n => nodes(rowOf(n)).filter(x => /c-row-reads/.test(x.className)).map(x => x.textContent);
+  assert.deepEqual(readsOf('whatsapp'), ['Read receipts: none heard yet']);
+  assert.match(rowOf('whatsapp').attrs['aria-label'], /Read receipts: none heard yet/);
+  assert.deepEqual(readsOf('slack'), ['Slack doesn’t send read receipts'], 'said once');
+  assert.deepEqual(readsOf('signal'), ['Read receipts: none heard yet · 2 matched no message'], 'an account with a problem too');
+  assert.deepEqual(readsOf('line'), [], 'not for a network that is not signed in');
+  await rowOf('whatsapp').onclick();
+  assert.ok(texts(readsRoot).some(t => /read receipts are off in WhatsApp, yours or theirs/.test(t)), 'none heard: why that can be');
+  await readsUI.show(); await rowOf('slack').onclick();
+  assert.ok(!texts(readsRoot).some(t => /are off in/.test(t)));
+  await readsUI.close();
   console.log('connectors UI: QR-first, scan steps, auto-wait, masked secrets, readable address, select, cancel and close passed');
 })().catch(e => {console.error(e);process.exitCode=1;});

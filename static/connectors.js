@@ -125,6 +125,16 @@
   // login_condition): signed out, reconnecting by itself, or stuck and not receiving.
   const CONNECTION = {signin: ['Needs sign-in', 'warn'], reconnecting: ['Reconnecting', 'warn'], not_receiving: ['Not receiving', 'warn']};
   const stateOf = p => (p.state === 'degraded' && CONNECTION[p.connection]) || STATE[p.state] || [p.state, 'off'];
+  // Issue 997: when a contact's read receipt was last heard on this account (read_receipts.py), so a message that stays
+  // on one check can be told from a network that never says so. Empty for an older box.
+  function readsLine(p, now = new Date()) {
+    const r = p.read_receipts;
+    if (!r) return '';
+    if (!r.sends) return p.label + ' doesn’t send read receipts';
+    const at = new Date(r.last * 1000), today = at.toDateString() === now.toDateString();
+    const when = today ? at.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : at.toLocaleDateString([], {day: 'numeric', month: 'short'});
+    return 'Read receipts: ' + (r.last ? 'last one heard ' + when : 'none heard yet') + (r.unmatched ? ' · ' + r.unmatched + ' matched no message' : '');
+  }
   const isQR = flow => /(^|[._])qr($|[._])/.test(flow.id);
   // On a phone the owner can't scan their own screen (James, 28 Oct 2026): lead with same-phone routes,
   // keep QR codes for a second device. A wide screen or a mouse is a computer.
@@ -840,6 +850,12 @@
       await cancel(); if (mine !== generation) return;
       const who = (provider.logins || []).map(l => l.name).filter(Boolean).join(', ');
       root.replaceChildren(heading(provider.network, provider.label), element('p', 'helper c-manage-who', (who ? who + ' · ' : '') + 'Connected'));
+      const reads = readsLine(provider);
+      if (reads) root.append(element('p', 'helper c-manage-reads', reads));
+      // Both apps hide everyone else's receipts once your own are off, on every linked device.
+      if (provider.read_receipts?.last === 0 && ['whatsapp', 'signal'].includes(provider.network)) {
+        root.append(element('p', 'helper c-manage-reads', 'Messages you send stay on one check while read receipts are off in ' + provider.label + ', yours or theirs (' + provider.label + ' → Settings → Privacy).'));
+      }
       disconnectButton(root, provider);
       button(root, 'Back to accounts', async () => show(), 'c-link c-back');
       root.querySelector('.c-disconnect')?.focus?.();
@@ -937,10 +953,12 @@
       const broken = kind === 'on' && p.state !== 'connected', [stateText] = stateOf(p);
       if (who) text.append(element('span', 'c-row-sub', who));
       else if (broken && p.message) text.append(element('span', 'c-row-sub', p.message));
+      const reads = kind === 'on' ? readsLine(p) : '';
+      if (reads) text.append(element('span', 'c-row-sub c-row-reads', reads));
       r.append(icon, text);
       if (kind === 'on' && !broken) {
         r.append(element('span', 'c-row-state', 'Connected'));
-        r.setAttribute('aria-label', p.label + ' connected' + (who ? ', ' + who : '') + '. Options');
+        r.setAttribute('aria-label', p.label + ' connected' + (who ? ', ' + who : '') + (reads ? '. ' + reads : '') + '. Options');
         r.onclick = () => manage(p).catch(e => problem(e));
       } else if (broken) {
         r.classList.add('c-warn'); r.append(element('span', 'c-row-state warn', stateText));
@@ -1023,6 +1041,7 @@
   global.MessengerConnectors.qrCanvas = qrCanvas;
   global.MessengerConnectors.BRAND = BRAND;
   global.MessengerConnectors.howLine = howLine;
+  global.MessengerConnectors.readsLine = readsLine;
   global.MessengerConnectors.brandIcon = brandIcon;
   global.MessengerConnectors.badge = badge;
   global.MessengerConnectors.badgeImage = badgeImage;

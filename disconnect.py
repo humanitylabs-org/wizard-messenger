@@ -153,6 +153,7 @@ class Disconnector:
         self.token = self.inbox.admin_token()
         if job['rooms'] is None:
             job['before'] = int(time.time() * 1000)
+            self.inbox.peer_reads.forget(network)  # issue 997
             if not self.left(job, network, self.rooms(network)):
                 return
         kept = self.inbox.store.media_in_use()
